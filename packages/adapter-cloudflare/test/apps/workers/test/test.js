@@ -73,6 +73,16 @@ test('prerendering reads text, JSON and secret bindings', async ({ page }) => {
 	await expect(page.locator('#secret')).toHaveText('a secret');
 });
 
+test('remote modules can import cloudflare:workers', async ({ page }) => {
+	await page.goto('/remote/platform');
+
+	// a click before the page hydrates does nothing
+	await expect(async () => {
+		await page.locator('button').click();
+		await expect(page.locator('button')).toHaveText('from cloudflare.config.ts', { timeout: 500 });
+	}).toPass();
+});
+
 test('CommonJS dependencies can require Node builtins', async ({ request }) => {
 	const res = await request.get('/cjs-node-builtin');
 	expect(await res.text()).toMatch(/^[0-9a-f]{16}$/);
