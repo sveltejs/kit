@@ -21,7 +21,11 @@ async function resolve(cloudflare_config, set_config, mode) {
 				mode,
 				configFile: false,
 				logLevel: 'silent',
-				plugins: plugin_config({ set_config, set_forward: () => {} })
+				plugins: plugin_config({
+					set_config,
+					set_forward: () => {},
+					paths: { base: '', app: '_app' }
+				})
 			},
 			'build'
 		);

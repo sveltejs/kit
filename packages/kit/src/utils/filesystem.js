@@ -17,8 +17,14 @@ export function copy(source, target, opts = {}) {
 	/** @type {string[]} */
 	const files = [];
 
+	// not \b, so that a key can be an import specifier such as @scope/package
 	const regex = opts.replace
-		? new RegExp(`\\b(${Object.keys(opts.replace).join('|')})\\b`, 'g')
+		? new RegExp(
+				`(?<!\\w)(${Object.keys(opts.replace)
+					.map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+					.join('|')})(?!\\w)`,
+				'g'
+			)
 		: null;
 
 	/** @type {string | undefined} */
