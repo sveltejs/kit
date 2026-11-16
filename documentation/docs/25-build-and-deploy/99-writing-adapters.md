@@ -89,9 +89,11 @@ Within the `adapt` method, there are a number of things that an adapter should d
 
 Where possible, we recommend putting the adapter output under the `build/` directory with any intermediate output placed under `.svelte-kit/[adapter-name]`.
 
-## Rendering in your platform's runtime during development
+## Running your entry during development
 
-By default, `vite dev` renders requests in Node. If your platform's runtime can run in a [Vite environment](https://vite.dev/guide/api-environment), for example through a Vite plugin that your platform provides, you can render requests there instead, so that development behaves like production:
+By default, `vite dev` renders requests in Node, without the code that your adapter puts around SvelteKit in production. To run the same entry in both:
 
-- In the code that runs in that environment, import `server` from `@sveltejs/kit/adapter/dev`. It has the same API as the `server` that `builder.generateServerInstance` writes for production: call `await server.init({ env })` and `server.respond(request, { getClientAddress })`
-- Add a `dev.respond` function to your adapter that sends each request to that code and returns its response. SvelteKit calls it after serving static files, imported assets and the service worker, and logs the response as usual
+- In the entry, import `server` from `@sveltejs/kit/adapter/server` and call `await server.init({ env })` and `server.respond(request, { getClientAddress })`. During `vite dev`, SvelteKit resolves the import for you. In `adapt`, point it at the file that `builder.generateServerInstance` writes
+- Add a `dev.respond` function to your adapter that sends each request to the entry and returns its response. SvelteKit calls it after serving static files, imported assets and the service worker, and logs the response as usual
+
+Where the entry runs is up to the adapter. If your platform's runtime can run in a [Vite environment](https://vite.dev/guide/api-environment), for example through a Vite plugin that your platform provides, run the entry there and requests are rendered in that runtime, so that development behaves like production. If you run it in the `ssr` environment, requests are rendered in Node as they are without `dev.respond`.
