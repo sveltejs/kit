@@ -172,9 +172,9 @@
 			"types": "./types/index.d.ts",
 			"import": "./src/exports/adapter.js"
 		},
-		"./adapter/dev": {
+		"./adapter/server": {
 			"types": "./types/index.d.ts",
-			"import": "./src/runtime/server/dev_instance.js"
+			"import": "./src/exports/adapter/server/index.js"
 		},
 		"./node": {
 			"types": "./types/index.d.ts",
