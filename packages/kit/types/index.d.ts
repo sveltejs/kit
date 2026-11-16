@@ -1186,16 +1186,17 @@ declare module '@sveltejs/kit/adapter' {
 	export {};
 }
 
-declare module '@sveltejs/kit/adapter/dev' {
+declare module '@sveltejs/kit/adapter/server' {
 	import type { Server } from '@sveltejs/kit';
 	/**
-	 * SvelteKit's server during `vite dev`, for code that renders requests in a Vite environment
-	 * outside the Vite process, such as an adapter's Worker in workerd. It has the same API as the
-	 * [server](https://svelte.dev/docs/kit/@sveltejs-kit#Server) that `builder.generateServerInstance`
-	 * writes for production. See [`respond`](https://svelte.dev/docs/kit/@sveltejs-kit#AdapterDevConfig).
+	 * The SvelteKit server for the app, for the entry that an adapter runs in both `vite dev` and
+	 * production. During `vite dev`, SvelteKit resolves this import to a server that renders in the
+	 * Vite environment that the entry runs in, which can be your platform's runtime instead of Node.
+	 * In a build, the adapter points it at the server that `builder.generateServerInstance` writes.
+	 * See [`respond`](https://svelte.dev/docs/kit/@sveltejs-kit#AdapterDevConfig).
 	 *
 	 * ```js
-	 * import { server } from '@sveltejs/kit/adapter/dev';
+	 * import { server } from '@sveltejs/kit/adapter/server';
 	 *
 	 * await server.init({ env });
 	 * const response = await server.respond(request, { getClientAddress: () => address });
