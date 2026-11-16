@@ -2,7 +2,7 @@
 /** @import { ValidatedConfig } from 'types' */
 import fs from 'node:fs';
 import path from 'node:path';
-import { prefixRegex } from '@rolldown/pluginutils';
+import { exactRegex, prefixRegex } from '@rolldown/pluginutils';
 import { DEV_ASSET_ID, DEV_INLINE_STYLES_ID, DEV_REPORT_ERROR_EVENT } from '../../../constants.js';
 import { runtime_directory } from '../../../core/utils.js';
 import { s } from '../../../utils/misc.js';
@@ -12,11 +12,14 @@ import { find_deps, get_inline_css_urls, report_load_error } from '../dev/genera
 
 const resolved_asset_id = '\0' + DEV_ASSET_ID;
 
+const server_id = '@sveltejs/kit/adapter/server';
+
 const ids = [DEV_ASSET_ID, DEV_INLINE_STYLES_ID];
 
 /**
- * Gives a dev server that runs outside the Vite process, through `@sveltejs/kit/adapter/dev`,
- * what only the Vite process knows
+ * Gives Vite environments other than `ssr` the dev server that renders requests outside
+ * the Vite process, when they import `@sveltejs/kit/adapter/server`, and what only the
+ * Vite process knows
  * @param {ValidatedConfig} svelte_config
  * @param {() => { vite: typeof import('vite'); root: string }} get_config
  * @returns {Plugin}
@@ -56,8 +59,12 @@ export function plugin_dev_server(svelte_config, get_config) {
 		},
 
 		resolveId: {
-			filter: { id: ids.map((id) => prefixRegex(id)) },
+			// before vite resolves the server import to the package export
+			order: 'pre',
+			filter: { id: [exactRegex(server_id), ...ids.map((id) => prefixRegex(id))] },
 			handler(id) {
+				if (id === server_id) return `${runtime_directory}/server/dev_instance.js`;
+
 				return '\0' + id;
 			}
 		},
