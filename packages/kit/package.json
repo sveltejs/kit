@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/kit",
-	"version": "3.1.1",
+	"version": "3.2.0",
 	"description": "SvelteKit is the fastest way to build Svelte apps",
 	"keywords": [
 		"framework",
@@ -172,9 +172,9 @@
 			"types": "./types/index.d.ts",
 			"import": "./src/exports/adapter.js"
 		},
-		"./adapter/dev": {
+		"./adapter/server": {
 			"types": "./types/index.d.ts",
-			"import": "./src/runtime/server/dev_instance.js"
+			"import": "./src/exports/adapter/server/index.js"
 		},
 		"./node": {
 			"types": "./types/index.d.ts",

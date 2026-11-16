@@ -6,7 +6,7 @@ declare module '<sveltekit:generated>/server.js' {
 	export function get_hooks(): Promise<Partial<ServerHooks>>;
 }
 
-/** What `@sveltejs/kit/adapter/dev` builds the dev manifest from */
+/** What the dev server for other Vite environments builds the dev manifest from */
 declare module '<sveltekit:generated>/manifest-data.js' {
 	/** The project root */
 	export const root: string;
