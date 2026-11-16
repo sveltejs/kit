@@ -164,3 +164,12 @@ function read_dev_vars(env_dir, mode) {
 		if (fs.existsSync(file_path)) return parseEnv(fs.readFileSync(file_path, 'utf8'));
 	}
 }
+
+/**
+ * @param {import('@cloudflare/vite-plugin').CloudflareConfig['worker']} worker
+ * @returns {string}
+ */
+export function get_assets_binding(worker) {
+	const binding = Object.entries(worker.env ?? {}).find(([, value]) => value.type === 'assets');
+	return binding?.[0] ?? 'ASSETS';
+}

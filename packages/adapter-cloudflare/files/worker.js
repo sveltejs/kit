@@ -1,9 +1,9 @@
-import { server } from 'SERVER';
+import { server } from '@sveltejs/kit/adapter/server';
 import { env } from 'cloudflare:workers';
 
 const base_path = BASE_PATH;
-const assets = MANIFEST_ASSETS;
-const prerendered = PRERENDERED;
+const assets = new Set(MANIFEST_ASSETS);
+const prerendered = new Set(PRERENDERED);
 
 const immutable = `/${APP_PATH}/immutable/`;
 const version_file = `/${APP_PATH}/version.json`;
@@ -19,7 +19,7 @@ const initialized = server.init({
 	env,
 	read: async (file) => {
 		const url = `${origin}/${file}`;
-		const response = await env.ASSETS_BINDING.fetch(url);
+		const response = await env[ASSETS_BINDING].fetch(url);
 
 		if (!response.ok) {
 			throw new Error(
@@ -65,7 +65,7 @@ export default {
 			pathname === version_file ||
 			pathname.startsWith(immutable)
 		) {
-			let res = await env.ASSETS_BINDING.fetch(req);
+			let res = await env[ASSETS_BINDING].fetch(req);
 			// `_headers` applies cache regardless of status, so we need to ensure an
 			// error response does not get cached
 			if (res.status >= 400) {
