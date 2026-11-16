@@ -59,18 +59,26 @@ const config = {
 							return new Response('rendered by the adapter');
 						}
 
-						if (pathname.startsWith('/other-environment')) {
+						// the same entry renders in the environment that imports it
+						const name = pathname.startsWith('/other-environment')
+							? 'other'
+							: pathname.startsWith('/ssr-environment')
+								? 'ssr'
+								: undefined;
+
+						if (name) {
 							const environment = /** @type {import('vite').RunnableDevEnvironment} */ (
-								vite_dev_server.environments.other
+								vite_dev_server.environments[name]
 							);
 
-							/** @type {typeof import('@sveltejs/kit/adapter/dev')} */
-							const { server } = await environment.runner.import('@sveltejs/kit/adapter/dev');
+							/** @type {typeof import('./adapter/entry.js')} */
+							const entry = await environment.runner.import('/adapter/entry.js');
 
-							await server.init({
-								env: loadEnv(vite_dev_server.config.mode, process.cwd(), '')
-							});
-							return server.respond(request, { getClientAddress });
+							return entry.respond(
+								request,
+								loadEnv(vite_dev_server.config.mode, process.cwd(), ''),
+								getClientAddress
+							);
 						}
 
 						return resolve(request);
