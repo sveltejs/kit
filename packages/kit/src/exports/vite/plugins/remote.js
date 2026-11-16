@@ -94,14 +94,15 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 		/** @type {Response} */
 		let response;
 
+		// an adapter that renders in this process gets the exports from here, without a warning
+		const resolve = async () => Response.json(await load_exports(id));
+
+		const request = new Request(url, { headers: { [DEV_REMOTE_EXPORTS_HEADER]: 'true' } });
+
 		try {
-			response = await respond(
-				new Request(url, { headers: { [DEV_REMOTE_EXPORTS_HEADER]: 'true' } }),
-				{
-					getClientAddress: () => '127.0.0.1',
-					resolve: async () => Response.json(await load_exports(id))
-				}
-			);
+			response = await /** @type {NonNullable<typeof globalThis.__SVELTEKIT_DEV_RENDER__>} */ (
+				globalThis.__SVELTEKIT_DEV_RENDER__
+			).run(resolve, () => respond(request, { getClientAddress: () => '127.0.0.1', resolve }));
 		} catch (error) {
 			return fall_back(/** @type {Error} */ (error).message);
 		}

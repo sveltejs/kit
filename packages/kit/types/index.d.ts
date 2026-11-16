@@ -58,11 +58,8 @@ declare module '@sveltejs/kit' {
 
 	export interface AdapterDevConfig {
 		/**
-		 * During `vite dev`, SvelteKit calls this function with each request it would render, after
-		 * serving static files, imported assets and the service worker. Use it to render requests in
-		 * your platform's runtime instead of Node: send them to code that runs there, which imports
-		 * `server` from `@sveltejs/kit/adapter/dev` and calls `server.respond`.
-		 * Call `resolve` to render a request in Node, as SvelteKit does without this function.
+		 * This function overrides the default behaviour of the SvelteKit server responding to a request during `vite dev`.
+		 * To call the original `respond`, return the result of `options.resolve(request)`.
 		 * SvelteKit also sends its own requests through it, such as to find what a remote module exports.
 		 * @since 3.3.0
 		 */
@@ -1184,16 +1181,17 @@ declare module '@sveltejs/kit/adapter' {
 	export {};
 }
 
-declare module '@sveltejs/kit/adapter/dev' {
+declare module '@sveltejs/kit/adapter/server' {
 	import type { Server } from '@sveltejs/kit';
 	/**
-	 * SvelteKit's server during `vite dev`, for code that renders requests in a Vite environment
-	 * outside the Vite process, such as an adapter's Worker in workerd. It has the same API as the
-	 * [server](https://svelte.dev/docs/kit/@sveltejs-kit#Server) that `builder.generateServerInstance`
-	 * writes for production. See [`respond`](https://svelte.dev/docs/kit/@sveltejs-kit#AdapterDevConfig).
+	 * The SvelteKit server for the app, for the entry that an adapter runs in both `vite dev` and
+	 * production. During `vite dev`, SvelteKit resolves this import to a server that renders in the
+	 * Vite environment that the entry runs in, which can be your platform's runtime instead of Node.
+	 * In a build, the adapter points it at the server that `builder.generateServerInstance` writes.
+	 * See [`respond`](https://svelte.dev/docs/kit/@sveltejs-kit#AdapterDevConfig).
 	 *
 	 * ```js
-	 * import { server } from '@sveltejs/kit/adapter/dev';
+	 * import { server } from '@sveltejs/kit/adapter/server';
 	 *
 	 * await server.init({ env });
 	 * const response = await server.respond(request, { getClientAddress: () => address });
