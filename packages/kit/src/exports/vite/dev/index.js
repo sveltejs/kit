@@ -57,6 +57,9 @@ export async function dev(
 	/** @type {AsyncLocalStorage<{ event: RequestEvent, config: any, prerender: PrerenderOption }>} */
 	const async_local_storage = new AsyncLocalStorage();
 
+	// what `@sveltejs/kit/adapter/server` renders with in this process
+	const dev_render = (globalThis.__SVELTEKIT_DEV_RENDER__ ??= new AsyncLocalStorage());
+
 	globalThis.__SVELTEKIT_TRACK__ = (label) => {
 		const context = async_local_storage.getStore();
 		if (!context || context.prerender === true) return;
@@ -111,7 +114,7 @@ export async function dev(
 	const dev_data_file = path.join(svelte_config.outDir, 'generated', 'dev', 'manifest-data.js');
 
 	/**
-	 * Writes what `@sveltejs/kit/adapter/dev` builds the manifest from, for an adapter that
+	 * Writes what the dev server builds the manifest from, for an adapter that
 	 * renders requests outside the Vite process
 	 */
 	function write_dev_data() {
@@ -124,7 +127,7 @@ export async function dev(
 			svelte_config.moduleExtensions
 		);
 
-		const code = `// generated during dev for \`@sveltejs/kit/adapter/dev\`
+		const code = `// generated during dev for \`@sveltejs/kit/adapter/server\`
 export const root = ${s(posixify(root))};
 
 export const assets = ${s(svelte_config.paths.assets ? SVELTE_KIT_ASSETS : svelte_config.paths.base)};
@@ -524,7 +527,9 @@ export const data = ${devalue.uneval({
 				};
 
 				const rendered = adapter_respond
-					? await adapter_respond(request, { getClientAddress, resolve })
+					? await dev_render.run(resolve, () =>
+							adapter_respond(request, { getClientAddress, resolve })
+						)
 					: await resolve(request);
 
 				if (rendered.status === 404) {
