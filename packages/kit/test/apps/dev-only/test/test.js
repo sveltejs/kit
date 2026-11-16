@@ -248,7 +248,13 @@ test('adapters can render requests themselves', async ({ request }) => {
 	expect(await response.text()).toBe('rendered by the adapter');
 });
 
-test.describe('@sveltejs/kit/adapter/dev', () => {
+test.describe('@sveltejs/kit/adapter/server', () => {
+	test('renders in the ssr environment through the same entry', async ({ request }) => {
+		const response = await request.get('/ssr-environment');
+		expect(await response.text()).toBe('ssr');
+		expect(response.headers()['x-adapter-entry']).toBe('true');
+	});
+
 	test('renders pages in another environment', async ({ page }) => {
 		await page.goto('/other-environment');
 		await expect(page.locator('p')).toHaveText('rendered in the other environment');
