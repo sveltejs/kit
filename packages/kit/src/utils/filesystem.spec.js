@@ -102,6 +102,17 @@ test('replaces strings', () => {
 	);
 });
 
+test('replaces import specifiers', () => {
+	write('foo.js', "import '@scope/package/server';");
+	copy(source_dir, dest_dir, {
+		replace: {
+			'@scope/package/server': './server.js'
+		}
+	});
+
+	assert.equal(readFileSync(join(dest_dir, 'foo.js'), 'utf8'), "import './server.js';");
+});
+
 test('rebases sourcemap sources', () => {
 	write(
 		'output/chunks/main.js.map',
