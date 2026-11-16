@@ -7,12 +7,9 @@ import http from 'node:http';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
-import { is_dev_or_build, validate_entrypoint } from './utils.js';
+import { get_assets_binding, is_dev_or_build, validate_entrypoint } from './utils.js';
 
 const worker_entry = fileURLToPath(new URL('./files/worker.js', import.meta.url));
-
-/** the worker that runs sveltekit during dev when the app has no custom worker */
-const dev_worker_entry = fileURLToPath(new URL('./src/worker-dev.js', import.meta.url));
 
 /** the vite environment that runs the worker in workerd during dev */
 export const worker_environment = 'cloudflare';
@@ -51,6 +48,7 @@ const useful_cloudflare_build_plugins = new Set([
  *   set_forward: (forward: Forward | undefined) => void;
  *   scan_entries?: string[];
  *   plugin_options?: PluginOptions;
+ *   paths: { base: string; app: string };
  * }} ConfigHooks
  */
 
@@ -111,6 +109,7 @@ export function plugin_config(hooks) {
 		...plugin_worker_dev(
 			() => custom_entrypoint,
 			hooks.set_forward,
+			hooks.paths,
 			hooks.plugin_options,
 			hooks.scan_entries
 		),
@@ -224,10 +223,11 @@ function customize(config, entrypoint) {
  */
 
 /**
- * runs sveltekit in workerd during dev, in the custom worker or a worker of our own, which renders
- * the requests sveltekit hands it with @sveltejs/kit/adapter/dev
+ * runs the custom worker or our own in workerd during dev, where it renders the requests
+ * sveltekit hands it
  * @param {() => string | undefined} get_custom_entrypoint
  * @param {(forward: Forward | undefined) => void} set_forward
+ * @param {{ base: string; app: string }} paths the base path and the app path without a leading slash
  * @param {PluginOptions} [plugin_options]
  * @param {string[]} [scan_entries] the files Vite scans for the app's dependencies
  * @returns {Plugin[]}
@@ -235,13 +235,20 @@ function customize(config, entrypoint) {
 function plugin_worker_dev(
 	get_custom_entrypoint,
 	set_forward,
+	paths,
 	plugin_options = {},
 	scan_entries = []
 ) {
+	let assets_binding = 'ASSETS';
+
 	const plugins = cloudflare({
 		...plugin_options,
 		viteEnvironment: { name: worker_environment },
-		config: (config) => customize(config, config.worker.entrypoint ?? dev_worker_entry)
+		config: (config) => {
+			const customized = customize(config, config.worker.entrypoint ?? worker_entry);
+			assets_binding = get_assets_binding(customized.worker);
+			return customized;
+		}
 	});
 
 	/** @type {Connect.NextHandleFunction | undefined} */
@@ -309,6 +316,16 @@ function plugin_worker_dev(
 				order: 'post',
 				handler(name, config) {
 					if (name !== worker_environment) return;
+
+					// what the build writes into the worker, with nothing built or prerendered yet
+					config.define = {
+						...config.define,
+						BASE_PATH: JSON.stringify(paths.base),
+						APP_PATH: JSON.stringify(paths.app),
+						MANIFEST_ASSETS: '[]',
+						PRERENDERED: '[]',
+						ASSETS_BINDING: JSON.stringify(assets_binding)
+					};
 
 					// like the ssr environment, scan the app rather than only the worker and leave sveltekit as is
 					const custom_entrypoint = get_custom_entrypoint();

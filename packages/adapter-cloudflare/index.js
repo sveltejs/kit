@@ -15,12 +15,13 @@ import { exactRegex } from '@rolldown/pluginutils';
 import { plugin_config } from './config.js';
 import { plugin_workers_stub } from './platform.js';
 import {
-	validate_worker_settings,
-	generate_redirects,
 	append_headers,
+	generate_redirects,
+	get_assets_binding,
 	is_dev_or_build,
 	sync_bindings,
-	sync_process_env
+	sync_process_env,
+	validate_worker_settings
 } from './utils.js';
 
 const files = fileURLToPath(new URL('./files', import.meta.url));
@@ -121,12 +122,12 @@ export default function (options = {}) {
 					// or else the backslashes will be interpreted as escape characters and create
 					// an incorrect import path. We also need to ensure the relative imports start
 					// with ./ so that they aren't resolved as package imports
-					SERVER: `./${posixify(path.relative(path.dirname(generated_dest), worker_dir))}/server.js`,
+					'@sveltejs/kit/adapter/server': `./${posixify(path.relative(path.dirname(generated_dest), worker_dir))}/server.js`,
 					BASE_PATH: JSON.stringify(builder.config.paths.base),
 					APP_PATH: JSON.stringify(builder.getAppPath()),
-					MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
-					PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
-					ASSETS_BINDING: get_assets_binding(worker)
+					MANIFEST_ASSETS: JSON.stringify(builder.manifest.assets.map((a) => a.path)),
+					PRERENDERED: JSON.stringify(builder.prerendered.paths),
+					ASSETS_BINDING: JSON.stringify(get_assets_binding(worker))
 				}
 			});
 			if (custom_entrypoint) {
@@ -200,7 +201,7 @@ export default function (options = {}) {
 			instrumentation: () => true
 		},
 		dev: {
-			// sveltekit renders requests in the dev worker in workerd
+			// sveltekit renders requests in the worker in workerd
 			respond: (request, { getClientAddress, resolve }) =>
 				forward ? forward(request, getClientAddress) : resolve(request)
 		},
@@ -225,6 +226,10 @@ export default function (options = {}) {
 						set_custom_entrypoint: (entrypoint) => (custom_entrypoint = entrypoint),
 						set_forward: (value) => (forward = value),
 						scan_entries: get_scan_entries(config.files),
+						paths: {
+							base: config.paths.base,
+							app: `${config.paths.base.slice(1)}${config.paths.base ? '/' : ''}${config.appDir}`
+						},
 						plugin_options
 					}),
 					{
@@ -288,15 +293,6 @@ function generate_headers(app_dir, content = '') {
 	);
 
 	return content;
-}
-
-/**
- * @param {CloudflareConfig['worker']} worker
- * @returns {string}
- */
-function get_assets_binding(worker) {
-	const binding = Object.entries(worker.env ?? {}).find(([, value]) => value.type === 'assets');
-	return binding?.[0] ?? 'ASSETS';
 }
 
 /** @param {string} str */

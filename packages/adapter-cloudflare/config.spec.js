@@ -25,7 +25,8 @@ async function resolve(cloudflare_config, set_config, mode, set_custom_entrypoin
 				plugins: plugin_config({
 					set_config,
 					set_custom_entrypoint,
-					set_forward: () => {}
+					set_forward: () => {},
+					paths: { base: '', app: '_app' }
 				})
 			},
 			'build'

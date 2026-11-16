@@ -25,15 +25,15 @@
 		},
 		"./worker": {
 			"types": "./worker.d.ts",
-			"default": "./src/worker-dev.js"
+			"default": "./files/worker-fetch.js"
 		},
 		"./package.json": "./package.json"
 	},
 	"types": "index.d.ts",
 	"files": [
 		"src/virtual-cloudflare-workers.js",
-		"src/worker-dev.js",
 		"files/worker.js",
+		"files/worker-fetch.js",
 		"index.js",
 		"index.d.ts",
 		"worker.d.ts",

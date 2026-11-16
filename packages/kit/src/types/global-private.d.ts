@@ -77,6 +77,13 @@ declare global {
 	 * to throw an error if the feature would fail in production.
 	 */
 	var __SVELTEKIT_TRACK__: (label: string) => void;
+	/**
+	 * During dev, holds the function that renders the current request in the Vite process, while
+	 * the adapter's `dev.respond` runs. `@sveltejs/kit/adapter/server` renders with it there.
+	 */
+	var __SVELTEKIT_DEV_RENDER__:
+		| import('node:async_hooks').AsyncLocalStorage<(request: Request) => Promise<Response>>
+		| undefined;
 	var Bun: object;
 	var Deno: object;
 }
