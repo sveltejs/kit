@@ -57,12 +57,12 @@ test('prerendering throws', async ({ request }) => {
 });
 
 test('cloudflare:workers classes can be extended', async ({ request }) => {
-	const res = await request.get(`${base}/classes`);
+	const res = await request.get('/classes');
 	expect(await res.json()).toEqual(['DurableObject', 'WorkerEntrypoint']);
 });
 
 test('the cloudflare:workers stub has the same exports as the real module', async ({ request }) => {
-	const res = await request.get(`${base}/exports`);
+	const res = await request.get('/exports');
 	expect(Object.keys(stub).sort()).toEqual((await res.json()).sort());
 });
 
