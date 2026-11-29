@@ -11,7 +11,7 @@
 		"test": "pnpm test:dev && pnpm test:build"
 	},
 	"devDependencies": {
-		"@cloudflare/config": "0.31.0",
+		"@cloudflare/config": "1.0.0-rc.5",
 		"@sveltejs/adapter-cloudflare": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",

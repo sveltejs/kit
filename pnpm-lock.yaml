@@ -416,8 +416,8 @@ importers:
   packages/adapter-cloudflare/test/apps/custom-worker:
     devDependencies:
       '@cloudflare/config':
-        specifier: 0.31.0
-        version: 0.31.0
+        specifier: 1.0.0-rc.5
+        version: 1.0.0-rc.5
       '@sveltejs/adapter-cloudflare':
         specifier: workspace:*
         version: link:../../..
@@ -426,13 +426,13 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.57.1(@typescript-eslint/types@8.70.1))(vite@8.3.3(@types/node@22.20.4)(esbuild@0.28.2)(yaml@2.9.1))
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       svelte:
         specifier: 'catalog:'
-        version: 5.57.1(@typescript-eslint/types@8.70.1)
+        version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-cloudflare/test/apps/workers:
     devDependencies:
