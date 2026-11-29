@@ -1,0 +1,20 @@
+{
+	"name": "test-cloudflare-assets-only",
+	"version": "0.0.1",
+	"private": true,
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview --port 8787",
+		"test": "playwright test"
+	},
+	"devDependencies": {
+		"@cloudflare/config": "1.0.0-rc.5",
+		"@sveltejs/adapter-cloudflare": "workspace:*",
+		"@sveltejs/kit": "workspace:^",
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"svelte": "catalog:",
+		"vite": "catalog:"
+	},
+	"type": "module"
+}

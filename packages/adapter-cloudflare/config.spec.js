@@ -10,8 +10,9 @@ import { plugin_config } from './config.js';
  * @param {string} cloudflare_config
  * @param {(config: import('@cloudflare/vite-plugin').CloudflareConfig) => void} set_config
  * @param {string} [mode]
+ * @param {boolean} [worker]
  */
-async function resolve(cloudflare_config, set_config, mode) {
+async function resolve(cloudflare_config, set_config, mode, worker) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-config-'));
 	try {
 		fs.writeFileSync(path.join(root, 'cloudflare.config.ts'), cloudflare_config);
@@ -24,6 +25,7 @@ async function resolve(cloudflare_config, set_config, mode) {
 				plugins: plugin_config({
 					set_config,
 					set_forward: () => {},
+					worker,
 					paths: { base: '', app: '_app' }
 				})
 			},
@@ -40,7 +42,7 @@ test('evaluates cloudflare.config.ts with the Vite mode and adds the `ASSETS` bi
 		`export default ({ mode }) => ({
 			worker: {
 				name: 'app',
-				compatibilityDate: '2026-09-01',
+				compatibilityDate: '2026-08-01',
 				env: { FOO: { type: 'text', value: mode } }
 			}
 		});`,
@@ -79,9 +81,10 @@ test('keeps an assets binding with a custom name', async () => {
 });
 
 test.each([
-	['.svelte-kit/cloudflare/_worker.js', 'throws'],
-	['src/worker.js', 'warns']
-])('validates the Worker entrypoint %s', async (entrypoint, outcome) => {
+	['.svelte-kit/cloudflare/_worker.js', 'throws', true],
+	['src/worker.js', 'warns', true],
+	['src/worker.js', 'throws', false]
+])('validates the Worker entrypoint %s (%s, worker: %s)', async (entrypoint, outcome, worker) => {
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 	try {
 		const resolving = resolve(
@@ -92,7 +95,9 @@ test.each([
 					entrypoint: ${JSON.stringify(entrypoint)}
 				}
 			};`,
-			() => {}
+			() => {},
+			undefined,
+			worker
 		);
 
 		if (outcome === 'throws') {

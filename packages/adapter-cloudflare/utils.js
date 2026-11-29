@@ -6,10 +6,10 @@ import process from 'node:process';
 import { parseEnv } from 'node:util';
 
 /** @type {Plugin['apply']} */
-export const is_dev_or_build = (_config, env) => !env.isPreview;
+export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
 
 /** @type {Plugin['apply']} */
-export const is_preview = (_config, env) => env.isPreview === true;
+export const is_dev_or_build = (_config, env) => !env.isPreview;
 
 export function validate_worker_settings() {
 	if (process.env.CF_PAGES) {
@@ -20,21 +20,59 @@ export function validate_worker_settings() {
 }
 
 /**
+ * Checks if we need an explicit `nodejs_als` flag.
+ * `nodejs_compat` already provides `node:async_hooks` and is enabled by its flag
+ * or by a compatibility date from 2026-08-04 onwards
+ * https://developers.cloudflare.com/workers/configuration/compatibility-flags/#nodejs-compatibility-flag
+ * @param {string | undefined} compatibility_date
+ * @param {string[]} compatibility_flags
+ * @returns {boolean}
+ */
+export function needs_nodejs_als(compatibility_date, compatibility_flags) {
+	const flags = new Set(compatibility_flags);
+	if (flags.has('nodejs_als') || flags.has('nodejs_compat')) return false;
+
+	return flags.has('no_nodejs_compat') || !compatibility_date || compatibility_date < '2026-08-04';
+}
+
+/**
+ * @param {CloudflareConfig['worker']} worker_config
+ * @param {boolean} worker whether a Worker should be deployed
+ * @returns {NonNullable<CloudflareConfig['worker']['assets']>['notFoundHandling']}
+ */
+export function resolve_not_found_handling(worker_config, worker) {
+	const configured = worker_config.assets?.notFoundHandling;
+	if (configured || worker) {
+		return configured;
+	}
+
+	// if the user isn't deploying a worker, default to serving a fallback page
+	return '404-page';
+}
+
+/**
  * The adapter generates the Worker entrypoint, so an `entrypoint` set in `cloudflare.config.ts`
  * is ignored. The old generated entry is an error because it no longer exists.
  * @param {string | undefined} entrypoint
+ * @param {boolean} worker whether a Worker should be deployed
  */
-export function validate_entrypoint(entrypoint) {
+export function validate_entrypoint(entrypoint, worker) {
 	if (!entrypoint) return;
+
+	if (!worker) {
+		throw new Error(
+			"Remove the Worker `entrypoint` from cloudflare.config.ts or set the adapter's `worker` option to `true`. No Worker is deployed when `worker` is `false`"
+		);
+	}
 
 	if (entrypoint.replaceAll('\\', '/').includes('.svelte-kit/cloudflare')) {
 		throw new Error(
-			'Remove the Worker `entrypoint` from cloudflare.config.ts. The adapter now generates the Worker entrypoint, so it no longer needs to point at `.svelte-kit/cloudflare/_worker.js`'
+			'Remove the Worker `entrypoint` from cloudflare.config.ts. The adapter now sets the Worker entrypoint automatically, so your configuration no longer needs to point at `.svelte-kit/cloudflare/_worker.js`'
 		);
 	}
 
 	console.warn(
-		'Ignoring the Worker `entrypoint` in cloudflare.config.ts. The adapter generates the Worker entrypoint, so remove `entrypoint` to silence this warning'
+		'Ignoring the Worker `entrypoint` in cloudflare.config.ts. The adapter sets the Worker entrypoint automatically. Remove `entrypoint` to silence this warning'
 	);
 }
 
