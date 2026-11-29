@@ -1,5 +1,183 @@
 # @sveltejs/kit
 
+## 3.4.1
+
+### Patch Changes
+
+- fix: avoid repeatedly processing unchanged remote form issues ([`1c27a1e`](https://github.com/sveltejs/kit/commit/1c27a1e1961d8852583113023411d2dc3d6f216b))
+
+- fix: leave unchanged route types in place during sync ([#17735](https://github.com/sveltejs/kit/pull/17735))
+
+- fix: allow literal true in remote form schemas ([#17835](https://github.com/sveltejs/kit/pull/17835))
+
+- fix: limit arrays submitted to remote forms to 1,000 missing indexes, and allow `undefined` in `RemoteFormInput` arrays ([`062fff6`](https://github.com/sveltejs/kit/commit/062fff65f4873be67b5af454d105d15a178dbf25))
+
+- fix: re-run nested queries on each iteration of a `query.live` function instead of returning the value from the first iteration ([#17758](https://github.com/sveltejs/kit/pull/17758))
+
+- fix: apply origin checks to more browser-generated request content types ([`7019207`](https://github.com/sveltejs/kit/commit/70192073e4b0b0c2caf035f8f4878497a5a07100))
+
+- fix: always add `Vary: Accept` to responses from routes with both a page and an endpoint ([`3a5d967`](https://github.com/sveltejs/kit/commit/3a5d967042a7de4b748e6410082bb5fc609e20c0))
+
+- fix: copy responses before adding internal headers ([`023d0e5`](https://github.com/sveltejs/kit/commit/023d0e570e25de09386bc3b36c41d2cd6100cb55))
+
+- fix: key per-request `query.live` iterators by function ([`5d611c6`](https://github.com/sveltejs/kit/commit/5d611c623012d7afc4407ea542d224c9717db608))
+
+- fix: return 400 for malformed request paths in development ([#17651](https://github.com/sveltejs/kit/pull/17651))
+
+- fix: improve performance of matching routes with multiple params in a segment ([`aa525f1`](https://github.com/sveltejs/kit/commit/aa525f148eea75d6ded689ab58c438533936f267))
+
+- fix: harden stack trace handling and validate remote function request metadata ([`0b98dae`](https://github.com/sveltejs/kit/commit/0b98daea3c2bcac184905c6c9244332016909b24))
+
+- fix: warn about routes with params that can be slow to match ([`aa525f1`](https://github.com/sveltejs/kit/commit/aa525f148eea75d6ded689ab58c438533936f267))
+
+- fix: ship less client JavaScript when the app has no `reroute` hook ([#17817](https://github.com/sveltejs/kit/pull/17817))
+
+- fix: improve memory usage when reading request bodies ([`8f2e881`](https://github.com/sveltejs/kit/commit/8f2e8818ee4e4997c8d30df85707d4f13a7f63a4))
+
+- fix: avoid retaining duplicate remote metadata during development ([#17611](https://github.com/sveltejs/kit/pull/17611))
+
+- fix: preserve shallow state updates made during refreshes ([#17839](https://github.com/sveltejs/kit/pull/17839))
+
+## 3.4.0
+
+### Minor Changes
+
+- feat: allow adapters to disable SvelteKit's Node preview server with `vite.customPreview: true` when providing their own preview implementation ([#17750](https://github.com/sveltejs/kit/pull/17750))
+
+- feat: add `sveltekit.remote.call.file` attribute to remote function tracing spans ([#17760](https://github.com/sveltejs/kit/pull/17760))
+
+### Patch Changes
+
+- fix: strip trailing route groups when resolving routes with search parameters or fragments ([#17808](https://github.com/sveltejs/kit/pull/17808))
+
+- fix: correctly display non-ASCII characters for plain text error messages during development ([#17468](https://github.com/sveltejs/kit/pull/17468))
+
+- fix: explain missing TypeScript compiler API instead of crashing with TypeScript 7 ([#17539](https://github.com/sveltejs/kit/pull/17539))
+
+- fix: reject remote function requests that use the wrong HTTP method ([#17740](https://github.com/sveltejs/kit/pull/17740))
+
+- fix: respect `NO_COLOR` and explicit `FORCE_COLOR` settings in forked build processes ([#17618](https://github.com/sveltejs/kit/pull/17618))
+
+## 3.3.1
+
+### Patch Changes
+
+- fix: read environment variables for route analysis and prerendering after all adapter Vite `config` hooks have run ([#17559](https://github.com/sveltejs/kit/pull/17559))
+
+- fix: respect a user-set `build.cssMinify` ([#17797](https://github.com/sveltejs/kit/pull/17797))
+
+- fix: don't serialize the results of remote functions awaited in server `load` functions into the page ([#17759](https://github.com/sveltejs/kit/pull/17759))
+
+## 3.3.0
+
+### Minor Changes
+
+- feat: support the Vite DevTools dock in dev ([#17787](https://github.com/sveltejs/kit/pull/17787))
+
+## 3.2.1
+
+### Patch Changes
+
+- fix: check the return value of async `load` functions against `App.PageData` ([#17793](https://github.com/sveltejs/kit/pull/17793))
+
+- fix: prerender crawler finds links located after a quoted attribute value ending with `\` ([#17688](https://github.com/sveltejs/kit/pull/17688))
+
+- fix: omit nopush from preload Link headers so Chromium can use CDN Early Hints ([#17786](https://github.com/sveltejs/kit/pull/17786))
+
+- perf: hash a page's encoded bytes for its `ETag` and send the same bytes as the body, and skip the hash when `setHeaders` already sets an `etag` or the response is `no-store` ([#17674](https://github.com/sveltejs/kit/pull/17674))
+
+- chore: deprecate `adapter.emulate` ([#17769](https://github.com/sveltejs/kit/pull/17769))
+
+- fix: generate valid types for route params whose names start with a digit, such as `[2nd]` ([#17661](https://github.com/sveltejs/kit/pull/17661))
+
+- perf: skip the `ETag` hash for a page that has a CSP nonce in it, since no two responses are the same ([#17743](https://github.com/sveltejs/kit/pull/17743))
+
+- fix: correctly scan routes on Windows when optimising dependencies ([#17757](https://github.com/sveltejs/kit/pull/17757))
+
+## 3.2.0
+
+### Minor Changes
+
+- feat: Add clickable links to remote function invocation in dev server logs ([#17547](https://github.com/sveltejs/kit/pull/17547))
+
+### Patch Changes
+
+- fix: reject URL inputs in `resolve` ([#17627](https://github.com/sveltejs/kit/pull/17627))
+
+- fix: respond with JSON instead of rendering the error page for a `__data.json` request to a missing route ([#17630](https://github.com/sveltejs/kit/pull/17630))
+
+- fix: resolve relative paths against the page URL in data requests when `paths.relative` is `true` ([#17630](https://github.com/sveltejs/kit/pull/17630))
+
+- fix: reject binary remote forms referencing files with an empty file-offset table as 400 Bad Request ([#17579](https://github.com/sveltejs/kit/pull/17579))
+
+- fix: correctly populate route and params for `afterNavigate` during hydration ([#17577](https://github.com/sveltejs/kit/pull/17577))
+
+- fix: include assets imported through dynamic imports, remote functions and param matchers in `builder.findServerAssets` so that `read` can find them ([#17505](https://github.com/sveltejs/kit/pull/17505))
+
+- fix: set `navigation.from` to `null` in `afterNavigate` on start when SSR is disabled ([#17587](https://github.com/sveltejs/kit/pull/17587))
+
+- fix: include remote function name and declaration file in schema validation failure logs ([#17495](https://github.com/sveltejs/kit/pull/17495))
+
+- fix: reuse SSR results of remote functions from packages during hydration in dev ([#17604](https://github.com/sveltejs/kit/pull/17604))
+
+- fix: remove empty type output directories for removed routes ([#17472](https://github.com/sveltejs/kit/pull/17472))
+
+- fix: use the UTF-8 byte length when reading inline assets ([#17590](https://github.com/sveltejs/kit/pull/17590))
+
+- chore: simplify a few server and build helpers ([#17531](https://github.com/sveltejs/kit/pull/17531))
+
+- fix: ignore the query string and hash of an imported asset's URL when using `read` ([#17507](https://github.com/sveltejs/kit/pull/17507))
+
+- fix: avoid reloading unrelated server modules when saving files during development ([#17462](https://github.com/sveltejs/kit/pull/17462))
+
+## 3.1.1
+
+### Patch Changes
+
+- fix: return a 400 response instead of throwing when `reroute` rewrites a malformed pathname ([`1d21a3b`](https://github.com/sveltejs/kit/commit/1d21a3b0beca23f044f02789926e011a904f8959))
+
+- fix: restore function snapshots on reload when SSR is disabled ([#17477](https://github.com/sveltejs/kit/pull/17477))
+
+- fix: prevent separate non-exported `query.batch` functions from sharing a batch ([`3529813`](https://github.com/sveltejs/kit/commit/352981356b22f775b0fbe6475fd19c7680ab5c9a))
+
+- fix: reuse the original `fetch` across dev server reloads ([#17548](https://github.com/sveltejs/kit/pull/17548))
+
+- fix: avoid adding a file watcher while loading `src/env` ([#17502](https://github.com/sveltejs/kit/pull/17502))
+
+- fix: parse remote form submissions in linear time ([`d593e7e`](https://github.com/sveltejs/kit/commit/d593e7e8960cd7e97e81cb834d7fa5c56d821944))
+
+- fix: prevent server-side route resolution from loading code from another origin for pathnames starting with `//` ([`dd63fd1`](https://github.com/sveltejs/kit/commit/dd63fd1a2e52221e2024e3c59d6d15f7f0afca64))
+
+- fix: preserve service worker sourcemaps when injecting env ([#17566](https://github.com/sveltejs/kit/pull/17566))
+
+- fix: prevent server-only modules from being imported into browser code via `src/params.js` ([`ae07803`](https://github.com/sveltejs/kit/commit/ae07803806f75b8b5662ae4ab92934ca1356fd84))
+
+- fix: avoid injecting a non-serializable TypeScript config callback by default ([#17512](https://github.com/sveltejs/kit/pull/17512))
+
+- fix: report actionable errors for remote modules in server-only locations ([#17567](https://github.com/sveltejs/kit/pull/17567))
+
+## 3.1.0
+
+### Minor Changes
+
+- feat: support `report-sha256`/`report-sha384`/`report-sha512` CSP hash-reporting keywords ([#17398](https://github.com/sveltejs/kit/pull/17398))
+
+- feat: emit a `sveltekit.endpoint` span for `+server` handlers when server tracing is enabled ([#17325](https://github.com/sveltejs/kit/pull/17325))
+
+### Patch Changes
+
+- fix: don't treat every module as server-only when the project is inside a `server` directory ([#17376](https://github.com/sveltejs/kit/pull/17376))
+
+- fix: continue deployment recovery when service worker updates fail ([#17440](https://github.com/sveltejs/kit/pull/17440))
+
+- fix: infer prerendered MIME types from generated files ([#17381](https://github.com/sveltejs/kit/pull/17381))
+
+- fix: leave generated files alone when their contents are unchanged ([#17310](https://github.com/sveltejs/kit/pull/17310))
+
+- fix: leave focus in the parent page when an app in an unfocused iframe starts or navigates ([#17297](https://github.com/sveltejs/kit/pull/17297))
+
+- fix: don't warn about Storybook's Vite plugins that use `transformIndexHtml` ([#17373](https://github.com/sveltejs/kit/pull/17373))
+
 ## 3.0.1
 
 ### Patch Changes
