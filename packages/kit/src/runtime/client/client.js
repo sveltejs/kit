@@ -3238,7 +3238,6 @@ function _start_router() {
 				/** @type {EventTarget} */ (window.navigation).addEventListener(
 					'currententrychange',
 					() => {
-						// a later listener may have prevented the click
 						if (!event.defaultPrevented && location.href === url.href) finish_hash_navigation();
 					},
 					{ once: true }
