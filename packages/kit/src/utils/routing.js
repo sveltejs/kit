@@ -1,5 +1,5 @@
 /** @import { ParamMatcher, ParamValue } from '@sveltejs/kit/params' */
-import { BROWSER } from 'esm-env';
+import * as e from '../messages/shared-errors.js';
 import { escape_for_regexp } from './regex.js';
 
 const param_pattern = /^(\[)?(\.\.\.)?([\w-]+)(?:=([\w-]+))?(\])?$/;
@@ -14,6 +14,16 @@ const escape_sequence_pattern = /\[([ux])\+([^\]]+)\]/;
  */
 export function decode_escape_sequence(code) {
 	return String.fromCodePoint(...code.split('-').map((codepoint) => parseInt(codepoint, 16)));
+}
+
+/**
+ * Returns `true` if a part of a segment split by `parse_route_id` is static text rather than a
+ * param. Even indices are the text between brackets, and escape sequences are static too
+ * @param {string} content
+ * @param {number} i
+ */
+function is_literal(content, i) {
+	return i % 2 === 0 || content.startsWith('x+') || content.startsWith('u+');
 }
 
 /**
@@ -72,6 +82,7 @@ export function parse_route_id(id) {
 							}
 
 							const parts = segment.split(/\[(.+?)\](?!\])/);
+
 							const result = parts
 								.map((content, i) => {
 									if (i % 2) {
@@ -79,15 +90,9 @@ export function parse_route_id(id) {
 											return escape(decode_escape_sequence(content.slice(2)));
 										}
 
-										// We know the match cannot be null in the browser because manifest generation
-										// would have invoked this during build and failed if we hit an invalid
-										// param/matcher name with non-alphanumeric character.
+										// We know the match cannot be null because manifest generation checks
+										// each route ID with `validate_route_id_params` first
 										const match = /** @type {RegExpExecArray} */ (param_pattern.exec(content));
-										if (!BROWSER && !match) {
-											throw new Error(
-												`Invalid param: ${content}. Params and matcher names can only have underscores, hyphens, and alphanumeric characters.`
-											);
-										}
 
 										const [, is_optional, is_rest, name, matcher] = match;
 										// It's assumed that the following invalid route id cases are already checked
@@ -101,7 +106,26 @@ export function parse_route_id(id) {
 											rest: !!is_rest,
 											chained: is_rest ? i === 1 && parts[0] === '' : false
 										});
-										return is_rest ? '([^]*?)' : is_optional ? '([^/]*)?' : '([^/]+?)';
+										if (is_rest) return '([^]*?)';
+										if (is_optional) return '([^/]*)?';
+
+										// if this param is followed by a static separator and then another param,
+										// stop at the first occurrence of the separator. This is equivalent to
+										// the lazy match, but means each param can only match in one way
+										let j = i + 1;
+										let separator = '';
+										while (j < parts.length && is_literal(parts[j], j)) {
+											const part = parts[j];
+											separator +=
+												j % 2 ? escape(decode_escape_sequence(part.slice(2))) : escape(part);
+											j += 1;
+										}
+
+										if (separator && j < parts.length) {
+											return `([^/](?:(?!${separator})[^/])*?)`;
+										}
+
+										return '([^/]+?)';
 									}
 
 									return escape(content);
@@ -114,6 +138,29 @@ export function parse_route_id(id) {
 				);
 
 	return { pattern, params };
+}
+
+/**
+ * Returns the first param in a route ID whose name or matcher contains characters other than
+ * underscores, hyphens and alphanumeric characters, mirroring the segments `parse_route_id` parses
+ * @param {string} id
+ * @returns {string | undefined}
+ */
+export function validate_route_id_params(id) {
+	if (id === '/' || root_group_pattern.test(id)) return;
+
+	for (const segment of get_route_segments(id)) {
+		if (/^\[\.\.\.([\w-]+)(?:=([\w-]+))?\]$/.test(segment)) continue;
+		if (/^\[\[([\w-]+)(?:=([\w-]+))?\]\]$/.test(segment)) continue;
+		if (!segment) continue;
+
+		const parts = segment.split(/\[(.+?)\](?!\])/);
+		for (let i = 1; i < parts.length; i += 2) {
+			const content = parts[i];
+			if (content.startsWith('x+') || content.startsWith('u+')) continue;
+			if (!param_pattern.test(content)) return content;
+		}
+	}
 }
 
 /**
@@ -144,7 +191,7 @@ function run_matcher(matcher, value) {
 	const result = matcher['~standard'].validate(value);
 
 	if (result instanceof Promise) {
-		throw new Error('Async param matchers are not supported');
+		e.param_matcher_async();
 	}
 
 	if (result.issues) {
@@ -159,7 +206,7 @@ function run_matcher(matcher, value) {
 		typeof parsed !== 'boolean' &&
 		typeof parsed !== 'bigint'
 	) {
-		throw new Error('Param matcher must return a string, number, boolean, or bigint');
+		e.param_matcher_result_invalid();
 	}
 
 	return { success: true, value: parsed };
@@ -288,33 +335,36 @@ export const segment_pattern = new RegExp(
  * ); // `/blog/hello-world/something/else`
  * ```
  * @param {string} id
- * @param {Record<string, ParamValue | undefined>} params
+ * @param {Record<string, ParamValue | undefined>} [params]
  * @returns {string}
  */
 export function resolve_route(id, params) {
-	const segments = get_route_segments(id);
-	const has_id_trailing_slash = id != '/' && id.endsWith('/');
+	// Only the route portion should undergo group removal, parameter replacement and escape decoding.
+	const [route, suffix = ''] = id.split(/([?#].*)/s);
 
-	return (
+	const segments = get_route_segments(route);
+	const has_trailing_slash = route.endsWith('/');
+
+	const resolved =
 		'/' +
 		segments
 			.map((segment) =>
 				segment.replace(segment_pattern, (_, escape_type, escape_code, optional, rest, name) => {
 					if (escape_type) return encode_pathname_chars(decode_escape_sequence(escape_code));
 
+					if (!params) e.resolve_params_missing({ id });
+
 					const value = params[name];
 
 					if (value === undefined || value === '') {
 						if (optional) return '';
 						if (rest && value !== undefined) return '';
-						throw new Error(`Missing parameter '${name}' in route ${id}`);
+						e.route_param_missing({ name, id });
 					}
 
 					if (typeof value === 'string') {
 						if (value.startsWith('/') || value.endsWith('/')) {
-							throw new Error(
-								`Parameter '${name}' in route ${id} cannot start or end with a slash -- this would cause an invalid route like foo//bar`
-							);
+							e.route_param_slash({ name, id });
 						}
 
 						return value;
@@ -328,13 +378,13 @@ export function resolve_route(id, params) {
 						return String(value);
 					}
 
-					throw new Error('Parameter values must be a string, number, boolean, or bigint');
+					e.route_param_value_invalid({ name, id });
 				})
 			)
 			.filter(Boolean)
-			.join('/') +
-		(has_id_trailing_slash ? '/' : '')
-	);
+			.join('/');
+
+	return resolved + (has_trailing_slash && resolved !== '/' ? '/' : '') + suffix;
 }
 
 /**

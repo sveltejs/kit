@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { assert, expect, test, vi } from 'vitest';
-import create_manifest_data from './index.js';
+import { expect, test, vi } from 'vitest';
+import create_manifest_data, { get_slow_params_reason } from './index.js';
 import { sort_routes } from './sort.js';
 import { validate_config } from '../../config/index.js';
 
@@ -623,7 +623,7 @@ test('allows multiple slugs', () => {
 	expect(routes.filter((route) => route.endpoint).map(simplify_route)).toEqual([
 		{
 			id: '/[file].[ext]',
-			pattern: '/^/([^/]+?).([^/]+?)/?$/',
+			pattern: '/^/([^/](?:(?!.)[^/])*?).([^/]+?)/?$/',
 			endpoint: {
 				file: 'samples/multiple-slugs/[file].[ext]/+server.js',
 				page_options: {}
@@ -633,9 +633,78 @@ test('allows multiple slugs', () => {
 });
 
 test('fails if dynamic params are not separated', () => {
-	assert.throws(() => {
-		create('samples/invalid-params');
-	}, /Invalid route \/\[foo\]\[bar\] — parameters must be separated/);
+	expect(() => create('samples/invalid-params')).toThrowKitError('route_params_adjacent', {
+		contains: ['/[foo][bar]']
+	});
+});
+
+/**
+ * Creates a routes directory containing the given files, which are deleted afterwards
+ * @param {string[]} files
+ * @param {(dir: string) => void} fn
+ */
+function with_routes(files, fn) {
+	const dir = fs.mkdtempSync(path.join(cwd, 'tmp-'));
+
+	try {
+		for (const file of files) {
+			fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+			fs.writeFileSync(path.join(dir, file), '');
+		}
+
+		fn(path.relative(cwd, dir));
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+test.each(
+	/** @type {Array<[string, string, string[]]>} */ ([
+		['[X+3F]/+page.svelte', 'route_escape_uppercase', ['/[X+3F]']],
+		['[x+zz]/+page.svelte', 'route_escape_invalid', ['/[x+zz]']],
+		['[x+3f3]/+page.svelte', 'route_escape_hex_length', ['/[x+3f3]']],
+		['[u+3f]/+page.svelte', 'route_escape_unicode_length', ['/[u+3f]']],
+		['[foo/+page.svelte', 'route_unbalanced_brackets', ['/[foo']],
+		// the suggested name is computed from the route ID
+		['a#b/+page.svelte', 'route_hash_character', ['/a#b', '/a[x+23]b']],
+		[
+			'[...rest]/[[optional]]/+page.svelte',
+			'route_optional_after_rest',
+			['/[...rest]/[[optional]]']
+		],
+		['[[...rest]]/+page.svelte', 'route_optional_rest', ['/[[...rest]]']],
+		['[a.b]/+page.svelte', 'route_param_invalid', ['a.b', '/[a.b]']],
+		['+foo.svelte', 'route_file_reserved', ['DIR/+foo.svelte']],
+		['+foo.js', 'route_file_reserved', ['DIR/+foo.js']],
+		['+page@foo.js', 'route_named_layout_in_module', ['`@foo`', '+page@foo.js', 'DIR/+page@foo.js']]
+	])
+)('rejects invalid route syntax in %s with %s', (file, code, contains) => {
+	with_routes([file], (dir) => {
+		expect(() => create(dir)).toThrowKitError(code, {
+			contains: contains.map((part) => part.replaceAll('DIR', dir))
+		});
+	});
+});
+
+test('rejects server files with the hash router', () => {
+	with_routes(['+page.server.js'], (dir) => {
+		expect(() => create(dir, { router: { type: 'hash' } })).toThrowKitError(
+			'route_server_file_hash_router',
+			{ contains: [`${dir}/+page.server.js`] }
+		);
+	});
+});
+
+test('errors if no routes are found', () => {
+	with_routes(['README.md'], (dir) => {
+		expect(() => create(dir)).toThrowKitError('routes_not_found');
+	});
+});
+
+test('prevents route conflicts between params', () => {
+	expect(() => create('samples/conflicting-params')).toThrowKitError('route_conflict', {
+		contains: ['`/[slug1]` and `/[slug2]`']
+	});
 });
 
 test('ignores things that look like lockfiles', () => {
@@ -657,15 +726,71 @@ test('ignores things that look like lockfiles', () => {
 	]);
 });
 
-test('only suggests a + prefix for names valid with the file extension', () => {
-	const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+test('warns about routes with params that can be slow to match', () => {
+	const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
 	try {
-		create('samples/missing-prefix');
+		const { routes } = create('samples/slow-params');
 
-		const messages = spy.mock.calls.flat().join('\n');
-		expect(messages).toContain('Did you mean +page.svelte?');
-		expect(messages).not.toContain('+error.ts');
+		const warnings = spy.mock.calls.map((call) => call[0]);
+		expect(warnings).toHaveLength(3);
+		expect(warnings[0]).toContainKitDiagnostic('route_params_slow', {
+			contains: ['/[[a]]-[b]', '`[[a]]` is followed by another parameter in the same directory']
+		});
+		expect(warnings[1]).toContainKitDiagnostic('route_params_slow', {
+			contains: ['/rest/[...a]/x/[...b]', 'more than one rest parameter (`[...a]`, `[...b]`)']
+		});
+		expect(warnings[2]).toContainKitDiagnostic('route_params_slow', {
+			contains: ['/rest/[...a]/x/[...b]/y']
+		});
+
+		// the routes still work
+		expect(routes.map((route) => route.id)).toContain('/[[a]]-[b]');
+		expect(routes.map((route) => route.id)).toContain('/rest/[...a]/x/[...b]');
+	} finally {
+		spy.mockRestore();
+	}
+});
+
+test.each([
+	'/[a]',
+	'/[a]-[b]-[c].json',
+	'/[a]-[b]-[[c]]',
+	'/[a]-[...rest]',
+	'/prefix-[...rest]',
+	'/[[lang]]/[...rest]',
+	'/[[a]]/[[b]]/[c]',
+	'/[a][x+2d][b]'
+])('does not warn about %s', (id) => {
+	expect(get_slow_params_reason(id)).toBeUndefined();
+});
+
+test.each([
+	['/[[a]]-[b]', '`[[a]]` is followed by another parameter in the same directory'],
+	['/[...a]-[b]', '`[...a]` is followed by another parameter in the same directory'],
+	['/[a]-[[b]]-[c]', '`[[b]]` is followed by another parameter in the same directory'],
+	['/[...a]/x/[...b]', 'it has more than one rest parameter (`[...a]`, `[...b]`)'],
+	['/[...a]/[b]-[...c=matcher]', 'it has more than one rest parameter (`[...a]`, `[...c=matcher]`)']
+])('warns about %s', (id, reason) => {
+	expect(get_slow_params_reason(id)).toBe(reason);
+});
+
+test('only suggests a + prefix for names valid with the file extension', () => {
+	const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+	try {
+		const { nodes, routes } = create('samples/missing-prefix');
+
+		expect(spy).toHaveBeenCalledTimes(1);
+		expect(spy.mock.calls[0][0]).toContainKitDiagnostic('route_file_prefix_missing', {
+			contains: ['+page.svelte', path.join(cwd, 'samples/missing-prefix/page.svelte')]
+		});
+		expect(nodes.map(simplify_node)).toEqual([
+			default_layout,
+			default_error,
+			{ component: 'samples/missing-prefix/+page.svelte' }
+		]);
+		expect(routes[0].page).toEqual({ layouts: [0], errors: [1], leaf: 2 });
 	} finally {
 		spy.mockRestore();
 	}
@@ -898,16 +1023,16 @@ test('handles pages without .svelte file', () => {
 });
 
 test('errors on missing layout', () => {
-	assert.throws(
-		() => create('samples/named-layout-missing'),
-		/samples\/named-layout-missing\/\+page@missing.svelte references missing segment "missing"/
+	expect(() => create('samples/named-layout-missing')).toThrowKitError(
+		'route_layout_segment_missing',
+		{ contains: ['samples/named-layout-missing/+page@missing.svelte', '`missing`'] }
 	);
 });
 
 test('errors on invalid named layout reference', () => {
-	assert.throws(
-		() => create('samples/invalid-named-layout-reference'),
-		/Only Svelte files can reference named layouts. Remove '@' from \+page@.js \(at samples\/invalid-named-layout-reference\/x\/\+page@.js\)/
+	expect(() => create('samples/invalid-named-layout-reference')).toThrowKitError(
+		'route_named_layout_in_module',
+		{ contains: ['`@`', 'samples/invalid-named-layout-reference/x/+page@.js'] }
 	);
 });
 
@@ -929,46 +1054,30 @@ test('returns null params when file is missing', () => {
 });
 
 test('prevents route conflicts between groups', () => {
-	assert.throws(
-		() => create('samples/conflicting-groups'),
-		/The "\/\(x\)\/a" and "\/\(y\)\/a" routes conflict with each other/
-	);
+	expect(() => create('samples/conflicting-groups')).toThrowKitError('route_conflict', {
+		contains: ['`/(x)/a` and `/(y)/a`']
+	});
 });
 
-test('errors with multiple layouts on same directory', () => {
-	assert.throws(
-		() => create('samples/multiple-layouts'),
-		/^Multiple layout component files found in samples\/multiple-layouts\/ : \+layout\.svelte and \+layout@\.svelte/
-	);
-});
-
-test('errors with multiple pages on same directory', () => {
-	assert.throws(
-		() => create('samples/multiple-pages'),
-		/^Multiple page component files found in samples\/multiple-pages\/ : \+page\.svelte and \+page@\.svelte/
-	);
-});
-
-test('errors with both ts and js handlers for the same route', () => {
-	assert.throws(
-		() => create('samples/conflicting-ts-js-handlers-page'),
-		/^Multiple universal page module files found in samples\/conflicting-ts-js-handlers-page\/ : \+page\.js and \+page\.ts/
-	);
-
-	assert.throws(
-		() => create('samples/conflicting-ts-js-handlers-layout'),
-		/^Multiple server layout module files found in samples\/conflicting-ts-js-handlers-layout\/ : \+layout\.server\.js and \+layout\.server\.ts/
-	);
-
-	assert.throws(
-		() => create('samples/conflicting-ts-js-handlers-server'),
-		/^Multiple endpoint files found in samples\/conflicting-ts-js-handlers-server\/ : \+server\.js and \+server\.ts/
-	);
+test.each([
+	['multiple-layouts', 'layout component', '`+layout.svelte` and `+layout@.svelte`'],
+	['multiple-pages', 'page component', '`+page.svelte` and `+page@.svelte`'],
+	['conflicting-ts-js-handlers-page', 'universal page module', '`+page.js` and `+page.ts`'],
+	[
+		'conflicting-ts-js-handlers-layout',
+		'server layout module',
+		'`+layout.server.js` and `+layout.server.ts`'
+	],
+	['conflicting-ts-js-handlers-server', 'endpoint', '`+server.js` and `+server.ts`']
+])('errors on duplicate files in samples/%s', (sample, type, files) => {
+	expect(() => create(`samples/${sample}`)).toThrowKitError('route_duplicate_files', {
+		contains: [type, `samples/${sample}/`, files]
+	});
 });
 
 test('errors on prerenderable dual route', () => {
-	assert.throws(
-		() => create('samples/prerendered-dual-route'),
-		'Cannot prerender a route (/x) with both a `+page.svelte` and a `+server.js`'
+	expect(() => create('samples/prerendered-dual-route')).toThrowKitError(
+		'route_prerender_page_and_endpoint',
+		{ contains: ['(`/x`)'] }
 	);
 });

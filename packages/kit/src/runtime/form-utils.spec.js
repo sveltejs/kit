@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import * as devalue from 'devalue';
+import { Worker } from 'node:worker_threads';
 import {
 	BINARY_FORM_CONTENT_TYPE,
 	DELETE_KEY,
@@ -8,6 +9,8 @@ import {
 	deep_get,
 	deep_set,
 	deserialize_binary_form,
+	flatten_issues,
+	group_formdata,
 	parse_form_key,
 	serialize_binary_form,
 	split_path
@@ -48,12 +51,26 @@ describe('split_path', () => {
 
 	for (const input of bad) {
 		test(input, () => {
-			expect(() => split_path(input)).toThrowError(`Invalid field name ${input}`);
+			expect(() => split_path(input)).toThrowKitError('form_field_invalid_name', {
+				contains: [input]
+			});
 		});
 	}
 });
 
 describe('convert_formdata', () => {
+	test('duplicate single-value fields are diagnosed, while array fields still collect values', () => {
+		const data = new FormData();
+		data.append('name/form', 'first');
+		data.append('name/form', 'second');
+		expect(() => convert_formdata('form', data)).toThrowKitError('form_field_duplicate', {
+			contains: ['name', '2']
+		});
+		const array = new FormData();
+		array.append('name[]/form', 'first');
+		array.append('name[]/form', 'second');
+		expect(convert_formdata('form', array)).toEqual({ name: ['first', 'second'] });
+	});
 	test('normalizes type prefixes and array suffixes', () => {
 		expect(parse_form_key('form', 'n:items[]/form')).toEqual({
 			name: 'items',
@@ -87,7 +104,9 @@ describe('convert_formdata', () => {
 	});
 
 	test('rejects field names without the form id suffix', () => {
-		expect(() => parse_form_key('form', 'foo/other')).toThrow(/wasn't created with form.fields.as/);
+		expect(() => parse_form_key('form', 'foo/other')).toThrowKitError('form_field_unbound', {
+			contains: ['foo/other']
+		});
 	});
 
 	test('coerces typed values after normalizing field names', () => {
@@ -166,15 +185,80 @@ describe('convert_formdata', () => {
 		const data = new FormData();
 		data.append('foo/other/form', 'foo');
 
-		expect(() => convert_formdata('/this/form', data)).toThrow(
-			/wasn't created with form.fields.as/
-		);
+		expect(() => convert_formdata('/this/form', data)).toThrowKitError('form_field_unbound', {
+			contains: ['foo/other/form']
+		});
 	});
 
 	test.each(POLLUTION_ATTACKS)('prevents prototype pollution: %s', (attack) => {
 		const data = new FormData();
 		data.append(attack + '/form', 'bad');
-		expect(() => convert_formdata('form', data)).toThrow(/Invalid key "/);
+		expect(() => convert_formdata('form', data)).toThrowKitError('form_field_forbidden_key');
+	});
+
+	// a quadratic implementation takes many seconds to process this many fields. The conversion
+	// is synchronous, so it runs in a worker that can be terminated rather than blocking the suite
+	test('converts many fields in linear time', async () => {
+		const count = 20_000;
+
+		const worker = new Worker(
+			`
+			const { parentPort, workerData } = require('node:worker_threads');
+
+			import(workerData.url).then(({ convert_formdata }) => {
+				const data = new FormData();
+				for (let i = 0; i < workerData.count; i += 1) {
+					data.append('f' + i + '/form', String(i));
+					data.append('items[]/form', String(i));
+				}
+
+				parentPort.postMessage('ready');
+
+				const converted = convert_formdata('form', data);
+				parentPort.postMessage({
+					keys: Object.keys(converted).length,
+					last: converted['f' + (workerData.count - 1)],
+					items: converted.items.length
+				});
+			});
+			`,
+			{ eval: true, workerData: { url: new URL('./form-utils.js', import.meta.url).href, count } }
+		);
+
+		try {
+			const result = await new Promise((fulfil, reject) => {
+				/** @type {ReturnType<typeof setTimeout>} */
+				let timeout;
+
+				worker.on('error', reject);
+				worker.on('message', (message) => {
+					if (message === 'ready') {
+						timeout = setTimeout(() => reject(new Error('Conversion took longer than 1s')), 1000);
+					} else {
+						clearTimeout(timeout);
+						fulfil(message);
+					}
+				});
+			});
+
+			expect(result).toEqual({ keys: count + 1, last: String(count - 1), items: count });
+		} finally {
+			await worker.terminate();
+		}
+	});
+});
+
+describe('group_formdata', () => {
+	test('groups values by name, preserving order', () => {
+		const data = new FormData();
+		data.append('a', '1');
+		data.append('b', '2');
+		data.append('a', '3');
+
+		expect([...group_formdata(data)]).toEqual([
+			['a', ['1', '3']],
+			['b', ['2']]
+		]);
 	});
 });
 
@@ -349,6 +433,48 @@ describe('binary form serializer', () => {
 		expect(res.meta.validate_only).toBe(true);
 	});
 
+	test('combines small body chunks', async () => {
+		const contents = 'x'.repeat(40_000);
+		const { blob } = serialize_binary_form(
+			{ foo: 'bar', file: new File([contents], 'file.txt', { type: 'text/plain' }) },
+			{}
+		);
+		const bytes = new Uint8Array(await blob.arrayBuffer());
+
+		let i = 0;
+		const body = new ReadableStream({
+			pull(controller) {
+				if (i < bytes.length) {
+					controller.enqueue(bytes.slice(i, i + 1));
+					i++;
+				} else {
+					controller.close();
+				}
+			}
+		});
+
+		const res = await deserialize_binary_form(
+			new Request('http://test', {
+				method: 'POST',
+				body,
+				// @ts-expect-error
+				duplex: 'half',
+				headers: { 'Content-Type': BINARY_FORM_CONTENT_TYPE }
+			}),
+			''
+		);
+		expect(res.data.foo).toBe('bar');
+
+		/** @type {Uint8Array<ArrayBuffer>[]} */
+		const parts = [];
+		for await (const part of res.data.file.stream()) {
+			parts.push(part);
+		}
+
+		expect(parts.length).toBeLessThanOrEqual(4);
+		expect(await new Blob(parts).text()).toBe(contents);
+	});
+
 	test('does not preallocate large buffers for incomplete bodies', async () => {
 		const OriginalUint8Array = Uint8Array;
 		const header_bytes = 1 + 4 + 2;
@@ -501,6 +627,37 @@ describe('binary form serializer', () => {
 		);
 	});
 
+	test('rejects payload with File reference when file offset table is empty', async () => {
+		const file = {};
+		const payload = devalue.stringify([{ file }, {}], {
+			File: (value) => {
+				if (value === file) {
+					return ['f.txt', 'text/plain', 5, 0, 0];
+				}
+			}
+		});
+
+		// Build a raw request with file_offsets_length === 0
+		const data_buf = text_encoder.encode(payload);
+		const body = new Uint8Array(7 + data_buf.length);
+		const view = new DataView(body.buffer);
+		body[0] = 0;
+		view.setUint32(1, data_buf.length, true);
+		view.setUint16(5, 0, true); // file_offsets_length = 0
+		body.set(data_buf, 7);
+
+		const req = new Request('http://test', {
+			method: 'POST',
+			body,
+			headers: {
+				'Content-Type': BINARY_FORM_CONTENT_TYPE,
+				'Content-Length': body.length.toString()
+			}
+		});
+
+		await expect(deserialize_binary_form(req, '')).rejects.toThrow('invalid file metadata');
+	});
+
 	test.each([
 		{ name: 'negative size', size: -1, last_modified: 0, index: 0 },
 		{ name: 'fractional size', size: 0.5, last_modified: 0, index: 0 },
@@ -619,6 +776,7 @@ describe('binary form serializer', () => {
 				offset_buffer.fill(255);
 				offset_buffer.set(chunk, 10);
 				controller.enqueue(offset_buffer.subarray(10));
+				controller.close();
 			}
 		});
 
@@ -847,9 +1005,148 @@ describe('binary form serializer', () => {
 		expect(res.data.empty.size).toBe(0);
 		expect(await res.data.empty.text()).toBe('');
 	});
+
+	/** @param {Array<[string, string]>} entries */
+	function build_form_data_request(entries) {
+		const body = new FormData();
+		for (const [name, value] of entries) body.append(name, value);
+		return new Request('http://test', { method: 'POST', body });
+	}
+
+	test('accepts array indexes in any order', async () => {
+		const res = await deserialize_binary_form(
+			build_form_data_request([
+				['items[1].name/form', 'b'],
+				['items[0].name/form', 'a'],
+				['b:items[1].done/form', 'on']
+			]),
+			'form'
+		);
+		expect(res.data).toEqual({ items: [{ name: 'a' }, { name: 'b', done: true }] });
+	});
+
+	/** @param {Array<[string, string]>} entries */
+	const convert = (entries) => deserialize_binary_form(build_form_data_request(entries), 'form');
+
+	test('keeps gaps left by controls that submit nothing', async () => {
+		const { data } = await convert([
+			// only the second checkbox is checked, and only the third question is answered
+			['b:flags[1]/form', 'on'],
+			['answers[2]/form', 'c'],
+			['name/form', 'x']
+		]);
+
+		expect(data.flags).toHaveLength(2);
+		expect(0 in data.flags).toBe(false);
+		expect(data.flags[1]).toBe(true);
+		expect(Object.keys(data.answers)).toEqual(['2']);
+		expect(data.answers).toHaveLength(3);
+	});
+
+	test('allows up to 1000 gaps', async () => {
+		const { data } = await convert([['tags[1000]/form', 'x']]);
+		expect(data.tags).toHaveLength(1001);
+
+		const split = await convert([
+			['a[500]/form', 'x'],
+			['b[500]/form', 'x']
+		]);
+		expect(split.data.a).toHaveLength(501);
+		expect(split.data.b).toHaveLength(501);
+	});
+
+	test.each([
+		{ name: 'more gaps than allowed', entries: [['tags[1001]/form', 'x']] },
+		{ name: 'very large index', entries: [['items[99999999]/form', 'x']] },
+		{ name: 'largest array index', entries: [['items[4294967294]/form', 'x']] },
+		{ name: 'gaps in nested arrays', entries: [['list[600].tags[600]/form', 'x']] },
+		{
+			// each array is within the limit, but not both of them combined
+			name: 'gaps across arrays',
+			entries: [
+				['a[600]/form', 'x'],
+				['b[600]/form', 'x']
+			]
+		},
+		{
+			// other submitted values don't raise the limit
+			name: 'more gaps than allowed, alongside other values',
+			entries: [
+				...Array.from({ length: 2000 }, () => ['values[]/form', 'x']),
+				['tags[1001]/form', 'x']
+			]
+		}
+	])('rejects form data with too many gaps: $name', async ({ entries }) => {
+		await expect(convert(/** @type {Array<[string, string]>} */ (entries))).rejects.toThrow(
+			'form_field_too_many_gaps'
+		);
+	});
+
+	test('rejects many huge indexes without iterating over them', async () => {
+		/** @type {Array<[string, string]>} */
+		const entries = [];
+		for (let i = 0; i < 10_000; i += 1) entries.push([`a${i}[99999999]/form`, 'x']);
+
+		await expect(convert(entries)).rejects.toThrow('form_field_too_many_gaps');
+	}, 1000);
+
+	test.each(['tags[01]', 'items[4294967295]', 'items[99999999999999999999]'])(
+		'rejects non-canonical array indexes: %s',
+		async (name) => {
+			await expect(convert([[`${name}/form`, 'x']])).rejects.toThrow('form_field_invalid_name');
+		}
+	);
+
+	/** @param {any} data @param {any} [meta] */
+	const deserialize = (data, meta = {}) =>
+		deserialize_binary_form(build_raw_request(devalue.stringify([data, meta]), ''), '');
+
+	/** @param {number} length @param {number} index */
+	const sparse = (length, index) => Object.assign(new Array(length), { [index]: 'x' });
+
+	test('accepts sparse arrays in binary forms within the limit', async () => {
+		// very sparse arrays use devalue's compact encoding
+		const payload = devalue.stringify([{ flags: sparse(1000, 999) }, {}]);
+		expect(payload).toContain('[-7,');
+
+		const { data } = await deserialize({ flags: sparse(1001, 1000) });
+		expect(data.flags).toHaveLength(1001);
+		expect(Object.keys(data.flags)).toEqual(['1000']);
+
+		// mildly sparse arrays encode each gap as a hole
+		const holes = await deserialize({ flags: sparse(3, 2) });
+		expect(holes.data.flags).toHaveLength(3);
+		expect(Object.keys(holes.data.flags)).toEqual(['2']);
+	});
+
+	test.each([
+		{ name: 'very large length', data: { items: sparse(100_000_000, 99_999_999) }, meta: {} },
+		{ name: 'more gaps than allowed', data: { items: sparse(1002, 1001) }, meta: {} },
+		{
+			name: 'gaps across arrays',
+			data: { a: sparse(600, 0), b: sparse(600, 0) },
+			meta: {}
+		},
+		{
+			name: 'nested in a Map',
+			data: { a: new Map([['k', sparse(100_000_000, 0)]]) },
+			meta: {}
+		},
+		{ name: 'in metadata', data: {}, meta: { remote_refreshes: sparse(100_000_000, 0) } }
+	])('rejects binary forms with too many gaps: $name', async ({ data, meta }) => {
+		await expect(deserialize(data, meta)).rejects.toThrow('too many missing array indexes');
+	});
 });
 
 describe('deep_set', () => {
+	test('conflicting array and object paths reject without changing the existing value', () => {
+		const target = { items: {} };
+		expect(() => deep_set(target, ['items', '0'], 'value')).toThrowKitError(
+			'form_field_array_conflict',
+			{ contains: ['0'] }
+		);
+		expect(target).toEqual({ items: {} });
+	});
 	test('always creates own property', () => {
 		const target = {};
 
@@ -863,8 +1160,12 @@ describe('deep_set', () => {
 
 	test.each(POLLUTION_ATTACKS)('avoids prototype injection', (attack) => {
 		const target = {};
-		expect(() => deep_set(target, attack.split('.'), 'bad')).toThrow(/Invalid key/);
-		expect(() => deep_set(target, attack.split('.'), DELETE_KEY)).toThrow(/Invalid key/);
+		expect(() => deep_set(target, attack.split('.'), 'bad')).toThrowKitError(
+			'form_field_forbidden_key'
+		);
+		expect(() => deep_set(target, attack.split('.'), DELETE_KEY)).toThrowKitError(
+			'form_field_forbidden_key'
+		);
 	});
 
 	test.each([null, undefined])('creates nested object when intermediate value is %s', (value) => {
@@ -882,7 +1183,42 @@ describe('deep_set', () => {
 	});
 });
 
+describe('flatten_issues', () => {
+	test('reuses the result for the same issue array', () => {
+		const issues = [{ name: 'items[0]', path: ['items', 0], message: 'invalid', server: true }];
+		const flattened = flatten_issues(issues);
+
+		expect(flatten_issues(issues)).toBe(flattened);
+	});
+});
+
+describe('prototype property names', () => {
+	test('are treated like ordinary form field names', () => {
+		expect.soft(deep_get({}, ['toString'])).toBeUndefined();
+
+		const issue = { name: 'toString', path: ['toString'], message: 'invalid', server: true };
+		expect(flatten_issues([issue])).toEqual({ $: [issue], toString: [issue] });
+	});
+});
+
 describe('deep_get', () => {
+	test('tracks missing properties on reactive proxies', () => {
+		let tracked = false;
+		const object = new Proxy(
+			{},
+			{
+				has: () => (tracked = true),
+				getOwnPropertyDescriptor: () => {
+					tracked = true;
+					return undefined;
+				}
+			}
+		);
+
+		expect(deep_get(object, ['missing'])).toBeUndefined();
+		expect(tracked).toBe(true);
+	});
+
 	test('walks objects and arrays and stops at anything else', () => {
 		const object = { a: [{ b: 'hello' }] };
 		expect(deep_get(object, [])).toBe(object);
@@ -893,6 +1229,17 @@ describe('deep_get', () => {
 });
 
 describe('create_field_proxy', () => {
+	test.each(['hidden', 'submit', 'radio'])('%s inputs require a value in development', (type) => {
+		const proxy = create_field_proxy({
+			form_id: 'form',
+			get: () => ({}),
+			set: () => {},
+			get_issues: () => ({}),
+			get_touched: () => ({}),
+			get_dirty: () => ({})
+		});
+		expect(() => proxy.field.as(type)).toThrowKitError('form_input_missing_value');
+	});
 	test('image inputs use coordinate names and omit value properties', () => {
 		const proxy = create_field_proxy({
 			form_id: 'form',
@@ -1026,7 +1373,7 @@ describe('create_field_proxy', () => {
 		expect(edited.a.as('checkbox', true).checked).toBe(undefined);
 	});
 
-	test('enumerating fields warns once per call site, with a stack trace', () => {
+	test('enumerating fields warns once per call site without diagnostic factory frames in the key', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const proxy = create_field_proxy({
 			form_id: 'form',
@@ -1046,9 +1393,16 @@ describe('create_field_proxy', () => {
 		expect('a' in proxy).toBe(false);
 		expect(warn).toHaveBeenCalledTimes(2);
 
-		const [error] = warn.mock.calls[1];
-		expect(error.message).toMatch('`form.fields`');
-		expect(error.stack).toMatch('form-utils.spec.js');
+		// The same operation at a different user call site must not share the first key.
+		for (let i = 0; i < 2; i++) expect(Object.keys(proxy.a.b)).toEqual([]);
+		expect(warn).toHaveBeenCalledTimes(3);
+
+		expect(warn).toContainKitDiagnostic('form_fields_enumerated');
+		expect(warn.mock.calls[1]).toEqual([
+			expect.stringMatching(/^%c\[sveltekit\] form_fields_enumerated\n%c/),
+			'font-weight: bold',
+			'font-weight: normal'
+		]);
 		warn.mockRestore();
 	});
 });

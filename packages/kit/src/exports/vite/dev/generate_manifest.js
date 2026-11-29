@@ -6,6 +6,7 @@ import path from 'node:path';
 import { get_mime_lookup, get_runtime_base } from '../../../core/utils.js';
 import { from_fs, to_fs } from '../../../utils/vite.js';
 import { compact } from '../../../utils/array.js';
+import * as e from '../../../messages/build-errors.js';
 import { styleText } from 'node:util';
 
 // vite-specifc queries that we should skip handling for css urls
@@ -18,7 +19,7 @@ const vite_css_query_regex = /(?:\?|&)(?:raw|url|inline)(?:&|$)/;
  * @param {ValidatedConfig} svelte_config
  * @param {ManifestData} manifest_data
  * @param {string} root
- * @param {() => RemoteChunk[]} get_remotes
+ * @param {() => Map<string, RemoteChunk>} get_remotes
  * @returns {SSRManifest}
  */
 export function generate_manifest(
@@ -167,7 +168,7 @@ export function generate_manifest(
 		prerendered_routes: new Set(),
 		get remotes() {
 			return Object.fromEntries(
-				get_remotes().map((remote) => [
+				Array.from(get_remotes().values(), (remote) => [
 					remote.hash,
 					() => runner.import(remote.file).then((module) => ({ default: module }))
 				])
@@ -201,7 +202,7 @@ export function generate_manifest(
 			const module = await runner.import(url);
 
 			if (!module.params) {
-				throw new Error(`${manifest_data.params} does not export \`params\` from \`defineParams\``);
+				e.params_export_missing({ file: manifest_data.params });
 			}
 
 			return module.params;

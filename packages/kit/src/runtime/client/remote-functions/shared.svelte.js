@@ -2,11 +2,14 @@
 /** @import { RemoteQueryUpdate } from '$app/server' */
 /** @import { CacheEntry } from './cache.svelte.js' */
 import * as devalue from 'devalue';
+import { DEV } from 'esm-env';
 import { app, _goto, live_query_map, query_map, query_responses } from '../client.js';
+import { dev_fetch } from '../fetcher.js';
 import { HttpError, Redirect, HandledHttpError } from '@sveltejs/kit/internal';
 import { untrack } from 'svelte';
 import { create_remote_key, split_remote_key } from '../../shared.js';
 import { navigating, page, notify_version } from '#app/state/client';
+import * as e from '../../../messages/client-errors.js';
 
 /** Indicates a query function, as opposed to a query instance */
 export const QUERY_FUNCTION_ID = Symbol('sveltekit.query_function_id');
@@ -112,7 +115,7 @@ export function get_remote_request_headers() {
  * @param {Set<string> | null} [refreshes]
  */
 export async function remote_request(url, init, refreshes) {
-	const response = await fetch(url, init);
+	const response = await (DEV ? dev_fetch : fetch)(url, init);
 	const status = response.status;
 
 	// detect new deployments from the response header
@@ -266,9 +269,7 @@ export function categorize_updates(updates) {
 				refreshes.add(key);
 
 				if (override_keys.has(key)) {
-					throw new Error(
-						'Multiple overrides for the same query are not allowed in a single updates() invocation'
-					);
+					e.remote_updates_duplicate_override();
 				}
 
 				override_keys.add(key);
@@ -292,9 +293,7 @@ export function categorize_updates(updates) {
 			continue;
 		}
 
-		throw new Error(
-			'updates() expects a query or live query function, query resource, or query override'
-		);
+		e.remote_updates_invalid_argument();
 	}
 
 	return { overrides, refreshes };
