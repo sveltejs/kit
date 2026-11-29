@@ -1,5 +1,10 @@
 import { assert, describe, test } from 'vitest';
-import { create_function_as_string, find_deps, generate_placeholder } from './utils.js';
+import {
+	create_function_as_string,
+	find_deps,
+	generate_placeholder,
+	resolve_css_minify
+} from './utils.js';
 import { fix_css_urls } from '../../../utils/css.js';
 import { escape_for_interpolation } from '../../../utils/escape.js';
 
@@ -103,5 +108,28 @@ describe('find_deps', () => {
 		assert.deepEqual(stylesheets, ['d.css']);
 		assert.deepEqual(Array.from(stylesheet_map.get('_c.js')?.css ?? []), ['d.css']);
 		assert.isFalse(stylesheet_map.has('entry.js'));
+	});
+});
+
+describe('resolve_css_minify', () => {
+	test.each([
+		{ name: 'uses a user-set cssMinify', build: { cssMinify: 'esbuild' }, expected: 'esbuild' },
+		{
+			name: 'uses cssMinify: lightningcss',
+			build: { cssMinify: 'lightningcss' },
+			expected: 'lightningcss'
+		},
+		{ name: 'uses cssMinify: false', build: { cssMinify: false }, expected: false },
+		{
+			name: 'prefers cssMinify over minify',
+			build: { cssMinify: 'esbuild', minify: false },
+			expected: 'esbuild'
+		},
+		{ name: 'minifies when nothing is set', build: undefined, expected: true },
+		{ name: 'minifies when only unrelated build options are set', build: {}, expected: true },
+		{ name: 'follows minify: false', build: { minify: false }, expected: false },
+		{ name: 'follows minify: terser', build: { minify: 'terser' }, expected: true }
+	])('$name', ({ build, expected }) => {
+		assert.equal(resolve_css_minify(/** @type {any} */ (build)), expected);
 	});
 });

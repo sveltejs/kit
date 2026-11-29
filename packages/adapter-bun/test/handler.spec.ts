@@ -23,6 +23,18 @@ test('initializes SvelteKit with Bun environment variables and server-readable a
 	expect(read('missing.txt')).toBeNull();
 });
 
+test('serves static assets without involving SvelteKit', async () => {
+	const loaded = await load_handler();
+
+	const response = await loaded.handler(
+		new Request('http://localhost/static.txt'),
+		loaded.bun_server
+	);
+
+	expect(await response.text()).toBe('static');
+	expect(loaded.respond).not.toHaveBeenCalled();
+});
+
 test('normalizes the request origin from the Host header', async () => {
 	const loaded = await load_handler();
 	const original = new Request('http://127.0.0.1:3000/path?query=yes', {
@@ -46,7 +58,37 @@ test('uses paths.origin as the trusted request origin when configured', async ()
 	expect(loaded.respond.mock.calls[0][0].url).toBe('https://canonical.example/path');
 });
 
-test('derives the public origin from configured proxy headers', async () => {
+test('uses the ORIGIN environment variable as the request origin', async () => {
+	set_env('ORIGIN', 'http://192.168.1.10:3000/');
+	const loaded = await load_handler();
+
+	await loaded.handler(new Request('http://internal/path?query=yes'), loaded.bun_server);
+
+	expect(loaded.respond.mock.calls[0][0].url).toBe('http://192.168.1.10:3000/path?query=yes');
+});
+
+test.each(['https://env.example', '', 'not-a-url'])(
+	'ignores ORIGIN %j and warns when paths.origin is configured',
+	async (value) => {
+		const warn = spyOn(console, 'warn').mockImplementation(() => {});
+		set_env('ORIGIN', value);
+		const loaded = await load_handler({ origin: 'https://canonical.example' });
+
+		await loaded.handler(new Request('http://internal/path'), loaded.bun_server);
+
+		expect(loaded.respond.mock.calls[0][0].url).toBe('https://canonical.example/path');
+		expect(warn).toHaveBeenCalledWith(
+			'ORIGIN is ignored because the SvelteKit configuration `paths.origin` setting was set to https://canonical.example'
+		);
+	}
+);
+
+test.each([
+	['public.example', 'https://public.example:8443/path'],
+	['public.example:8443', 'https://public.example:8443/path'],
+	['public.example:9443', 'https://public.example:9443/path'],
+	['[::1]:8443', 'https://[::1]:8443/path']
+])('derives the public origin from configured proxy headers for host %s', async (host, url) => {
 	set_env('APP_PROTOCOL_HEADER', 'x-forwarded-proto');
 	set_env('APP_HOST_HEADER', 'x-forwarded-host');
 	set_env('APP_PORT_HEADER', 'x-forwarded-port');
@@ -54,14 +96,14 @@ test('derives the public origin from configured proxy headers', async () => {
 	const request = new Request('http://internal/path', {
 		headers: {
 			'x-forwarded-proto': 'https',
-			'x-forwarded-host': 'public.example',
+			'x-forwarded-host': host,
 			'x-forwarded-port': '8443'
 		}
 	});
 
 	await loaded.handler(request, loaded.bun_server);
 
-	expect(loaded.respond.mock.calls[0][0].url).toBe('https://public.example:8443/path');
+	expect(loaded.respond.mock.calls[0][0].url).toBe(url);
 });
 
 test.each([
@@ -206,8 +248,10 @@ async function load_handler({
 	}
 
 	mock_handoff({ server: new Server(), origin, env_prefix: envPrefix });
-	mock.module('../src/routes.js', () => ({
+	mock.module('../src/assets.js', () => ({
 		routes: {},
+		serve_static: (_request: Request, url: URL) =>
+			url.pathname === '/static.txt' ? new Response('static') : undefined,
 		server_assets: new Map([['asset.txt', asset]])
 	}));
 
