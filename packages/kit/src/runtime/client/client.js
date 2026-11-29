@@ -3233,7 +3233,8 @@ function _start_router() {
 
 			update_url(url);
 
-			// this runs if `hashchange` hasn't. It fixes a case where Firefox ignores empty hashes
+			// Firefox fires no `hashchange` when the hash goes from absent to empty,
+			// so record the entry as soon as the browser moves to it
 			// see https://github.com/sveltejs/kit/issues/17825
 			if (hash === '' && current_hash === undefined && 'navigation' in window) {
 				/** @type {EventTarget} */ (window.navigation).addEventListener(
