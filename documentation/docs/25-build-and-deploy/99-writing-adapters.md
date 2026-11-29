@@ -93,4 +93,5 @@ By default, `vite dev` renders requests in Node. If your platform's runtime can 
 
 - In the code that runs in that environment, import `server` from `@sveltejs/kit/adapter/dev`. It has the same API as the `server` that `builder.generateServerInstance` writes for production: call `await server.init({ env })` and `server.respond(request, { getClientAddress })`
 - Add a `dev.respond` function to your adapter that sends each request to that code and returns its response. SvelteKit calls it after serving static files, imported assets and the service worker, and logs the response as usual
+- Send every request that your platform should render to that code, including the ones under `/_app/remote`. SvelteKit sends its own requests there to find out what a remote module exports, and loads the module in Node instead if they don't arrive
 - Requests rendered this way are not checked against `adapter.supports`, so your adapter is responsible for reporting features its platform doesn't support
