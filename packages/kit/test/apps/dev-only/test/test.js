@@ -243,6 +243,15 @@ test.describe('Remote functions', () => {
 	});
 });
 
+test.describe('Vite DevTools', () => {
+	test.skip(({ javaScriptEnabled }) => !process.env.DEV || !javaScriptEnabled);
+
+	test('adds the in-page dock', async ({ page }) => {
+		await page.goto('/');
+		await expect(page.locator('devframes-dock-embedded')).toBeAttached();
+	});
+});
+
 test('adapters can render requests themselves', async ({ request }) => {
 	const response = await request.get('/adapter-respond');
 	expect(await response.text()).toBe('rendered by the adapter');
@@ -330,8 +339,9 @@ test.describe('@sveltejs/kit/adapter/server', () => {
 		await page.goto('/other-environment/remote');
 		await expect(page.locator('p')).toHaveText('other');
 
-		await page.locator('button').click();
-		await expect(page.locator('button')).toHaveText('1');
+		// the Vite DevTools dock adds buttons of its own
+		await page.locator('#increment').click();
+		await expect(page.locator('#increment')).toHaveText('1');
 	});
 
 	test('global fetch rejects relative URLs', async ({ request }) => {
