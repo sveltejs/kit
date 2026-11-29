@@ -1,6 +1,7 @@
 /** @import { IncomingHttpHeaders } from 'node:http' */
 import process from 'node:process';
 import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
+import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
 import {
 	server,
 	dir,
@@ -13,10 +14,20 @@ import {
 	prerendered_assets
 } from '#@sveltejs/adapter-node';
 import { env } from './env.js';
-import { parse_as_bytes } from './utils.js';
+import { parse_as_bytes, parse_origin } from './utils.js';
 import { create_file_map, serve_static } from './static.js';
 
 /** @import { Middleware } from './static.js' */
+
+const env_origin = env('ORIGIN', undefined);
+
+if (origin && env_origin !== undefined) {
+	console.warn(
+		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
+	);
+}
+
+const public_origin = origin || parse_origin(env_origin);
 
 const xff_depth = parseInt(env('XFF_DEPTH', '1'));
 const address_header = env('ADDRESS_HEADER', '').toLowerCase();
@@ -43,7 +54,7 @@ await server.init({
 const ssr = async (req, res) => {
 	/** @type {Request} */
 	let request;
-	let request_origin = origin;
+	let request_origin = public_origin;
 
 	if (!request_origin) {
 		try {
@@ -75,34 +86,12 @@ const ssr = async (req, res) => {
 		platform: { req },
 		getClientAddress: () => {
 			if (address_header) {
-				if (!(address_header in req.headers)) {
-					throw new Error(
-						`Address header was specified with ${
-							env_prefix + 'ADDRESS_HEADER'
-						}=${address_header} but is absent from request`
-					);
-				}
-
-				const value = /** @type {string} */ (req.headers[address_header]) || '';
-
-				if (address_header === 'x-forwarded-for') {
-					const addresses = value.split(',');
-
-					if (xff_depth < 1) {
-						throw new Error(`${env_prefix + 'XFF_DEPTH'} must be a positive integer`);
-					}
-
-					if (xff_depth > addresses.length) {
-						throw new Error(
-							`${env_prefix + 'XFF_DEPTH'} is ${xff_depth}, but only found ${
-								addresses.length
-							} addresses`
-						);
-					}
-					return addresses[addresses.length - xff_depth].trim();
-				}
-
-				return value;
+				return forwardedAddress({
+					header: address_header,
+					value: /** @type {string | undefined} */ (req.headers[address_header]),
+					depth: xff_depth,
+					envPrefix: env_prefix
+				});
 			}
 
 			return (
@@ -122,7 +111,7 @@ const ssr = async (req, res) => {
 	// that don't recognise it. See https://github.com/sveltejs/kit/issues/15790
 	// The header is set on the Node response rather than the `Response` object,
 	// whose headers may be immutable (e.g. when returned from `fetch`)
-	if (response.headers.get('content-type') === 'text/event-stream') {
+	if (response.headers.get('content-type')?.startsWith('text/event-stream')) {
 		res.setHeader('x-accel-buffering', 'no');
 	}
 
@@ -179,12 +168,36 @@ function get_origin(headers) {
 		);
 	}
 
-	return port ? `${protocol}://${host}:${port}` : `${protocol}://${host}`;
+	// the host keeps the port the browser sent; PORT_HEADER only fills in a missing one
+	return port && !/:\d*$/.test(host) ? `${protocol}://${host}:${port}` : `${protocol}://${host}`;
 }
 
 const serve = serve_static(
 	create_file_map({ dir, base, app_path, mime_types, assets, prerendered_assets })
 );
 
-/** @type {Middleware} */
-export const handler = (req, res, next) => serve(req, res, () => ssr(req, res, next));
+/**
+ * If anything throws or rejects while handling a request (serving a static or
+ * prerendered file, or rendering), log the error and respond with a 500 instead
+ * of letting it become an uncaught exception that takes down the whole process
+ * @type {Middleware}
+ */
+export const handler = async (req, res, next) => {
+	try {
+		await serve(req, res, () => ssr(req, res, next));
+	} catch (error) {
+		console.error(error);
+
+		if (res.headersSent) {
+			res.destroy();
+			return;
+		}
+
+		res.getHeaderNames().forEach((name) => res.removeHeader(name));
+
+		// set `content-length` explicitly: if the error came from a failed `writeHead`,
+		// Node.js may still hold on to the `content-length` it was given
+		const body = 'Internal Server Error';
+		res.writeHead(500, { 'content-type': 'text/plain', 'content-length': body.length }).end(body);
+	}
+};

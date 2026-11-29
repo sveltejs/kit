@@ -68,7 +68,7 @@ export function query(validate_or_fn, maybe_fn) {
 	const fn = maybe_fn ?? validate_or_fn;
 
 	/** @type {(arg?: any) => MaybePromise<Input>} */
-	const validate = create_validator(validate_or_fn, maybe_fn);
+	const validate = create_validator(validate_or_fn, maybe_fn, () => __);
 
 	/** @type {RemoteQueryInternals} */
 	const __ = {
@@ -155,7 +155,7 @@ function live(validate_or_fn, maybe_fn) {
 	const fn = maybe_fn ?? validate_or_fn;
 
 	/** @type {(arg?: any) => MaybePromise<Input>} */
-	const validate = create_validator(validate_or_fn, maybe_fn);
+	const validate = create_validator(validate_or_fn, maybe_fn, () => __);
 
 	/**
 	 * @param {any} event
@@ -247,7 +247,7 @@ function batch(validate_or_fn, maybe_fn) {
 	const fn = maybe_fn ?? validate_or_fn;
 
 	/** @type {(arg?: any) => MaybePromise<Input>} */
-	const validate = create_validator(validate_or_fn, maybe_fn);
+	const validate = create_validator(validate_or_fn, maybe_fn, () => __);
 
 	/**
 	 * Enqueues a single call into the current batch (creating one if necessary)
@@ -576,12 +576,16 @@ function create_live_query_resource(__, payload, event, state, get_generator) {
 			return get_promise().then(onfulfilled, onrejected);
 		},
 		[Symbol.asyncIterator]() {
-			const key = create_remote_key(__.id, payload);
-			const cache = (state.remote.live_iterators ??= new Map());
-			let cached = cache.get(key);
+			const iterators = (state.remote.live_iterators ??= new Map());
+			let cache = iterators.get(__);
+			if (!cache) {
+				cache = new Map();
+				iterators.set(__, cache);
+			}
+			let cached = cache.get(payload);
 			if (!cached) {
 				cached = create_shared_live_iterator(event.request.signal, get_generator);
-				cache.set(key, cached);
+				cache.set(payload, cached);
 			}
 			return cached.subscribe();
 		},

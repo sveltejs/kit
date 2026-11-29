@@ -439,6 +439,8 @@ export interface ServerMetadata {
 	routes: Map<string, ServerMetadataRoute>;
 	/** For each hashed remote file, a map of export name -> { type, dynamic }, where `dynamic` is `false` for non-dynamic prerender functions */
 	remotes: Map<string, Map<string, { type: RemoteInternals['type']; dynamic: boolean }>>;
+	/** Whether the universal hooks file exports `reroute` */
+	has_reroute: boolean;
 }
 
 export type SSRComponentLoader = () => Promise<Component>;
@@ -487,6 +489,8 @@ export interface SSRManifest {
 	 */
 	mime_types: Record<string, string>;
 	client: BuildData['client'];
+	/** Whether to add the Vite DevTools dock to pages, only set in dev */
+	vite_devtools?: boolean;
 	nodes: SSRNodeLoader[];
 	/**
 	 * hashed filename -> import to that file
@@ -613,10 +617,11 @@ export type BinaryFormMeta = {
 	validate_only?: boolean;
 };
 
-interface BaseRemoteInternals {
+export interface BaseRemoteInternals {
 	type: string;
 	id: string;
 	name: string;
+	file?: string;
 	dev_loc?: {
 		file: string;
 		line?: number;
@@ -744,6 +749,10 @@ export interface RequestState {
 	 */
 	rerouted_url: string | null;
 	/**
+	 * Headers set with `setHeaders`, keyed by their lowercase name. They are applied to the response once `resolve` returns.
+	 */
+	readonly headers: Record<string, string>;
+	/**
 	 * Allows us to prevent `event.fetch` from making infinitely looping internal requests.
 	 */
 	readonly depth: number;
@@ -787,18 +796,19 @@ export interface RequestState {
 			>
 		>;
 		/**
-		 * A per-request cache of shared live-query iterators, keyed by remote id
-		 * and stringified argument payload. Used so that multiple `for await`
+		 * A per-request cache of shared live-query iterators, keyed by query.live
+		 * internals and stringified argument payload. Used so that multiple `for await`
 		 * consumers of the same `query.live` call within one request multiplex a
 		 * single underlying user generator.
 		 */
-		live_iterators: null | Map<string, SharedIterator<any>>;
+		live_iterators: null | Map<RemoteQueryLiveInternals, Map<string, SharedIterator<any>>>;
 	};
 	readonly is_in_remote_function: boolean;
 	readonly is_in_remote_form_or_command: boolean;
 	readonly is_in_remote_query: boolean;
 	readonly is_in_remote_prerender: boolean;
 	readonly is_in_render: boolean;
+	readonly is_in_server_load: boolean;
 }
 
 export interface RequestStore {
