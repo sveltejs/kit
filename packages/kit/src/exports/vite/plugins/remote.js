@@ -136,8 +136,13 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 		perEnvironmentStartEndDuringDev: true,
 
 		buildStart() {
-			// avoid stale data when building with watch mode
-			if (this.meta.watchMode && this.environment.config.consumer === 'server') {
+			// avoid stale data when building with watch mode. not during dev, where each server
+			// environment starts when it is first used and would drop what the others have found
+			if (
+				this.meta.watchMode &&
+				this.environment.mode === 'build' &&
+				this.environment.config.consumer === 'server'
+			) {
 				remotes = [];
 				remote_original_by_hash.clear();
 				emitted_remote_hashes.clear();
