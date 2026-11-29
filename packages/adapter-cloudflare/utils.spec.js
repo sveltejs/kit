@@ -4,6 +4,8 @@ import path from 'node:path';
 import process from 'node:process';
 import { describe, test, vi, expect } from 'vitest';
 import {
+	needs_nodejs_als,
+	resolve_not_found_handling,
 	validate_worker_settings,
 	generate_redirects,
 	append_headers,
@@ -214,5 +216,31 @@ describe('sync_process_env', () => {
 		} finally {
 			fs.rmSync(env_dir, { recursive: true, force: true });
 		}
+	});
+});
+
+test.each([
+	{ date: '2026-01-01', flags: [], expected: true },
+	{ date: '2026-01-01', flags: ['nodejs_als'], expected: false },
+	{ date: '2026-01-01', flags: ['nodejs_compat'], expected: false },
+	{ date: '2026-08-04', flags: [], expected: false },
+	{ date: '2026-08-04', flags: ['no_nodejs_compat'], expected: true }
+])('adds nodejs_als only when $date with $flags lacks it', ({ date, flags, expected }) => {
+	expect(needs_nodejs_als(date, flags)).toBe(expected);
+});
+
+describe('not_found_handling', () => {
+	test.each([
+		{ name: 'serves the fallback page without a Worker', worker: false, expected: '404-page' },
+		{ name: 'leaves it to the Worker', worker: true, expected: undefined },
+		{
+			name: 'keeps the configured value',
+			worker: false,
+			configured: /** @type {const} */ ('404-page'),
+			expected: '404-page'
+		}
+	])('$name', ({ worker, configured, expected }) => {
+		const config = /** @type {any} */ ({ assets: { notFoundHandling: configured } });
+		expect(resolve_not_found_handling(config, worker)).toBe(expected);
 	});
 });

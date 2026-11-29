@@ -17,6 +17,8 @@ declare module '<sveltekit:generated>/manifest-data.js' {
 	export const data: import('types').DevManifestData;
 	/** Whether remote functions are enabled */
 	export const remote_functions: boolean;
+	/** Whether SvelteKit adds the Vite DevTools dock to the pages it renders */
+	export const vite_devtools: boolean;
 }
 
 declare module '<sveltekit:generated>/env/config.js' {

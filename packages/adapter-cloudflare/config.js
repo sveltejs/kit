@@ -3,11 +3,14 @@
 /** @import { Connect, Plugin, ResolvedConfig } from 'vite' */
 /** @import { PluginOptions } from './index.js' */
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
-import { is_dev_or_build, validate_entrypoint } from './utils.js';
+import MagicString from 'magic-string';
+import { is_dev, is_dev_or_build, needs_nodejs_als, validate_entrypoint } from './utils.js';
 
 const worker_entry = fileURLToPath(new URL('./files/worker.js', import.meta.url));
 
@@ -36,33 +39,44 @@ const useful_cloudflare_plugins = new Set([
 	// alias Node.js builtins to the polyfills workerd uses and leave the rest as imports
 	'vite-plugin-cloudflare:nodejs-als',
 	'vite-plugin-cloudflare:nodejs-compat',
-	'vite-plugin-cloudflare:nodejs-compat-warnings'
+	'vite-plugin-cloudflare:nodejs-compat-warnings',
+	// turns `.wasm?init` imports into `.wasm` imports
+	'vite-plugin-cloudflare:wasm-helper'
 ]);
 
-const useful_cloudflare_build_plugins = new Set([
-	'vite-plugin-cloudflare:wasm-helper',
-	'vite-plugin-cloudflare:additional-modules'
-]);
+/** @type {NonNullable<Plugin['apply']>} */
+const is_preview = (_config, env) => env.isPreview === true;
 
 /**
  * @typedef {{
  *   set_config: (config: CloudflareConfig) => void;
  *   set_forward: (forward: Forward | undefined) => void;
- *   scan_entries?: string[];
+ *   server_entries?: string[];
+ *   worker?: boolean;
  *   plugin_options?: PluginOptions;
  * }} ConfigHooks
  */
 
 /**
- * @param {ConfigHooks} hooks
+ * Applies the Worker environment config that `@cloudflare/vite-plugin` generates so that the
+ * server output suits workerd, runs SvelteKit in workerd during dev and runs the built
+ * Worker in workerd during preview
+ * @param {ConfigHooks} hooks `server_entries` are the paths, without the file extension, to the
+ * hooks and instrumentation files, which Vite scans for dependencies along with the route files.
+ * `worker` is whether a Worker is deployed
  * @returns {Plugin[]}
  */
 export function plugin_config(hooks) {
+	const { server_entries = [], worker = true } = hooks;
+
+	/** @type {string[]} the files Vite scans for the app's dependencies, known once the config hooks have run */
+	const scan_entries = [];
+
 	const cloudflare_plugins = cloudflare({
 		...hooks.plugin_options,
 		viteEnvironment: { name: 'ssr' },
 		config(config) {
-			validate_entrypoint(config.worker.entrypoint);
+			validate_entrypoint(config.worker.entrypoint, worker);
 
 			if (config.worker.assets?.basePath !== undefined) {
 				// the adapter already writes assets under `paths.base`, so Cloudflare stripping
@@ -93,17 +107,21 @@ export function plugin_config(hooks) {
 	}
 
 	return [
-		...cloudflare_plugins.map(
-			(plugin) =>
-				/** @satisfies {Plugin} */ ({
-					...plugin,
-					apply: (_config, env) =>
-						env.isPreview === true ||
-						useful_cloudflare_plugins.has(plugin.name) ||
-						(env.command === 'build' && useful_cloudflare_build_plugins.has(plugin.name))
-				})
+		...cloudflare_plugins.flatMap(
+			/** @returns {Plugin[]} */ (plugin) => {
+				if (useful_cloudflare_plugins.has(plugin.name)) {
+					return [{ ...plugin, apply: undefined }];
+				}
+
+				if (plugin.name === 'vite-plugin-cloudflare:additional-modules') {
+					return [{ ...only_wasm_modules(plugin), apply: 'build' }];
+				}
+
+				// the rest are only needed to run the built Worker in workerd during preview
+				return [{ ...plugin, apply: is_preview }];
+			}
 		),
-		...plugin_worker_dev(hooks.set_forward, hooks.plugin_options, hooks.scan_entries),
+		...plugin_worker_dev(hooks.set_forward, hooks.plugin_options, scan_entries),
 		{
 			name: 'vite-plugin-sveltekit-adapter-cloudflare-environment',
 			apply: is_dev_or_build,
@@ -124,7 +142,8 @@ export function plugin_config(hooks) {
 							define: cloudflare_ssr.define,
 							resolve: {
 								noExternal: cloudflare_ssr.resolve?.noExternal,
-								// `browser` would resolve `esm-env` to `BROWSER = true` and similar
+								// `browser` is a legacy condition Cloudflare can't remove yet
+								// but has recommended us to remove it ourselves
 								conditions: cloudflare_ssr.resolve?.conditions?.filter(
 									(condition) => condition !== 'browser'
 								),
@@ -135,20 +154,8 @@ export function plugin_config(hooks) {
 							},
 							optimizeDeps: {
 								...cloudflare_ssr.optimizeDeps,
-								// the plugin's entry is our stand-in entrypoint, so we scan the app instead.
-								// Otherwise, dependencies found during the first request reload the module
-								// graph and fail that request
-								entries: hooks.scan_entries,
-								include: [
-									...(cloudflare_ssr.optimizeDeps?.include ?? []),
-									'@sveltejs/kit > cookie',
-									'@sveltejs/kit > devalue',
-									'@sveltejs/kit > esm-env'
-								],
-								rolldownOptions: {
-									...cloudflare_ssr.optimizeDeps?.rolldownOptions,
-									plugins: [cloudflare_ssr.optimizeDeps?.rolldownOptions?.plugins, scan_kit_modules]
-								}
+								// avoid optimising the plugin's entry, which is our stand-in entrypoint
+								entries: undefined
 							},
 							build: {
 								target: cloudflare_ssr.build?.target,
@@ -165,6 +172,39 @@ export function plugin_config(hooks) {
 		{
 			name: 'vite-plugin-sveltekit-adapter-cloudflare-config',
 			apply: is_dev_or_build,
+			config: {
+				// runs after SvelteKit has configured the client's dependency optimisation
+				order: 'post',
+				handler(config) {
+					const { entries = [], exclude = [] } = config.optimizeDeps ?? {};
+
+					// Prebundle dependencies before the first request, otherwise
+					// a dependency found while handling a request reloads the
+					// module graph and can fail that request
+					scan_entries.length = 0;
+					scan_entries.push(
+						// Follow the route entries SvelteKit already specifies but
+						// drop the `!` pattern that excludes `+server` and `+page.server`
+						...[entries].flat().filter((entry) => !entry.startsWith('!')),
+						...server_entries.map((file) => `${file}.{js,ts}`)
+					);
+
+					return {
+						environments: {
+							ssr: {
+								optimizeDeps: {
+									entries: scan_entries,
+									include: ['@sveltejs/kit > devalue', '@sveltejs/kit > esm-env'],
+									exclude,
+									rolldownOptions: {
+										plugins: [scan_kit_modules]
+									}
+								}
+							}
+						}
+					};
+				}
+			},
 			configEnvironment: {
 				order: 'post',
 				handler(name, config) {
@@ -186,7 +226,78 @@ export function plugin_config(hooks) {
 }
 
 /**
- * adds the assets binding and compatibility flags the worker needs, and points it at entrypoint
+ * Leaves `.wasm` imports for workerd to import. The plugin also handles `.txt`, `.html`,
+ * `.sql` and `.bin` imports, which we leave to Vite
+ * @param {Plugin} plugin the `vite-plugin-cloudflare:additional-modules` plugin
+ * @returns {Plugin}
+ */
+function only_wasm_modules(plugin) {
+	const resolve_id = /** @type {Extract<Plugin['resolveId'], { handler: unknown }>} */ (
+		plugin.resolveId
+	);
+
+	const wasm = /\.wasm(\?module)?$/;
+	/** @type {Map<string, string>} the module references we created and the files they point to */
+	const references = new Map();
+
+	return {
+		...plugin,
+		resolveId: {
+			filter: { id: [wasm, /^#/] },
+			async handler(source, importer, options) {
+				const resolved = await this.resolve(source, importer, options);
+				// it also handles `.txt`, `.html`, `.sql` and `.bin` imports, which we leave to vite
+				if (!resolved || !wasm.test(resolved.id)) return resolved;
+
+				const result = await resolve_id.handler.call(this, source, importer, options);
+				if (result && typeof result === 'object') {
+					references.set(result.id, resolved.id.replace(wasm, '.wasm'));
+				}
+				return result;
+			}
+		},
+		// the plugin's own hook reads and emits any file named by text shaped like a
+		// reference, so we only rewrite the exact references we created
+		renderChunk: {
+			filter: { code: { include: '__CLOUDFLARE_MODULE__' } },
+			async handler(code, chunk) {
+				/** @type {MagicString | undefined} */
+				let s;
+
+				for (const [id, file] of references) {
+					let index = code.indexOf(id);
+					if (index === -1) continue;
+
+					const file_name = this.getFileName(
+						this.emitFile({
+							type: 'asset',
+							name: path.basename(file),
+							originalFileName: file,
+							source: await fs.promises.readFile(file)
+						})
+					);
+					const relative = path.posix.relative(path.posix.dirname(chunk.fileName), file_name);
+					const import_path = relative.startsWith('.') ? relative : `./${relative}`;
+
+					s ??= new MagicString(code);
+					for (; index !== -1; index = code.indexOf(id, index + id.length)) {
+						s.update(index, index + id.length, import_path);
+					}
+				}
+
+				if (!s) return;
+
+				return {
+					code: s.toString(),
+					map: this.environment.config.build.sourcemap ? s.generateMap({ hires: 'boundary' }) : null
+				};
+			}
+		}
+	};
+}
+
+/**
+ * adds the assets binding and compatibility flag the worker needs, and points it at entrypoint
  * @param {CloudflareConfig} config
  * @param {string | undefined} entrypoint
  * @returns {CloudflareConfig}
@@ -197,13 +308,18 @@ function customize(config, entrypoint) {
 		env.ASSETS = { type: 'assets' };
 	}
 
+	const compatibility_flags = [...(config.worker.compatibilityFlags ?? [])];
+	// Svelte and SvelteKit use `node:async_hooks`
+	if (needs_nodejs_als(config.worker.compatibilityDate, compatibility_flags)) {
+		compatibility_flags.push('nodejs_als');
+	}
+
 	return {
 		...config,
 		worker: {
 			...config.worker,
 			entrypoint,
-			// Svelte and SvelteKit use `node:async_hooks`
-			compatibilityFlags: [...new Set([...(config.worker.compatibilityFlags ?? []), 'nodejs_als'])],
+			compatibilityFlags: compatibility_flags,
 			env
 		}
 	};
@@ -218,7 +334,7 @@ function customize(config, entrypoint) {
  * hands it with @sveltejs/kit/adapter/dev
  * @param {(forward: Forward | undefined) => void} set_forward
  * @param {PluginOptions} [plugin_options]
- * @param {string[]} [scan_entries] the files Vite scans for the app's dependencies
+ * @param {string[]} [scan_entries] the files Vite scans for the app's dependencies, known once the config hooks have run
  * @returns {Plugin[]}
  */
 function plugin_worker_dev(set_forward, plugin_options = {}, scan_entries = []) {
@@ -244,6 +360,10 @@ function plugin_worker_dev(set_forward, plugin_options = {}, scan_entries = []) 
 					return config_resolved.call(this, with_copied_environments(config));
 				}
 			});
+		}
+
+		if (plugin.name === 'vite-plugin-cloudflare:additional-modules') {
+			return only_in_dev(only_wasm_modules(plugin));
 		}
 
 		if (plugin.name !== 'vite-plugin-cloudflare:dev') return gated;
@@ -288,7 +408,7 @@ function plugin_worker_dev(set_forward, plugin_options = {}, scan_entries = []) 
 		...dev_plugins,
 		{
 			name: 'vite-plugin-sveltekit-adapter-cloudflare-worker-dev',
-			apply: (_config, env) => env.command === 'serve' && !env.isPreview,
+			apply: is_dev,
 			configEnvironment: {
 				order: 'post',
 				handler(name, config) {
@@ -306,7 +426,6 @@ function plugin_worker_dev(set_forward, plugin_options = {}, scan_entries = []) 
 					];
 					config.optimizeDeps.include = [
 						...(config.optimizeDeps.include ?? []),
-						'@sveltejs/kit > cookie',
 						'@sveltejs/kit > devalue',
 						'@sveltejs/kit > esm-env'
 					];
@@ -365,10 +484,7 @@ function with_copied_environments(config) {
  * @returns {Plugin}
  */
 function only_in_dev(plugin) {
-	return {
-		...plugin,
-		apply: (_config, env) => env.command === 'serve' && !env.isPreview
-	};
+	return { ...plugin, apply: is_dev };
 }
 
 /**

@@ -13,7 +13,9 @@ import {
 } from '@cloudflare/build-output-utils';
 import { plugin_config } from './config.js';
 import { plugin_workers_stub } from './platform.js';
+import { plugin_wasm, restore_wasm_imports } from './wasm.js';
 import {
+	resolve_not_found_handling,
 	validate_worker_settings,
 	generate_redirects,
 	append_headers,
@@ -23,8 +25,14 @@ import {
 
 const files = fileURLToPath(new URL('./files', import.meta.url));
 
+/** @type {{ name: string, version: string }} */
+const { name, version } = JSON.parse(
+	fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+);
+
 /** @type {typeof import('./index.js').default} */
 export default function (options = {}) {
+	const worker = options.worker ?? true;
 	// Add a random query so we can reliably string-replace the stub
 	const stub_import =
 		import.meta.resolve('./src/virtual-cloudflare-workers.js') + '?' + crypto.randomUUID();
@@ -71,7 +79,8 @@ export default function (options = {}) {
 
 			validate_worker_settings();
 
-			const { worker } = cloudflare_config;
+			const worker_config = cloudflare_config.worker;
+			const not_found_handling = resolve_not_found_handling(worker_config, worker);
 			const root = vite_config.root;
 
 			await cleanBuildOutputDir(root);
@@ -79,63 +88,59 @@ export default function (options = {}) {
 			const assets = getWorkerAssetsDir(root);
 			fs.mkdirSync(assets, { recursive: true });
 
-			const worker_dir = getWorkerBundleDir(root);
-			const worker_dest = `${worker_dir}/index.js`;
-			const server_dir = `${worker_dir}/server`;
-			builder.writeServer(server_dir);
-			replace_stub(server_dir, stub_import);
-
 			// client assets and prerendered pages
 			const assets_dest = `${assets}${builder.config.paths.base}`;
 			fs.mkdirSync(assets_dest, { recursive: true });
-			if (worker.assets?.notFoundHandling === '404-page') {
-				// generate plaintext 404.html first which can then be overridden by prerendering, if the user defined such a page.
-				// This file is served when a request fails to match an asset.
-				const fallback = path.join(assets_dest, '404.html');
-				if (options.fallback === 'spa') {
-					await builder.generateFallback(fallback);
-				} else {
-					fs.writeFileSync(fallback, 'Not Found');
-				}
+
+			// If no Worker script is present or the Worker fetches an asset,
+			// this file is served when a request fails to match an asset.
+			if (not_found_handling === '404-page') {
+				// generate 404.html first which can then be overridden by prerendering, if the user defined such a page.
+				await builder.generateFallback(path.join(assets, '404.html'));
 			}
 			builder.writeClient(assets_dest);
+			restore_wasm_imports(`${assets}/${builder.getAppPath()}/immutable/assets`);
 			builder.writePrerendered(assets_dest);
-			if (worker.assets?.notFoundHandling === 'single-page-application') {
-				await builder.generateFallback(path.join(assets_dest, 'index.html'));
+			if (not_found_handling === 'single-page-application') {
+				// this is served with a 200 OK
+				await builder.generateFallback(path.join(assets, 'index.html'));
 			}
 
-			// worker
-			const worker_dest_dir = path.dirname(worker_dest);
-			builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
-			builder.copy(`${files}/worker.js`, worker_dest, {
-				replace: {
-					// the paths might be Windows paths, so we need to convert them to POSIX paths
-					// or else the backslashes will be interpreted as escape characters and create
-					// an incorrect import path. We also need to ensure the relative imports start
-					// with ./ so that they aren't resolved as package imports
-					SERVER: `./${posixify(path.relative(worker_dest_dir, worker_dir))}/server.js`,
-					BASE_PATH: JSON.stringify(builder.config.paths.base),
-					APP_PATH: JSON.stringify(builder.getAppPath()),
-					MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
-					PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
-					ASSETS_BINDING: get_assets_binding(worker)
-				}
-			});
-			if (builder.hasServerInstrumentationFile()) {
-				const initializer = builder.createInstrumentationInitializer({
-					outputDirectory: worker_dest_dir,
-					serverDirectory: server_dir,
-					environment: `import { env } from 'cloudflare:workers';\nexport default env;\n`
-				});
-				builder.instrument({
-					entrypoint: worker_dest,
-					instrumentation: `${server_dir}/instrumentation.server.js`,
-					initializer,
-					module: {
-						generateText: ({ instrumentation, start, initializer }) =>
-							`import './${initializer}';\nimport './${instrumentation}';\nexport { default } from './${start}';\n`
+			if (worker) {
+				const worker_dir = getWorkerBundleDir(root);
+				const worker_dest = `${worker_dir}/index.js`;
+				const server_dir = `${worker_dir}/server`;
+				builder.writeServer(server_dir);
+				replace_stub(server_dir, stub_import);
+				restore_wasm_imports(server_dir);
+
+				builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
+				builder.copy(`${files}/worker.js`, worker_dest, {
+					replace: {
+						SERVER: './server.js',
+						BASE_PATH: JSON.stringify(builder.config.paths.base),
+						APP_PATH: JSON.stringify(builder.getAppPath()),
+						MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
+						PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
+						ASSETS_BINDING: get_assets_binding(worker_config)
 					}
 				});
+				if (builder.hasServerInstrumentationFile()) {
+					const initializer = builder.createInstrumentationInitializer({
+						outputDirectory: worker_dir,
+						serverDirectory: server_dir,
+						environment: `import { env } from 'cloudflare:workers';\nexport default env;\n`
+					});
+					builder.instrument({
+						entrypoint: worker_dest,
+						instrumentation: `${server_dir}/instrumentation.server.js`,
+						initializer,
+						module: {
+							generateText: ({ instrumentation, start, initializer }) =>
+								`import './${initializer}';\nimport './${instrumentation}';\nexport { default } from './${start}';\n`
+						}
+					});
+				}
 			}
 
 			// _headers
@@ -159,23 +164,42 @@ export default function (options = {}) {
 				fs.writeFileSync(redirects_dest, prerendered_redirects, { flag: 'a' });
 			}
 
+			/** @type {typeof worker_config} */
+			const output_config = {
+				...worker_config,
+				assets: { ...worker_config.assets, notFoundHandling: not_found_handling }
+			};
+			if (!worker) {
+				// an assets binding is rejected when there is no Worker to use it
+				output_config.env = Object.fromEntries(
+					Object.entries(worker_config.env ?? {}).filter(([, binding]) => binding.type !== 'assets')
+				);
+			}
+
 			await writeWorkerConfig({
 				root,
-				config: worker,
-				manifest: {
-					type: 'partial',
-					mainModule: path.basename(worker_dest),
-					modules: {}
-				}
+				config: output_config,
+				// without a manifest, only the assets are deployed
+				manifest: worker
+					? {
+							type: 'partial',
+							mainModule: 'index.js',
+							modules: get_wasm_modules(getWorkerBundleDir(root))
+						}
+					: undefined
 			});
-			await writeRootConfig(
+			await writeRootConfig({
 				root,
-				{
+				settings: {
 					accountId: cloudflare_config.accountId,
 					complianceRegion: cloudflare_config.complianceRegion
 				},
-				{ isPreview: process.env.CLOUDFLARE_PREVIEW_BUILD === 'true', mode: vite_config.mode }
-			);
+				buildContext: {
+					isPreview: process.env.CLOUDFLARE_PREVIEW_BUILD === 'true',
+					mode: vite_config.mode
+				},
+				producer: { name, version }
+			});
 		},
 		supports: {
 			read: () => true,
@@ -189,7 +213,7 @@ export default function (options = {}) {
 		vite: ({ config }) => {
 			if (config.paths.assets) {
 				throw new Error(
-					'@sveltejs/adapter-cloudflare does not support paths.assets. Remove paths.assets from your SvelteKit configuration.'
+					'@sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.'
 				);
 			}
 
@@ -205,9 +229,15 @@ export default function (options = {}) {
 					...plugin_config({
 						set_config: (config) => (cloudflare_config = config),
 						set_forward: (value) => (forward = value),
-						scan_entries: get_scan_entries(config.files),
+						server_entries: [
+							config.files.hooks.server,
+							config.files.hooks.universal,
+							`${config.files.src}/instrumentation.server`
+						].map(posixify),
+						worker,
 						plugin_options
 					}),
+					...plugin_wasm(),
 					{
 						name: 'vite-plugin-sveltekit-adapter-cloudflare-env',
 						apply: is_dev_or_build,
@@ -232,20 +262,6 @@ export default function (options = {}) {
 			};
 		}
 	};
-}
-
-/**
- * The files that import the app's server dependencies, so that Vite can find them before the first request
- * @param {{ src: string; routes: string; params: string; hooks: { server: string; universal: string } }} files
- * @returns {string[]}
- */
-function get_scan_entries(files) {
-	const directories = new Set([files.src, files.routes, files.params].map(posixify));
-	return [
-		...Array.from(directories, (directory) => `${directory}/**/*.{js,ts,svelte}`),
-		`${posixify(files.hooks.server)}.{js,ts}`,
-		`${posixify(files.hooks.universal)}.{js,ts}`
-	];
 }
 
 /**
@@ -276,6 +292,23 @@ function generate_headers(app_dir, content = '') {
 function get_assets_binding(worker) {
 	const binding = Object.entries(worker.env ?? {}).find(([, value]) => value.type === 'assets');
 	return binding?.[0] ?? 'ASSETS';
+}
+
+/**
+ * Finds the `.wasm` files in the Worker's bundle, which the build output has to list
+ * because only JavaScript modules and source maps are found automatically
+ * @param {string} directory
+ * @returns {Record<string, { type: 'wasm' }>}
+ */
+function get_wasm_modules(directory) {
+	/** @type {Record<string, { type: 'wasm' }>} */
+	const modules = {};
+
+	for (const file of fs.readdirSync(directory, { recursive: true, encoding: 'utf8' })) {
+		if (file.endsWith('.wasm')) modules[posixify(file)] = { type: 'wasm' };
+	}
+
+	return modules;
 }
 
 /** @param {string} str */

@@ -14,15 +14,11 @@ minimumReleaseAgeExclude:
   - vite-imagetools
   - imagetools-core
   # TODO: remove once these are older than minimumReleaseAge
-  - '@cloudflare/vite-plugin@2.0.0-beta.v.13'
-  - '@cloudflare/build-output-utils@0.9.11'
-  - '@cloudflare/config@0.31.0'
-  - '@cloudflare/runtime-types@0.1.24'
-  - 'miniflare@5.20261109.0-beta'
-  # Renovate security update: sharp@0.35.5
-  - sharp@0.35.5
-  # Renovate security update: vite@8.3.3
-  - vite@8.3.3
+  - '@cloudflare/vite-plugin@2.0.0-rc.7'
+  - '@cloudflare/build-output-utils@1.0.0-rc.6'
+  - '@cloudflare/config@1.0.0-rc.5'
+  - '@cloudflare/runtime-types@0.1.36'
+  - 'miniflare@5.20261127.1-beta'
 blockExoticSubdeps: true
 linkWorkspacePackages: true
 shellEmulator: true
@@ -61,10 +57,9 @@ catalog:
   '@changesets/changelog-github': 1.0.1
   '@fontsource/libre-barcode-128-text': ^5.3.0
   '@opentelemetry/api': ^1.10.0
-  '@opentelemetry/sdk-node': ^0.300.0
+  '@opentelemetry/sdk-node': ^0.301.0
   '@opentelemetry/sdk-trace': ^3.0.0
   '@playwright/test': ^1.62.1
-  '@polka/url': ^1.0.0-next.29
   '@standard-schema/spec': ^1.1.0
   '@sveltejs/eslint-config': ^10.0.4
   '@sveltejs/vite-plugin-svelte': ^7.3.0
@@ -75,7 +70,7 @@ catalog:
   prettier: ^3.9.6
   prettier-plugin-svelte: ^4.1.1
   sirv-cli: ^3.0.1
-  svelte: ^5.57.1
+  svelte: ^5.59.2
   svelte-check: ^4.7.5
   svelte-preprocess: ^6.0.5
   # This version of TypeScript is for apps using it just for type checking.
@@ -100,7 +95,5 @@ catalogs:
   #   vite: ^9.0.0-beta.0
   #   '@sveltejs/vite-plugin-svelte': ^7.0.0
 overrides:
-  # TODO remove once workerd 1.20261109.1, which the cloudflare vite plugin pins, is older than minimumReleaseAge
-  workerd: 1.20261106.1
   # ci script replaces all overrides with the vite-xxx or node-xx catalogs above.
   # if you want to introduce an override, make sure to add it to all of them too

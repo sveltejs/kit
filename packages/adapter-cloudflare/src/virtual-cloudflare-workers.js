@@ -1,4 +1,4 @@
-/** @import { CloudflareWorkersModule } from '@cloudflare/workers-types/experimental/index.js'; */
+/** @import { CloudflareWorkersModule, Span as CfSpan } from '@cloudflare/workers-types/experimental/index.js'; */
 // what cloudflare:workers resolves to outside workerd, where bindings do not exist so using them throws
 
 /** @typedef {typeof CloudflareWorkersModule} Module */
@@ -40,8 +40,13 @@ export function waitUntil() {}
 export const cache = {
 	purge() {
 		return Promise.resolve({ success: true, errors: [] });
+	},
+	invalidate() {
+		return Promise.resolve({ success: true, errors: [] });
 	}
 };
+
+/** @implements {CfSpan}  */
 class Span {
 	get isTraced() {
 		return false;
@@ -60,7 +65,11 @@ class Span {
 	}
 	end() {}
 	recordException() {}
+	spanContext() {
+		return { traceId: '', spanId: '', traceFlags: 0 };
+	}
 }
+
 /** @type {Module['tracing']} */
 export const tracing = {
 	enterSpan(_, callback, ...args) {
@@ -73,5 +82,8 @@ export const tracing = {
 		return new Span();
 	},
 	getActiveSpan() {},
-	Span
+	Span,
+	withActiveSpan(_, callback, ...args) {
+		return callback(...args);
+	}
 };
