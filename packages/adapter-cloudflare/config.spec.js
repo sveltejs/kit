@@ -10,9 +10,16 @@ import { plugin_config } from './config.js';
  * @param {string} cloudflare_config
  * @param {(config: import('@cloudflare/vite-plugin').CloudflareConfig) => void} set_config
  * @param {string} [mode]
+ * @param {boolean} [worker]
  * @param {(entrypoint: string | undefined) => void} [set_custom_entrypoint]
  */
-async function resolve(cloudflare_config, set_config, mode, set_custom_entrypoint = () => {}) {
+async function resolve(
+	cloudflare_config,
+	set_config,
+	mode,
+	worker,
+	set_custom_entrypoint = () => {}
+) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-config-'));
 	try {
 		fs.writeFileSync(path.join(root, 'cloudflare.config.ts'), cloudflare_config);
@@ -26,6 +33,7 @@ async function resolve(cloudflare_config, set_config, mode, set_custom_entrypoin
 					set_config,
 					set_custom_entrypoint,
 					set_forward: () => {},
+					worker,
 					paths: { base: '', app: '_app' }
 				})
 			},
@@ -42,7 +50,7 @@ test('evaluates cloudflare.config.ts with the Vite mode and adds the `ASSETS` bi
 		`export default ({ mode }) => ({
 			worker: {
 				name: 'app',
-				compatibilityDate: '2026-09-01',
+				compatibilityDate: '2026-08-01',
 				env: { FOO: { type: 'text', value: mode } }
 			}
 		});`,
@@ -80,17 +88,22 @@ test('keeps an assets binding with a custom name', async () => {
 	);
 });
 
-test('throws when the Worker entrypoint is the old generated Worker', async () => {
+test.each([
+	['.svelte-kit/cloudflare/_worker.js', true],
+	['src/worker.js', false]
+])('throws for the Worker entrypoint %s (worker: %s)', async (entrypoint, worker) => {
 	await expect(
 		resolve(
 			`export default {
 				worker: {
 					name: 'app',
 					compatibilityDate: '2026-09-01',
-					entrypoint: '.svelte-kit/cloudflare/_worker.js'
+					entrypoint: ${JSON.stringify(entrypoint)}
 				}
 			};`,
-			() => {}
+			() => {},
+			undefined,
+			worker
 		)
 	).rejects.toThrow('Remove the Worker `entrypoint`');
 });
@@ -107,6 +120,7 @@ test('uses a custom Worker entrypoint and stands in for it in the SSR environmen
 			}
 		};`,
 		set_config,
+		undefined,
 		undefined,
 		set_custom_entrypoint
 	);

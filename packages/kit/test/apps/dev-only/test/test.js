@@ -243,6 +243,15 @@ test.describe('Remote functions', () => {
 	});
 });
 
+test.describe('Vite DevTools', () => {
+	test.skip(({ javaScriptEnabled }) => !process.env.DEV || !javaScriptEnabled);
+
+	test('adds the in-page dock', async ({ page }) => {
+		await page.goto('/');
+		await expect(page.locator('devframes-dock-embedded')).toBeAttached();
+	});
+});
+
 test('adapters can render requests themselves', async ({ request }) => {
 	const response = await request.get('/adapter-respond');
 	expect(await response.text()).toBe('rendered by the adapter');
@@ -302,14 +311,37 @@ test.describe('@sveltejs/kit/adapter/server', () => {
 		}
 	});
 
+	test('reads an imported asset again after it changes', async ({ request, javaScriptEnabled }) => {
+		test.skip(!javaScriptEnabled, 'the file is shared between projects');
+
+		const file = path.join(import.meta.dirname, '../src/routes/other-environment/read/changes.txt');
+		const before = fs.readFileSync(file, 'utf-8');
+
+		const response = await request.get('/other-environment/read?changes');
+		expect(await response.text()).toBe(before);
+
+		try {
+			fs.writeFileSync(file, 'after the change');
+
+			await expect(async () => {
+				const response = await request.get('/other-environment/read?changes');
+				expect(response.headers()['content-length']).toBe('16');
+				expect(await response.text()).toBe('after the change');
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, before);
+		}
+	});
+
 	test('runs remote functions', async ({ page, javaScriptEnabled }) => {
 		test.skip(!javaScriptEnabled, 'remote functions are called from the browser');
 
 		await page.goto('/other-environment/remote');
 		await expect(page.locator('p')).toHaveText('other');
 
-		await page.locator('button').click();
-		await expect(page.locator('button')).toHaveText('1');
+		// the Vite DevTools dock adds buttons of its own
+		await page.locator('#increment').click();
+		await expect(page.locator('#increment')).toHaveText('1');
 	});
 
 	test('global fetch rejects relative URLs', async ({ request }) => {

@@ -28,9 +28,9 @@ export default defineConfig({
 		sveltekit({
 			adapter: adapter({
 				// See below for an explanation of these options
-				fallback: 'plaintext',
 				persistState: true,
-				remoteBindings: true
+				remoteBindings: true,
+				worker: true
 			})
 		})
 	]
@@ -39,12 +39,6 @@ export default defineConfig({
 
 ## Options
 
-### fallback
-
-Whether to render a plaintext 404.html page or a rendered SPA fallback page for non-matching asset requests.
-
-For Cloudflare Workers, the default behaviour is to return a null-body 404-status response for non-matching assets requests. However, if the [`assets.notFoundHandling`](https://developers.cloudflare.com/workers/static-assets/routing/#2-not_found_handling) setting in `cloudflare.config.ts` is set to `"404-page"`, this page will be served if a request fails to match an asset. If `assets.notFoundHandling` is set to `"single-page-application"`, the adapter will render a SPA fallback `index.html` page regardless of the `fallback` option specified.
-
 ### persistState
 
 See `persistState` in Cloudflare's [Vite plugin documentation](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig).
@@ -52,6 +46,10 @@ See `persistState` in Cloudflare's [Vite plugin documentation](https://developer
 ### remoteBindings
 
 See `remoteBindings` in Cloudflare's [Vite plugin documentation](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig).
+
+### worker
+
+Whether to build a Worker. It defaults to `true`. Set this to `false` if you only want to deploy static assets. In that case, [`assets.notFoundHandling`](https://developers.cloudflare.com/workers/static-assets/#routing-behavior) is set to `"404-page"`, if not already set.
 
 ## Deployment
 
@@ -155,6 +153,10 @@ You can't use `fs` in Cloudflare Workers.
 Instead, use the [`read`]($app-server#read) function from `$app/server` to access your files. It works by fetching the file from the deployed public assets location.
 
 Alternatively, you can [prerender](page-options#prerender) the routes in question.
+
+### Non-JavaScript modules
+
+`.txt`, `.html`, `.sql` and `.bin` imports are processed by Vite rather than [defaulting to returning the file contents](https://developers.cloudflare.com/workers/vite-plugin/reference/non-javascript-modules/). Add `?raw` to the import to get the contents of the file as a string, or `?url` to get a URL that can be passed to [`read`]($app-server#read).
 
 ## Migrating from Wrangler
 
