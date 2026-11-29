@@ -164,10 +164,6 @@ export const server = {
 			({ default: remotes } = await import(/* @vite-ignore */ DEV_REMOTES_ID));
 		}
 
-		if (request.headers.has(DEV_REMOTE_EXPORTS_HEADER)) {
-			return remote_exports(request, manifest);
-		}
-
 		const { configure } = await import('./index.js');
 
 		// configures the runtime for each request, like the node dev server
@@ -178,6 +174,11 @@ export const server = {
 			read: options?.read ?? read
 		});
 		await server.init();
+
+		// after the runtime is configured, since this loads the remote module
+		if (request.headers.has(DEV_REMOTE_EXPORTS_HEADER)) {
+			return remote_exports(request, manifest);
+		}
 
 		// without read, like in production, since it is only for prerendering static files
 		return server.respond(
