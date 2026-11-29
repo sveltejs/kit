@@ -65,7 +65,7 @@ const config = {
 							);
 
 							/** @type {typeof import('@sveltejs/kit/adapter/dev')} */
-							const { server } = await environment.runner.import('@sveltejs/kit/adapter/dev');
+							const { server } = await environment.runner.import('/src/other-environment.js');
 
 							await server.init({
 								env: loadEnv(vite_dev_server.config.mode, process.cwd(), '')
