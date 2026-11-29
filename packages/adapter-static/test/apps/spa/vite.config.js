@@ -9,8 +9,13 @@ const config = {
 	plugins: [
 		sveltekit({
 			adapter: adapter({
-				fallback: '200.html'
-			})
+				fallback: '200.html',
+				precompress: true
+			}),
+			paths: {
+				base: '/path-base',
+				assets: 'https://cdn.example.com'
+			}
 		})
 	]
 };

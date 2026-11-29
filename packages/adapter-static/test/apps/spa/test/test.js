@@ -10,7 +10,7 @@ const build = path.join(location(process.cwd()), 'build');
 test('generates a fallback page', async ({ page }) => {
 	expect(fs.existsSync(path.join(build, '200.html'))).toBeTruthy();
 
-	await page.goto('/fallback/a/b/c');
+	await page.goto('/path-base/fallback/a/b/c');
 	expect(await page.textContent('h1')).toEqual('the fallback page was rendered');
 });
 
@@ -23,18 +23,41 @@ test('prerenders page with prerender=true', () => {
 });
 
 test('renders content in fallback page when JS runs', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/path-base/');
 	expect(await page.textContent('h1')).toEqual('This page was not prerendered');
 });
 
+test('loads assets from the build output instead of `paths.assets`', async ({ page }) => {
+	/** @type {string[]} */
+	const requests = [];
+	page.on('request', (request) => requests.push(request.url()));
+
+	await page.goto('/path-base/about');
+	expect(await page.textContent('h1')).toEqual('This page was prerendered');
+	expect(requests.filter((url) => url.startsWith('https://cdn.example.com'))).toEqual([]);
+});
+
+test('serves precompressed files', async ({ request }) => {
+	const response = await request.get('/path-base/_app/version.json', {
+		headers: { 'accept-encoding': 'br' }
+	});
+	expect(response.headers()['content-encoding']).toBe('br');
+});
+
+test('serves hashed files with an immutable cache-control header', async ({ request }) => {
+	const [file] = fs.globSync('_app/immutable/entry/start.*.js', { cwd: build });
+	const response = await request.get(`/path-base/${file}`);
+	expect(response.headers()['cache-control']).toBe('public,max-age=31536000,immutable');
+});
+
 test('renders error page for missing page', async ({ page }) => {
-	const response = await page.goto('/nosuchpage');
+	const response = await page.goto('/path-base/nosuchpage');
 	expect(response?.status()).toBe(200);
 	expect(await page.textContent('h1')).toEqual('404');
 });
 
 test('uses correct environment variables for fallback page (mode = staging)', async ({ page }) => {
-	await page.goto('/fallback/x/y/z');
+	await page.goto('/path-base/fallback/x/y/z');
 	expect(await page.textContent('b')).toEqual('42');
 });
 
@@ -49,7 +72,7 @@ test.describe(() => {
 			const url = request.url();
 			if (url.endsWith('.css')) requests.push(url);
 		});
-		await page.goto('/');
+		await page.goto('/path-base/');
 		expect(requests.length).toBe(1);
 	});
 });
