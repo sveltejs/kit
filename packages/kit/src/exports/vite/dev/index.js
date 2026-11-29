@@ -290,7 +290,12 @@ export const data = ${devalue.uneval({
 		// Don't run for a single file if the whole manifest is about to get updated
 		// Unless it's a file where the trailing slash page option might have changed
 		if (timeout || !/\+(page|layout|server).*$/.test(file)) return;
-		if (!sync.update(svelte_config, manifest_data, file, root)) debounce(update_manifest);
+		if (sync.update(svelte_config, manifest_data, file, root)) {
+			// page options are updated in place, and a dev server outside the Vite process reads them from disk
+			write_dev_data();
+		} else {
+			debounce(update_manifest);
+		}
 	});
 
 	const { appTemplate, errorTemplate, serviceWorker, hooks } = svelte_config.files;
@@ -314,6 +319,11 @@ export const data = ${devalue.uneval({
 			file.startsWith(hooks.server)
 		) {
 			write_server(svelte_config, path.join(svelte_config.outDir, 'generated', 'dev'), root);
+		}
+
+		// a dev server outside the Vite process reads the instrumentation file's path from disk
+		if (file.startsWith(path.join(svelte_config.files.src, 'instrumentation.server'))) {
+			write_dev_data();
 		}
 	});
 

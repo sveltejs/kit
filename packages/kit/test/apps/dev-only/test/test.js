@@ -260,6 +260,30 @@ test.describe('@sveltejs/kit/adapter/server', () => {
 		await expect(page.locator('p')).toHaveText('rendered in the other environment');
 	});
 
+	test('picks up a page option that changes', async ({ request, javaScriptEnabled }) => {
+		test.skip(!javaScriptEnabled, 'the file is shared between projects');
+
+		const file = path.join(
+			import.meta.dirname,
+			'../src/routes/other-environment/page-options/+page.js'
+		);
+		const before = fs.readFileSync(file, 'utf-8');
+
+		const response = await request.get('/other-environment/page-options');
+		expect(await response.text()).not.toContain('rendered on the server');
+
+		try {
+			fs.writeFileSync(file, before.replace('ssr = false', 'ssr = true'));
+
+			await expect(async () => {
+				const response = await request.get('/other-environment/page-options');
+				expect(await response.text()).toContain('rendered on the server');
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, before);
+		}
+	});
+
 	test('renders endpoints in another environment', async ({ request }) => {
 		const response = await request.get('/other-environment/endpoint');
 		expect(await response.text()).toBe('other');
