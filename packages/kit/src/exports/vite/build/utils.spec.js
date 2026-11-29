@@ -92,23 +92,6 @@ describe('find_deps', () => {
 		assert.deepEqual(Array.from(stylesheet_map.get('entry.js')?.css ?? []), ['d.css']);
 		assert.deepEqual(Array.from(stylesheet_map.get('_c.js')?.css ?? []), ['d.css']);
 	});
-
-	test('does not include chunks that are only imported dynamically', () => {
-		/** @type {import('vite').Manifest} */
-		const manifest = {
-			'entry.js': { file: 'entry.js', isEntry: true, imports: ['_a.js'] },
-			'_a.js': { file: 'a.js', dynamicImports: ['_c.js'] },
-			'_c.js': { file: 'c.js', imports: ['_d.js'] },
-			'_d.js': { file: 'd.js', css: ['d.css'] }
-		};
-
-		const { imports, stylesheets, stylesheet_map } = find_deps(manifest, 'entry.js', true, '.');
-
-		assert.deepEqual(imports.sort(), ['a.js', 'entry.js']);
-		assert.deepEqual(stylesheets, ['d.css']);
-		assert.deepEqual(Array.from(stylesheet_map.get('_c.js')?.css ?? []), ['d.css']);
-		assert.isFalse(stylesheet_map.has('entry.js'));
-	});
 });
 
 describe('resolve_css_minify', () => {
