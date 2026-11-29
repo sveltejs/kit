@@ -8,4 +8,4 @@
 	<p>{value}</p>
 {/await}
 
-<button onclick={async () => (count = await increment())}>{count}</button>
+<button id="increment" onclick={async () => (count = await increment())}>{count}</button>

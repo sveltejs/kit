@@ -28,7 +28,7 @@ const ids = [DEV_ASSET_ID, DEV_INLINE_STYLES_ID, DEV_REMOTES_ID];
  * the Vite process, when they import `@sveltejs/kit/adapter/server`, and what only the
  * Vite process knows
  * @param {ValidatedConfig} svelte_config
- * @param {() => { vite: typeof import('vite'); root: string; remotes: RemoteChunk[] }} get_config
+ * @param {() => { vite: typeof import('vite'); root: string; remotes: Map<string, RemoteChunk> }} get_config
  * @returns {Plugin}
  */
 export function plugin_dev_server(svelte_config, get_config) {
@@ -102,7 +102,10 @@ export function plugin_dev_server(svelte_config, get_config) {
 					const self = moduleGraph.getModuleById(id);
 					if (self) moduleGraph.invalidateModule(self);
 
-					const remotes = get_config().remotes.map(({ hash, file }) => ({ hash, file }));
+					const remotes = Array.from(get_config().remotes.values(), ({ hash, file }) => ({
+						hash,
+						file
+					}));
 
 					return `export default ${JSON.stringify(remotes)};`;
 				}

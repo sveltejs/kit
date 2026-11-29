@@ -55,6 +55,7 @@ export interface Adapter {
 	/**
 	 * Creates an `Emulator`, which allows the adapter to influence the environment
 	 * during dev, build and prerendering.
+	 * @deprecated This will be removed in the next major version
 	 */
 	emulate?: () => MaybePromise<Emulator>;
 	/**
@@ -94,7 +95,7 @@ export interface AdapterViteConfig {
 	 * provides a Vite plugin with a `configurePreviewServer` hook that handles
 	 * previewing the build output on its own.
 	 * @default false
-	 * @since 3.3.0
+	 * @since 3.4.0
 	 */
 	customPreview?: boolean;
 	/**
@@ -457,6 +458,7 @@ export interface Cookies {
 
 /**
  * A collection of functions that influence the environment during dev, build and prerendering
+ * @deprecated This will be removed in the next major version
  */
 export interface Emulator {
 	/**

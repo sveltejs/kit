@@ -40,6 +40,7 @@ const config = {
 	define: {
 		__TEST_ENVIRONMENT__: JSON.stringify('ssr')
 	},
+	devtools: { apply: 'serve' },
 	optimizeDeps: {
 		// for CI, we need to explicitly prebundle deps, since
 		// the reload confuses Playwright
