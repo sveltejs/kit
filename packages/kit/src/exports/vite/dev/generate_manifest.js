@@ -33,7 +33,7 @@ export function generate_manifest(
 	get_remotes
 ) {
 	/** @param {string} file */
-	const to_url = (file) => (file.startsWith('..') ? to_fs(path.resolve(file)) : `/${file}`);
+	const to_url = (file) => (file.startsWith('..') ? to_fs(path.resolve(root, file)) : `/${file}`);
 
 	// loads modules with the module runner and reads the rest from the vite dev server directly
 	return create_dev_manifest(get_dev_manifest_data(svelte_config, manifest_data, root), {
