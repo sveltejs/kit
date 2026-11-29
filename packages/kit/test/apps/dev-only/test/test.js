@@ -302,6 +302,28 @@ test.describe('@sveltejs/kit/adapter/server', () => {
 		}
 	});
 
+	test('reads an imported asset again after it changes', async ({ request, javaScriptEnabled }) => {
+		test.skip(!javaScriptEnabled, 'the file is shared between projects');
+
+		const file = path.join(import.meta.dirname, '../src/routes/other-environment/read/changes.txt');
+		const before = fs.readFileSync(file, 'utf-8');
+
+		const response = await request.get('/other-environment/read?changes');
+		expect(await response.text()).toBe(before);
+
+		try {
+			fs.writeFileSync(file, 'after the change');
+
+			await expect(async () => {
+				const response = await request.get('/other-environment/read?changes');
+				expect(response.headers()['content-length']).toBe('16');
+				expect(await response.text()).toBe('after the change');
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, before);
+		}
+	});
+
 	test('runs remote functions', async ({ page, javaScriptEnabled }) => {
 		test.skip(!javaScriptEnabled, 'remote functions are called from the browser');
 
