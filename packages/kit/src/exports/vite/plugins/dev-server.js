@@ -7,7 +7,7 @@ import { DEV_ASSET_ID, DEV_INLINE_STYLES_ID, DEV_REPORT_ERROR_EVENT } from '../.
 import { runtime_directory } from '../../../core/utils.js';
 import { s } from '../../../utils/misc.js';
 import { posixify } from '../../../utils/os.js';
-import { from_fs } from '../../../utils/vite.js';
+import { from_fs, to_fs } from '../../../utils/vite.js';
 import { find_deps, get_inline_css_urls, report_load_error } from '../dev/generate_manifest.js';
 
 const resolved_asset_id = '\0' + DEV_ASSET_ID;
@@ -133,10 +133,7 @@ export function plugin_dev_server(svelte_config, get_config) {
 
 			// the same path that read gets from the asset url
 			const relative = posixify(path.relative(root, file));
-			const key =
-				relative.startsWith('../') || path.isAbsolute(relative)
-					? `/@fs${posixify(file)}`
-					: relative;
+			const key = relative.startsWith('../') || path.isAbsolute(relative) ? to_fs(file) : relative;
 
 			return {
 				code:
