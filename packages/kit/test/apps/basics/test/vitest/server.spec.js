@@ -211,7 +211,8 @@ describe.skipIf(dev)('CSRF', () => {
 			'application/x-www-form-urlencoded',
 			'multipart/form-data',
 			'text/plain',
-			'text/plaiN'
+			'text/plaiN',
+			'text/ping'
 		];
 		const methods = ['POST', 'PUT', 'PATCH', 'DELETE'];
 		for (const method of methods) {
@@ -362,6 +363,25 @@ describe('Endpoints', () => {
 		expect(html_response.headers.get('content-type')).toContain('text/html');
 		expect(html_response.headers.get('vary')).toBe('Accept');
 		expect(await html_response.text()).toContain('Hi');
+	});
+
+	test('content negotiation: Vary includes Accept alongside headers set by the app', async () => {
+		for (const path of [
+			'/routing/content-negotiation-headers',
+			'/routing/content-negotiation-headers?error'
+		]) {
+			for (const accept of ['application/json', 'text/html']) {
+				const response = await get(path, { headers: { accept } });
+
+				const vary = response.headers
+					.get('vary')
+					?.split(',')
+					.map((v) => v.trim().toLowerCase());
+
+				expect(vary).toContain('accept');
+				expect(vary).toContain('accept-language');
+			}
+		}
 	});
 
 	test('multiple set-cookie on endpoints using GET', async () => {
