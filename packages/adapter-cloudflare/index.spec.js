@@ -7,6 +7,9 @@ import { createServer } from 'vite';
 import { getPlatformProxy } from 'wrangler';
 import adapter from './index.js';
 
+// loading `cloudflare.config.ts` takes several seconds on CI
+vi.setConfig({ testTimeout: 30_000 });
+
 const dispose = vi.fn(() => Promise.resolve());
 
 vi.mock('wrangler', () => ({
