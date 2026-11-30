@@ -320,6 +320,43 @@ test.describe('@sveltejs/kit/adapter/server', () => {
 		expect(lazy).toContain('rgb(7, 8, 9)');
 	});
 
+	test('reads imported assets', async ({ request }) => {
+		for (const [query, file] of [
+			['', 'file.bin'],
+			['?svg', 'logo.svg']
+		]) {
+			const content = fs.readFileSync(
+				path.join(import.meta.dirname, '../src/routes/other-environment/read', file)
+			);
+
+			const response = await request.get(`/other-environment/read${query}`);
+			expect(response.headers()['content-length']).toBe(String(content.length));
+			expect((await response.body()).equals(content)).toBe(true);
+		}
+	});
+
+	test('reads an imported asset again after it changes', async ({ request, javaScriptEnabled }) => {
+		test.skip(!javaScriptEnabled, 'the file is shared between projects');
+
+		const file = path.join(import.meta.dirname, '../src/routes/other-environment/read/changes.txt');
+		const before = fs.readFileSync(file, 'utf-8');
+
+		const response = await request.get('/other-environment/read?changes');
+		expect(await response.text()).toBe(before);
+
+		try {
+			fs.writeFileSync(file, 'after the change');
+
+			await expect(async () => {
+				const response = await request.get('/other-environment/read?changes');
+				expect(response.headers()['content-length']).toBe('16');
+				expect(await response.text()).toBe('after the change');
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, before);
+		}
+	});
+
 	test('global fetch rejects relative URLs', async ({ request }) => {
 		const response = await request.get('/other-environment/fetch-relative');
 		expect(await response.text()).toContainKitDiagnostic('fetch_relative_url');
