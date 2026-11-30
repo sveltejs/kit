@@ -53,6 +53,7 @@ const is_preview = (_config, env) => env.isPreview === true;
 /**
  * @typedef {{
  *   set_config: (config: CloudflareConfig) => void;
+ *   set_custom_entrypoint: (entrypoint: string | undefined) => void;
  *   set_forward: (forward: Forward | undefined) => void;
  *   server_entries?: string[];
  *   worker?: boolean;
@@ -71,6 +72,8 @@ const is_preview = (_config, env) => env.isPreview === true;
  * @returns {Plugin[]}
  */
 export function plugin_config(hooks) {
+	/** @type {string | undefined} */
+	let custom_entrypoint;
 	const { server_entries = [], worker = true } = hooks;
 
 	/** @type {string[]} the files Vite scans for the app's dependencies, known once the config hooks have run */
@@ -80,7 +83,8 @@ export function plugin_config(hooks) {
 		...hooks.plugin_options,
 		viteEnvironment: { name: 'ssr' },
 		config(config) {
-			validate_entrypoint(config.worker.entrypoint, worker);
+			custom_entrypoint = validate_entrypoint(config.worker.entrypoint, worker);
+			hooks.set_custom_entrypoint(custom_entrypoint);
 
 			if (config.worker.assets?.basePath !== undefined) {
 				// the adapter already writes assets under `paths.base`, so Cloudflare stripping
@@ -125,7 +129,13 @@ export function plugin_config(hooks) {
 				return [{ ...plugin, apply: is_preview }];
 			}
 		),
-		...plugin_worker_dev(hooks.set_forward, hooks.paths, hooks.plugin_options, scan_entries),
+		...plugin_worker_dev(
+			() => custom_entrypoint,
+			hooks.set_forward,
+			hooks.paths,
+			hooks.plugin_options,
+			scan_entries
+		),
 		{
 			name: 'vite-plugin-sveltekit-adapter-cloudflare-environment',
 			apply: is_dev_or_build,
@@ -334,21 +344,29 @@ function customize(config, entrypoint) {
  */
 
 /**
- * runs the worker in workerd during dev, where it renders the requests sveltekit hands it
+ * runs the custom worker or our own in workerd during dev, where it renders the requests
+ * sveltekit hands it
+ * @param {() => string | undefined} get_custom_entrypoint
  * @param {(forward: Forward | undefined) => void} set_forward
  * @param {{ base: string; app: string }} paths the base path and the app path without a leading slash
  * @param {PluginOptions} [plugin_options]
  * @param {string[]} [scan_entries] the files Vite scans for the app's dependencies, known once the config hooks have run
  * @returns {Plugin[]}
  */
-function plugin_worker_dev(set_forward, paths, plugin_options = {}, scan_entries = []) {
+function plugin_worker_dev(
+	get_custom_entrypoint,
+	set_forward,
+	paths,
+	plugin_options = {},
+	scan_entries = []
+) {
 	let assets_binding = 'ASSETS';
 
 	const plugins = cloudflare({
 		...plugin_options,
 		viteEnvironment: { name: worker_environment },
 		config: (config) => {
-			const customized = customize(config, worker_entry);
+			const customized = customize(config, config.worker.entrypoint ?? worker_entry);
 			assets_binding = get_assets_binding(customized.worker);
 			return customized;
 		}
@@ -434,9 +452,12 @@ function plugin_worker_dev(set_forward, paths, plugin_options = {}, scan_entries
 						ASSETS_BINDING: JSON.stringify(assets_binding)
 					};
 
-					// like the ssr environment, scan the app rather than the worker and leave sveltekit as is
+					// like the ssr environment, scan the app rather than only the worker and leave sveltekit as is
+					const custom_entrypoint = get_custom_entrypoint();
 					config.optimizeDeps ??= {};
-					config.optimizeDeps.entries = scan_entries;
+					config.optimizeDeps.entries = custom_entrypoint
+						? [custom_entrypoint, ...scan_entries]
+						: scan_entries;
 					config.optimizeDeps.exclude = [
 						...(config.optimizeDeps.exclude ?? []),
 						'@sveltejs/kit',
