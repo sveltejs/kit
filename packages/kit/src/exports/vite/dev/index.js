@@ -550,9 +550,9 @@ export const remote_functions = ${s(svelte_config.experimental.remoteFunctions)}
 					? undefined
 					: (id) => {
 							const [hash, name] = id.split('/');
-							const internals = get_remotes().find((remote) => remote.hash === hash)?.dev_exports?.[
-								name
-							];
+							const exports = get_remotes().find((remote) => remote.hash === hash)?.dev_exports;
+							// the name comes from the request, so it must not match an inherited property
+							const internals = exports && Object.hasOwn(exports, name) ? exports[name] : undefined;
 
 							return Promise.resolve(internals && { fn: { __: internals }, name });
 						};

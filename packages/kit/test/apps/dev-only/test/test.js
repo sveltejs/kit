@@ -352,6 +352,17 @@ test.describe('@sveltejs/kit/adapter/dev', () => {
 		await expect(page.locator('button')).toHaveText('1');
 	});
 
+	test('responds to a remote function named like an inherited property', async ({ request }) => {
+		// transforming the module for the browser asks the other environment what it exports
+		const module = await request.get('/src/routes/other-environment/remote/data.remote.js');
+		const [, hash] = /** @type {RegExpMatchArray} */ ((await module.text()).match(/'(\w+)\/\w+'/));
+
+		expect((await request.get(`/_app/remote/${hash}/toString`)).status()).toBe(404);
+
+		// logging the response used to end the process
+		expect((await request.get('/other-environment/endpoint')).status()).toBe(200);
+	});
+
 	test('global fetch rejects relative URLs', async ({ request }) => {
 		const response = await request.get('/other-environment/fetch-relative');
 		expect(await response.text()).toContainKitDiagnostic('fetch_relative_url');
