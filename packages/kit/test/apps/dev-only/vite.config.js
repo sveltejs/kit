@@ -61,11 +61,12 @@ const config = {
 						}
 
 						// the same entry renders in the environment that imports it
-						const name = pathname.startsWith('/other-environment')
-							? 'other'
-							: pathname.startsWith('/ssr-environment')
-								? 'ssr'
-								: undefined;
+						const name =
+							pathname.startsWith('/other-environment') || pathname.startsWith('/_app/remote/')
+								? 'other'
+								: pathname.startsWith('/ssr-environment')
+									? 'ssr'
+									: undefined;
 
 						if (name) {
 							const environment = /** @type {import('vite').RunnableDevEnvironment} */ (

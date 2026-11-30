@@ -74,6 +74,7 @@ export interface AdapterDevConfig {
 	/**
 	 * This function overrides the default behaviour of the SvelteKit server responding to a request during `vite dev`.
 	 * To call the original `respond`, return the result of `options.resolve(request)`.
+	 * SvelteKit also sends its own requests through it, such as to find what a remote module exports.
 	 * @since 3.3.0
 	 */
 	respond?: (

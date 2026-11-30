@@ -11,6 +11,7 @@ import {
 	query_pattern,
 	remote_module_pattern
 } from '../utils.js';
+import { DEV_REMOTE_EXPORTS_HEADER } from '../../../constants.js';
 import { create_exported_declarations } from '../../../core/env.js';
 import { dedent } from '../../../core/sync/utils.js';
 import { runtime_directory } from '../../../core/utils.js';
@@ -47,6 +48,70 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 	/** @type {Set<string>} Track which remote hashes have already been emitted */
 	const emitted_remote_hashes = new Set();
 
+	/**
+	 * Loads a remote module in the Vite process to find its remote functions
+	 * @param {string} id
+	 * @returns {Promise<NonNullable<RemoteChunk['dev_exports']>>}
+	 */
+	async function load_exports(id) {
+		const module = await get_runner(vite, dev_server).import(id);
+
+		/** @type {NonNullable<RemoteChunk['dev_exports']>} */
+		const exports = {};
+		for (const [name, value] of Object.entries(module)) {
+			const type = value?.__?.type;
+			if (type) exports[name] = { type };
+		}
+
+		return exports;
+	}
+
+	/**
+	 * Finds the remote functions in a module. When an adapter renders requests itself, this asks
+	 * the server that renders them, so that the module only runs there
+	 * @param {RemoteChunk} remote
+	 * @param {string} id
+	 * @returns {Promise<NonNullable<RemoteChunk['dev_exports']>>}
+	 */
+	async function get_dev_exports(remote, id) {
+		const respond = svelte_config.adapter?.dev?.respond;
+		if (!respond) return load_exports(id);
+
+		// the server finds the module by its hash in this list
+		let chunk = remotes.get(remote.hash);
+		if (!chunk) remotes.set(remote.hash, (chunk = remote));
+
+		const url = `http://localhost${svelte_config.paths.base}/${svelte_config.appDir}/remote/${remote.hash}`;
+
+		/** @param {string} reason */
+		const fall_back = (reason) => {
+			dev_server.config.logger.warn(
+				`Could not get the exports of ${remote.file} from the server, so it was also loaded in the Vite process (${reason})`
+			);
+			return load_exports(id);
+		};
+
+		// an adapter that renders in this process gets the exports from here, without a warning
+		const resolve = async () => Response.json(await load_exports(id));
+
+		const request = new Request(url, { headers: { [DEV_REMOTE_EXPORTS_HEADER]: 'true' } });
+
+		// an error thrown here is the adapter's own, which loading the module here would hide
+		const response = await /** @type {NonNullable<typeof globalThis.__SVELTEKIT_DEV_RENDER__>} */ (
+			globalThis.__SVELTEKIT_DEV_RENDER__
+		).run(resolve, () => respond(request, { getClientAddress: () => '127.0.0.1', resolve }));
+
+		// the module failed to load on the server, which loading it here would hide
+		if (response.status >= 500) {
+			throw new Error(`Failed to load ${remote.file} on the server: ${await response.text()}`);
+		}
+
+		// the request did not reach sveltekit, such as when the adapter handled it another way
+		if (!response.ok) return fall_back(`${response.status} ${response.statusText}`);
+
+		return (chunk.dev_exports = await response.json());
+	}
+
 	return {
 		name: 'vite-plugin-sveltekit-remote',
 
@@ -65,8 +130,13 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 		perEnvironmentStartEndDuringDev: true,
 
 		buildStart() {
-			// avoid stale data when building with watch mode
-			if (this.meta.watchMode && this.environment.config.consumer === 'server') {
+			// avoid stale data when building with watch mode. not during dev, where each server
+			// environment starts when it is first used and would drop what the others have found
+			if (
+				this.meta.watchMode &&
+				this.environment.mode === 'build' &&
+				this.environment.config.consumer === 'server'
+			) {
 				remotes.clear();
 				remote_original_by_hash.clear();
 				emitted_remote_hashes.clear();
@@ -207,15 +277,11 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 				/** @type {Map<string, RemoteInternals['type']>} */
 				const map = new Map();
 
-				// in dev, load the server module here (which will result in this hook
-				// being called again with `opts.ssr === true` if the module isn't
-				// already loaded) so we can determine what it exports
+				// in dev, find what the server module exports, which loads it if it is not loaded yet
+				// and so calls this hook again for the server
 				if (dev_server) {
-					const module = await get_runner(vite, dev_server).import(id);
-
-					for (const [name, value] of Object.entries(module)) {
-						const type = value?.__?.type;
-						if (type) map.set(name, type);
+					for (const [name, { type }] of Object.entries(await get_dev_exports(remote, id))) {
+						map.set(name, type);
 					}
 				}
 				// in prod, we already built and analysed the server code before
