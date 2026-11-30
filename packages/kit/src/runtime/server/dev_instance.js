@@ -128,6 +128,7 @@ async function read(file) {
  * have to load the module there as well
  * @param {Request} request
  * @param {SSRManifest} manifest
+ * @returns {Promise<Response>}
  */
 async function remote_exports(request, manifest) {
 	const hash = new URL(request.url).pathname.split('/').pop() ?? '';

@@ -91,20 +91,14 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 			return load_exports(id);
 		};
 
-		/** @type {Response} */
-		let response;
-
-		try {
-			response = await respond(
-				new Request(url, { headers: { [DEV_REMOTE_EXPORTS_HEADER]: 'true' } }),
-				{
-					getClientAddress: () => '127.0.0.1',
-					resolve: async () => Response.json(await load_exports(id))
-				}
-			);
-		} catch (error) {
-			return fall_back(/** @type {Error} */ (error).message);
-		}
+		// an error thrown here is the adapter's own, which loading the module here would hide
+		const response = await respond(
+			new Request(url, { headers: { [DEV_REMOTE_EXPORTS_HEADER]: 'true' } }),
+			{
+				getClientAddress: () => '127.0.0.1',
+				resolve: async () => Response.json(await load_exports(id))
+			}
+		);
 
 		// the module failed to load on the server, which loading it here would hide
 		if (response.status >= 500) {
