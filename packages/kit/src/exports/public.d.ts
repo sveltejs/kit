@@ -60,7 +60,7 @@ export interface Adapter {
 	emulate?: () => MaybePromise<Emulator>;
 	/**
 	 * Options that only apply during `vite dev`
-	 * @since 3.3.0
+	 * @since 3.5.0
 	 */
 	dev?: AdapterDevConfig | ((ctx: { config: ValidatedConfig }) => AdapterDevConfig);
 	/**
@@ -72,9 +72,10 @@ export interface Adapter {
 
 export interface AdapterDevConfig {
 	/**
-	 * This function overrides the default behaviour of the SvelteKit server responding to a request during `vite dev`.
+	 * This function overrides the default behaviour of the SvelteKit server
+	 * responding to a request during `vite dev`.
 	 * To call the original `respond`, return the result of `options.resolve(request)`.
-	 * @since 3.3.0
+	 * @since 3.5.0
 	 */
 	respond?: (
 		request: Request,
@@ -84,7 +85,7 @@ export interface AdapterDevConfig {
 			/** Renders the request in Node */
 			resolve: (request: Request) => Promise<Response>;
 		}
-	) => Promise<Response>;
+	) => MaybePromise<Response>;
 }
 
 export interface AdapterViteConfig {
