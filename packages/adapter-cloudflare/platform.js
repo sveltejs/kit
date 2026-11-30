@@ -13,6 +13,7 @@ import { is_dev_or_build } from './utils.js';
  */
 export function plugin_platform(options, stub_import, get_environment) {
 	const explicit_environment = options.environment;
+	const explicit_persist = options.persist;
 
 	// shared so that concurrent servers start one proxy and only the last close disposes it
 	const setup = async () => {
@@ -62,6 +63,16 @@ export function plugin_platform(options, stub_import, get_environment) {
 			// the Cloudflare Vite plugin also reads `CLOUDFLARE_ENV` from `.env` files,
 			// so use the same environment instead of only the shell's `CLOUDFLARE_ENV`
 			options.environment = explicit_environment ?? get_environment();
+			// the cloudflare vite plugin stores the data of the bindings here during preview
+			if (explicit_persist !== false) {
+				options.persist = {
+					path: path.resolve(
+						config.root,
+						typeof explicit_persist === 'object' ? explicit_persist.path : '.wrangler/state',
+						'v3'
+					)
+				};
+			}
 		},
 		configureServer: setup,
 		// a restarting server is set up before the old one closes, so the proxy survives

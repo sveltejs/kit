@@ -177,6 +177,22 @@ test('rejects concurrent servers sharing a failed platform proxy and allows a re
 	expect(globalThis.__sveltekit_cloudflare_platform_setup).toBeUndefined();
 });
 
+test('stores the data of the bindings where preview stores it', async () => {
+	const { plugins } = get_vite_config(adapter({ platformProxy: { persist: { path: 'state' } } }));
+	const server = await createServer({
+		configFile: false,
+		logLevel: 'silent',
+		plugins,
+		server: { middlewareMode: true }
+	});
+
+	expect(getPlatformProxy).toHaveBeenCalledWith(
+		expect.objectContaining({ persist: { path: path.join(server.config.root, 'state/v3') } })
+	);
+
+	await server.close();
+});
+
 test('starts the platform proxy with the Wrangler environment from a `.env` file', async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 	fs.writeFileSync(
