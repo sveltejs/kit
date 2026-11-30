@@ -101,6 +101,7 @@ async function get_manifest() {
 /**
  * Reads an imported asset through the Vite process, which can read the file system
  * @param {string} file the path relative to the project root, or a /@fs path
+ * @returns {Promise<ReadableStream>}
  */
 async function read(file) {
 	// the id must not end with the file extension, which other plugins may act on
