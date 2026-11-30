@@ -182,6 +182,7 @@ export function get_inline_css_urls(vite, deps) {
  * @param {ViteDevServer} vite_dev_server
  * @param {ModuleRunner} runner
  * @param {string} url
+ * @returns {Promise<Record<string, any>>}
  */
 export async function loud_ssr_load_module(vite, vite_dev_server, runner, url) {
 	try {
