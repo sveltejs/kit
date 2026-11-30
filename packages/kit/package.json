@@ -172,6 +172,10 @@
 			"types": "./types/index.d.ts",
 			"import": "./src/exports/adapter.js"
 		},
+		"./adapter/server": {
+			"types": "./types/index.d.ts",
+			"import": "./src/exports/adapter/server/index.js"
+		},
 		"./node": {
 			"types": "./types/index.d.ts",
 			"import": "./src/exports/node/index.js"
