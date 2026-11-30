@@ -20,7 +20,7 @@ export const vite_css_query_regex = /(?:\?|&)(?:raw|url|inline)(?:&|$)/;
  * @param {ValidatedConfig} svelte_config
  * @param {ManifestData} manifest_data
  * @param {string} root
- * @param {() => RemoteChunk[]} get_remotes
+ * @param {() => Map<string, RemoteChunk>} get_remotes
  * @returns {SSRManifest}
  */
 export function generate_manifest(
@@ -83,7 +83,7 @@ export function generate_manifest(
 				get: (_, /** @type {string} */ file) => fs.statSync(from_fs(file)).size
 			}
 		),
-		remotes: get_remotes
+		remotes: () => Array.from(get_remotes().values())
 	});
 }
 

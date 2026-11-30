@@ -68,6 +68,7 @@ async function get_manifest() {
 			server_assets: {},
 			remotes: () => []
 		});
+		manifest.vite_devtools = generated.vite_devtools;
 
 		current = { generated, manifest };
 	}
