@@ -245,14 +245,8 @@ export default function (options = {}) {
 						config: {
 							// runs after `cloudflare.config.ts` is resolved but before sveltekit reads `process.env`
 							order: 'post',
-							handler(user_config, env) {
-								const root = path.resolve(user_config.root ?? process.cwd());
-								// a build must not use local secrets
-								const env_dir =
-									env.command === 'build' || user_config.envDir === false
-										? false
-										: path.resolve(root, user_config.envDir ?? '.');
-								sync_process_env(cloudflare_config.worker, env_dir, env.mode);
+							handler() {
+								sync_process_env(cloudflare_config.worker);
 							}
 						}
 					},

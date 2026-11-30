@@ -1,9 +1,6 @@
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
-import fs from 'node:fs';
-import path from 'node:path';
 import process from 'node:process';
-import { parseEnv } from 'node:util';
 
 /** @type {Plugin['apply']} */
 export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
@@ -152,21 +149,16 @@ ${formatted_headers}
 const synced_vars = new Map();
 
 /**
- * Copies the values of the Worker's text, JSON and secret bindings into `process.env` so that
+ * Copies the values of the Worker's text and JSON bindings into `process.env` so that
  * SvelteKit can read them while it runs in Node, without overwriting variables set elsewhere
- * and removing the ones we set previously. Secrets are read from `.dev.vars.<mode>` or
- * `.dev.vars`, and otherwise from `.env` files, which Vite already loads
+ * and removing the ones we set previously
  * @param {CloudflareConfig['worker']} worker
- * @param {string | false} env_dir where to find `.dev.vars` files, or `false` to not read them
- * @param {string} mode
  */
-export function sync_process_env(worker, env_dir, mode) {
+export function sync_process_env(worker) {
 	for (const [key, value] of synced_vars) {
 		if (process.env[key] === value) delete process.env[key];
 	}
 	synced_vars.clear();
-
-	const dev_vars = env_dir === false ? undefined : read_dev_vars(env_dir, mode);
 
 	/** @type {Record<string, string>} */
 	const vars = {};
@@ -177,8 +169,6 @@ export function sync_process_env(worker, env_dir, mode) {
 		} else if (binding.type === 'json') {
 			// matches how workerd exposes JSON vars on `process.env`
 			vars[key] = JSON.stringify(binding.value);
-		} else if (binding.type === 'secret' && dev_vars?.[key] !== undefined) {
-			vars[key] = dev_vars[key];
 		}
 	}
 
@@ -187,63 +177,6 @@ export function sync_process_env(worker, env_dir, mode) {
 		process.env[key] = value;
 		synced_vars.set(key, value);
 	}
-}
-
-/**
- * Reads the same `.dev.vars` files as the Cloudflare Vite plugin, where the first one found wins
- * @param {string} env_dir
- * @param {string} mode
- * @returns {Record<string, string | undefined> | undefined}
- */
-function read_dev_vars(env_dir, mode) {
-	for (const file of [`.dev.vars.${mode}`, '.dev.vars']) {
-		const file_path = path.join(env_dir, file);
-		if (fs.existsSync(file_path)) return parseEnv(fs.readFileSync(file_path, 'utf8'));
-	}
-}
-
-/**
- * Finds the values of the Worker's secret bindings like the Cloudflare Vite plugin does during
- * development: in `.dev.vars.<mode>` or `.dev.vars`, and otherwise in `.env` files and `process.env`
- * @param {CloudflareConfig['worker']} worker
- * @param {string | false} env_dir where to find the files, or `false` to not read them
- * @param {string} mode
- * @returns {Record<string, string>}
- */
-export function get_local_secrets(worker, env_dir, mode) {
-	const dev_vars = env_dir === false ? undefined : read_dev_vars(env_dir, mode);
-	const values = dev_vars ?? {
-		...(env_dir === false ? {} : read_env(env_dir, mode)),
-		...process.env
-	};
-
-	/** @type {Record<string, string>} */
-	const secrets = {};
-
-	for (const [key, binding] of Object.entries(worker.env ?? {})) {
-		const value = values[key];
-		if (binding.type === 'secret' && value !== undefined) secrets[key] = value;
-	}
-
-	return secrets;
-}
-
-/**
- * Reads the same `.env` files as Vite, where later files take precedence
- * @param {string} env_dir
- * @param {string} mode
- * @returns {Record<string, string | undefined>}
- */
-function read_env(env_dir, mode) {
-	/** @type {Record<string, string | undefined>} */
-	const env = {};
-
-	for (const file of ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]) {
-		const file_path = path.join(env_dir, file);
-		if (fs.existsSync(file_path)) Object.assign(env, parseEnv(fs.readFileSync(file_path, 'utf8')));
-	}
-
-	return env;
 }
 
 /**

@@ -21,11 +21,6 @@ test('$app/env/private reads text bindings from cloudflare.config.ts', async ({ 
 	expect(await res.text()).toBe('from cloudflare.config.ts');
 });
 
-test('secret bindings read `.dev.vars`', async ({ request }) => {
-	const res = await request.get('/env/secret');
-	expect(await res.text()).toBe('from .dev.vars');
-});
-
 test('Request.cf', async ({ request }) => {
 	const res = await request.get('cf');
 	const cf = await res.json();
