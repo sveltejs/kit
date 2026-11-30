@@ -189,6 +189,12 @@ export interface Prerendered {
 		{
 			/** The location of the .html file relative to the output directory */
 			file: string;
+			/**
+			 * The [`trailingSlash`](https://svelte.dev/docs/kit/page-options#trailingSlash) option of the route that rendered the page.
+			 * `undefined` if the page wasn't rendered by a route, like the fallback page of an app using `router.type: 'hash'`
+			 * @since 3.5.0
+			 */
+			trailingSlash?: TrailingSlash;
 		}
 	>;
 	/**
