@@ -223,9 +223,11 @@ export async function render_response({
 			if (DEV) {
 				let warned = false;
 				globalThis.fetch = (info, init) => {
+					const state = try_get_request_store()?.state;
+
 					if (typeof info === 'string' && !SCHEME.test(info)) {
 						e.ssr_fetch_relative_url({ url: info });
-					} else if (!warned && !try_get_request_store()?.state.is_in_remote_function) {
+					} else if (!warned && state?.is_in_render && !state.is_in_remote_function) {
 						w.ssr_fetch_eager();
 						warned = true;
 					}
