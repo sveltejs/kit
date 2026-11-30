@@ -33,6 +33,7 @@ function resolve(root, file) {
  * `import.meta.hot` is the only way Vite gives a module to reach the Vite process, so
  * nothing is reported when the environment has no hot channel, such as with `server.hmr: false`
  * @param {any} error
+ * @returns {void}
  */
 function report(error) {
 	// message and stack are not enumerable
