@@ -1,4 +1,5 @@
 ---
+'@sveltejs/adapter-auto': major
 '@sveltejs/adapter-cloudflare': major
 ---
 
