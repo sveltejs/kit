@@ -71,7 +71,7 @@ declare module '@sveltejs/kit' {
 				/** Renders the request in Node */
 				resolve: (request: Request) => Promise<Response>;
 			}
-		) => Promise<Response>;
+		) => MaybePromise<Response>;
 	}
 
 	export interface AdapterViteConfig {
