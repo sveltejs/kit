@@ -363,8 +363,9 @@ test.describe('@sveltejs/kit/adapter/server', () => {
 		await page.goto('/other-environment/remote');
 		await expect(page.locator('p')).toHaveText('other');
 
-		await page.locator('button').click();
-		await expect(page.locator('button')).toHaveText('1');
+		// not just `button`, which the Vite DevTools dock also adds to the page
+		await page.locator('#increment').click();
+		await expect(page.locator('#increment')).toHaveText('1');
 	});
 
 	test('responds to a remote function named like an inherited property', async ({ request }) => {
