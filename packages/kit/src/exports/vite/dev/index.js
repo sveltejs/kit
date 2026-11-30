@@ -479,7 +479,7 @@ export async function dev(
 					});
 				};
 
-				const rendered = svelte_config.adapter.dev?.respond
+				const rendered = svelte_config.adapter?.dev?.respond
 					? await svelte_config.adapter.dev.respond(request, { getClientAddress, resolve })
 					: await resolve(request);
 
