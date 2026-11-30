@@ -84,7 +84,7 @@ To make these types available to your app, see Cloudflare's [generated types](ht
 
 ### Testing locally
 
-Cloudflare specific values are emulated during development. Local [bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) are created based on your `cloudflare.config.ts` file and are used to populate `env` during development and preview.
+Cloudflare specific values are emulated during development. Local [bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/) are created based on your `cloudflare.config.ts` file and are used to populate `env` during development and preview. Only the variables and secrets that `cloudflare.config.ts` declares are in `env`, with secrets' values coming from your `.dev.vars` or `.env` file.
 
 Once you have built your site, run `vite preview` to test the built Worker in Cloudflare's local `workerd` runtime.
 
