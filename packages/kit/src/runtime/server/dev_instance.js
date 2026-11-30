@@ -15,6 +15,7 @@ let current;
 /**
  * @param {string} root
  * @param {string} file a path relative to the project root
+ * @returns {string}
  */
 function resolve(root, file) {
 	const parts = root.split('/');
@@ -42,6 +43,7 @@ function report(error) {
 	});
 }
 
+/** @returns {Promise<NonNullable<typeof current>>} */
 async function get_manifest() {
 	// imported per request, since sveltekit rewrites it when routes change
 	const generated = await import('<sveltekit:generated>/manifest-data.js');
