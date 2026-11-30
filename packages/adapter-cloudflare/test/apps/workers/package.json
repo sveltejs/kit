@@ -11,11 +11,11 @@
 		"test": "pnpm test:dev && pnpm test:build"
 	},
 	"devDependencies": {
-		"@cloudflare/config": "1.0.0-rc.5",
 		"@opentelemetry/api": "catalog:",
 		"@sveltejs/adapter-cloudflare": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"cf": "1.0.0-rc.7",
 		"cjs-dep": "file:cjs-dep",
 		"conditions-dep": "file:conditions-dep",
 		"server-side-dep": "file:server-side-dep",

@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from '@cloudflare/config';
+import { bindings, defineConfig } from 'cf/config';
 
 export default defineConfig({
 	worker: {
