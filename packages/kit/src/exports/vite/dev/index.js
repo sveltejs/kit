@@ -440,8 +440,6 @@ export async function dev(
 					throw new Error('Could not determine clientAddress');
 				};
 
-				const adapter_respond = svelte_config.adapter?.dev?.respond;
-
 				/**
 				 * renders the request in this process
 				 * @param {Request} request
@@ -481,8 +479,8 @@ export async function dev(
 					});
 				};
 
-				const rendered = adapter_respond
-					? await adapter_respond(request, { getClientAddress, resolve })
+				const rendered = svelte_config.adapter.dev?.respond
+					? await svelte_config.adapter.dev.respond(request, { getClientAddress, resolve })
 					: await resolve(request);
 
 				if (rendered.status === 404) {
