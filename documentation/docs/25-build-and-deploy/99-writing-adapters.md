@@ -92,6 +92,7 @@ Where possible, we recommend putting the adapter output under the `build/` direc
 By default, `vite dev` renders requests in Node, without the code that your adapter puts around SvelteKit in production. To run the same entry in both:
 
 - In the entry, import `server` from `@sveltejs/kit/adapter/server` and call `await server.init({ env })` and `server.respond(request, { getClientAddress })`. During `vite dev`, SvelteKit resolves the import for you. In `adapt`, point it at the file that `builder.generateServerInstance` writes, for example with the `replace` option of `builder.copy`
+- If the entry runs in an environment other than `ssr`, make sure that environment doesn't externalize `@sveltejs/kit`, such as by adding it to the environment's `resolve.noExternal`. `server` imports modules that only Vite can resolve
 - Add a `dev.respond` function to your adapter that sends each request to the entry and returns its response. SvelteKit calls it after serving static files, imported assets and the service worker, and logs the response as usual
 - Send every request that your platform should render to the entry, including the ones under `/_app/remote`. SvelteKit sends its own requests there to find out what a remote module exports, and loads the module in Node instead if they don't arrive
 

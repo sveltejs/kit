@@ -29,6 +29,7 @@ let current;
 /**
  * @param {string} root
  * @param {string} file a path relative to the project root
+ * @returns {string}
  */
 function resolve(root, file) {
 	const parts = root.split('/');
@@ -46,6 +47,7 @@ function resolve(root, file) {
  * `import.meta.hot` is the only way Vite gives a module to reach the Vite process, so
  * nothing is reported when the environment has no hot channel, such as with `server.hmr: false`
  * @param {any} error
+ * @returns {void}
  */
 function report(error) {
 	// message and stack are not enumerable
@@ -56,6 +58,7 @@ function report(error) {
 	});
 }
 
+/** @returns {Promise<NonNullable<typeof current>>} */
 async function get_manifest() {
 	// imported per request, since sveltekit rewrites it when routes change
 	const generated = await import('<sveltekit:generated>/manifest-data.js');
@@ -107,6 +110,7 @@ async function get_manifest() {
 /**
  * Reads an imported asset through the Vite process, which can read the file system
  * @param {string} file the path relative to the project root, or a /@fs path
+ * @returns {Promise<ReadableStream>}
  */
 async function read(file) {
 	// the id must not end with the file extension, which other plugins may act on
