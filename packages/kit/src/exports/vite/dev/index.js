@@ -33,7 +33,7 @@ import {
 	is_remote_module,
 	not_found
 } from '../utils.js';
-import { SCHEME } from '../../../utils/url.js';
+import { patch_fetch } from '../../../utils/dev_fetch.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
@@ -77,14 +77,7 @@ export async function dev(
 		);
 	};
 
-	const fetch = globalThis.fetch;
-	globalThis.fetch = (info, init) => {
-		if (typeof info === 'string' && !SCHEME.test(info)) {
-			e.fetch_relative_url({ url: info });
-		}
-
-		return fetch(info, init);
-	};
+	patch_fetch();
 
 	write_tsconfig(svelte_config, root);
 
