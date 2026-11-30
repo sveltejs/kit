@@ -43,8 +43,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 			validate_entrypoint(config.worker.entrypoint, worker);
 
 			if (config.worker.assets?.basePath !== undefined) {
-				// the adapter already writes assets under `paths.base`, so Cloudflare stripping
-				// `basePath` before looking them up would make every asset request miss
+				// assets are already written under `paths.base`, so stripping `basePath` makes lookups miss
 				throw new Error(
 					'Remove `assets.basePath` from cloudflare.config.ts and set `paths.base` in your SvelteKit config instead'
 				);
@@ -66,8 +65,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 				...config,
 				worker: {
 					...config.worker,
-					// the plugin needs an entrypoint for the Worker environment. Ours stands in
-					// for the build-generated entry that the adapter writes after the build
+					// stands in for the entry that the adapter writes after the build
 					entrypoint: worker_entry,
 					compatibilityFlags: compatibility_flags,
 					env
@@ -208,7 +206,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 							},
 							optimizeDeps: {
 								...cloudflare_ssr.optimizeDeps,
-								// avoid optimising the plugin's entry, which is our stand-in entrypoint
+								// avoid optimising our stand-in entrypoint
 								entries: undefined
 							},
 							build: {
@@ -278,9 +276,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 			configResolved(config) {
 				if (typeof cloudflare_config_resolved_hook !== 'function') return;
 
-				// the other Cloudflare plugins read the resolved Vite config from this hook, but it also
-				// points the environments' `build.outDir` at the build output, which the adapter writes
-				// itself, so we give it copies of the environments to leave SvelteKit's output alone
+				// the hook points `build.outDir` at the build output, so it gets copies of the environments
 				return cloudflare_config_resolved_hook.call(this, {
 					...config,
 					environments: Object.fromEntries(

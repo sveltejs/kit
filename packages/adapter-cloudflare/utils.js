@@ -154,9 +154,8 @@ const synced_vars = new Map();
 /**
  * Copies the values of the Worker's text, JSON and secret bindings into `process.env` so that
  * SvelteKit can read them while it runs in Node, without overwriting variables set elsewhere
- * and removing the ones we set previously. Like the Worker during development, secrets are read
- * from `.dev.vars.<mode>` or `.dev.vars`, and otherwise from `.env` files, which Vite already loads.
- * Other keys in `.dev.vars` files don't reach the Worker, so they're left out too
+ * and removing the ones we set previously. Secrets are read from `.dev.vars.<mode>` or
+ * `.dev.vars`, and otherwise from `.env` files, which Vite already loads
  * @param {CloudflareConfig['worker']} worker
  * @param {string | false} env_dir where to find `.dev.vars` files, or `false` to not read them
  * @param {string} mode

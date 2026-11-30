@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { resolveConfig } from 'vite';
 import { plugin_config } from './config.js';
 
-// loading `cloudflare.config.ts` takes several seconds on CI
+// loading `cloudflare.config.ts` takes several seconds on ci
 vi.setConfig({ testTimeout: 30_000 });
 
 /**

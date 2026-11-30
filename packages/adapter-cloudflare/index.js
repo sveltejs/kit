@@ -170,7 +170,7 @@ export default function (options = {}) {
 				assets: { ...worker_config.assets, notFoundHandling: not_found_handling }
 			};
 			if (!worker) {
-				// an assets binding is rejected when there is no Worker to use it
+				// an assets binding is rejected when there is no worker to use it
 				output_config.env = Object.fromEntries(
 					Object.entries(worker_config.env ?? {}).filter(([, binding]) => binding.type !== 'assets')
 				);
@@ -243,13 +243,11 @@ export default function (options = {}) {
 						name: 'vite-plugin-sveltekit-adapter-cloudflare-env',
 						apply: is_dev_or_build,
 						config: {
-							// runs after the Cloudflare Vite plugin resolved `cloudflare.config.ts`
-							// but before SvelteKit reads `process.env`
+							// runs after `cloudflare.config.ts` is resolved but before sveltekit reads `process.env`
 							order: 'post',
 							handler(user_config, env) {
 								const root = path.resolve(user_config.root ?? process.cwd());
-								// like the Cloudflare Vite plugin, only read `.dev.vars` files when the Worker runs
-								// locally, so that a build doesn't use local secrets
+								// a build must not use local secrets
 								const env_dir =
 									env.command === 'build' || user_config.envDir === false
 										? false

@@ -69,7 +69,7 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 					get_config(),
 					path.resolve(config.root, out_dir, 'cloudflare/wrangler.json'),
 					{
-						// the Cloudflare Vite plugin stores the bindings' data here during preview
+						// the cloudflare vite plugin stores the data of the bindings here during preview
 						persist: persistState && {
 							path: path.resolve(
 								config.root,
@@ -77,11 +77,7 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 								'v3'
 							)
 						},
-						// The Cloudflare Vite plugin turns remote bindings off when `CLOUDFLARE_VITE_FORCE_LOCAL`
-						// is `true`, which `cf-vite dev --local` sets (like `wrangler dev --local`). We do the same
-						// so that the platform proxy matches it. The plugin has already copied `CLOUDFLARE_`
-						// variables from `.env` files into `process.env` by this point. See
-						// https://github.com/cloudflare/workers-sdk/blob/d437be397b9e36d76f1a0cd44fe56e77c70a077d/packages/vite-plugin-cloudflare/src/plugin-config.ts#L338-L344
+						// `cf-vite dev --local` sets this to turn remote bindings off in the cloudflare vite plugin
 						remoteBindings:
 							process.env.CLOUDFLARE_VITE_FORCE_LOCAL === 'true'
 								? false
@@ -118,10 +114,10 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
  */
 async function start_platform_proxy(config, config_path, options, env_dir, mode) {
 	const wrangler_config = convertToWranglerConfig(config);
-	// the Worker entry and the assets only exist after a build
+	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
 	delete wrangler_config.assets;
-	// Wrangler looks for secrets next to its configuration file, so we find them ourselves
+	// wrangler looks for secrets next to its config file, so we find them ourselves
 	delete wrangler_config.secrets;
 
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });

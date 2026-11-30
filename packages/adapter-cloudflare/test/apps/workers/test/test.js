@@ -84,7 +84,7 @@ test('leaves text that looks like a WebAssembly import alone', async ({ request 
 
 test('imported content cannot publish other files', () => {
 	test.skip(!!process.env.DEV);
-	// the post that /content imports names the Cloudflare config
+	// the post that /content imports names the cloudflare config
 	const app = location(path.resolve(import.meta.dirname, '..'));
 	const assets = path.join(
 		app,

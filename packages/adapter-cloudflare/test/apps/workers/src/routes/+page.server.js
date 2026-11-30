@@ -1,4 +1,4 @@
-// this tests that server-side dependencies are resolved and included in the Worker
+// this tests that server-side dependencies are resolved and included in the worker
 import { sum } from 'server-side-dep';
 
 export function load() {

@@ -249,7 +249,6 @@ describe('get_local_secrets', () => {
 				OTHER: 'from process.env'
 			});
 
-			// like the Cloudflare Vite plugin, a `.dev.vars` file replaces every other source
 			fs.writeFileSync(path.join(dir, '.dev.vars'), 'SECRET=from .dev.vars');
 			expect(get_local_secrets(worker, dir, 'staging')).toEqual({ SECRET: 'from .dev.vars' });
 		} finally {

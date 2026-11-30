@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 import { getPlatformProxy } from 'wrangler';
 import adapter from './index.js';
 
-// loading `cloudflare.config.ts` takes several seconds on CI
+// loading `cloudflare.config.ts` takes several seconds on ci
 vi.setConfig({ testTimeout: 30_000 });
 
 const dispose = vi.fn(() => Promise.resolve());
@@ -16,7 +16,7 @@ vi.mock('wrangler', () => ({
 	getPlatformProxy: vi.fn(() => Promise.resolve({ env: {}, caches: {}, dispose }))
 }));
 
-// the adapter writes the Wrangler configuration file for the platform proxy under the root
+// the adapter writes the wrangler config for the platform proxy under the root
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 
 beforeEach(() => {
@@ -225,7 +225,6 @@ test('starts the platform proxy with the bindings and secrets from cloudflare.co
 		});
 
 		const [options] = vi.mocked(getPlatformProxy).mock.lastCall ?? [];
-		// dev and preview share the data of the bindings
 		expect(options?.persist).toEqual({ path: path.join(server.config.root, 'state/v3') });
 		expect(
 			JSON.parse(fs.readFileSync(/** @type {string} */ (options?.configPath), 'utf8'))
