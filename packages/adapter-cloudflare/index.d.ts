@@ -1,24 +1,29 @@
 import { Adapter } from '@sveltejs/kit';
-import { GetPlatformProxyOptions } from 'wrangler';
+import { PluginConfig } from '@cloudflare/vite-plugin';
 
 export default function plugin(options?: AdapterOptions): Adapter;
 
 export interface AdapterOptions {
 	/**
-	 * Path to your [Wrangler configuration file](https://developers.cloudflare.com/workers/wrangler/configuration/).
+	 * Whether and where to persist the data of local bindings, such as KV and D1, during
+	 * `vite dev` and `vite preview`.
+	 * @default true
+	 * @see https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig
 	 */
-	config?: string;
+	persistState?: PluginConfig['persistState'];
 
 	/**
-	 * Config object passed to [`getPlatformProxy`](https://developers.cloudflare.com/workers/wrangler/api/#getplatformproxy)
-	 * during development. The `persist` and `remoteBindings` options also apply during preview.
+	 * Whether bindings with `dev.remote` in `cloudflare.config.ts` connect to the real resources
+	 * on your Cloudflare account during `vite dev` and `vite preview`.
+	 * @default true
+	 * @see https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig
 	 */
-	platformProxy?: GetPlatformProxyOptions;
+	remoteBindings?: PluginConfig['remoteBindings'];
 
 	/**
 	 * Whether to build a Worker. It defaults to `true`. Set this to `false` if you only
 	 * want to deploy static assets. In that case, the adapter sets
-	 * [`assets.not_found_handling`](https://developers.cloudflare.com/workers/static-assets/#routing-behavior)
+	 * [`assets.notFoundHandling`](https://developers.cloudflare.com/workers/static-assets/#routing-behavior)
 	 * to `"404-page"`, if not already set.
 	 *
 	 * @default true
@@ -26,3 +31,5 @@ export interface AdapterOptions {
 	 */
 	worker?: boolean;
 }
+
+export type PluginOptions = Pick<PluginConfig, 'persistState' | 'remoteBindings'>;

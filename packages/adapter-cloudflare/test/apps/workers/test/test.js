@@ -10,15 +10,20 @@ test('worker', async ({ page }) => {
 
 test('cloudflare:workers', async ({ request }) => {
 	const res = await request.get('/env');
-	expect(await res.text()).toBe('from wrangler.jsonc');
+	expect(await res.text()).toBe('from cloudflare.config.ts');
 	if (!process.env.DEV) {
-		expect(res.headers()['x-instrumented']).toBe('from wrangler.jsonc');
+		expect(res.headers()['x-instrumented']).toBe('from cloudflare.config.ts');
 	}
 });
 
-test('$app/env/private reads Wrangler vars', async ({ request }) => {
+test('$app/env/private reads text bindings from cloudflare.config.ts', async ({ request }) => {
 	const res = await request.get('/env/private');
-	expect(await res.text()).toBe('from wrangler.jsonc');
+	expect(await res.text()).toBe('from cloudflare.config.ts');
+});
+
+test('secret bindings read `.dev.vars`', async ({ request }) => {
+	const res = await request.get('/env/secret');
+	expect(await res.text()).toBe('from .dev.vars');
 });
 
 test('Request.cf', async ({ request }) => {
@@ -79,9 +84,12 @@ test('leaves text that looks like a WebAssembly import alone', async ({ request 
 
 test('imported content cannot publish other files', () => {
 	test.skip(!!process.env.DEV);
-	// the post that /content imports names the wrangler config
+	// the post that /content imports names the Cloudflare config
 	const app = location(path.resolve(import.meta.dirname, '..'));
-	const assets = path.join(app, '.svelte-kit/cloudflare/client/_app/immutable/assets');
-	const published = fs.readdirSync(assets).filter((file) => file.startsWith('wrangler'));
+	const assets = path.join(
+		app,
+		'.cloudflare/output/v1/workers/default/assets/_app/immutable/assets'
+	);
+	const published = fs.readdirSync(assets).filter((file) => file.startsWith('cloudflare'));
 	expect(published).toEqual([]);
 });

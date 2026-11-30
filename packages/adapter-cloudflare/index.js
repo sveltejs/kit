@@ -1,14 +1,23 @@
-/** @import { WorkerConfig } from '@cloudflare/vite-plugin' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { ResolvedConfig } from 'vite' */
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import {
+	cleanBuildOutputDir,
+	getWorkerAssetsDir,
+	getWorkerBundleDir,
+	writeRootConfig,
+	writeWorkerConfig
+} from '@cloudflare/build-output-utils';
 import { VERSION } from '@sveltejs/kit';
 import { getRequest } from '@sveltejs/kit/node';
 import { plugin_config } from './config.js';
 import { plugin_platform } from './platform.js';
 import { plugin_wasm, restore_wasm_imports } from './wasm.js';
 import {
+	get_assets_binding,
 	resolve_not_found_handling,
 	validate_worker_settings,
 	generate_redirects,
@@ -19,6 +28,11 @@ import {
 
 const files = fileURLToPath(new URL('./files', import.meta.url));
 
+/** @type {{ name: string, version: string }} */
+const { name, version } = JSON.parse(
+	fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+);
+
 /** @type {typeof import('./index.js').default} */
 export default function (options = {}) {
 	const worker = options.worker ?? true;
@@ -28,8 +42,26 @@ export default function (options = {}) {
 
 	/** @type {ResolvedConfig} */
 	let vite_config;
-	/** @type {WorkerConfig} */
-	let wrangler_config;
+	/** @type {CloudflareConfig} */
+	let cloudflare_config;
+
+	if (/** @type {Record<string, unknown>} */ (options).config !== undefined) {
+		throw new Error(
+			'The adapter `config` option has been removed. Please remove it from your adapter configuration'
+		);
+	}
+
+	if (/** @type {Record<string, unknown>} */ (options).platformProxy !== undefined) {
+		throw new Error(
+			'The adapter `platformProxy` option has been removed. Use the `persistState` and `remoteBindings` options instead'
+		);
+	}
+
+	/** @type {import('./index.js').PluginOptions} */
+	const plugin_options = {
+		persistState: options.persistState,
+		remoteBindings: options.remoteBindings
+	};
 
 	return {
 		name: '@sveltejs/adapter-cloudflare',
@@ -46,14 +78,15 @@ export default function (options = {}) {
 				);
 			}
 
-			validate_worker_settings(wrangler_config);
-			const not_found_handling = resolve_not_found_handling(wrangler_config, worker);
+			validate_worker_settings();
 
-			const dest = builder.getBuildDirectory('cloudflare');
+			const worker_config = cloudflare_config.worker;
+			const not_found_handling = resolve_not_found_handling(worker_config, worker);
+			const root = vite_config.root;
 
-			fs.rmSync(dest, { force: true, recursive: true });
+			await cleanBuildOutputDir(root);
 
-			const assets = `${dest}/client`;
+			const assets = getWorkerAssetsDir(root);
 			fs.mkdirSync(assets, { recursive: true });
 
 			// client assets and prerendered pages
@@ -74,17 +107,13 @@ export default function (options = {}) {
 				await builder.generateFallback(path.join(assets, 'index.html'));
 			}
 
-			const worker_dir = `${dest}/worker`;
 			if (worker) {
+				const worker_dir = getWorkerBundleDir(root);
 				const worker_dest = `${worker_dir}/index.js`;
 				const server_dir = `${worker_dir}/server`;
 				builder.writeServer(server_dir);
 				replace_stub(server_dir, stub_import);
 				restore_wasm_imports(server_dir);
-				fs.rmSync(`${server_dir}/wrangler.json`);
-				if (fs.existsSync(`${server_dir}/.dev.vars`)) {
-					fs.renameSync(`${server_dir}/.dev.vars`, `${worker_dir}/.dev.vars`);
-				}
 
 				builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
 				builder.copy(`${files}/worker.js`, worker_dest, {
@@ -94,7 +123,7 @@ export default function (options = {}) {
 						APP_PATH: JSON.stringify(builder.getAppPath()),
 						MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
 						PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
-						ASSETS_BINDING: wrangler_config.assets?.binding ?? 'ASSETS'
+						ASSETS_BINDING: get_assets_binding(worker_config)
 					}
 				});
 				if (builder.hasServerInstrumentationFile()) {
@@ -136,33 +165,42 @@ export default function (options = {}) {
 				fs.writeFileSync(redirects_dest, prerendered_redirects, { flag: 'a' });
 			}
 
-			fs.writeFileSync(`${assets}/.assetsignore`, generate_assetsignore(), { flag: 'a' });
-
-			// Point the Cloudflare deployment config at the final Worker and assets
-			/** @type {Record<string, any>} */
-			const output_config = JSON.parse(
-				fs.readFileSync(`${builder.getServerDirectory()}/wrangler.json`, 'utf8')
-			);
-			const config_dir = worker ? worker_dir : dest;
-			if (worker) {
-				output_config.main = 'index.js';
-			} else {
-				// Wrangler rejects an assets binding when there is no Worker to use it
-				delete output_config.main;
-				delete output_config.assets.binding;
+			/** @type {typeof worker_config} */
+			const output_config = {
+				...worker_config,
+				assets: { ...worker_config.assets, notFoundHandling: not_found_handling }
+			};
+			if (!worker) {
+				// an assets binding is rejected when there is no Worker to use it
+				output_config.env = Object.fromEntries(
+					Object.entries(worker_config.env ?? {}).filter(([, binding]) => binding.type !== 'assets')
+				);
 			}
-			output_config.assets.directory = posixify(path.relative(config_dir, assets));
-			output_config.assets.not_found_handling = not_found_handling;
-			fs.writeFileSync(`${config_dir}/wrangler.json`, JSON.stringify(output_config, null, 2));
 
-			// point Wrangler to the adapter output's deployment config
-			const deploy_config_path = path.join(vite_config.root, '.wrangler/deploy/config.json');
-			/** @type {WorkerConfig} */
-			const deploy_config = JSON.parse(fs.readFileSync(deploy_config_path, 'utf8'));
-			deploy_config.configPath = posixify(
-				path.relative(path.dirname(deploy_config_path), path.resolve(config_dir, 'wrangler.json'))
-			);
-			fs.writeFileSync(deploy_config_path, JSON.stringify(deploy_config, null, 2));
+			await writeWorkerConfig({
+				root,
+				config: output_config,
+				// without a manifest, only the assets are deployed
+				manifest: worker
+					? {
+							type: 'partial',
+							mainModule: 'index.js',
+							modules: get_wasm_modules(getWorkerBundleDir(root))
+						}
+					: undefined
+			});
+			await writeRootConfig({
+				root,
+				settings: {
+					accountId: cloudflare_config.accountId,
+					complianceRegion: cloudflare_config.complianceRegion
+				},
+				buildContext: {
+					isPreview: process.env.CLOUDFLARE_PREVIEW_BUILD === 'true',
+					mode: vite_config.mode
+				},
+				producer: { name, version }
+			});
 		},
 		supports: {
 			read: () => true,
@@ -204,37 +242,41 @@ export default function (options = {}) {
 						}
 					},
 					...plugin_config(
-						options.config,
-						(config) => (wrangler_config = config),
+						(config) => (cloudflare_config = config),
 						[
 							config.files.hooks.server,
 							config.files.hooks.universal,
 							`${config.files.src}/instrumentation.server`
 						].map(posixify),
 						worker,
-						options.platformProxy
+						plugin_options
 					),
 					...plugin_wasm(),
 					{
 						name: 'vite-plugin-sveltekit-adapter-cloudflare-env',
 						apply: is_dev_or_build,
 						config: {
-							// runs after the Cloudflare Vite plugin resolved the Wrangler config
+							// runs after the Cloudflare Vite plugin resolved `cloudflare.config.ts`
 							// but before SvelteKit reads `process.env`
 							order: 'post',
-							handler() {
-								sync_process_env(wrangler_config);
+							handler(user_config, env) {
+								const root = path.resolve(user_config.root ?? process.cwd());
+								// like the Cloudflare Vite plugin, only read `.dev.vars` files when the Worker runs
+								// locally, so that a build doesn't use local secrets
+								const env_dir =
+									env.command === 'build' || user_config.envDir === false
+										? false
+										: path.resolve(root, user_config.envDir ?? '.');
+								sync_process_env(cloudflare_config.worker, env_dir, env.mode);
 							}
 						}
 					},
-					plugin_platform(
-						{
-							configPath: options.config,
-							...options.platformProxy
-						},
-						stub_import,
-						() => wrangler_config?.targetEnvironment
-					)
+					plugin_platform({
+						get_config: () => cloudflare_config,
+						plugin_options,
+						out_dir: config.outDir,
+						stub_import
+					})
 				]
 			};
 		}
@@ -263,16 +305,20 @@ function generate_headers(app_dir, content = '') {
 }
 
 /**
- * @returns {string}
+ * Finds the `.wasm` files in the Worker's bundle, which the build output has to list
+ * because only JavaScript modules and source maps are found automatically
+ * @param {string} directory
+ * @returns {Record<string, { type: 'wasm' }>}
  */
-function generate_assetsignore() {
-	// this comes from https://github.com/cloudflare/workers-sdk/blob/main/packages/create-cloudflare/templates-experimental/svelte/templates/static/.assetsignore
-	return `
-_worker.js
-_routes.json
-_headers
-_redirects
-`.trimEnd();
+function get_wasm_modules(directory) {
+	/** @type {Record<string, { type: 'wasm' }>} */
+	const modules = {};
+
+	for (const file of fs.readdirSync(directory, { recursive: true, encoding: 'utf8' })) {
+		if (file.endsWith('.wasm')) modules[posixify(file)] = { type: 'wasm' };
+	}
+
+	return modules;
 }
 
 /** @param {string} str */

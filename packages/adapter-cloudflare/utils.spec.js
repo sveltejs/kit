@@ -9,56 +9,27 @@ import {
 	validate_worker_settings,
 	generate_redirects,
 	append_headers,
-	sync_process_env
+	sync_process_env,
+	get_local_secrets
 } from './utils.js';
 
-describe('validates Wrangler config', () => {
-	test('rejects Cloudflare Pages configuration', () => {
-		expect(() =>
-			validate_worker_settings(
-				/** @type {import('wrangler').Unstable_Config} */ ({
-					configPath: 'wrangler.jsonc',
-					pages_build_output_dir: 'dist'
-				})
-			)
-		).toThrow('Cloudflare Pages is no longer supported');
-	});
-
-	test('Worker and static assets', () => {
-		expect(() =>
-			validate_worker_settings(
-				/** @type {import('wrangler').Unstable_Config} */ ({
-					configPath: 'wrangler.jsonc',
-					main: 'dist/index.js',
-					assets: {
-						directory: 'dist/assets',
-						binding: 'ASSETS'
-					}
-				})
-			)
-		).not.toThrow();
-	});
-
-	test.each([{}, { assets: { binding: 'CUSTOM_ASSETS', not_found_handling: '404-page' } }])(
-		'accepts managed Worker settings %j',
-		(config) => {
-			expect(() =>
-				validate_worker_settings(/** @type {import('wrangler').Unstable_Config} */ (config))
-			).not.toThrow();
+describe('validate_worker_settings', () => {
+	test('rejects Cloudflare Pages builds', () => {
+		vi.stubEnv('CF_PAGES', '1');
+		try {
+			expect(() => validate_worker_settings()).toThrow('Cloudflare Pages is no longer supported');
+		} finally {
+			vi.unstubAllEnvs();
 		}
-	);
+	});
 
-	test('allows an explicit assets binding without a directory', () => {
-		expect(() =>
-			validate_worker_settings(
-				/** @type {import('wrangler').Unstable_Config} */ ({
-					configPath: 'wrangler.jsonc',
-					assets: {
-						binding: 'ASSETS'
-					}
-				})
-			)
-		).not.toThrow();
+	test('accepts Workers builds', () => {
+		vi.stubEnv('CF_PAGES', undefined);
+		try {
+			expect(() => validate_worker_settings()).not.toThrow();
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
 
@@ -170,74 +141,82 @@ describe('_redirects', () => {
 });
 
 describe('sync_process_env', () => {
-	// an empty directory so that Wrangler doesn't pick up any `.env` or `.dev.vars` files
+	// an empty directory so that no `.dev.vars` files are picked up
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 
 	/**
-	 * @param {Record<string, unknown>} vars
+	 * @param {Record<string, string | import('@cloudflare/config').Json>} vars
 	 */
-	const config = (vars) =>
-		/** @type {import('@cloudflare/vite-plugin').WorkerConfig} */ (
-			/** @type {unknown} */ ({ configPath: path.join(dir, 'wrangler.jsonc'), vars })
-		);
+	const worker = (vars) =>
+		/** @type {import('@cloudflare/vite-plugin').CloudflareConfig['worker']} */ ({
+			name: 'app',
+			compatibilityDate: '2026-09-01',
+			env: Object.fromEntries(
+				Object.entries(vars).map(([key, value]) => [
+					key,
+					typeof value === 'string' ? { type: 'text', value } : { type: 'json', value }
+				])
+			)
+		});
 
 	test('adds variables and removes the ones that are gone', () => {
-		sync_process_env(config({ SYNC_A: 'a', SYNC_B: { json: true } }));
+		sync_process_env(worker({ SYNC_A: 'a', SYNC_B: { json: true } }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('a');
 		expect(process.env.SYNC_B).toBe('{"json":true}');
 
-		sync_process_env(config({ SYNC_A: 'changed' }));
+		sync_process_env(worker({ SYNC_A: 'changed' }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('changed');
 		expect('SYNC_B' in process.env).toBe(false);
 
-		sync_process_env(config({}));
+		sync_process_env(worker({}), dir, 'development');
 		expect('SYNC_A' in process.env).toBe(false);
 	});
 
 	test('does not overwrite variables set elsewhere', () => {
 		process.env.SYNC_A = 'shell';
-		sync_process_env(config({ SYNC_A: 'wrangler' }));
+		sync_process_env(worker({ SYNC_A: 'config' }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('shell');
 
-		sync_process_env(config({}));
+		sync_process_env(worker({}), dir, 'development');
 		expect(process.env.SYNC_A).toBe('shell');
 		delete process.env.SYNC_A;
 	});
-});
 
-describe('sync_process_env', () => {
-	// an empty directory so that Wrangler doesn't pick up any `.env` or `.dev.vars` files
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+	test('reads secrets from the `.dev.vars` file for the mode before the default one', () => {
+		const env_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+		const with_secret = /** @type {ReturnType<typeof worker>} */ ({
+			...worker({}),
+			env: { SYNC_SECRET: { type: 'secret' } }
+		});
+		try {
+			fs.writeFileSync(path.join(env_dir, '.dev.vars'), 'SYNC_SECRET=default');
+			fs.writeFileSync(path.join(env_dir, '.dev.vars.staging'), 'SYNC_SECRET=staging');
 
-	/**
-	 * @param {Record<string, unknown>} vars
-	 */
-	const config = (vars) =>
-		/** @type {import('@cloudflare/vite-plugin').WorkerConfig} */ (
-			/** @type {unknown} */ ({ configPath: path.join(dir, 'wrangler.jsonc'), vars })
-		);
+			sync_process_env(with_secret, env_dir, 'staging');
+			expect(process.env.SYNC_SECRET).toBe('staging');
 
-	test('adds variables and removes the ones that are gone', () => {
-		sync_process_env(config({ SYNC_A: 'a', SYNC_B: { json: true } }));
-		expect(process.env.SYNC_A).toBe('a');
-		expect(process.env.SYNC_B).toBe('{"json":true}');
+			sync_process_env(with_secret, env_dir, 'production');
+			expect(process.env.SYNC_SECRET).toBe('default');
 
-		sync_process_env(config({ SYNC_A: 'changed' }));
-		expect(process.env.SYNC_A).toBe('changed');
-		expect('SYNC_B' in process.env).toBe(false);
-
-		sync_process_env(config({}));
-		expect('SYNC_A' in process.env).toBe(false);
+			sync_process_env(with_secret, false, 'production');
+			expect('SYNC_SECRET' in process.env).toBe(false);
+		} finally {
+			fs.rmSync(env_dir, { recursive: true, force: true });
+		}
 	});
+	test('leaves out `.dev.vars` keys that are not secret bindings, like the Worker', () => {
+		const env_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+		try {
+			fs.writeFileSync(path.join(env_dir, '.dev.vars'), 'SYNC_TEXT=dev-vars\nSYNC_OTHER=dev-vars');
 
-	test('does not overwrite variables set elsewhere', () => {
-		process.env.SYNC_A = 'shell';
-		sync_process_env(config({ SYNC_A: 'wrangler' }));
-		expect(process.env.SYNC_A).toBe('shell');
+			sync_process_env(worker({ SYNC_TEXT: 'config' }), env_dir, 'development');
+			expect(process.env.SYNC_TEXT).toBe('config');
+			expect('SYNC_OTHER' in process.env).toBe(false);
 
-		sync_process_env(config({}));
-		expect(process.env.SYNC_A).toBe('shell');
-		delete process.env.SYNC_A;
+			sync_process_env(worker({}), env_dir, 'development');
+		} finally {
+			fs.rmSync(env_dir, { recursive: true, force: true });
+		}
 	});
 });
 
@@ -251,6 +230,35 @@ test.each([
 	expect(needs_nodejs_als(date, flags)).toBe(expected);
 });
 
+describe('get_local_secrets', () => {
+	/** @type {import('@cloudflare/vite-plugin').CloudflareConfig['worker']} */
+	const worker = {
+		name: 'app',
+		compatibilityDate: '2026-08-01',
+		env: { SECRET: { type: 'secret' }, OTHER: { type: 'secret' } }
+	};
+
+	test('reads `.env` files and `process.env` when there is no `.dev.vars` file', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
+		vi.stubEnv('OTHER', 'from process.env');
+		try {
+			fs.writeFileSync(path.join(dir, '.env'), 'SECRET=from .env\nUNDECLARED=value');
+			fs.writeFileSync(path.join(dir, '.env.staging'), 'SECRET=from .env.staging');
+			expect(get_local_secrets(worker, dir, 'staging')).toEqual({
+				SECRET: 'from .env.staging',
+				OTHER: 'from process.env'
+			});
+
+			// like the Cloudflare Vite plugin, a `.dev.vars` file replaces every other source
+			fs.writeFileSync(path.join(dir, '.dev.vars'), 'SECRET=from .dev.vars');
+			expect(get_local_secrets(worker, dir, 'staging')).toEqual({ SECRET: 'from .dev.vars' });
+		} finally {
+			vi.unstubAllEnvs();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe('not_found_handling', () => {
 	test.each([
 		{ name: 'serves the fallback page without a Worker', worker: false, expected: '404-page' },
@@ -262,7 +270,7 @@ describe('not_found_handling', () => {
 			expected: '404-page'
 		}
 	])('$name', ({ worker, configured, expected }) => {
-		const config = /** @type {any} */ ({ assets: { not_found_handling: configured } });
+		const config = /** @type {any} */ ({ assets: { notFoundHandling: configured } });
 		expect(resolve_not_found_handling(config, worker)).toBe(expected);
 	});
 });

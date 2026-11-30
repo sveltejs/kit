@@ -1,12 +1,12 @@
-/** @import { WorkerConfig } from '@cloudflare/vite-plugin' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
-/** @import { GetPlatformProxyOptions } from 'wrangler' */
+/** @import { PluginOptions } from './index.js' */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import MagicString from 'magic-string';
-import { is_dev_or_build, needs_nodejs_als, validate_main } from './utils.js';
+import { is_dev_or_build, needs_nodejs_als, validate_entrypoint } from './utils.js';
 
 const worker_entry = fileURLToPath(new URL('./files/worker.js', import.meta.url));
 
@@ -21,59 +21,61 @@ const useful_cloudflare_plugins = new Set([
 	'vite-plugin-cloudflare:wasm-helper'
 ]);
 
-const useful_cloudflare_build_plugins = new Set(['vite-plugin-cloudflare:output-config']);
-
 /** @type {NonNullable<Plugin['apply']>} */
 const is_preview = (_config, env) => env.isPreview === true;
-
-/** @type {NonNullable<Plugin['apply']>} */
-const is_build_or_preview = (_config, env) => env.isPreview === true || env.command === 'build';
 
 /**
  * Applies the Worker environment config that `@cloudflare/vite-plugin` generates
  * so that dev emulates workerd and the server output suits it.
- * It also generates the Wrangler deployment config for the build output
- * and runs the built Worker in workerd during preview
- * @param {string | undefined} config_path
- * @param {(config: WorkerConfig) => void} set_worker_config
+ * It also runs the built Worker in workerd during preview
+ * @param {(config: CloudflareConfig) => void} set_config
  * @param {string[]} server_entries paths, without the file extension, to the hooks and
  * instrumentation files. Vite scans them for dependencies along with the route files
  * @param {boolean} worker whether a Worker is deployed
- * @param {GetPlatformProxyOptions} platform_proxy preferences for the local bindings
+ * @param {PluginOptions} plugin_options preferences for the local bindings during preview
  * @returns {Plugin[]}
  */
-export function plugin_config(
-	config_path,
-	set_worker_config,
-	server_entries,
-	worker,
-	platform_proxy = {}
-) {
+export function plugin_config(set_config, server_entries, worker, plugin_options = {}) {
 	const cloudflare_plugins = cloudflare({
-		configPath: config_path,
-		// during preview, the Cloudflare Vite plugin creates the local bindings instead of
-		// `getPlatformProxy`, so we pass it the same preferences.
-		// TODO: in the next major, make dev and preview share their data when `persist.path`
-		// is set. Currently, preview stores its data in `<persist.path>/v3`, resolved from
-		// the Vite `root`, whereas dev stores its data directly in `<persist.path>`
-		persistState: platform_proxy.persist,
-		remoteBindings: platform_proxy.remoteBindings,
+		...plugin_options,
 		viteEnvironment: { name: 'ssr' },
 		config(config) {
-			validate_main(config.main, config.configPath, worker);
+			validate_entrypoint(config.worker.entrypoint, worker);
 
-			// the plugin requires `main` to be populated, so we set it to avoid it
-			// trying to resolve the build-generated entry in the user's wrangler config
-			config.main = worker_entry;
-			config.assets ??= {};
-			config.assets.binding ??= 'ASSETS';
-
-			// Svelte and SvelteKit use `node:async_hooks`
-			if (needs_nodejs_als(config.compatibility_date, config.compatibility_flags)) {
-				config.compatibility_flags.push('nodejs_als');
+			if (config.worker.assets?.basePath !== undefined) {
+				// the adapter already writes assets under `paths.base`, so Cloudflare stripping
+				// `basePath` before looking them up would make every asset request miss
+				throw new Error(
+					'Remove `assets.basePath` from cloudflare.config.ts and set `paths.base` in your SvelteKit config instead'
+				);
 			}
 
-			set_worker_config(config);
+			const env = { ...config.worker.env };
+			if (!Object.values(env).some((binding) => binding.type === 'assets')) {
+				env.ASSETS = { type: 'assets' };
+			}
+
+			const compatibility_flags = [...(config.worker.compatibilityFlags ?? [])];
+			// Svelte and SvelteKit use `node:async_hooks`
+			if (needs_nodejs_als(config.worker.compatibilityDate, compatibility_flags)) {
+				compatibility_flags.push('nodejs_als');
+			}
+
+			/** @type {CloudflareConfig} */
+			const customized = {
+				...config,
+				worker: {
+					...config.worker,
+					// the plugin needs an entrypoint for the Worker environment. Ours stands in
+					// for the build-generated entry that the adapter writes after the build
+					entrypoint: worker_entry,
+					compatibilityFlags: compatibility_flags,
+					env
+				}
+			};
+
+			set_config(customized);
+			return customized;
 		}
 	});
 
@@ -81,6 +83,7 @@ export function plugin_config(
 		(plugin) => plugin.name === 'vite-plugin-cloudflare:config'
 	);
 	const cloudflare_config_hook = cloudflare_config_plugin?.config;
+	const cloudflare_config_resolved_hook = cloudflare_config_plugin?.configResolved;
 
 	if (typeof cloudflare_config_hook !== 'function') {
 		throw new Error(
@@ -93,10 +96,6 @@ export function plugin_config(
 			/** @returns {Plugin[]} */ (plugin) => {
 				if (useful_cloudflare_plugins.has(plugin.name)) {
 					return [{ ...plugin, apply: undefined }];
-				}
-
-				if (useful_cloudflare_build_plugins.has(plugin.name)) {
-					return [{ ...plugin, apply: is_build_or_preview }];
 				}
 
 				// leaves `.wasm` imports in the server output for workerd to import
@@ -209,7 +208,7 @@ export function plugin_config(
 							},
 							optimizeDeps: {
 								...cloudflare_ssr.optimizeDeps,
-								// avoid optimising the Wrangler `main` entry, which points to our build-only worker
+								// avoid optimising the plugin's entry, which is our stand-in entrypoint
 								entries: undefined
 							},
 							build: {
@@ -276,8 +275,22 @@ export function plugin_config(
 					config.resolve.external = [];
 				}
 			},
-			// lets the Cloudflare output-config Vite plugin read the resolved Vite config
-			configResolved: cloudflare_config_plugin?.configResolved
+			configResolved(config) {
+				if (typeof cloudflare_config_resolved_hook !== 'function') return;
+
+				// the other Cloudflare plugins read the resolved Vite config from this hook, but it also
+				// points the environments' `build.outDir` at the build output, which the adapter writes
+				// itself, so we give it copies of the environments to leave SvelteKit's output alone
+				return cloudflare_config_resolved_hook.call(this, {
+					...config,
+					environments: Object.fromEntries(
+						Object.entries(config.environments).map(([name, environment]) => [
+							name,
+							{ ...environment, build: { ...environment.build } }
+						])
+					)
+				});
+			}
 		}
 	];
 }
