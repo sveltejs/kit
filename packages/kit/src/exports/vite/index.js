@@ -639,7 +639,7 @@ function kit({ svelte_config }) {
 					remote_metadata = metadata;
 				}
 			),
-			plugin_dev_server(svelte_config),
+			plugin_dev_server(svelte_config, () => ({ root, vite })),
 			plugin_env_vars(svelte_config, (vars) => {
 				explicit_env_config = vars;
 			}),
