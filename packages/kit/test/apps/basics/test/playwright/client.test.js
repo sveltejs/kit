@@ -8,6 +8,44 @@ test.skip(({ javaScriptEnabled }) => !javaScriptEnabled);
 
 test.describe.configure({ mode: 'parallel' });
 
+test.describe('Startup chunk failures', () => {
+	for (const path of ['/', '/no-ssr']) {
+		test(`handles a missing root layout chunk on ${path}`, async ({ page }) => {
+			await page.route(
+				process.env.DEV
+					? /\/generated\/dev\/client\/nodes\/0\.js/
+					: /\/_app\/immutable\/nodes\/0\./,
+				(route) => route.abort()
+			);
+
+			await page.goto(path, { wait_for_started: false });
+			await expect(page.locator('h1')).toHaveText('Error - 500');
+			// The fallback must contain the message returned by hooks.client.handleError.
+			await expect(page.locator('p')).toContainText('(500 Internal Error)');
+		});
+
+		test(`starts without the root error chunk on ${path}`, async ({ page, app }) => {
+			/** @type {Error[]} */
+			const errors = [];
+			page.on('pageerror', (error) => errors.push(error));
+			await page.route(
+				process.env.DEV
+					? /\/generated\/dev\/client\/nodes\/1\.js/
+					: /\/_app\/immutable\/nodes\/1\./,
+				(route) => route.abort()
+			);
+
+			await page.goto(path);
+			await expect(page.locator('h1')).toHaveText(
+				path === '/' ? 'the answer is 42' : 'content was rendered'
+			);
+			await app.goto('/no-ssr/other');
+			await expect(page.locator('h1')).toHaveText('other');
+			expect(errors).toEqual([]);
+		});
+	}
+});
+
 test.describe('a11y', () => {
 	test('applies autofocus after an enhanced form submit', async ({ page }) => {
 		await page.goto('/accessibility/autofocus/b');
