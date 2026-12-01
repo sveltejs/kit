@@ -332,7 +332,7 @@ export interface Config extends VitePluginSvelteOptions {
 		/**
 		 * Whether to use relative asset paths.
 		 *
-		 * If `true`, paths created with `resolve()` and `asset()` imported from `$app/paths` will be replaced with relative asset paths during server-side rendering, resulting in more portable HTML.
+		 * If `true`, paths created with `resolve()` and `asset()` imported from `$app/paths` will be replaced with relative asset paths during server-side rendering, resulting in more portable HTML. The same goes for the URLs of imported assets (e.g. `import logo from './logo.png'`) used in the `src`, `srcset`, `href` or `poster` attributes, or in a `url(...)` of a `style` attribute, of the rendered markup.
 		 * If `false`, `%sveltekit.assets%` and references to build artifacts will always be root-relative paths, unless `paths.assets` is an external URL
 		 *
 		 * [Single-page app](https://svelte.dev/docs/kit/single-page-apps) fallback pages will always use absolute paths, regardless of this setting.

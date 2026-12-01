@@ -224,6 +224,26 @@ test('generates relative link for resolve helper during prerender', () => {
 	expect(content).toMatch('href="../../resolve-relative/lv1"');
 });
 
+test('imported asset URLs in the markup are relative to the page', () => {
+	const content = read('imported-asset/lv1/lv2.html');
+	const asset = /_app\/immutable\/assets\/image\.[\w-]+\.png/.exec(content)?.[0];
+	assert.ok(asset, 'expected an imported asset URL');
+
+	expect(content).toMatch(`id="src" src="../../${asset}"`);
+	expect(content).toMatch(`srcset="../../${asset} 1x, ../../${asset} 2x"`);
+	expect(content).toMatch(`style="background-image: url(../../${asset})"`);
+
+	// only URLs that start with the app path are rewritten, not text or other origins
+	expect(content).toMatch(`href="https://example.com/${asset}"`);
+	expect(content).toMatch(`<p id="text">/${asset}</p>`);
+});
+
+test('imported asset URLs are relative at the first level and fetchable on the server', () => {
+	const content = read('imported-asset.html');
+	expect(content).toMatch(/id="src" src="\.\/_app\/immutable\/assets\/image\.[\w-]+\.png"/);
+	expect(content).toMatch(`size:${read('image.png', null).byteLength}`);
+});
+
 test('fetches data from local endpoint', () => {
 	const data = JSON.parse(read('origin/__data.json'));
 

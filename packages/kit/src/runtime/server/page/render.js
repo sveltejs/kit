@@ -22,6 +22,7 @@ import { try_get_request_store, with_request_store } from '@sveltejs/kit/interna
 import { stream_text, text_encoder } from '../../utils.js';
 import { count_non_ssi_comments, is_prerendering } from '../utils.js';
 import { hash_bytes } from './hash_bytes.js';
+import { relativize_asset_urls } from './relative_asset_urls.js';
 import { handle_error_and_jsonify } from '../errors.js';
 import * as env from '<sveltekit:generated>/env/config.js';
 import { collect_remote_data } from '../remote-functions.js';
@@ -265,6 +266,16 @@ export async function render_response({
 				inline_styles.set(filename, css(`${assets}/${paths.app_dir}/immutable/assets`, assets));
 			});
 		}
+	}
+
+	// imported assets are root-relative in the server build, make them relative to this page
+	// like the other links we add (only when `paths.assets` doesn't point elsewhere)
+	if (relative && !state.prerendering?.fallback && assets !== paths.assets) {
+		const from = `${paths.base}/${paths.app_dir}/immutable/`;
+		const to = `${assets}/${paths.app_dir}/immutable/`;
+
+		rendered.head = relativize_asset_urls(rendered.head, from, to);
+		rendered.body = relativize_asset_urls(rendered.body, from, to);
 	}
 
 	const head = new Head(rendered.head);
