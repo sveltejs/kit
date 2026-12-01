@@ -7,6 +7,7 @@ import { nodeFileTrace } from '@vercel/nft';
 import {
 	create_optional_peer_dependency_checker,
 	escape_src,
+	is_directory_index,
 	parse_isr_expiration,
 	pattern_to_src,
 	resolve_runtime
@@ -15,7 +16,9 @@ import {
 const INTERNAL = '![-]'; // this name is guaranteed not to conflict with user routes
 
 /** @type {typeof import('./index.js').default} **/
-const plugin = function (defaults = {}) {
+const plugin = function (options = {}) {
+	const { experimental = {}, ...defaults } = options;
+
 	// @ts-ignore TODO remove this in a future version
 	if ('edge' in defaults || defaults.runtime === 'edge') {
 		throw new Error('The `edge` runtime is no longer supported');
@@ -49,7 +52,11 @@ const plugin = function (defaults = {}) {
 			builder.writeClient(dirs.static);
 			builder.writePrerendered(dirs.static);
 
-			const static_config = static_vercel_config(builder, defaults);
+			const static_config = static_vercel_config(
+				builder,
+				defaults,
+				experimental.trailingSlashOverrides ?? false
+			);
 
 			builder.log.minor('Generating serverless function...');
 
@@ -397,12 +404,13 @@ function write(file, data) {
 /**
  * @param {import('@sveltejs/kit').Builder} builder
  * @param {import('./index.js').Config} config
+ * @param {boolean} trailing_slash_overrides whether prerendered pages use the `trailingSlash` override instead of routes
  */
-function static_vercel_config(builder, config) {
+function static_vercel_config(builder, config, trailing_slash_overrides) {
 	/** @type {any[]} */
 	const prerendered_redirects = [];
 
-	/** @type {Record<string, { path: string }>} */
+	/** @type {Record<string, { path: string, trailingSlash?: boolean }>} */
 	const overrides = {};
 
 	// prerendered files are written to `static${base}`, but their paths are relative to `base`,
@@ -444,6 +452,19 @@ function static_vercel_config(builder, config) {
 			if (path.endsWith('/')) {
 				counterpart_route = path.slice(0, -1);
 				overrides_path = path.slice(1, -1);
+			}
+
+			if (trailing_slash_overrides && page.trailingSlash === 'ignore') {
+				overrides[static_prefix + page.file] = { path: overrides_path };
+				continue;
+			}
+
+			if (trailing_slash_overrides && !is_directory_index(overrides_path)) {
+				overrides[static_prefix + page.file] = {
+					path: overrides_path,
+					trailingSlash: path.endsWith('/')
+				};
+				continue;
 			}
 
 			prerendered_redirects.push(

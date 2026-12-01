@@ -190,6 +190,33 @@ When a new version of your app is deployed, assets belonging to the previous ver
 
 Cookie-based skew protection comes with one caveat: if a user has multiple versions of your app open in multiple tabs, requests from older versions will be routed to the newer one, meaning they will fall back to SvelteKit's built-in skew protection.
 
+## Trailing slashes
+
+Prerendered pages don't run any code when they're requested, so the adapter redirects requests with the wrong trailing slash (per the page's [`trailingSlash`](page-options#trailingSlash) option) using Vercel's routing configuration. This takes two routes for every prerendered page, and Vercel limits how many routes a deployment can have.
+
+The experimental `trailingSlashOverrides` option tells Vercel each prerendered page's canonical URL instead, so these redirects don't need any routes:
+
+```js
+/// file: vite.config.js
+import adapter from '@sveltejs/adapter-vercel';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			adapter: adapter({
+				experimental: {
+					trailingSlashOverrides: true
+				}
+			})
+		})
+	]
+});
+```
+
+> [!NOTE] This is only available to Vercel teams that have been given access to it. For other teams, deployments that use it fail to build. If your deployment behaves unexpectedly with it, remove the option and redeploy.
+
 ## Notes
 
 ### Vercel utilities
