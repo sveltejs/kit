@@ -12,9 +12,6 @@ import { is_dev_or_build } from './utils.js';
  * @returns {Plugin}
  */
 export function plugin_platform(options, stub_import, get_environment) {
-	const explicit_environment = options.environment;
-	const explicit_persist = options.persist;
-
 	// shared so that concurrent servers start one proxy and only the last close disposes it
 	const setup = async () => {
 		const shared = (globalThis.__sveltekit_cloudflare_platform_setup ??= {
@@ -42,6 +39,7 @@ export function plugin_platform(options, stub_import, get_environment) {
 			throw error;
 		}
 	};
+
 	const dispose = async () => {
 		const shared = globalThis.__sveltekit_cloudflare_platform_setup;
 		if (!shared) return;
@@ -51,6 +49,14 @@ export function plugin_platform(options, stub_import, get_environment) {
 		globalThis.__sveltekit_cloudflare_platform = undefined;
 		await (await shared.proxy).dispose();
 	};
+
+	const user_environment = options.environment;
+	const user_persist = options.persist
+		? options.persist === true
+			? '.wrangler/state'
+			: options.persist.path
+		: undefined;
+
 	return {
 		name: 'vite-plugin-sveltekit-adapter-cloudflare-virtual-workers-module',
 		apply: is_dev_or_build,
@@ -60,17 +66,16 @@ export function plugin_platform(options, stub_import, get_environment) {
 			if (options.configPath) {
 				options.configPath = path.resolve(config.root, options.configPath);
 			}
+
 			// the Cloudflare Vite plugin also reads `CLOUDFLARE_ENV` from `.env` files,
 			// so use the same environment instead of only the shell's `CLOUDFLARE_ENV`
-			options.environment = explicit_environment ?? get_environment();
-			// the cloudflare vite plugin stores the data of the bindings here during preview
-			if (explicit_persist !== false) {
+			options.environment = user_environment ?? get_environment();
+
+			if (user_persist) {
 				options.persist = {
-					path: path.resolve(
-						config.root,
-						typeof explicit_persist === 'object' ? explicit_persist.path : '.wrangler/state',
-						'v3'
-					)
+					// suffix 'v3' so that the platform proxy API during dev uses the same
+					// path as the Cloudflare Vite plugin during preview
+					path: path.resolve(config.root, user_persist, 'v3')
 				};
 			}
 		},
