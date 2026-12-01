@@ -55,7 +55,8 @@ httpServer.on('request', (req, res) => {
 		idle_timeout_id = clearTimeout(idle_timeout_id);
 	}
 
-	req.on('close', () => {
+	// use the response's 'close', since the request's fires once its body is read
+	res.on('close', () => {
 		requests--;
 
 		if (shutdown_timeout_id) {
