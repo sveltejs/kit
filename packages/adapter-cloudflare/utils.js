@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { parseEnv } from 'node:util';
-import { loadEnv } from 'vite';
+import { unstable_getVarsForDev } from 'wrangler';
 
 /** @type {Plugin['apply']} */
 export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
@@ -212,16 +212,27 @@ function read_dev_vars(env_dir, mode) {
  * @returns {Record<string, string>}
  */
 export function get_local_secrets(worker, env_dir, mode) {
-	const dev_vars = env_dir === false ? undefined : read_dev_vars(env_dir, mode);
-	// like wrangler, Vite expands references to other variables and prefers `process.env`
-	const values = dev_vars ?? (env_dir === false ? process.env : loadEnv(mode, env_dir, ''));
+	const required = Object.entries(worker.env ?? {})
+		.filter(([, binding]) => binding.type === 'secret')
+		.map(([key]) => key);
 
 	/** @type {Record<string, string>} */
 	const secrets = {};
 
-	for (const [key, binding] of Object.entries(worker.env ?? {})) {
-		const value = values[key];
-		if (binding.type === 'secret' && value !== undefined) secrets[key] = value;
+	if (env_dir === false) {
+		for (const key of required) {
+			const value = process.env[key];
+			if (value !== undefined) secrets[key] = value;
+		}
+		return secrets;
+	}
+
+	// wrangler looks for the files next to the config file, which doesn't need to exist
+	const config_path = path.join(env_dir, 'wrangler.json');
+	const vars = unstable_getVarsForDev(config_path, undefined, {}, mode, true, { required });
+
+	for (const [key, binding] of Object.entries(vars)) {
+		secrets[key] = /** @type {string} */ (binding.value);
 	}
 
 	return secrets;

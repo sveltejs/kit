@@ -12,7 +12,8 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const dispose = vi.fn(() => Promise.resolve());
 
-vi.mock('wrangler', () => ({
+vi.mock('wrangler', async (original) => ({
+	...(await original()),
 	getPlatformProxy: vi.fn(() => Promise.resolve({ env: {}, caches: {}, dispose }))
 }));
 
