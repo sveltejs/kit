@@ -2,4 +2,4 @@
 '@sveltejs/adapter-cloudflare': major
 ---
 
-breaking: store the data of local bindings in `<persist.path>/v3` during development, so that `vite dev` and `vite preview` share it
+breaking: store the data of local bindings in `<path>/v3` during `vite dev`, same as `vite preview`
