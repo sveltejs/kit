@@ -1937,7 +1937,7 @@ declare module '@sveltejs/kit/vite' {
 			 *
 			 * This is also used as the value of `url.origin` during prerendering (when unset, it defaults to `http://sveltekit-prerender`), and as the trusted origin for CSRF checks on form submissions and remote function calls.
 			 *
-			 * If the same app is served from more than one origin — for example directly, and through a third-party proxy that it is embedded in — you can pass an array such as `['https://my-site.com', 'https://my-site.some-proxy.com']`. Form submissions and remote function calls are then accepted from all of them. The first one is the canonical origin, which is used wherever a single origin is needed (such as prerendering).
+			 * If the same app is served from more than one origin — for example directly, and through a third-party proxy that it is embedded in — you can pass an array such as `['https://my-site.com', 'https://my-site.some-proxy.com']`. Form submissions and remote function calls are then accepted from all of them. The first one is the canonical origin, used where a single origin is needed: it is `url.origin` during prerendering, and adapters that construct the request URL themselves (such as `adapter-node`) use it as `event.url.origin`, whichever origin a request came through.
 			 *
 			 * > [!NOTE] Only list origins that serve this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
 			 *

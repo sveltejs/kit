@@ -188,7 +188,9 @@ SOCKET_PATH=/tmp/sveltekit.sock bun ./build
 
 ### Public origin behind a proxy
 
-If [`paths.origin`](@sveltejs-kit-vite#paths) is configured, or the `ORIGIN` environment variable is set at runtime, that value is the trusted origin for every request (if `paths.origin` is an array, the first one is used). Otherwise, the adapter derives the host from the `Host` header and assumes the scheme is `https`, since production deployments usually terminate TLS upstream. Configure `paths.origin`, `ORIGIN` or `PROTOCOL_HEADER` if that assumption is wrong, for example when serving plain HTTP directly.
+If [`paths.origin`](@sveltejs-kit-vite#paths) is configured, or the `ORIGIN` environment variable is set at runtime, that value is the trusted origin for every request. Otherwise, the adapter derives the host from the `Host` header and assumes the scheme is `https`, since production deployments usually terminate TLS upstream. Configure `paths.origin`, `ORIGIN` or `PROTOCOL_HEADER` if that assumption is wrong, for example when serving plain HTTP directly.
+
+If `paths.origin` is an array, because your app is served from more than one origin, form submissions and remote function calls are accepted from all of the listed origins, but `event.url.origin` is always the first one, whichever origin the request came through.
 
 Behind a trusted reverse proxy, `PROTOCOL_HEADER`, `HOST_HEADER`, and `PORT_HEADER` name headers that contain the public scheme, host, and port:
 

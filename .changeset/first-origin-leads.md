@@ -3,4 +3,4 @@
 '@sveltejs/adapter-bun': minor
 ---
 
-feat: support `paths.origin` being an array, using the first origin for request URLs
+feat: support `paths.origin` being an array. Requests are accepted from every listed origin, and `event.url.origin` is always the first one
