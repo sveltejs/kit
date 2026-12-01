@@ -11,7 +11,7 @@ export function negotiateEncoding(header, variants) {
 
 		for (const param of params) {
 			const [name, value] = param.split('=');
-			if (name.trim() === 'q') weight = parseFloat(value) || 0;
+			if (name.trim() === 'q') weight = Math.max(parseFloat(value) || 0, 0);
 		}
 
 		weights.set(coding.trim(), weight);
