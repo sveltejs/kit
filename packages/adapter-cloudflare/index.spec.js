@@ -177,7 +177,7 @@ test('rejects concurrent servers sharing a failed platform proxy and allows a re
 	expect(globalThis.__sveltekit_cloudflare_platform_setup).toBeUndefined();
 });
 
-test('stores the data of the bindings where preview stores it', async () => {
+test('persists local binding data in the same path for dev and preview', async () => {
 	const { plugins } = get_vite_config(adapter({ platformProxy: { persist: { path: 'state' } } }));
 	const server = await createServer({
 		configFile: false,
