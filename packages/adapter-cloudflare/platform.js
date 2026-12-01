@@ -49,6 +49,7 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 			throw error;
 		}
 	};
+
 	const dispose = async () => {
 		const shared = globalThis.__sveltekit_cloudflare_platform_setup;
 		if (!shared) return;
@@ -69,8 +70,9 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 					get_config(),
 					path.resolve(config.root, out_dir, 'cloudflare/wrangler.json'),
 					{
-						// the cloudflare vite plugin stores the data of the bindings here during preview
 						persist: persistState && {
+							// suffix 'v3' so that the platform proxy API during dev uses the same
+							// path as the Cloudflare Vite plugin during preview
 							path: path.resolve(
 								config.root,
 								typeof persistState === 'object' ? persistState.path : '.cloudflare/state',
