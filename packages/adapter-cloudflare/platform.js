@@ -1,22 +1,32 @@
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
-/** @import { GetPlatformProxyOptions } from 'wrangler' */
+/** @import { GetPlatformProxyOptions, PlatformProxy } from 'wrangler' */
+/** @import { PluginOptions } from './index.js' */
+import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
+import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
 import { getPlatformProxy } from 'wrangler';
 import { is_dev_or_build } from './utils.js';
 
 /**
- * @param {GetPlatformProxyOptions} options
- * @param {string} stub_import
- * @param {() => string | undefined} get_environment the Wrangler environment the Cloudflare Vite plugin resolved
+ * @param {object} options
+ * @param {() => CloudflareConfig} options.get_config the config the Cloudflare Vite plugin resolved
+ * @param {PluginOptions} options.plugin_options the options also passed to the Cloudflare Vite plugin
+ * @param {string} options.out_dir SvelteKit's `outDir`
+ * @param {string} options.stub_import
  * @returns {Plugin}
  */
-export function plugin_platform(options, stub_import, get_environment) {
+export function plugin_platform({ get_config, plugin_options, out_dir, stub_import }) {
+	/** @type {() => Promise<PlatformProxy>} */
+	let start;
+
 	// shared so that concurrent servers start one proxy and only the last close disposes it
 	const setup = async () => {
 		const shared = (globalThis.__sveltekit_cloudflare_platform_setup ??= {
 			servers: 0,
-			proxy: getPlatformProxy(options)
+			proxy: start()
 		});
 		shared.servers += 1;
 		try {
@@ -49,35 +59,33 @@ export function plugin_platform(options, stub_import, get_environment) {
 		globalThis.__sveltekit_cloudflare_platform = undefined;
 		await (await shared.proxy).dispose();
 	};
-
-	const user_environment = options.environment;
-	const user_persist = options.persist
-		? options.persist === true
-			? '.wrangler/state'
-			: options.persist.path
-		: undefined;
-
 	return {
 		name: 'vite-plugin-sveltekit-adapter-cloudflare-virtual-workers-module',
 		apply: is_dev_or_build,
 		configResolved(config) {
-			// resolve the config path relative to the Vite `root` setting rather than
-			// the current working directory
-			if (options.configPath) {
-				options.configPath = path.resolve(config.root, options.configPath);
-			}
+			const { persistState = true } = plugin_options;
 
-			// the Cloudflare Vite plugin also reads `CLOUDFLARE_ENV` from `.env` files,
-			// so use the same environment instead of only the shell's `CLOUDFLARE_ENV`
-			options.environment = user_environment ?? get_environment();
-
-			if (user_persist) {
-				options.persist = {
-					// suffix 'v3' so that the platform proxy API during dev uses the same
-					// path as the Cloudflare Vite plugin during preview
-					path: path.resolve(config.root, user_persist, 'v3')
-				};
-			}
+			start = () =>
+				start_platform_proxy(
+					get_config(),
+					path.resolve(config.root, out_dir, 'cloudflare/wrangler.json'),
+					{
+						persist: persistState && {
+							// suffix 'v3' so that the platform proxy API during dev uses the same
+							// path as the Cloudflare Vite plugin during preview
+							path: path.resolve(
+								config.root,
+								typeof persistState === 'object' ? persistState.path : '.cloudflare/state',
+								'v3'
+							)
+						},
+						// `cf-vite dev --local` sets this to turn remote bindings off in the cloudflare vite plugin
+						remoteBindings:
+							process.env.CLOUDFLARE_VITE_FORCE_LOCAL === 'true'
+								? false
+								: plugin_options.remoteBindings
+					}
+				);
 		},
 		configureServer: setup,
 		// a restarting server is set up before the old one closes, so the proxy survives
@@ -92,4 +100,24 @@ export function plugin_platform(options, stub_import, get_environment) {
 			}
 		}
 	};
+}
+
+/**
+ * Wrangler's `getPlatformProxy` only reads Wrangler configuration files, so we give it one
+ * converted from `cloudflare.config.ts`
+ * @param {CloudflareConfig} config
+ * @param {string} config_path where to write the Wrangler configuration file
+ * @param {GetPlatformProxyOptions} options
+ * @returns {Promise<PlatformProxy>}
+ */
+function start_platform_proxy(config, config_path, options) {
+	const wrangler_config = convertToWranglerConfig(config);
+	// the worker entry and the assets only exist after a build
+	delete wrangler_config.main;
+	delete wrangler_config.assets;
+
+	fs.mkdirSync(path.dirname(config_path), { recursive: true });
+	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
+
+	return getPlatformProxy({ ...options, configPath: config_path });
 }

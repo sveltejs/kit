@@ -2,21 +2,29 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { createServer } from 'vite';
 import { getPlatformProxy } from 'wrangler';
 import adapter from './index.js';
 
+// loading `cloudflare.config.ts` takes several seconds on ci
+vi.setConfig({ testTimeout: 30_000 });
+
 const dispose = vi.fn(() => Promise.resolve());
 
 vi.mock('wrangler', () => ({
-	getPlatformProxy: vi.fn(() => Promise.resolve({ caches: {}, dispose })),
-	unstable_getVarsForDev: vi.fn(() => ({})),
-	unstable_readConfig: vi.fn()
+	getPlatformProxy: vi.fn(() => Promise.resolve({ env: {}, caches: {}, dispose }))
 }));
+
+// the adapter writes the wrangler config for the platform proxy under the root
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 
 beforeEach(() => {
 	vi.clearAllMocks();
+});
+
+afterAll(() => {
+	fs.rmSync(root, { recursive: true, force: true });
 });
 
 /**
@@ -29,6 +37,7 @@ function get_vite_config(instance = adapter(), assets = '') {
 		instance.vite({
 			config: /** @type {Parameters<typeof instance.vite>[0]['config']} */ ({
 				paths: { assets },
+				outDir: '.svelte-kit',
 				files: {
 					src: 'src',
 					routes: 'src/routes',
@@ -49,9 +58,16 @@ test.each(['https://cdn.example.com', '/assets'])(
 	}
 );
 
+test.each(['config', 'platformProxy'])('rejects the removed `%s` option', (option) => {
+	expect(() => adapter(/** @type {any} */ ({ [option]: {} }))).toThrow(
+		`The adapter \`${option}\` option has been removed`
+	);
+});
+
 function create_server() {
 	const { plugins } = get_vite_config();
 	return createServer({
+		root,
 		configFile: false,
 		logLevel: 'silent',
 		plugins,
@@ -85,6 +101,7 @@ test('exposes the platform caches when the runtime defines `caches` as a getter'
 	try {
 		const { plugins } = get_vite_config();
 		const server = await createServer({
+			root,
 			configFile: false,
 			logLevel: 'silent',
 			plugins,
@@ -177,32 +194,24 @@ test('rejects concurrent servers sharing a failed platform proxy and allows a re
 	expect(globalThis.__sveltekit_cloudflare_platform_setup).toBeUndefined();
 });
 
-test('persists local binding data in the same path for dev and preview', async () => {
-	const { plugins } = get_vite_config(adapter({ platformProxy: { persist: { path: 'state' } } }));
-	const server = await createServer({
-		configFile: false,
-		logLevel: 'silent',
-		plugins,
-		server: { middlewareMode: true }
-	});
-
-	expect(getPlatformProxy).toHaveBeenCalledWith(
-		expect.objectContaining({ persist: { path: path.join(server.config.root, 'state/v3') } })
-	);
-
-	await server.close();
-});
-
-test('starts the platform proxy with the Wrangler environment from a `.env` file', async () => {
+test('starts the platform proxy with the bindings from cloudflare.config.ts', async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 	fs.writeFileSync(
-		path.join(root, 'wrangler.jsonc'),
-		JSON.stringify({ name: 'app', compatibility_date: '2025-01-01', env: { staging: {} } })
+		path.join(root, 'cloudflare.config.ts'),
+		`export default ({ mode }) => ({
+			worker: {
+				name: 'app',
+				compatibilityDate: '2026-08-01',
+				env: {
+					MODE: { type: 'text', value: mode },
+					KV: { type: 'kv', id: 'abc' }
+				}
+			}
+		});`
 	);
-	fs.writeFileSync(path.join(root, '.env.staging'), 'CLOUDFLARE_ENV=staging');
 
 	try {
-		const { plugins } = get_vite_config();
+		const { plugins } = get_vite_config(adapter({ persistState: { path: 'state' } }));
 		const server = await createServer({
 			root,
 			mode: 'staging',
@@ -212,8 +221,15 @@ test('starts the platform proxy with the Wrangler environment from a `.env` file
 			server: { middlewareMode: true }
 		});
 
-		expect(getPlatformProxy).toHaveBeenCalledWith(
-			expect.objectContaining({ environment: 'staging' })
+		const [options] = vi.mocked(getPlatformProxy).mock.lastCall ?? [];
+		expect(options?.persist).toEqual({ path: path.join(server.config.root, 'state/v3') });
+		expect(
+			JSON.parse(fs.readFileSync(/** @type {string} */ (options?.configPath), 'utf8'))
+		).toEqual(
+			expect.objectContaining({
+				vars: { MODE: 'staging' },
+				kv_namespaces: [{ binding: 'KV', id: 'abc' }]
+			})
 		);
 
 		await server.close();
