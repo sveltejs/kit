@@ -8,7 +8,7 @@ import process from 'node:process';
 import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
 import { getPlatformProxy } from 'wrangler';
-import { is_dev_or_build } from './utils.js';
+import { get_local_secrets, is_dev_or_build } from './utils.js';
 
 /**
  * @param {object} options
@@ -84,7 +84,9 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 							process.env.CLOUDFLARE_VITE_FORCE_LOCAL === 'true'
 								? false
 								: plugin_options.remoteBindings
-					}
+					},
+					config.envDir,
+					config.mode
 				);
 		},
 		configureServer: setup,
@@ -108,16 +110,25 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
  * @param {CloudflareConfig} config
  * @param {string} config_path where to write the Wrangler configuration file
  * @param {GetPlatformProxyOptions} options
+ * @param {string | false} env_dir
+ * @param {string} mode
  * @returns {Promise<PlatformProxy>}
  */
-function start_platform_proxy(config, config_path, options) {
+async function start_platform_proxy(config, config_path, options, env_dir, mode) {
 	const wrangler_config = convertToWranglerConfig(config);
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
 	delete wrangler_config.assets;
+	// wrangler looks for secrets next to its config file, so we find them ourselves
+	delete wrangler_config.secrets;
 
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });
 	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
 
-	return getPlatformProxy({ ...options, configPath: config_path });
+	const proxy = await getPlatformProxy({ ...options, configPath: config_path });
+
+	return {
+		...proxy,
+		env: { ...proxy.env, ...get_local_secrets(config.worker, env_dir, mode) }
+	};
 }

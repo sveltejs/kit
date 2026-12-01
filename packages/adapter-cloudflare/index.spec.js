@@ -12,7 +12,8 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const dispose = vi.fn(() => Promise.resolve());
 
-vi.mock('wrangler', () => ({
+vi.mock('wrangler', async (original) => ({
+	...(await original()),
 	getPlatformProxy: vi.fn(() => Promise.resolve({ env: {}, caches: {}, dispose }))
 }));
 
@@ -194,7 +195,7 @@ test('rejects concurrent servers sharing a failed platform proxy and allows a re
 	expect(globalThis.__sveltekit_cloudflare_platform_setup).toBeUndefined();
 });
 
-test('starts the platform proxy with the bindings from cloudflare.config.ts', async () => {
+test('starts the platform proxy with the bindings and secrets from cloudflare.config.ts', async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 	fs.writeFileSync(
 		path.join(root, 'cloudflare.config.ts'),
@@ -204,11 +205,14 @@ test('starts the platform proxy with the bindings from cloudflare.config.ts', as
 				compatibilityDate: '2026-08-01',
 				env: {
 					MODE: { type: 'text', value: mode },
-					KV: { type: 'kv', id: 'abc' }
+					KV: { type: 'kv', id: 'abc' },
+					SECRET: { type: 'secret' }
 				}
 			}
 		});`
 	);
+	fs.writeFileSync(path.join(root, '.dev.vars'), 'SECRET=default\nUNDECLARED=value');
+	fs.writeFileSync(path.join(root, '.dev.vars.staging'), 'SECRET=staging');
 
 	try {
 		const { plugins } = get_vite_config(adapter({ persistState: { path: 'state' } }));
@@ -231,6 +235,7 @@ test('starts the platform proxy with the bindings from cloudflare.config.ts', as
 				kv_namespaces: [{ binding: 'KV', id: 'abc' }]
 			})
 		);
+		expect(globalThis.__sveltekit_cloudflare_platform?.env).toEqual({ SECRET: 'staging' });
 
 		await server.close();
 	} finally {
