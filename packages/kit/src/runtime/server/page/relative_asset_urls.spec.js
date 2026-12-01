@@ -57,3 +57,47 @@ test('handles a base path', () => {
 		'<img src=".././_app/immutable/assets/a.png"><img src="/myxbase/_app/immutable/assets/a.png">'
 	);
 });
+
+test('leaves markup shown as text and raw text elements alone', () => {
+	const html = [
+		'<p>use &lt;img src="/_app/immutable/assets/a.png"&gt;</p>',
+		'<script>const s = \'<img src="/_app/immutable/assets/a.png">\';</script>',
+		'<script type="application/ld+json">{"image": "<img src=\\"/_app/immutable/assets/a.png\\">"}</script>',
+		'<style>.a::after { content: \'<img src="/_app/immutable/assets/a.png">\' }</style>',
+		'<textarea><img src="/_app/immutable/assets/a.png"></textarea>',
+		'<title><img src="/_app/immutable/assets/a.png"></title>',
+		'<!-- <img src="/_app/immutable/assets/a.png"> -->'
+	].join('');
+	expect(relativize_asset_urls(html, from, to)).toBe(html);
+});
+
+test('handles whitespace around URLs and other quoting styles', () => {
+	expect(
+		relativize_asset_urls(
+			'<img srcset="\n\t/_app/immutable/assets/a.png 1x,\n\t/_app/immutable/assets/b.png 2x\n" src=" /_app/immutable/assets/a.png">',
+			from,
+			to
+		)
+	).toBe(
+		'<img srcset="\n\t../../_app/immutable/assets/a.png 1x,\n\t../../_app/immutable/assets/b.png 2x\n" src=" ../../_app/immutable/assets/a.png">'
+	);
+	expect(
+		relativize_asset_urls(
+			'<img alt="a > b" src=\'/_app/immutable/assets/a.png\'><div style=\'background: url("/_app/immutable/assets/a.png")\'></div>',
+			from,
+			to
+		)
+	).toBe(
+		'<img alt="a > b" src=\'../../_app/immutable/assets/a.png\'><div style=\'background: url("../../_app/immutable/assets/a.png")\'></div>'
+	);
+});
+
+test('rewrites tags that follow raw text elements', () => {
+	expect(
+		relativize_asset_urls(
+			'<script>if (a < b) {}</script><img src="/_app/immutable/assets/a.png">',
+			from,
+			to
+		)
+	).toBe('<script>if (a < b) {}</script><img src="../../_app/immutable/assets/a.png">');
+});
