@@ -269,7 +269,7 @@ export function setResponse(res, response) {
 	const reader = response.body.getReader();
 
 	if (res.destroyed) {
-		void reader.cancel();
+		reader.cancel().catch(noop);
 		return;
 	}
 
