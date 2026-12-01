@@ -222,6 +222,8 @@ src/routes/
 
 You can also put a `+page` directly inside a `(group)`, for example if `/` should be an `(app)` or a `(marketing)` page.
 
+A group remains part of the route ID. The route ID of the dashboard page is `/(app)/dashboard`, which is the value of `page.route.id` and the value to pass to [`resolve`]($app-paths#resolve).
+
 ### Breaking out of layouts
 
 The root layout applies to every page of your app — if omitted, it defaults to `{@render children()}`. If you want some pages to have a different layout hierarchy than the rest, then you can put your entire app inside one or more groups _except_ the routes that should not inherit the common layouts.
