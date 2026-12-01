@@ -256,6 +256,12 @@ sveltekit({
 });
 ```
 
+## config_origin_empty
+
+> `%keypath%` must be a valid origin or a non-empty array of origins, if specified
+
+List at least one origin, such as `['https://my-site.com']`, or remove the option to derive the origin from the request.
+
 ## config_origin_has_path
 
 > `%keypath%` must be a valid origin — received `'%input%'` which contains a path, query, or hash. Use the bare origin `'%origin%'` instead

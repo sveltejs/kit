@@ -507,6 +507,17 @@
 		],
 		"details": "Options for `vite-plugin-svelte`, such as `inspector`, are now passed to the `sveltekit` plugin next to SvelteKit's own options. SvelteKit forwards any options it doesn't recognise:\n\n```js\nsveltekit({\n\tadapter: adapter(),\n\tinspector: true\n});\n```"
 	},
+	"config_origin_empty": {
+		"variants": [
+			{
+				"text": "`%keypath%` must be a valid origin or a non-empty array of origins, if specified",
+				"variables": [
+					"keypath"
+				]
+			}
+		],
+		"details": "List at least one origin, such as `['https://my-site.com']`, or remove the option to derive the origin from the request."
+	},
 	"config_origin_has_path": {
 		"variants": [
 			{

@@ -95,6 +95,8 @@ export default defineConfig({
 });
 ```
 
+If `paths.origin` is an array, because your app is served from more than one origin, the first one is used as the origin of every request's URL.
+
 When `paths.origin` is not set (the default), `adapter-node` uses a set `ORIGIN` environment variable at runtime:
 
 ```sh

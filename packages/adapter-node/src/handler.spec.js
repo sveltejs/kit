@@ -4,13 +4,21 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 
 const respond = vi.fn();
 
+const config = vi.hoisted(() => ({
+	/** @type {string | string[] | undefined} */
+	origin: undefined
+}));
+
 vi.mock('#@sveltejs/adapter-node', () => ({
 	server: { init: () => Promise.resolve(), respond },
 	dir: '/nonexistent',
 	env_prefix: '',
 	base: '',
 	app_path: '_app',
-	origin: undefined,
+	// read lazily, so that a test can change it before loading the handler again
+	get origin() {
+		return config.origin;
+	},
 	// a content type Node.js refuses to send, so serving this file throws
 	mime_types: { '.txt': 'text/plain\n' },
 	assets: {
@@ -111,4 +119,32 @@ test('applies PORT_HEADER only when the forwarded host has no port', async () =>
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe(expected);
 	}
+});
+
+test('uses the first of several paths.origin values as the request origin', async () => {
+	config.origin = ['https://canonical.example', 'https://proxy.example'];
+	onTestFinished(() => {
+		config.origin = undefined;
+	});
+
+	// the configured origin is read when the handler is loaded
+	vi.resetModules();
+	const { handler } = await import('./handler.js');
+
+	respond.mockImplementation((request) => new Response(request.url));
+	onTestFinished(() => {
+		respond.mockReset();
+	});
+
+	const server = createServer((req, res) => handler(req, res, () => {}));
+	onTestFinished(() => server[Symbol.asyncDispose]());
+
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+	const response = await fetch(`http://127.0.0.1:${port}/page`);
+
+	expect(response.status).toBe(200);
+	expect(await response.text()).toBe('https://canonical.example/page');
 });

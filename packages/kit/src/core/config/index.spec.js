@@ -429,6 +429,61 @@ test('passes if paths.origin is a valid origin', () => {
 	assert.equal(validated.paths.origin, 'https://example.com');
 });
 
+test('passes if paths.origin is an array of valid origins', () => {
+	const validated = validate_config({
+		paths: {
+			origin: ['https://example.com', 'https://proxy.example.com:8443']
+		}
+	});
+	assert.deepEqual(validated.paths.origin, [
+		'https://example.com',
+		'https://proxy.example.com:8443'
+	]);
+});
+
+test('fails if paths.origin is an empty array', () => {
+	assert_logs_error_and_throws(
+		() => {
+			validate_config({
+				paths: {
+					origin: []
+				}
+			});
+		},
+		'config_origin_empty',
+		['config.paths.origin']
+	);
+});
+
+test('fails if one of several paths.origin values is not a bare origin', () => {
+	assert_logs_error_and_throws(
+		() => {
+			validate_config({
+				paths: {
+					origin: ['https://example.com', 'https://example.com/path']
+				}
+			});
+		},
+		'config_origin_has_path',
+		['config.paths.origin[1]', "'https://example.com/path'"]
+	);
+});
+
+test('fails if one of several paths.origin values is not a string', () => {
+	assert_logs_error_and_throws(
+		() => {
+			validate_config({
+				paths: {
+					// @ts-expect-error
+					origin: ['https://example.com', 42]
+				}
+			});
+		},
+		'config_expected_string',
+		['config.paths.origin[1]']
+	);
+});
+
 test('defaults paths.origin to undefined', () => {
 	const validated = validate_config({});
 	assert.equal(validated.paths.origin, undefined);

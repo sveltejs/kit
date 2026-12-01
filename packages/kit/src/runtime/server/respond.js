@@ -12,7 +12,7 @@ import { base, app_dir } from '#app/paths';
 import { is_endpoint_request, render_endpoint } from './endpoint.js';
 import { render_page } from './page/index.js';
 import { render_response } from './page/render.js';
-import { get_self_origin, is_csrf_forbidden, is_remote_forbidden } from './csrf.js';
+import { get_self_origins, is_csrf_forbidden, is_remote_forbidden } from './csrf.js';
 import { has_prerendered_path, method_not_allowed, redirect_response } from './utils.js';
 import {
 	decode_pathname,
@@ -100,14 +100,14 @@ export async function internal_respond(request, state) {
 
 	if (!__SVELTEKIT_DEV__) {
 		const request_origin = request.headers.get('origin');
-		const self_origin = get_self_origin(__SVELTEKIT_PATHS_ORIGIN__, url.origin);
+		const self_origins = get_self_origins(__SVELTEKIT_PATHS_ORIGIN__, url.origin);
 
 		if (remote_id) {
 			if (
 				is_remote_forbidden({
 					request,
 					request_origin,
-					self_origin
+					self_origins
 				})
 			) {
 				const message = 'Cross-site remote requests are forbidden';
@@ -117,7 +117,7 @@ export async function internal_respond(request, state) {
 			const forbidden = is_csrf_forbidden({
 				request,
 				request_origin,
-				self_origin,
+				self_origins,
 				trusted_origins: options.csrf_trusted_origins
 			});
 

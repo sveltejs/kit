@@ -58,6 +58,19 @@ test('uses paths.origin as the trusted request origin when configured', async ()
 	expect(loaded.respond.mock.calls[0][0].url).toBe('https://canonical.example/path');
 });
 
+test('uses the first of several paths.origin values as the request origin', async () => {
+	const loaded = await load_handler({
+		origin: ['https://canonical.example', 'https://proxy.example']
+	});
+
+	await loaded.handler(
+		new Request('http://internal/path', { headers: { host: 'proxy.example' } }),
+		loaded.bun_server
+	);
+
+	expect(loaded.respond.mock.calls[0][0].url).toBe('https://canonical.example/path');
+});
+
 test('uses the ORIGIN environment variable as the request origin', async () => {
 	set_env('ORIGIN', 'http://192.168.1.10:3000/');
 	const loaded = await load_handler();
@@ -236,7 +249,7 @@ async function load_handler({
 	origin,
 	envPrefix = '',
 	response = new Response('ok')
-}: { origin?: string; envPrefix?: string; response?: Response } = {}) {
+}: { origin?: string | string[]; envPrefix?: string; response?: Response } = {}) {
 	const stream = new ReadableStream();
 	const asset = { stream: mock(() => stream) };
 	const init = mock(async (_options: any) => {});

@@ -19,42 +19,53 @@ function can_skip_preflight(request) {
 }
 
 /**
- * The origin SvelteKit treats as "self" when validating the `Origin` header on
+ * The origins SvelteKit treats as "self" when validating the `Origin` header on
  * cross-site requests.
  *
  * By default (`paths.origin` is `undefined`), SvelteKit derives the origin
  * from `request.url` (which is set by the adapter, and ultimately by the
  * platform). When `paths.origin` is configured — for example so that a preview
  * deployment whose URL isn't known at build time, or an app behind a reverse
- * proxy, can declare a canonical origin — that value takes precedence.
+ * proxy, can declare a canonical origin — that value takes precedence. It can
+ * list several origins if the same app is served from more than one, such as
+ * directly and through a third-party proxy.
  *
- * @param {string | undefined} paths_origin the configured `kit.paths.origin`
+ * @param {string | string[] | undefined} paths_origin the configured `kit.paths.origin`
  * @param {string} url_origin the origin derived from `request.url`
- * @returns {string}
+ * @returns {string[]}
  */
-export function get_self_origin(paths_origin, url_origin) {
-	return paths_origin || url_origin;
+export function get_self_origins(paths_origin, url_origin) {
+	if (!paths_origin) return [url_origin];
+	return typeof paths_origin === 'string' ? [paths_origin] : paths_origin;
+}
+
+/**
+ * @param {string | null} request_origin
+ * @param {string[]} self_origins
+ */
+function is_self_origin(request_origin, self_origins) {
+	return request_origin !== null && self_origins.includes(request_origin);
 }
 
 /**
  * Determines whether a non-remote request should be rejected as a cross-site
  * request forgery (CSRF). Used by `respond.js` to gate form `POST`/`PUT`/
- * `PATCH`/`DELETE` requests whose `Origin` header doesn't match the app's
- * self-origin (and isn't in `trusted_origins`).
+ * `PATCH`/`DELETE` requests whose `Origin` header doesn't match one of the app's
+ * self-origins (and isn't in `trusted_origins`).
  *
  * @param {{
  *   request: Request;
  *   request_origin: string | null;
- *   self_origin: string;
+ *   self_origins: string[];
  *   trusted_origins: string[];
  * }} input
  * @returns {boolean}
  */
-export function is_csrf_forbidden({ request, request_origin, self_origin, trusted_origins }) {
+export function is_csrf_forbidden({ request, request_origin, self_origins, trusted_origins }) {
 	return (
 		can_skip_preflight(request) &&
 		mutating_form_methods.has(request.method) &&
-		request_origin !== self_origin &&
+		!is_self_origin(request_origin, self_origins) &&
 		(!request_origin || !trusted_origins.includes(request_origin))
 	);
 }
@@ -64,18 +75,18 @@ export function is_csrf_forbidden({ request, request_origin, self_origin, truste
  *
  * Unlike form submissions, remote functions accept any content type (e.g.
  * `application/json`), so the check is solely on the request method and origin:
- * a non-`GET` request is forbidden when its `Origin` header doesn't match the
- * app's self-origin. Unlike `is_csrf_forbidden`, entries in `trusted_origins`
+ * a non-`GET` request is forbidden when its `Origin` header doesn't match one of
+ * the app's self-origins. Unlike `is_csrf_forbidden`, entries in `trusted_origins`
  * are *not* honoured — remote function endpoints are an implementation detail,
  * not a public API, so cross-origin calls are forbidden regardless.
  *
  * @param {{
  *   request: Request;
  *   request_origin: string | null;
- *   self_origin: string;
+ *   self_origins: string[];
  * }} input
  * @returns {boolean}
  */
-export function is_remote_forbidden({ request, request_origin, self_origin }) {
-	return request.method !== 'GET' && request_origin !== self_origin;
+export function is_remote_forbidden({ request, request_origin, self_origins }) {
+	return request.method !== 'GET' && !is_self_origin(request_origin, self_origins);
 }
