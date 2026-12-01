@@ -26,9 +26,6 @@ const useful_cloudflare_build_plugins = new Set(['vite-plugin-cloudflare:output-
 /** @type {NonNullable<Plugin['apply']>} */
 const is_preview = (_config, env) => env.isPreview === true;
 
-/** @type {NonNullable<Plugin['apply']>} */
-const is_build_or_preview = (_config, env) => env.isPreview === true || env.command === 'build';
-
 /**
  * Applies the Worker environment config that `@cloudflare/vite-plugin` generates
  * so that dev emulates workerd and the server output suits it.
@@ -96,7 +93,7 @@ export function plugin_config(
 				}
 
 				if (useful_cloudflare_build_plugins.has(plugin.name)) {
-					return [{ ...plugin, apply: is_build_or_preview }];
+					return [{ ...plugin, apply: 'build' }];
 				}
 
 				// leaves `.wasm` imports in the server output for workerd to import
