@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { parseEnv } from 'node:util';
+import { loadEnv } from 'vite';
 
 /** @type {Plugin['apply']} */
 export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
@@ -212,10 +213,8 @@ function read_dev_vars(env_dir, mode) {
  */
 export function get_local_secrets(worker, env_dir, mode) {
 	const dev_vars = env_dir === false ? undefined : read_dev_vars(env_dir, mode);
-	const values = dev_vars ?? {
-		...(env_dir === false ? {} : read_env(env_dir, mode)),
-		...process.env
-	};
+	// like wrangler, Vite expands references to other variables and prefers `process.env`
+	const values = dev_vars ?? (env_dir === false ? process.env : loadEnv(mode, env_dir, ''));
 
 	/** @type {Record<string, string>} */
 	const secrets = {};
@@ -226,24 +225,6 @@ export function get_local_secrets(worker, env_dir, mode) {
 	}
 
 	return secrets;
-}
-
-/**
- * Reads the same `.env` files as Vite, where later files take precedence
- * @param {string} env_dir
- * @param {string} mode
- * @returns {Record<string, string | undefined>}
- */
-function read_env(env_dir, mode) {
-	/** @type {Record<string, string | undefined>} */
-	const env = {};
-
-	for (const file of ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]) {
-		const file_path = path.join(env_dir, file);
-		if (fs.existsSync(file_path)) Object.assign(env, parseEnv(fs.readFileSync(file_path, 'utf8')));
-	}
-
-	return env;
 }
 
 /**

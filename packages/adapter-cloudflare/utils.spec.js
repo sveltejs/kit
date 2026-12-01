@@ -256,6 +256,21 @@ describe('get_local_secrets', () => {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
 	});
+
+	test('expands references to other variables in `.env` files', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
+		vi.stubEnv('OTHER', 'from process.env');
+		try {
+			fs.writeFileSync(path.join(dir, '.env'), 'HOST=localhost\nSECRET=${HOST}/${OTHER}');
+			expect(get_local_secrets(worker, dir, 'development')).toEqual({
+				SECRET: 'localhost/from process.env',
+				OTHER: 'from process.env'
+			});
+		} finally {
+			vi.unstubAllEnvs();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe('not_found_handling', () => {
