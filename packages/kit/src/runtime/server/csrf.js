@@ -19,7 +19,7 @@ function can_skip_preflight(request) {
 }
 
 /**
- * The origins SvelteKit treats as "self" when validating the `Origin` header on
+ * The origin SvelteKit treats as "self" when validating the `Origin` header on
  * cross-site requests.
  *
  * By default (`paths.origin` is `undefined`), SvelteKit derives the origin
@@ -28,45 +28,42 @@ function can_skip_preflight(request) {
  * deployment whose URL isn't known at build time, or an app behind a reverse
  * proxy, can declare a canonical origin — that value takes precedence.
  *
- * `paths.additionalOrigins` adds to that origin rather than replacing it, for an
- * app that is also served from other origins (such as a third-party proxy).
+ * An app that is also served from other origins (such as a third-party proxy) lists
+ * them in `paths.additionalOrigins`. A request from one of those is its own self-origin.
  *
  * @param {string | undefined} paths_origin the configured `kit.paths.origin`
  * @param {string} url_origin the origin derived from `request.url`
  * @param {string[]} additional_origins the configured `kit.paths.additionalOrigins`
- * @returns {string[]}
+ * @param {string | null} request_origin the request's `Origin` header
+ * @returns {string}
  */
-export function get_self_origins(paths_origin, url_origin, additional_origins) {
-	return [paths_origin || url_origin, ...additional_origins];
-}
+export function get_self_origin(paths_origin, url_origin, additional_origins, request_origin) {
+	if (request_origin !== null && additional_origins.includes(request_origin)) {
+		return request_origin;
+	}
 
-/**
- * @param {string | null} request_origin
- * @param {string[]} self_origins
- */
-function is_self_origin(request_origin, self_origins) {
-	return request_origin !== null && self_origins.includes(request_origin);
+	return paths_origin || url_origin;
 }
 
 /**
  * Determines whether a non-remote request should be rejected as a cross-site
  * request forgery (CSRF). Used by `respond.js` to gate form `POST`/`PUT`/
- * `PATCH`/`DELETE` requests whose `Origin` header doesn't match one of the app's
- * self-origins (and isn't in `trusted_origins`).
+ * `PATCH`/`DELETE` requests whose `Origin` header doesn't match the app's
+ * self-origin (and isn't in `trusted_origins`).
  *
  * @param {{
  *   request: Request;
  *   request_origin: string | null;
- *   self_origins: string[];
+ *   self_origin: string;
  *   trusted_origins: string[];
  * }} input
  * @returns {boolean}
  */
-export function is_csrf_forbidden({ request, request_origin, self_origins, trusted_origins }) {
+export function is_csrf_forbidden({ request, request_origin, self_origin, trusted_origins }) {
 	return (
 		can_skip_preflight(request) &&
 		mutating_form_methods.has(request.method) &&
-		!is_self_origin(request_origin, self_origins) &&
+		request_origin !== self_origin &&
 		(!request_origin || !trusted_origins.includes(request_origin))
 	);
 }
@@ -76,18 +73,18 @@ export function is_csrf_forbidden({ request, request_origin, self_origins, trust
  *
  * Unlike form submissions, remote functions accept any content type (e.g.
  * `application/json`), so the check is solely on the request method and origin:
- * a non-`GET` request is forbidden when its `Origin` header doesn't match one of
- * the app's self-origins. Unlike `is_csrf_forbidden`, entries in `trusted_origins`
+ * a non-`GET` request is forbidden when its `Origin` header doesn't match the
+ * app's self-origin. Unlike `is_csrf_forbidden`, entries in `trusted_origins`
  * are *not* honoured — remote function endpoints are an implementation detail,
  * not a public API, so cross-origin calls are forbidden regardless.
  *
  * @param {{
  *   request: Request;
  *   request_origin: string | null;
- *   self_origins: string[];
+ *   self_origin: string;
  * }} input
  * @returns {boolean}
  */
-export function is_remote_forbidden({ request, request_origin, self_origins }) {
-	return request.method !== 'GET' && !is_self_origin(request_origin, self_origins);
+export function is_remote_forbidden({ request, request_origin, self_origin }) {
+	return request.method !== 'GET' && request_origin !== self_origin;
 }

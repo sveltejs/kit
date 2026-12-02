@@ -1,48 +1,69 @@
 import { assert, test, describe } from 'vitest';
-import { get_self_origins, is_csrf_forbidden, is_remote_forbidden } from './csrf.js';
+import { get_self_origin, is_csrf_forbidden, is_remote_forbidden } from './csrf.js';
 
-describe('get_self_origins', () => {
+describe('get_self_origin', () => {
 	test('falls back to the request URL origin when paths.origin is unset', () => {
 		// The default (`paths.origin: undefined`, meaning "auto") derives the self-origin from
 		// `request.url`, preserving the historical CSRF behaviour.
-		assert.deepEqual(get_self_origins(undefined, 'http://localhost:4173', []), [
+		assert.equal(
+			get_self_origin(undefined, 'http://localhost:4173', [], null),
 			'http://localhost:4173'
-		]);
+		);
 	});
 
 	test('uses the configured paths.origin when set, even if it differs from the request URL origin', () => {
 		// This is the case preview deployments and apps behind reverse proxies need: the
 		// request URL origin is unknown or differs from the canonical deployment origin,
 		// so `paths.origin` is trusted instead.
-		assert.deepEqual(
-			get_self_origins('http://configured-origin.test', 'http://localhost:4173', []),
-			['http://configured-origin.test']
+		assert.equal(
+			get_self_origin('http://configured-origin.test', 'http://localhost:4173', [], null),
+			'http://configured-origin.test'
 		);
 	});
 
 	test('uses the configured paths.origin even when the request URL origin is empty', () => {
-		assert.deepEqual(get_self_origins('https://my-site.com', '', []), ['https://my-site.com']);
+		assert.equal(get_self_origin('https://my-site.com', '', [], null), 'https://my-site.com');
 	});
 
 	test('falls back to the request URL origin when paths.origin is unset and the URL origin is empty', () => {
-		assert.deepEqual(get_self_origins(undefined, '', []), ['']);
+		assert.equal(get_self_origin(undefined, '', [], null), '');
 	});
 
-	test('adds paths.additionalOrigins to the request URL origin when paths.origin is unset', () => {
+	test('treats a request from one of paths.additionalOrigins as coming from the app itself', () => {
+		const additional = ['https://proxy.test'];
+
+		assert.equal(
+			get_self_origin(
+				undefined,
+				'https://preview-123.example.app',
+				additional,
+				'https://proxy.test'
+			),
+			'https://proxy.test'
+		);
+		assert.equal(
+			get_self_origin(
+				'https://my-site.com',
+				'http://localhost:4173',
+				additional,
+				'https://proxy.test'
+			),
+			'https://proxy.test'
+		);
+	});
+
+	test('keeps the main origin for requests that are not from one of paths.additionalOrigins', () => {
+		const additional = ['https://proxy.test'];
+
 		// The additional origins must not replace the origin derived from the request:
 		// a deployment whose own URL isn't known at build time (e.g. a preview deployment)
 		// still has to accept its own form submissions and remote function calls.
-		assert.deepEqual(
-			get_self_origins(undefined, 'https://preview-123.example.app', ['https://proxy.test']),
-			['https://preview-123.example.app', 'https://proxy.test']
-		);
-	});
-
-	test('adds paths.additionalOrigins to the configured paths.origin', () => {
-		assert.deepEqual(
-			get_self_origins('https://my-site.com', 'http://localhost:4173', ['https://proxy.test']),
-			['https://my-site.com', 'https://proxy.test']
-		);
+		for (const request_origin of ['https://preview-123.example.app', 'https://evil.test', null]) {
+			assert.equal(
+				get_self_origin(undefined, 'https://preview-123.example.app', additional, request_origin),
+				'https://preview-123.example.app'
+			);
+		}
 	});
 });
 
@@ -65,7 +86,7 @@ describe('is_csrf_forbidden', () => {
 					}
 				}),
 				request_origin: 'http://other.test',
-				self_origins: ['http://self.test'],
+				self_origin: 'http://self.test',
 				trusted_origins: []
 			}),
 			true
@@ -85,7 +106,7 @@ describe('is_csrf_forbidden', () => {
 					}
 				}),
 				request_origin: 'http://localhost:4173',
-				self_origins: ['http://configured-origin.test'],
+				self_origin: 'http://configured-origin.test',
 				trusted_origins: []
 			}),
 			true
@@ -102,44 +123,10 @@ describe('is_csrf_forbidden', () => {
 					}
 				}),
 				request_origin: 'http://configured-origin.test',
-				self_origins: ['http://configured-origin.test'],
+				self_origin: 'http://configured-origin.test',
 				trusted_origins: []
 			}),
 			false
-		);
-	});
-
-	test.each(['https://my-site.com', 'https://proxy.test'])(
-		'allows a form submission from %s when it is one of several self-origins',
-		(origin) => {
-			assert.equal(
-				is_csrf_forbidden({
-					request: form_post({
-						headers: { 'content-type': 'application/x-www-form-urlencoded', origin }
-					}),
-					request_origin: origin,
-					self_origins: ['https://my-site.com', 'https://proxy.test'],
-					trusted_origins: []
-				}),
-				false
-			);
-		}
-	);
-
-	test('forbids a form submission whose origin is none of several self-origins', () => {
-		assert.equal(
-			is_csrf_forbidden({
-				request: form_post({
-					headers: {
-						'content-type': 'application/x-www-form-urlencoded',
-						origin: 'http://other.test'
-					}
-				}),
-				request_origin: 'http://other.test',
-				self_origins: ['https://my-site.com', 'https://proxy.test'],
-				trusted_origins: []
-			}),
-			true
 		);
 	});
 
@@ -153,7 +140,7 @@ describe('is_csrf_forbidden', () => {
 					}
 				}),
 				request_origin: 'https://trusted.example.com',
-				self_origins: ['http://self.test'],
+				self_origin: 'http://self.test',
 				trusted_origins: ['https://trusted.example.com']
 			}),
 			false
@@ -165,7 +152,7 @@ describe('is_csrf_forbidden', () => {
 			is_csrf_forbidden({
 				request: form_post(),
 				request_origin: null,
-				self_origins: ['http://self.test'],
+				self_origin: 'http://self.test',
 				trusted_origins: []
 			}),
 			true
@@ -181,7 +168,7 @@ describe('is_csrf_forbidden', () => {
 					}
 				}),
 				request_origin: 'https://malicious.test',
-				self_origins: ['http://self.test'],
+				self_origin: 'http://self.test',
 				trusted_origins: []
 			}),
 			true
@@ -196,7 +183,7 @@ describe('is_csrf_forbidden', () => {
 					headers: { origin: 'https://malicious.test' }
 				}),
 				request_origin: 'https://malicious.test',
-				self_origins: ['http://self.test'],
+				self_origin: 'http://self.test',
 				trusted_origins: []
 			}),
 			false
@@ -211,7 +198,7 @@ describe('is_csrf_forbidden', () => {
 					headers: { 'content-type': 'application/json', origin: 'https://malicious.test' }
 				}),
 				request_origin: 'https://malicious.test',
-				self_origins: ['http://self.test'],
+				self_origin: 'http://self.test',
 				trusted_origins: []
 			}),
 			false
@@ -228,7 +215,7 @@ describe('is_csrf_forbidden', () => {
 						headers: { 'content-type': content_type, origin: 'https://malicious.test' }
 					}),
 					request_origin: 'https://malicious.test',
-					self_origins: ['http://self.test'],
+					self_origin: 'http://self.test',
 					trusted_origins: []
 				}),
 				true
@@ -246,7 +233,7 @@ describe('is_csrf_forbidden', () => {
 						headers: { 'content-type': 'multipart/form-data', origin: 'https://malicious.test' }
 					}),
 					request_origin: 'https://malicious.test',
-					self_origins: ['http://self.test'],
+					self_origin: 'http://self.test',
 					trusted_origins: []
 				}),
 				true
@@ -267,7 +254,7 @@ describe('is_csrf_forbidden', () => {
 						}
 					}),
 					request_origin: 'https://malicious.test',
-					self_origins: ['http://self.test'],
+					self_origin: 'http://self.test',
 					trusted_origins: []
 				}),
 				false
@@ -294,7 +281,7 @@ describe('is_remote_forbidden', () => {
 					headers: { 'content-type': 'application/json', origin: 'https://malicious.test' }
 				}),
 				request_origin: 'https://malicious.test',
-				self_origins: ['http://self.test']
+				self_origin: 'http://self.test'
 			}),
 			true
 		);
@@ -310,7 +297,7 @@ describe('is_remote_forbidden', () => {
 					headers: { 'content-type': 'application/json', origin: 'http://localhost:4173' }
 				}),
 				request_origin: 'http://localhost:4173',
-				self_origins: ['http://configured-origin.test']
+				self_origin: 'http://configured-origin.test'
 			}),
 			true
 		);
@@ -323,50 +310,9 @@ describe('is_remote_forbidden', () => {
 					headers: { 'content-type': 'application/json', origin: 'http://self.test' }
 				}),
 				request_origin: 'http://self.test',
-				self_origins: ['http://self.test']
+				self_origin: 'http://self.test'
 			}),
 			false
-		);
-	});
-
-	test.each(['https://my-site.com', 'https://proxy.test'])(
-		'allows a non-GET remote call from %s when it is one of several self-origins',
-		(origin) => {
-			// An app served from more than one origin (e.g. directly, and through a third-party
-			// proxy) lists them all in `paths.origin` — its own client can then call its
-			// remote functions from any of them.
-			assert.equal(
-				is_remote_forbidden({
-					request: remote_call({ headers: { 'content-type': 'application/json', origin } }),
-					request_origin: origin,
-					self_origins: ['https://my-site.com', 'https://proxy.test']
-				}),
-				false
-			);
-		}
-	);
-
-	test('forbids a non-GET remote call whose origin is none of several self-origins', () => {
-		assert.equal(
-			is_remote_forbidden({
-				request: remote_call({
-					headers: { 'content-type': 'application/json', origin: 'https://malicious.test' }
-				}),
-				request_origin: 'https://malicious.test',
-				self_origins: ['https://my-site.com', 'https://proxy.test']
-			}),
-			true
-		);
-	});
-
-	test('forbids a remote call with no origin header when there are several self-origins', () => {
-		assert.equal(
-			is_remote_forbidden({
-				request: remote_call(),
-				request_origin: null,
-				self_origins: ['https://my-site.com', 'https://proxy.test']
-			}),
-			true
 		);
 	});
 
@@ -380,7 +326,7 @@ describe('is_remote_forbidden', () => {
 					headers: { 'content-type': 'application/json', origin: 'https://checkout.stripe.com' }
 				}),
 				request_origin: 'https://checkout.stripe.com',
-				self_origins: ['http://self.test']
+				self_origin: 'http://self.test'
 			}),
 			true
 		);
@@ -391,7 +337,7 @@ describe('is_remote_forbidden', () => {
 			is_remote_forbidden({
 				request: remote_call(),
 				request_origin: null,
-				self_origins: ['http://self.test']
+				self_origin: 'http://self.test'
 			}),
 			true
 		);
@@ -405,7 +351,7 @@ describe('is_remote_forbidden', () => {
 					headers: { origin: 'https://malicious.test' }
 				}),
 				request_origin: 'https://malicious.test',
-				self_origins: ['http://self.test']
+				self_origin: 'http://self.test'
 			}),
 			false
 		);
@@ -420,7 +366,7 @@ describe('is_remote_forbidden', () => {
 					headers: { 'content-type': 'application/json', origin: 'https://malicious.test' }
 				}),
 				request_origin: 'https://malicious.test',
-				self_origins: ['http://self.test']
+				self_origin: 'http://self.test'
 			}),
 			true
 		);
@@ -436,7 +382,7 @@ describe('is_remote_forbidden', () => {
 						headers: { 'content-type': 'application/json', origin: 'https://malicious.test' }
 					}),
 					request_origin: 'https://malicious.test',
-					self_origins: ['http://self.test']
+					self_origin: 'http://self.test'
 				}),
 				true
 			);
