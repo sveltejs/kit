@@ -1,4 +1,4 @@
-import { base, assets, relative } from './internal/server.js';
+import { base, assets, relative, app_dir } from './internal/server.js';
 import { resolve_route, find_route } from '../../../utils/routing.js';
 import { decode_pathname, has_scheme_or_authority } from '../../../utils/url.js';
 import { try_get_request_store } from '@sveltejs/kit/internal/server';
@@ -10,8 +10,22 @@ import * as w from '../../../messages/shared-warnings.js';
 
 export { base, assets, app_dir } from './internal/server.js';
 
-/** @type {typeof import('./client.js').asset} */
+/**
+ * @param {string} file
+ * @returns {string}
+ */
 export function asset(file) {
+	// the URL of an imported asset that is already absolute: inlined as a `data:` URL, or prefixed
+	// with an external `paths.assets`
+	if (has_scheme_or_authority(file)) return file;
+
+	// the URL of an imported asset, which Vite already prefixed with the base path. It's root-relative
+	// (`/_app/immutable/assets/...` once built, `/src/...` or `/@fs/...` in dev), so make it relative
+	// to the page being rendered like the rest of the paths
+	if (is_imported_url(file)) {
+		return assets !== base ? file : prefix_path(file.slice(base.length));
+	}
+
 	// TODO 4.0 remove this
 	if (file[0] === '/') {
 		if (DEV) {
@@ -22,6 +36,23 @@ export function asset(file) {
 	}
 
 	return assets !== base ? `${assets}/${file}` : prefix_path('/' + file);
+}
+
+/**
+ * Whether `file` is the root-relative URL of an imported asset rather than a static asset path
+ * written with a leading slash
+ * @param {string} file
+ */
+function is_imported_url(file) {
+	if (file[0] !== '/') return false;
+
+	// static asset paths are written without the base path
+	if (base) return file.startsWith(base + '/');
+
+	if (file.startsWith(`/${app_dir}/`)) return true;
+
+	// in dev, Vite serves imported assets from their location in the project, e.g. `/src/lib/logo.png`
+	return DEV && !manifest.assets.has(file.slice(1));
 }
 
 /** @type {typeof import('./client.js').resolve} */

@@ -22,6 +22,17 @@ Doing this manually is tedious. There are a variety of techniques you can use, d
 <img alt="The project logo" src={logo} />
 ```
 
+The URL of an imported asset is created once on the server, so it can't be relative to the page being rendered. If your app needs to work when served from a path that isn't known at build time (with [`paths.relative`](@sveltejs-kit-vite#paths), the default), wrap it in [`asset(...)`]($app-paths#asset), which makes it relative to the page during server rendering:
+
+```svelte
+<script>
+	+++import { asset } from '$app/paths';+++
+	import logo from '#lib/assets/logo.png';
+</script>
+
+<img alt="The project logo" src={+++asset(logo)+++} />
+```
+
 ## @sveltejs/enhanced-img
 
 `@sveltejs/enhanced-img` is a plugin offered on top of Vite's built-in asset handling. It provides plug and play image processing that serves smaller file formats like `avif` or `webp`, automatically sets the intrinsic `width` and `height` of the image to avoid layout shift, creates images of multiple sizes for various devices, and strips EXIF data for privacy. It will work in any Vite-based project including, but not limited to, SvelteKit projects.

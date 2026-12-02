@@ -1945,6 +1945,7 @@ declare module '@sveltejs/kit/vite' {
 			 * Whether to use relative asset paths.
 			 *
 			 * If `true`, paths created with `resolve()` and `asset()` imported from `$app/paths` will be replaced with relative asset paths during server-side rendering, resulting in more portable HTML.
+			 * The URL of an imported asset (e.g. `import logo from './logo.png'`) is created once on the server, so it's only relative to the page if you wrap it in [`asset(...)`](https://svelte.dev/docs/kit/$app-paths#asset): `<img src={asset(logo)} alt="" />`. Images from [`@sveltejs/enhanced-img`](https://svelte.dev/docs/kit/images#sveltejs-enhanced-img) are wrapped for you.
 			 * If `false`, `%sveltekit.assets%` and references to build artifacts will always be root-relative paths, unless `paths.assets` is an external URL
 			 *
 			 * [Single-page app](https://svelte.dev/docs/kit/single-page-apps) fallback pages will always use absolute paths, regardless of this setting.
@@ -2956,6 +2957,24 @@ declare module '$app/paths' {
 	 *
 	 * */
 	export function asset(file: AssetPath): string;
+	/**
+	 * Resolve the URL of an [imported asset](https://svelte.dev/docs/kit/images#Vite's-built-in-handling), such as `import logo from './logo.png'`.
+	 *
+	 * Imported assets are evaluated once on the server, so their URL can't depend on the page being rendered. With [`paths.relative`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#paths), wrap them in `asset(...)` to make their URL relative to the page during server rendering, like the rest of the paths, so that the app works when served from a path that isn't known at build time. URLs that are already absolute, such as inlined `data:` URLs, are returned as is.
+	 *
+	 * @example
+	 * ```svelte
+	 * <script>
+	 * 	import { asset } from '$app/paths';
+	 * 	import logo from '$lib/logo.png';
+	 * </script>
+	 *
+	 * <img alt="logo" src={asset(logo)} />
+	 * ```
+	 * @since 3.5
+	 *
+	 * */
+	export function asset<T extends string>(url: string extends T ? T : never): string;
 	/**
 	 * Resolve a pathname by prefixing it with the base path, if any, or resolve a route ID by populating dynamic segments with parameters.
 	 * In hash routing mode, the returned URL starts with `#`.

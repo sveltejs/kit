@@ -170,6 +170,18 @@ test.describe('hash based navigation', () => {
 		expect(await page.evaluate('window.empty_id_lookups')).toEqual([]);
 	});
 
+	test('asset() resolves imported assets', async ({ page }) => {
+		await page.goto('/#/asset');
+		for (const id of ['#imported', '#inlined']) {
+			await expect
+				.poll(() =>
+					page.locator(id).evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth > 0)
+				)
+				.toBe(true);
+		}
+		expect(await page.locator('#inlined').getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
+	});
+
 	test('resolve works', async ({ page }) => {
 		await page.goto('/#/resolve');
 		await page.locator('a', { hasText: 'go to home' }).click();

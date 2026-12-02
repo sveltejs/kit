@@ -224,6 +224,24 @@ test('generates relative link for resolve helper during prerender', () => {
 	expect(content).toMatch('href="../../resolve-relative/lv1"');
 });
 
+test('asset() makes imported asset URLs relative to the page during prerender', () => {
+	const content = read('imported-asset/lv1/lv2.html');
+	const icon = /_app\/immutable\/assets\/icon\.[\w-]+\.svg/.exec(content)?.[0];
+	if (!icon) throw new Error('icon not found');
+
+	for (const id of ['direct', 'url', 'glob', 'data', 'spread']) {
+		expect(content).toMatch(new RegExp(`<img id="${id}" src="../../${icon}"`));
+	}
+	expect(content).toMatch(`srcset="../../${icon} 1x, ../../${icon} 2x"`);
+	expect(content).toMatch(`style="background-image: url(../../${icon})"`);
+
+	// an inlined asset is left alone
+	expect(content).toMatch('<img id="inlined" src="data:image/svg+xml,');
+
+	// without asset(), the URL stays root-relative
+	expect(content).toMatch(`<img id="unwrapped" src="/${icon}"`);
+});
+
 test('fetches data from local endpoint', () => {
 	const data = JSON.parse(read('origin/__data.json'));
 

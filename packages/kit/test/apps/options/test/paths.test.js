@@ -266,3 +266,94 @@ test.describe('inlineStyleThreshold', () => {
 		expect(await get_computed_style('#conditionally', 'color')).toBe('rgb(0, 0, 255)');
 	});
 });
+
+test.describe('imported assets', () => {
+	/**
+	 * @param {import('@playwright/test').Page} page
+	 * @param {string} selector
+	 */
+	const loaded = (page, selector) =>
+		expect
+			.poll(() =>
+				page
+					.locator(selector)
+					.evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth > 0)
+			)
+			.toBe(true);
+
+	test('asset() makes them relative to the page when served from an unknown path', async ({
+		page,
+		clicknav,
+		javaScriptEnabled
+	}) => {
+		test.skip(variant === 'paths-assets' || variant === 'paths-absolute');
+
+		const proxy_path = '/proxy';
+
+		// simulate a reverse proxy that mounts the app at `/proxy`. Images that escape it fail to
+		// load. In dev, the client modules are requested from outside the prefix, see above
+		await page.route('**/*', async (route) => {
+			const url = new URL(route.request().url());
+
+			if (url.pathname.startsWith(`${proxy_path}/`)) {
+				url.pathname = url.pathname.slice(proxy_path.length);
+				await route.fulfill({ response: await route.fetch({ url: url.href }) });
+			} else if (process.env.DEV && route.request().resourceType() !== 'image') {
+				await route.continue();
+			} else {
+				await route.abort();
+			}
+		});
+
+		await page.goto(`${proxy_path}/path-base/imported-asset/nested/`);
+		if (!javaScriptEnabled) {
+			expect(await page.locator('#imported').getAttribute('src')).toMatch(/^\.\.\//);
+		}
+		await loaded(page, '#imported');
+		await loaded(page, '#inlined');
+
+		// in dev, Vite serves imported assets from root-relative URLs on the client
+		if (javaScriptEnabled && !process.env.DEV) {
+			await page.goto(`${proxy_path}/path-base/imported-asset/`);
+			await clicknav('#nested');
+			await loaded(page, '#imported');
+			await loaded(page, '#inlined');
+		}
+	});
+
+	test('asset() leaves them root-relative with paths.relative: false', async ({
+		page,
+		clicknav,
+		javaScriptEnabled
+	}) => {
+		test.skip(variant !== 'paths-absolute');
+
+		await page.goto('/path-base/imported-asset/nested/');
+		const url = await page.locator('#url').textContent();
+		expect(url).toMatch(/^\/path-base\//);
+		expect(await page.locator('#imported').getAttribute('src')).toBe(url);
+		await loaded(page, '#imported');
+
+		if (javaScriptEnabled) {
+			await page.goto('/path-base/imported-asset/');
+			await clicknav('#nested');
+			expect(await page.locator('#imported').getAttribute('src')).toBe(url);
+			await loaded(page, '#imported');
+		}
+	});
+
+	test('asset() leaves them on the paths.assets origin', async ({ page }) => {
+		test.skip(variant !== 'paths-assets' || !!process.env.DEV);
+
+		await page.goto('/path-base/imported-asset/nested/');
+		expect(await page.locator('#imported').getAttribute('src')).toMatch(
+			/^https:\/\/cdn\.example\.com\/stuff\/_wheee\/nested\/immutable\/assets\/icon\.[\w-]+\.svg$/
+		);
+	});
+
+	test('asset() leaves inlined data: URLs untouched', async ({ page }) => {
+		await page.goto('/path-base/imported-asset/nested/');
+		expect(await page.locator('#inlined').getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
+		await loaded(page, '#inlined');
+	});
+});

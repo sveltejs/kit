@@ -1,6 +1,6 @@
 /** @import { AssetPath, RouteId, RouteIdWithSearchOrHash, PathnameWithSearchOrHash, ResolvedPathname, RouteParams } from '$app/types' */
 /** @import { ResolveArgs } from './types.js' */
-import { base, assets, hash_routing, match_implementation } from './internal/client.js';
+import { base, assets, app_dir, hash_routing, match_implementation } from './internal/client.js';
 import { resolve_route } from '../../../utils/routing.js';
 import { has_scheme_or_authority } from '../../../utils/url.js';
 import { DEV } from 'esm-env';
@@ -24,11 +24,45 @@ export { base, assets, app_dir } from './internal/client.js';
  * ```
  * @since 2.26
  *
+ * @overload
  * @param {AssetPath} file
  * @returns {string}
  */
+/**
+ * Resolve the URL of an [imported asset](https://svelte.dev/docs/kit/images#Vite's-built-in-handling), such as `import logo from './logo.png'`.
+ *
+ * Imported assets are evaluated once on the server, so their URL can't depend on the page being rendered. With [`paths.relative`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#paths), wrap them in `asset(...)` to make their URL relative to the page during server rendering, like the rest of the paths, so that the app works when served from a path that isn't known at build time. URLs that are already absolute, such as inlined `data:` URLs, are returned as is.
+ *
+ * @example
+ * ```svelte
+ * <script>
+ * 	import { asset } from '$app/paths';
+ * 	import logo from '$lib/logo.png';
+ * </script>
+ *
+ * <img alt="logo" src={asset(logo)} />
+ * ```
+ * @since 3.5
+ *
+ * @template {string} T
+ * @overload
+ * @param {string extends T ? T : never} url
+ * @returns {string}
+ */
+/**
+ * @param {string} file
+ * @returns {string}
+ */
 export function asset(file) {
-	let path = /** @type {string} */ (file);
+	let path = file;
+
+	// the URL of an imported asset: inlined as a `data:` URL, prefixed with an external
+	// `paths.assets`, or resolved against the module that imported it with `paths.relative`
+	if (has_scheme_or_authority(path)) return path;
+
+	// the URL of an imported asset, which Vite already prefixed with the base path
+	// (in dev, or with `paths.relative: false`)
+	if (path[0] === '/' && (base ? path.startsWith(base + '/') : is_vite_url(path))) return path;
 
 	// TODO 4.0 remove this
 	if (path[0] === '/') {
@@ -40,6 +74,20 @@ export function asset(file) {
 	}
 
 	return (assets || base) + '/' + path;
+}
+
+/**
+ * Without a base path, the root-relative URL of an imported asset looks like a static asset path
+ * written with a leading slash. Both resolve to the same URL, so this only decides whether to warn.
+ * The server can tell them apart with the list of static assets, which the client doesn't have
+ * @param {string} path
+ */
+function is_vite_url(path) {
+	return (
+		path.startsWith(`/${app_dir}/`) ||
+		(DEV &&
+			(path.startsWith('/@') || path.startsWith('/node_modules/') || path.startsWith('/src/')))
+	);
 }
 
 const pathname_prefix = hash_routing ? '#' : base;

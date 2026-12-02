@@ -14,6 +14,15 @@ test('generates a fallback page', async ({ page }) => {
 	expect(await page.textContent('h1')).toEqual('the fallback page was rendered');
 });
 
+test('asset() resolves imported assets in the fallback page', async ({ page }) => {
+	await page.goto('/fallback/a/b/c');
+	await expect
+		.poll(() =>
+			page.locator('img').evaluate((img) => /** @type {HTMLImageElement} */ (img).naturalWidth > 0)
+		)
+		.toBe(true);
+});
+
 test('does not prerender pages without prerender=true', () => {
 	expect(fs.existsSync(path.join(build, 'index.html'))).toBeFalsy();
 });
