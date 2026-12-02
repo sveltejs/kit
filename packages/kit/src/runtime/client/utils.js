@@ -1,4 +1,5 @@
 import { DEV } from 'esm-env';
+import { has_scheme_or_authority } from '../../utils/url.js';
 import { PRELOAD_PRIORITIES } from './constants.js';
 import * as w from '../../messages/client-warnings.js';
 
@@ -16,6 +17,72 @@ export function resolve_url(url) {
 	}
 
 	return new URL(url, baseURI);
+}
+
+/**
+ * Svelte preserves src and srcset during hydration. Resolve page-relative resource URLs
+ * that browsers may select again after navigation, while they still refer to the SSR page.
+ * @param {Element} container
+ */
+export function normalize_resource_urls(container) {
+	// Update srcset first, so updating src doesn't cause a fallback image to be loaded.
+	for (const element of container.querySelectorAll('img[srcset], source[srcset]')) {
+		const srcset = element.getAttribute('srcset') ?? '';
+		let resolved = '';
+		let last = 0;
+		let i = 0;
+
+		// Follow the URL/descriptor boundaries from the srcset parsing algorithm. Commas
+		// can occur inside URLs (notably data URLs), so splitting on commas isn't safe.
+		while (i < srcset.length) {
+			while (/[\t\n\f\r ,]/.test(srcset[i] ?? '')) i++;
+			const start = i;
+			while (i < srcset.length && !/[\t\n\f\r ]/.test(srcset[i])) i++;
+			let end = i;
+			while (end > start && srcset[end - 1] === ',') end--;
+
+			if (end > start) {
+				resolved += srcset.slice(last, start) + resolve_resource_url(srcset.slice(start, end));
+				last = end;
+			}
+
+			if (end < i) continue;
+
+			// Skip descriptors, retaining even invalid ones unchanged.
+			let in_parens = false;
+			while (i < srcset.length) {
+				const char = srcset[i++];
+				if (char === '(') in_parens = true;
+				else if (char === ')') in_parens = false;
+				else if (char === ',' && !in_parens) break;
+			}
+		}
+
+		resolved += srcset.slice(last);
+		if (resolved !== srcset) element.setAttribute('srcset', resolved);
+	}
+
+	for (const element of container.querySelectorAll('img[src], track[src]')) {
+		const src = element.getAttribute('src') ?? '';
+		const resolved = resolve_resource_url(src);
+		if (resolved !== src) element.setAttribute('src', resolved);
+	}
+}
+
+/** @param {string} url */
+function resolve_resource_url(url) {
+	// URL parsing strips leading/trailing C0 controls and spaces. Don't mistake an
+	// empty attribute for a reference to the current page, or rewrite stable URLs.
+	// eslint-disable-next-line no-control-regex
+	const trimmed = url.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+	if (!trimmed || trimmed[0] === '/' || has_scheme_or_authority(trimmed)) return url;
+
+	try {
+		return resolve_url(url).href;
+	} catch {
+		// A broken resource URL must not prevent the app from hydrating.
+		return url;
+	}
 }
 
 export function scroll_state() {

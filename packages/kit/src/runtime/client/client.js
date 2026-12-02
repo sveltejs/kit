@@ -18,6 +18,7 @@ import { disable_scroll_handling, restore_scroll } from './scroll.js';
 import {
 	find_anchor,
 	resolve_url,
+	normalize_resource_urls,
 	get_link_info,
 	get_router_options,
 	is_external_url,
@@ -552,6 +553,7 @@ async function _start(_app, _target, data) {
 	}
 
 	if (data) {
+		normalize_resource_urls(container);
 		restore_reload_scroll();
 
 		await _hydrate(target, data);

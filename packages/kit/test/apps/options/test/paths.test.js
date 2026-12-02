@@ -266,3 +266,24 @@ test.describe('inlineStyleThreshold', () => {
 		expect(await get_computed_style('#conditionally', 'color')).toBe('rgb(0, 0, 255)');
 	});
 });
+
+test('preserves layout image URLs when navigating shallower with a base path', async ({
+	page,
+	app,
+	baseURL,
+	javaScriptEnabled
+}) => {
+	test.skip(!javaScriptEnabled || variant === 'paths-assets');
+	await page.setViewportSize({ width: 500, height: 600 });
+	await page.goto('/path-base/image-urls/deep/path');
+	await expect(page.locator('picture img')).toHaveJSProperty(
+		'currentSrc',
+		`${baseURL}/path-base/favicon.png?narrow`
+	);
+	await app.goto('/path-base/image-urls');
+	await page.setViewportSize({ width: 1000, height: 600 });
+	await expect(page.locator('picture img')).toHaveJSProperty(
+		'currentSrc',
+		`${baseURL}/path-base/favicon.png?wide`
+	);
+});

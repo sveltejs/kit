@@ -2874,3 +2874,59 @@ test.describe('routing', () => {
 		expect(await page.evaluate(() => /** @type {any} */ (window).pwned)).toBeUndefined();
 	});
 });
+
+test.describe('page-relative resource URLs', () => {
+	for (const start of ['/asset-urls', '/asset-urls/deep/path']) {
+		test(`preserves layout image URLs after navigating and resizing from ${start}`, async ({
+			page,
+			app,
+			baseURL
+		}) => {
+			/** @type {string[]} */
+			const requests = [];
+			page.on('request', (request) => {
+				if (request.resourceType() === 'image') requests.push(request.url());
+			});
+			await page.setViewportSize({ width: 500, height: 600 });
+			await page.goto(start);
+			const img = page.locator('picture img');
+			const candidates = page.locator('#candidates');
+			await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?narrow`);
+			await expect(candidates).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?small`);
+			const original = await img.elementHandle();
+
+			await app.goto(start === '/asset-urls' ? '/asset-urls/deep/path' : '/asset-urls');
+			await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?narrow`);
+			expect(await original?.evaluate((element) => element.isConnected)).toBe(true);
+			await page.setViewportSize({ width: 1000, height: 600 });
+			await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?wide`);
+			await expect(candidates).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?large`);
+			await expect(img).toHaveJSProperty('naturalWidth', 128);
+
+			await page.goBack();
+			await page.setViewportSize({ width: 500, height: 600 });
+			await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?narrow`);
+			await expect(img).toHaveJSProperty('naturalWidth', 128);
+			expect(requests.filter((url) => url === `${baseURL}/favicon.png?narrow`)).toHaveLength(1);
+		});
+	}
+
+	test('preserves deferred resource URLs after shallow navigation', async ({
+		page,
+		app,
+		baseURL
+	}) => {
+		await page.setViewportSize({ width: 500, height: 600 });
+		await page.goto('/asset-urls');
+		await app.goto('/asset-urls/deep/path', { shallow: true });
+		const lazy = page.locator('#lazy');
+		await lazy.scrollIntoViewIfNeeded();
+		await expect(lazy).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?lazy`);
+		await expect(lazy).toHaveJSProperty('naturalWidth', 128);
+		const captions = page.locator('#captions');
+		await captions.evaluate((element) => {
+			/** @type {HTMLTrackElement} */ (element).track.mode = 'hidden';
+		});
+		await expect(captions).toHaveJSProperty('readyState', 2);
+	});
+});
