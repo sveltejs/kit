@@ -4,7 +4,7 @@ import { create_ts6_facade } from './ts6.js';
 import { create_ts7_facade } from './ts7.js';
 
 /**
- * The TypeScript API that `sync` uses, or `undefined` if the user has not installed TypeScript.
+ * The TypeScript-compatible API that `sync` uses, or `undefined` if neither compiler is available.
  * It's typed as defined so that code that checked this once doesn't need to repeat it
  * @type {TsFacade}
  */
@@ -19,43 +19,45 @@ export function set_typescript(facade) {
 }
 
 /**
- * Loads TypeScript and creates the facade implementation for its version
- * @param {string} [name] The package to load TypeScript from
- * @returns {Promise<TsFacade | undefined>} `undefined` if the package is not installed, or not supported
+ * Loads TypeScript and creates the facade implementation for its version, falling back to tsrs.
+ * @param {string} [name] Load only this package instead of discovering TypeScript or tsrs
+ * @returns {Promise<TsFacade | undefined>} `undefined` if no supported package is installed
  */
-export async function load_typescript(name = 'typescript') {
-	/** @type {{ version?: string } | undefined} */
-	let typescript;
+export async function load_typescript(name) {
+	for (const package_name of name ? [name] : ['typescript', 'tsrs']) {
+		/** @type {{ version?: string } | undefined} */
+		let typescript;
 
-	try {
-		typescript = (await import_package(name)).default;
-	} catch {
-		// The user has not installed TypeScript
-		return;
-	}
+		try {
+			typescript = (await import_package(package_name)).default;
+		} catch {
+			// This optional compiler is not installed. Try the next package.
+			continue;
+		}
 
-	const version = typescript?.version ?? 'unknown';
-	const [major, minor] = version.split('.').map(Number);
+		const version = typescript?.version ?? 'unknown';
+		const [major, minor] = version.split('.').map(Number);
 
-	if (major < 7) {
-		return create_ts6_facade(/** @type {typeof import('typescript')} */ (typescript));
-	}
+		if (major < 7) {
+			return create_ts6_facade(/** @type {typeof import('typescript')} */ (typescript));
+		}
 
-	if (major === 7 && minor < 1) {
-		w.typescript_unsupported({ version, details: 'SvelteKit needs TypeScript 7.1 or later' });
-		return;
-	}
+		if (major === 7 && minor < 1) {
+			w.typescript_unsupported({ version, details: 'SvelteKit needs TypeScript 7.1 or later' });
+			continue;
+		}
 
-	try {
-		// The main export of TypeScript 7 only contains its version, its API is in these modules
-		const [sync, ast] = await Promise.all([
-			import_package(`${name}/sync`),
-			import_package(`${name}/ast`)
-		]);
+		try {
+			// TypeScript 7 and tsrs expose their APIs through these subpaths
+			const [sync, ast] = await Promise.all([
+				import_package(`${package_name}/sync`),
+				import_package(`${package_name}/ast`)
+			]);
 
-		return create_ts7_facade({ sync, ast });
-	} catch (error) {
-		w.typescript_unsupported({ version, details: /** @type {Error} */ (error).message });
+			return create_ts7_facade({ sync, ast });
+		} catch (error) {
+			w.typescript_unsupported({ version, details: /** @type {Error} */ (error).message });
+		}
 	}
 }
 

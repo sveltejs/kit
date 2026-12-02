@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FACADE_MEMBERS } from './facade.js';
 import { load_typescript } from './index.js';
 
@@ -68,6 +68,118 @@ test('loads the implementation for the installed version', async () => {
 	}
 
 	expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
+});
+
+describe('package discovery', () => {
+	const load_tsrs = vi.fn(() => ({ default: { version: '7.1.0-beta.tsrs7' } }));
+
+	beforeEach(() => {
+		vi.doMock('tsrs', load_tsrs);
+		vi.doMock('tsrs/sync', () => import('typescript-7/sync'));
+		vi.doMock('tsrs/ast', () => import('typescript-7/ast'));
+	});
+
+	afterEach(() => {
+		for (const name of [
+			'typescript',
+			'typescript/sync',
+			'typescript/ast',
+			'tsrs',
+			'tsrs/sync',
+			'tsrs/ast'
+		]) {
+			vi.doUnmock(name);
+		}
+		vi.clearAllMocks();
+		vi.restoreAllMocks();
+	});
+
+	function mock_typescript_7() {
+		vi.doMock('typescript', () => ({ default: { version: '7.1.0-beta' } }));
+		vi.doMock('typescript/sync', () => import('typescript-7/sync'));
+		vi.doMock('typescript/ast', () => import('typescript-7/ast'));
+	}
+
+	function mock_missing_typescript() {
+		vi.doMock('typescript', () => {
+			throw new Error('TypeScript is not installed');
+		});
+	}
+
+	test('prefers TypeScript 6 over tsrs', async () => {
+		expect(await load_typescript()).toBe(ts6);
+		expect(load_tsrs).not.toHaveBeenCalled();
+	});
+
+	test('prefers TypeScript 7 over tsrs', async () => {
+		mock_typescript_7();
+
+		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(load_tsrs).not.toHaveBeenCalled();
+	});
+
+	test('falls back to tsrs when TypeScript is not installed', async () => {
+		mock_missing_typescript();
+
+		const facade = await load_typescript();
+		expect(load_tsrs).toHaveBeenCalledOnce();
+		expect(facade?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(
+			describe_ast(/** @type {TsFacade} */ (facade), 'export const load = () => ({});')
+		).toEqual(describe_ast(ts7, 'export const load = () => ({});'));
+	});
+
+	test('falls back to tsrs when TypeScript is unsupported', async () => {
+		vi.doMock('typescript', () => ({ default: { version: '7.0.2' } }));
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
+			contains: ['7.0.2', 'SvelteKit needs TypeScript 7.1 or later']
+		});
+	});
+
+	test('falls back to tsrs when the TypeScript API cannot be loaded', async () => {
+		mock_typescript_7();
+		vi.doMock('typescript/sync', () => {
+			throw new Error('TypeScript sync API is missing');
+		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
+			contains: ['7.1.0-beta']
+		});
+	});
+
+	test('silently skips type generation when neither compiler is installed', async () => {
+		mock_missing_typescript();
+		vi.doMock('tsrs', () => {
+			throw new Error('tsrs is not installed');
+		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		expect(await load_typescript()).toBeUndefined();
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	test('warns when the tsrs API cannot be loaded', async () => {
+		mock_missing_typescript();
+		vi.doMock('tsrs/sync', () => {
+			throw new Error('tsrs sync API is missing');
+		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		expect(await load_typescript()).toBeUndefined();
+		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
+			contains: ['7.1.0-beta.tsrs7']
+		});
+	});
+
+	test('does not fall back when a package is explicitly selected', async () => {
+		expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
+		expect(load_tsrs).not.toHaveBeenCalled();
+	});
 });
 
 describe('createSourceFile', () => {
