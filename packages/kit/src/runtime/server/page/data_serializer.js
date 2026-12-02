@@ -4,7 +4,11 @@ import { compact } from '../../../utils/array.js';
 import { create_async_iterator } from '../../../utils/streaming.js';
 import { serialize_uses, throw_devalue_error } from '../utils.js';
 import { handle_error_and_jsonify } from '../errors.js';
-import { encoders, replacer as transport_replacer } from '#app/internal/transport';
+import {
+	encoders,
+	is_legacy_uneval,
+	replacer as transport_replacer
+} from '#app/internal/transport';
 import { capture_error } from '../../../messages/internal/server.js';
 import * as e from '../../../messages/server-errors.js';
 
@@ -69,6 +73,10 @@ export function server_data_serializer(event, state) {
 					);
 
 				iterator.add(promise);
+
+				if (is_legacy_uneval(js)) {
+					return /** @type {any} */ (`${global}.defer(${id})`);
+				}
 
 				// template text must be static, so the global's name goes in as a value
 				return js`globalThis[${global}].defer(${id})`;
