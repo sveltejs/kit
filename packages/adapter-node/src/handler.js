@@ -21,16 +21,13 @@ import { create_file_map, serve_static } from './static.js';
 
 const env_origin = env('ORIGIN', undefined);
 
-// if `paths.origin` lists several origins, the first one is canonical
-const config_origin = Array.isArray(origin) ? origin[0] : origin;
-
-if (config_origin && env_origin !== undefined) {
+if (origin && env_origin !== undefined) {
 	console.warn(
-		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${config_origin}`
+		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
 	);
 }
 
-const public_origin = config_origin || parse_origin(env_origin);
+const public_origin = origin || parse_origin(env_origin);
 
 const xff_depth = parseInt(env('XFF_DEPTH', '1'));
 const address_header = env('ADDRESS_HEADER', '').toLowerCase();

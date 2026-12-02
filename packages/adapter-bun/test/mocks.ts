@@ -22,7 +22,7 @@ export function mock_handoff({
 	base?: string;
 	embed?: boolean;
 	env_prefix?: string;
-	origin?: string | string[];
+	origin?: string;
 	server_options?: unknown;
 	assets?: unknown[];
 	redirects?: unknown[];

@@ -6,7 +6,7 @@ import { walk } from '../../utils/filesystem.js';
 import { noop } from '../../utils/functions.js';
 import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
-import { get_prerender_origin, logger } from '../utils.js';
+import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
 import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { get_route_segments } from '../../utils/routing.js';
@@ -152,7 +152,7 @@ async function prerender({
 
 	const config = extract_svelte_config(vite_config);
 
-	const prerender_origin = get_prerender_origin(config);
+	const prerender_origin = config.paths.origin || 'http://sveltekit-prerender';
 
 	if (hash) {
 		const fallback = await generate_fallback({

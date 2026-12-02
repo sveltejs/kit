@@ -70,6 +70,17 @@ afterAll(async () => {
 });
 
 /**
+ * same as `hash` in `src/utils/hash.js`, which can't be imported here
+ * @param {string} value
+ */
+function hash(value) {
+	let h = 5381;
+	let i = value.length;
+	while (i) h = (h * 33) ^ value.charCodeAt(--i);
+	return (h >>> 0).toString(36);
+}
+
+/**
  * One request, redirects not followed; `load` follows them
  * @param {string} pathname
  * @param {RequestInit} [init]
@@ -237,6 +248,43 @@ describe.skipIf(dev)('CSRF', () => {
 		});
 		expect(res.status).toBe(200);
 		expect(await res.text()).toBe('ok');
+	});
+
+	test('Allows form submissions from additional origins', async () => {
+		const res = await get('/csrf', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/x-www-form-urlencoded',
+				origin: 'https://additional.example.com'
+			}
+		});
+		expect(res.status).toBe(200);
+		expect(await res.text()).toBe('ok');
+	});
+
+	test("Allows remote function calls from the app's own origins only", async () => {
+		const pathname = `/_app/remote/${hash('src/routes/csrf/remote/csrf.remote.js')}/ping`;
+
+		/** @param {string} request_origin */
+		const call = (request_origin) =>
+			get(pathname, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: request_origin },
+				body: JSON.stringify({ payload: '', refreshes: [] })
+			});
+
+		// `paths.additionalOrigins` adds to the origin derived from the request, it doesn't replace it
+		expect((await call(origin)).status).toBe(200);
+		expect((await call('https://additional.example.com')).status).toBe(200);
+
+		// `csrf.trustedOrigins` is for third parties, which can't call remote functions
+		for (const foreign of ['https://trusted.example.com', 'https://malicious.example.com']) {
+			const res = await call(foreign);
+			expect(res.status, foreign).toBe(403);
+			expect(await res.json(), foreign).toEqual({
+				message: 'Cross-site remote requests are forbidden'
+			});
+		}
 	});
 });
 
@@ -1549,17 +1597,6 @@ describe('tracing', () => {
 	});
 
 	test('correct spans are created for a remote function call', async () => {
-		/**
-		 * same as `hash` in `src/utils/hash.js`, which can't be imported here
-		 * @param {string} value
-		 */
-		function hash(value) {
-			let h = 5381;
-			let i = value.length;
-			while (i) h = (h * 33) ^ value.charCodeAt(--i);
-			return (h >>> 0).toString(36);
-		}
-
 		// in dev, remote modules are only registered once something on the server imports them
 		expect((await get('/tracing/remote')).status).toBe(200);
 

@@ -20,7 +20,7 @@ import { create_exported_declarations } from '../env.js';
 import { handle_issues, validate } from '../../exports/internal/env.js';
 import * as e from '../../messages/build-errors.js';
 import * as w from '../../messages/build-warnings.js';
-import { get_mime_lookup, get_prerender_origin } from '../utils.js';
+import { get_mime_lookup } from '../utils.js';
 import { lookup as mime_lookup } from '../../utils/mime.js';
 
 const gzip = promisify(zlib.gzip);
@@ -182,7 +182,7 @@ export function create_builder({
 				manifest_path,
 				env,
 				out_dir: config.outDir,
-				origin: get_prerender_origin(config),
+				origin: config.paths.origin || 'http://sveltekit-prerender',
 				assets: config.files.assets
 			});
 

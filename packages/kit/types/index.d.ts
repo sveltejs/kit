@@ -1937,14 +1937,24 @@ declare module '@sveltejs/kit/vite' {
 			 *
 			 * This is also used as the value of `url.origin` during prerendering (when unset, it defaults to `http://sveltekit-prerender`), and as the trusted origin for CSRF checks on form submissions and remote function calls.
 			 *
-			 * If the same app is served from more than one origin — for example directly, and through a third-party proxy that it is embedded in — you can pass an array such as `['https://my-site.com', 'https://my-site.some-proxy.com']`. Form submissions and remote function calls are then accepted from all of them. The first one is the canonical origin, used where a single origin is needed: it is `url.origin` during prerendering, and adapters that construct the request URL themselves (such as `adapter-node`) use it as `event.url.origin`, whichever origin a request came through.
-			 *
-			 * > [!NOTE] Only list origins that serve this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
-			 *
 			 * @default undefined
 			 * @since 3.0
 			 */
-			origin?: string | string[];
+			origin?: string;
+			/**
+			 * Other origins that this same app is served from, in addition to its main origin (which is [`paths.origin`](#paths) if set, and otherwise derived from the request). An example is an app that is also embedded in a third-party proxy, where the browser sees the proxy's origin.
+			 *
+			 * Form submissions and remote function calls are accepted from these origins as if they came from the main one. Nothing else changes: `event.url` and prerendering are unaffected.
+			 *
+			 * > [!NOTE] Only list origins that serve this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
+			 *
+			 * @default []
+			 * @example
+			 * ```js
+			 * ['https://my-site.some-proxy.com']
+			 * ```
+			 */
+			additionalOrigins?: string[];
 			/**
 			 * Whether to use relative asset paths.
 			 *

@@ -95,8 +95,6 @@ export default defineConfig({
 });
 ```
 
-If your app is served from more than one origin, `paths.origin` can be an array. Form submissions and remote function calls are accepted from all of the listed origins, but `event.url.origin` is always the first one, whichever origin the request came through.
-
 When `paths.origin` is not set (the default), `adapter-node` uses a set `ORIGIN` environment variable at runtime:
 
 ```sh

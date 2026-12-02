@@ -5,7 +5,7 @@ describe('get_self_origins', () => {
 	test('falls back to the request URL origin when paths.origin is unset', () => {
 		// The default (`paths.origin: undefined`, meaning "auto") derives the self-origin from
 		// `request.url`, preserving the historical CSRF behaviour.
-		assert.deepEqual(get_self_origins(undefined, 'http://localhost:4173'), [
+		assert.deepEqual(get_self_origins(undefined, 'http://localhost:4173', []), [
 			'http://localhost:4173'
 		]);
 	});
@@ -14,25 +14,33 @@ describe('get_self_origins', () => {
 		// This is the case preview deployments and apps behind reverse proxies need: the
 		// request URL origin is unknown or differs from the canonical deployment origin,
 		// so `paths.origin` is trusted instead.
-		assert.deepEqual(get_self_origins('http://configured-origin.test', 'http://localhost:4173'), [
-			'http://configured-origin.test'
-		]);
+		assert.deepEqual(
+			get_self_origins('http://configured-origin.test', 'http://localhost:4173', []),
+			['http://configured-origin.test']
+		);
 	});
 
 	test('uses the configured paths.origin even when the request URL origin is empty', () => {
-		assert.deepEqual(get_self_origins('https://my-site.com', ''), ['https://my-site.com']);
+		assert.deepEqual(get_self_origins('https://my-site.com', '', []), ['https://my-site.com']);
 	});
 
 	test('falls back to the request URL origin when paths.origin is unset and the URL origin is empty', () => {
-		assert.deepEqual(get_self_origins(undefined, ''), ['']);
+		assert.deepEqual(get_self_origins(undefined, '', []), ['']);
 	});
 
-	test('uses every configured origin when paths.origin is an array, and not the request URL origin', () => {
-		// An app that is served from more than one origin (e.g. directly, and through a
-		// third-party proxy) lists all of them. As with a single configured origin, the
-		// request URL origin is not implicitly added.
+	test('adds paths.additionalOrigins to the request URL origin when paths.origin is unset', () => {
+		// The additional origins must not replace the origin derived from the request:
+		// a deployment whose own URL isn't known at build time (e.g. a preview deployment)
+		// still has to accept its own form submissions and remote function calls.
 		assert.deepEqual(
-			get_self_origins(['https://my-site.com', 'https://proxy.test'], 'http://localhost:4173'),
+			get_self_origins(undefined, 'https://preview-123.example.app', ['https://proxy.test']),
+			['https://preview-123.example.app', 'https://proxy.test']
+		);
+	});
+
+	test('adds paths.additionalOrigins to the configured paths.origin', () => {
+		assert.deepEqual(
+			get_self_origins('https://my-site.com', 'http://localhost:4173', ['https://proxy.test']),
 			['https://my-site.com', 'https://proxy.test']
 		);
 	});

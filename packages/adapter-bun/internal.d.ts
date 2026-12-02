@@ -8,7 +8,7 @@ declare module '#@sveltejs/adapter-bun' {
 	/** assets are embedded in an executable and imported by identity path */
 	export const embed: boolean;
 	export const env_prefix: string;
-	export const origin: string | string[] | undefined;
+	export const origin: string | undefined;
 	export const server_options: Pick<
 		import('bun').Serve.Options<never>,
 		| 'development'

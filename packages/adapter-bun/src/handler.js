@@ -4,16 +4,13 @@ import { env_prefix, origin, server } from '#@sveltejs/adapter-bun';
 import { serve_static, server_assets } from './assets.js';
 import { env, number_env, origin_env } from './env.js';
 
-// if `paths.origin` lists several origins, the first one is canonical
-const config_origin = Array.isArray(origin) ? origin[0] : origin;
-
-if (config_origin && env('ORIGIN') !== undefined) {
+if (origin && env('ORIGIN') !== undefined) {
 	console.warn(
-		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${config_origin}`
+		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
 	);
 }
 
-const public_origin = config_origin || origin_env('ORIGIN');
+const public_origin = origin || origin_env('ORIGIN');
 
 const address_header = env('ADDRESS_HEADER', '').toLowerCase();
 const protocol_header = env('PROTOCOL_HEADER', '').toLowerCase();

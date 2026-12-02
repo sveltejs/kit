@@ -26,17 +26,18 @@ function can_skip_preflight(request) {
  * from `request.url` (which is set by the adapter, and ultimately by the
  * platform). When `paths.origin` is configured — for example so that a preview
  * deployment whose URL isn't known at build time, or an app behind a reverse
- * proxy, can declare a canonical origin — that value takes precedence. It can
- * list several origins if the same app is served from more than one, such as
- * directly and through a third-party proxy.
+ * proxy, can declare a canonical origin — that value takes precedence.
  *
- * @param {string | string[] | undefined} paths_origin the configured `kit.paths.origin`
+ * `paths.additionalOrigins` adds to that origin rather than replacing it, for an
+ * app that is also served from other origins (such as a third-party proxy).
+ *
+ * @param {string | undefined} paths_origin the configured `kit.paths.origin`
  * @param {string} url_origin the origin derived from `request.url`
+ * @param {string[]} additional_origins the configured `kit.paths.additionalOrigins`
  * @returns {string[]}
  */
-export function get_self_origins(paths_origin, url_origin) {
-	if (!paths_origin) return [url_origin];
-	return typeof paths_origin === 'string' ? [paths_origin] : paths_origin;
+export function get_self_origins(paths_origin, url_origin, additional_origins) {
+	return [paths_origin || url_origin, ...additional_origins];
 }
 
 /**

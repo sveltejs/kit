@@ -368,16 +368,6 @@ export function config_option_removed_vite_plugin(_values, options) {
 }
 
 /**
- * `%keypath%` must be a valid origin or a non-empty array of origins, if specified
- * @param {{ "keypath": string }} _values
- * @param {ThrowOptions} [options]
- * @returns {never}
- */
-export function config_origin_empty(_values, options) {
-	throw_error('config_origin_empty', `\`${_values.keypath}\` must be a valid origin or a non-empty array of origins, if specified`, options, config_origin_empty);
-}
-
-/**
  * `%keypath%` must be a valid origin — received `'%input%'` which contains a path, query, or hash. Use the bare origin `'%origin%'` instead
  * @param {{ "keypath": string; "input": string; "origin": string }} _values
  * @param {ThrowOptions} [options]

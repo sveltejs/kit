@@ -191,11 +191,10 @@ const options = {
 
 			return input;
 		}),
-		origin: validate(undefined, (input, keypath) => {
-			if (!Array.isArray(input)) return validate_origin(input, keypath);
-
-			if (input.length === 0) {
-				e.config_origin_empty({ keypath });
+		origin: validate(undefined, validate_origin),
+		additionalOrigins: validate([], (input, keypath) => {
+			if (!Array.isArray(input)) {
+				e.config_expected_string_array({ keypath });
 			}
 
 			return input.map((origin, i) => validate_origin(origin, `${keypath}[${i}]`));

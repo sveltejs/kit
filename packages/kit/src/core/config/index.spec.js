@@ -128,6 +128,7 @@ const get_defaults = (prefix = '') => ({
 		base: '',
 		assets: '',
 		origin: undefined,
+		additionalOrigins: [],
 		relative: true
 	},
 	prerender: {
@@ -429,58 +430,76 @@ test('passes if paths.origin is a valid origin', () => {
 	assert.equal(validated.paths.origin, 'https://example.com');
 });
 
-test('passes if paths.origin is an array of valid origins', () => {
-	const validated = validate_config({
-		paths: {
-			origin: ['https://example.com', 'https://proxy.example.com:8443']
-		}
-	});
-	assert.deepEqual(validated.paths.origin, [
-		'https://example.com',
-		'https://proxy.example.com:8443'
-	]);
-});
-
-test('fails if paths.origin is an empty array', () => {
-	assert_logs_error_and_throws(
-		() => {
-			validate_config({
-				paths: {
-					origin: []
-				}
-			});
-		},
-		'config_origin_empty',
-		['config.paths.origin']
-	);
-});
-
-test('fails if one of several paths.origin values is not a bare origin', () => {
-	assert_logs_error_and_throws(
-		() => {
-			validate_config({
-				paths: {
-					origin: ['https://example.com', 'https://example.com/path']
-				}
-			});
-		},
-		'config_origin_has_path',
-		['config.paths.origin[1]', "'https://example.com/path'"]
-	);
-});
-
-test('fails if one of several paths.origin values is not a string', () => {
+test('fails if paths.origin is an array', () => {
 	assert_logs_error_and_throws(
 		() => {
 			validate_config({
 				paths: {
 					// @ts-expect-error
-					origin: ['https://example.com', 42]
+					origin: ['https://example.com', 'https://proxy.example.com']
 				}
 			});
 		},
 		'config_expected_string',
-		['config.paths.origin[1]']
+		['config.paths.origin']
+	);
+});
+
+test('passes if paths.additionalOrigins is an array of valid origins', () => {
+	const validated = validate_config({
+		paths: {
+			additionalOrigins: ['https://example.com', 'https://proxy.example.com:8443']
+		}
+	});
+	assert.deepEqual(validated.paths.additionalOrigins, [
+		'https://example.com',
+		'https://proxy.example.com:8443'
+	]);
+	// the main origin is still derived from the request
+	assert.equal(validated.paths.origin, undefined);
+});
+
+test('fails if paths.additionalOrigins is not an array', () => {
+	assert_logs_error_and_throws(
+		() => {
+			validate_config({
+				paths: {
+					// @ts-expect-error
+					additionalOrigins: 'https://example.com'
+				}
+			});
+		},
+		'config_expected_string_array',
+		['config.paths.additionalOrigins']
+	);
+});
+
+test('fails if one of paths.additionalOrigins is not a bare origin', () => {
+	assert_logs_error_and_throws(
+		() => {
+			validate_config({
+				paths: {
+					additionalOrigins: ['https://example.com', 'https://example.com/path']
+				}
+			});
+		},
+		'config_origin_has_path',
+		['config.paths.additionalOrigins[1]', "'https://example.com/path'"]
+	);
+});
+
+test('fails if one of paths.additionalOrigins is not a string', () => {
+	assert_logs_error_and_throws(
+		() => {
+			validate_config({
+				paths: {
+					// @ts-expect-error
+					additionalOrigins: ['https://example.com', 42]
+				}
+			});
+		},
+		'config_expected_string',
+		['config.paths.additionalOrigins[1]']
 	);
 });
 
@@ -557,6 +576,7 @@ validate_paths(
 		base: '/path/to/base',
 		assets: '',
 		origin: undefined,
+		additionalOrigins: [],
 		relative: true
 	}
 );
@@ -570,6 +590,7 @@ validate_paths(
 		base: '',
 		assets: 'https://cdn.example.com',
 		origin: undefined,
+		additionalOrigins: [],
 		relative: true
 	}
 );
@@ -584,6 +605,7 @@ validate_paths(
 		base: '/path/to/base',
 		assets: 'https://cdn.example.com',
 		origin: undefined,
+		additionalOrigins: [],
 		relative: true
 	}
 );

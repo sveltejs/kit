@@ -1,4 +1,3 @@
-/** @import { ValidatedConfig } from 'types' */
 import path from 'node:path';
 import { styleText } from 'node:util';
 import { to_fs } from '../utils/vite.js';
@@ -23,17 +22,6 @@ export const runtime_directory = posixify(path.resolve(import.meta.dirname, '../
  */
 export function get_global_name(version_name, dev) {
 	return dev ? '__sveltekit_dev' : `__sveltekit_${hash(version_name)}`;
-}
-
-/**
- * The origin that requests have during prerendering. If `paths.origin` lists
- * several origins, the first one is the canonical one
- * @param {ValidatedConfig} config
- * @returns {string}
- */
-export function get_prerender_origin(config) {
-	const { origin } = config.paths;
-	return (Array.isArray(origin) ? origin[0] : origin) || 'http://sveltekit-prerender';
 }
 
 /**
