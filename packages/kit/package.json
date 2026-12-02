@@ -41,7 +41,6 @@
 		"svelte": "catalog:",
 		"svelte-preprocess": "catalog:",
 		"typescript": "~6.0.3",
-		"typescript-7": "npm:typescript@7.1.0-beta",
 		"valibot": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"

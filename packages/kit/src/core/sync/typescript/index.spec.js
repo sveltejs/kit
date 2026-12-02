@@ -7,7 +7,7 @@ import { FACADE_MEMBERS } from './facade.js';
 import { load_typescript } from './index.js';
 
 const ts6 = /** @type {TsFacade} */ (await load_typescript('typescript'));
-const ts7 = /** @type {TsFacade} */ (await load_typescript('typescript-7'));
+const ts7 = /** @type {TsFacade} */ (await load_typescript('@typescript/native'));
 
 const guards = FACADE_MEMBERS.filter((name) => name.startsWith('is'));
 
@@ -75,8 +75,8 @@ describe('package discovery', () => {
 
 	beforeEach(() => {
 		vi.doMock('tsrs', load_tsrs);
-		vi.doMock('tsrs/sync', () => import('typescript-7/sync'));
-		vi.doMock('tsrs/ast', () => import('typescript-7/ast'));
+		vi.doMock('tsrs/sync', () => import('@typescript/native/sync'));
+		vi.doMock('tsrs/ast', () => import('@typescript/native/ast'));
 	});
 
 	afterEach(() => {
@@ -96,8 +96,8 @@ describe('package discovery', () => {
 
 	function mock_typescript_7() {
 		vi.doMock('typescript', () => ({ default: { version: '7.1.0-beta' } }));
-		vi.doMock('typescript/sync', () => import('typescript-7/sync'));
-		vi.doMock('typescript/ast', () => import('typescript-7/ast'));
+		vi.doMock('typescript/sync', () => import('@typescript/native/sync'));
+		vi.doMock('typescript/ast', () => import('@typescript/native/ast'));
 	}
 
 	function mock_missing_typescript() {
