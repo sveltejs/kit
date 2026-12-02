@@ -86,3 +86,58 @@ it('parses a non-minimized object', () => {
 	);
 	expect(parsed).toBeDefined();
 });
+
+it('passes image URLs through asset() with SvelteKit and paths.relative', async () => {
+	const vite_plugin = image_plugin({
+		name: 'vite-imagetools-mock',
+		load() {
+			return 'export default {sources:{avif:"__VITE_ASSET__a__ 1440w, __VITE_ASSET__b__ 960w"},img:{src:"__VITE_ASSET__c__",w:1440,h:1440}};';
+		}
+	});
+
+	/** @param {{ relative?: boolean, assets?: string }} paths */
+	const transform = async (paths) => {
+		// @ts-expect-error only what the plugin reads
+		vite_plugin.configResolved({
+			plugins: [
+				{
+					name: 'vite-plugin-svelte:config',
+					api: { filter: { id: { include: [], exclude: [] } } }
+				},
+				{
+					name: 'vite-plugin-sveltekit-setup',
+					api: {
+						asset_accepts_imported_urls: true,
+						options: { paths: { relative: true, assets: '', ...paths } }
+					}
+				}
+			]
+		});
+
+		const result = await /** @type {any} */ (vite_plugin.transform).handler.call(
+			{ resolve: (/** @type {string} */ url) => ({ id: url }) },
+			'<script>import logo from "./logo.png?enhanced";</script>\n<enhanced:img src="./prod.png" alt="static" />\n<enhanced:img src={logo} alt="dynamic" />',
+			'Input.svelte'
+		);
+		return /** @type {string} */ (result.code);
+	};
+
+	const code = await transform({});
+	expect(code).toContain(`import { asset as __asset } from '$app/paths';`);
+	expect(code).toContain(
+		`srcset={"__VITE_ASSET__a__ 1440w, __VITE_ASSET__b__ 960w".replace(/(^|,\\s*)(\\S+)/g, (_, s, url) => s + __asset(url))}`
+	);
+	expect(code).toContain('src={__asset("__VITE_ASSET__c__")}');
+	expect(code).toContain(
+		'srcset={srcset.replace(/(^|,\\s*)(\\S+)/g, (_, s, url) => s + __asset(url))}'
+	);
+	expect(code).toContain('src={__asset(logo.img.src)}');
+	expect(() => compile(code, { filename: 'Input.svelte' })).not.toThrow();
+
+	// the URLs don't depend on the page
+	for (const paths of [{ relative: false }, { assets: 'https://cdn.example.com' }]) {
+		const code = await transform(paths);
+		expect(code).not.toContain('$app/paths');
+		expect(code).toContain('src={"__VITE_ASSET__c__"}');
+	}
+});

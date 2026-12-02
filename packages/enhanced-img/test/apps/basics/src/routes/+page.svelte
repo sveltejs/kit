@@ -1,4 +1,5 @@
 <script>
+	import { resolve } from '$app/paths';
 	import logo from './logo.png?enhanced';
 
 	// see https://github.com/sveltejs/kit/issues/15616
@@ -14,3 +15,5 @@
 
 <!-- dynamic image -->
 <enhanced:img id="logo" src={logo} alt="Svelte logo" />
+
+<a href={resolve('/nested/deep')}>nested</a>

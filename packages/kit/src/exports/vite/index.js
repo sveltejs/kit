@@ -288,7 +288,10 @@ function kit({ svelte_config }) {
 	const plugin_setup = {
 		name: 'vite-plugin-sveltekit-setup',
 		api: {
-			options: svelte_config
+			options: svelte_config,
+			// tells plugins like `@sveltejs/enhanced-img` that `asset()` from `$app/paths` accepts the
+			// URLs of imported assets, so they can make the URLs they generate relative to the page
+			asset_accepts_imported_urls: true
 		},
 		resolveId: {
 			filter: { id: removed_modules.map(({ pattern }) => pattern) },

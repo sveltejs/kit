@@ -19,6 +19,12 @@ export function image_plugin(imagetools_plugin) {
 	/** @type {import('vite').ResolvedConfig} */
 	let vite_config;
 
+	/**
+	 * With SvelteKit and `paths.relative`, the URLs of the images go through `asset()` from
+	 * `$app/paths`, so that they are relative to the page being rendered rather than root-relative
+	 */
+	let use_asset = false;
+
 	const name = 'vite-plugin-enhanced-img-markup';
 
 	/** @type {import('vite').Plugin<void>} */
@@ -26,6 +32,13 @@ export function image_plugin(imagetools_plugin) {
 		name,
 		configResolved(config) {
 			vite_config = config;
+			const kit = config.plugins.find((p) => p.name === 'vite-plugin-sveltekit-setup')?.api;
+			// older versions of SvelteKit don't accept imported asset URLs in `asset()`, and with an
+			// external `paths.assets` or `paths.relative: false` the URLs don't depend on the page
+			use_asset =
+				!!kit?.asset_accepts_imported_urls &&
+				kit.options.paths.relative !== false &&
+				!kit.options.paths.assets;
 			const svelteConfigPlugin = config.plugins.find((p) => p.name === 'vite-plugin-svelte:config');
 			if (!svelteConfigPlugin) {
 				throw new Error(
@@ -59,6 +72,7 @@ export function image_plugin(imagetools_plugin) {
 				 * @type {Map<string, string>}
 				 */
 				const imports = new Map();
+				/** @type {Set<string>} */
 				const identifiers = new Set();
 				let generated_name_index = 0;
 
@@ -75,6 +89,14 @@ export function image_plugin(imagetools_plugin) {
 						const name = `__img${index ? `_${index}` : ''}`;
 						if (!identifiers.has(name)) return name;
 					}
+				}
+
+				/** @type {Urls | undefined} */
+				let urls;
+				if (use_asset) {
+					let name = '__asset';
+					while (identifiers.has(name)) name += '_';
+					urls = { asset: name, used: false };
 				}
 
 				/**
@@ -107,7 +129,8 @@ export function image_plugin(imagetools_plugin) {
 								content,
 								node,
 								should_declare ? src_expression : undefined,
-								src_var_name
+								src_var_name,
+								urls
 							)
 						);
 						return;
@@ -147,7 +170,7 @@ export function image_plugin(imagetools_plugin) {
 
 					if (OPTIMIZABLE.test(url)) {
 						const image = await process_id(resolved_id, plugin_context, imagetools_plugin);
-						s.update(node.start, node.end, img_to_picture(content, node, image));
+						s.update(node.start, node.end, img_to_picture(content, node, image, urls));
 					} else {
 						const metadata = await sharp(resolved_id).metadata();
 						// this must come after the await so that we don't hand off processing between getting
@@ -157,7 +180,7 @@ export function image_plugin(imagetools_plugin) {
 							console.warn(`Could not determine intrinsic dimensions for ${resolved_id}`);
 						}
 						const new_markup = `<img ${serialize_img_attributes(content, node.attributes, {
-							src: `{${name}}`,
+							src: `{${wrap_url(name, urls)}}`,
 							width: metadata.width,
 							height: metadata.height
 						})} />`;
@@ -191,8 +214,11 @@ export function image_plugin(imagetools_plugin) {
 				await Promise.all(pending_ast_updates);
 
 				// add imports
-				if (imports.size) {
+				if (imports.size || urls?.used) {
 					let text = '';
+					if (urls?.used) {
+						text += `\timport { asset as ${urls.asset} } from '$app/paths';\n`;
+					}
 					for (const [path, import_name] of imports.entries()) {
 						text += `\timport ${import_name} from "${path}";\n`;
 					}
@@ -357,11 +383,40 @@ function is_reference(expression) {
 }
 
 /**
+ * @typedef {{ asset: string, used: boolean }} Urls the local name of `asset()` from `$app/paths`, and whether it's used
+ */
+
+/**
+ * @param {string} expression JS evaluating to a URL
+ * @param {Urls | undefined} urls
+ */
+function wrap_url(expression, urls) {
+	if (!urls) return expression;
+	urls.used = true;
+	return `${urls.asset}(${expression})`;
+}
+
+/**
+ * Wraps each URL of a `srcset` in `asset()`. A candidate is a URL followed by optional descriptors,
+ * separated by commas, so this assumes that URLs contain no whitespace and don't end with a comma.
+ * That holds for the URLs vite-imagetools generates (hashed file names once built, and
+ * `/@imagetools/<hash>` in dev), which are the only ones this is used for
+ * @param {string} expression JS evaluating to a `srcset`
+ * @param {Urls | undefined} urls
+ */
+function wrap_srcset(expression, urls) {
+	if (!urls) return expression;
+	urls.used = true;
+	return `${expression}.replace(/(^|,\\s*)(\\S+)/g, (_, s, url) => s + ${urls.asset}(url))`;
+}
+
+/**
  * @param {string} content
  * @param {import('svelte/compiler').AST.RegularElement} node
  * @param {import('vite-imagetools').Picture} image
+ * @param {Urls} [urls]
  */
-function img_to_picture(content, node, image) {
+function img_to_picture(content, node, image, urls) {
 	/** @type {import('../types/internal.js').Attribute[]} */
 	const attributes = node.attributes;
 	const index = attributes.findIndex(
@@ -376,11 +431,11 @@ function img_to_picture(content, node, image) {
 	let res = '<picture>';
 
 	for (const [format, srcset] of Object.entries(image.sources)) {
-		res += `<source srcset=${to_value(srcset)}${sizes_string} type="image/${format}" />`;
+		res += `<source srcset=${urls ? `{${wrap_srcset(JSON.stringify(srcset), urls)}}` : to_value(srcset)}${sizes_string} type="image/${format}" />`;
 	}
 
 	res += `<img ${serialize_img_attributes(content, attributes, {
-		src: to_value(image.img.src),
+		src: urls ? `{${wrap_url(JSON.stringify(image.img.src), urls)}}` : to_value(image.img.src),
 		width: image.img.w,
 		height: image.img.h
 	})} />`;
@@ -402,8 +457,9 @@ function to_value(src) {
  * @param {import('svelte/compiler').AST.RegularElement} node
  * @param {string | undefined} src_expression
  * @param {string} src_var_name
+ * @param {Urls} [urls]
  */
-function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
+function dynamic_img_to_picture(content, node, src_expression, src_var_name, urls) {
 	const attributes = node.attributes;
 	/**
 	 * @param attribute_name {string}
@@ -434,10 +490,10 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 {:else}
 	<picture>
 		{#each Object.entries(${src_var_name}.sources) as [format, srcset]}
-			<source {srcset}${sizes_string} type={'image/' + format} />
+			<source ${urls ? `srcset={${wrap_srcset('srcset', urls)}}` : '{srcset}'}${sizes_string} type={'image/' + format} />
 		{/each}
 		<img ${serialize_img_attributes(content, attributes, {
-			src: `{${src_var_name}.img.src}`,
+			src: `{${wrap_url(`${src_var_name}.img.src`, urls)}}`,
 			width: `${src_var_name}.img.w`,
 			height: `${src_var_name}.img.h`
 		})} />
