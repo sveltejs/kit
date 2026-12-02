@@ -5,12 +5,12 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { lookup } from '../../../utils/mime.js';
-import sirv from 'sirv';
 import { loadEnv, normalizePath } from 'vite';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
 import { SVELTE_KIT_ASSETS } from '../../../constants.js';
 import { relative_pathname } from '../../../utils/url.js';
 import { is_chrome_devtools_request, not_found } from '../utils.js';
+import { serve_static } from '../static.js';
 import { set_error_stack } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
 
@@ -83,13 +83,8 @@ export async function preview(vite, svelte_config) {
 		vite.middlewares.use(
 			scoped(
 				assets,
-				sirv(join(svelte_config.outDir, 'output/client'), {
-					setHeaders: (res, pathname) => {
-						// only apply to immutable directory, not e.g. version.json
-						if (pathname.startsWith(`/${svelte_config.appDir}/immutable`)) {
-							res.setHeader('cache-control', 'public,max-age=31536000,immutable');
-						}
-					}
+				serve_static(join(svelte_config.outDir, 'output/client'), {
+					immutable_prefix: `/${svelte_config.appDir}/immutable`
 				})
 			)
 		);
@@ -124,11 +119,16 @@ export async function preview(vite, svelte_config) {
 
 		// prerendered dependencies
 		vite.middlewares.use(
-			scoped(base, mutable(join(svelte_config.outDir, 'output/prerendered/dependencies')))
+			scoped(
+				base,
+				serve_static(join(svelte_config.outDir, 'output/prerendered/dependencies'), {
+					etag: true,
+					cache_control: 'public,max-age=0,must-revalidate'
+				})
+			)
 		);
 
-		// prerendered pages (we can't just use sirv because we need to
-		// preserve the correct trailingSlash behaviour)
+		// prerendered pages (use a separate lookup to preserve trailingSlash behaviour)
 		vite.middlewares.use(
 			scoped(base, (req, res, next) => {
 				let if_none_match_value = req.headers['if-none-match'];
@@ -232,18 +232,6 @@ export async function preview(vite, svelte_config) {
 		});
 	};
 }
-
-/**
- * @param {string} dir
- * @returns {NextHandleFunction}
- */
-const mutable = (dir) =>
-	fs.existsSync(dir)
-		? sirv(dir, {
-				etag: true,
-				maxAge: 0
-			})
-		: (_req, _res, next) => next();
 
 /**
  * @param {string} scope

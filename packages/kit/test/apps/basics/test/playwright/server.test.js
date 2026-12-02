@@ -92,6 +92,134 @@ test.describe('Static files', () => {
 		expect(response.headers()['content-type']).toBe('image/x-icon');
 	});
 
+	for (const [range, content_range, body] of [
+		['bytes=0-0', 'bytes 0-0/10', 'a'],
+		['bytes=-3', 'bytes 7-9/10', 'hij'],
+		['bytes=7-', 'bytes 7-9/10', 'hij'],
+		['bytes=7-99', 'bytes 7-9/10', 'hij']
+	]) {
+		test(`static response for Range: ${range}`, async ({ request }) => {
+			const response = await request.get('/range.txt?query', { headers: { range } });
+			expect(response.status()).toBe(206);
+			expect.soft(response.headers()).toMatchObject({
+				'accept-ranges': 'bytes',
+				'content-type': 'text/plain',
+				'content-range': content_range,
+				'content-length': String(body.length)
+			});
+			expect(await response.text()).toBe(body);
+		});
+	}
+
+	for (const [path, body] of [
+		['/unknown-mime.unknownext', 'unknown MIME type'],
+		['/no-extension', 'no file extension']
+	]) {
+		test(`static response omits Content-Type for ${path}`, async ({ request }) => {
+			const response = await request.get(path);
+			expect(response.status()).toBe(200);
+			expect(await response.text()).toBe(body + '\n');
+			expect(response.headers()).not.toHaveProperty('content-type');
+		});
+	}
+
+	test('static response for an unsatisfiable range', async ({ request }) => {
+		const response = await request.get('/range.txt', { headers: { range: 'bytes=10-' } });
+		expect(response.status()).toBe(416);
+		expect(response.headers()['content-range']).toBe('bytes */10');
+		expect(await response.text()).toBe('');
+	});
+
+	test('static responses ignore unsupported ranges and non-GET ranges', async ({ request }) => {
+		const url = '/range.txt';
+		const range = { range: 'bytes=0-1' };
+		const head = await request.head(url, { headers: range });
+		expect.soft(head.status()).toBe(200);
+		expect.soft(head.headers()['content-length']).toBe('10');
+		expect.soft(head.headers()).not.toHaveProperty('content-range');
+		expect.soft(await head.text()).toBe('');
+
+		for (const response of [
+			await request.put(url, { headers: range }),
+			await request.get(url, { headers: { range: 'bytes=0-1,4-5' } }),
+			await request.get(url, { headers: { ...range, 'if-range': '"stale"' } })
+		]) {
+			expect.soft(response.status()).toBe(200);
+			expect.soft(response.headers()).not.toHaveProperty('content-range');
+			expect.soft(await response.text()).toBe('abcdefghij');
+		}
+	});
+
+	test('static responses preserve dev and preview cache headers', async ({ request }) => {
+		const url = '/range.txt';
+		const response = await request.get(url);
+		const headers = response.headers();
+		expect(headers['last-modified']).toBe(new Date(headers['last-modified']).toUTCString());
+
+		if (process.env.DEV) {
+			expect(headers['cache-control']).toBe('no-cache');
+			const etag = headers.etag;
+			expect(etag).toMatch(/^W\/"10-\d+"$/);
+			const conditional = await request.get(url, {
+				headers: { 'if-none-match': `"other", ${etag.slice(2)}`, range: 'bytes=0-1' }
+			});
+			expect(conditional.status()).toBe(304);
+			expect(conditional.headers().etag).toBe(etag);
+			expect(conditional.headers()['cache-control']).toBe('no-cache');
+			expect(await conditional.text()).toBe('');
+
+			const weak = await request.get(url, { headers: { range: 'bytes=0-1', 'if-range': etag } });
+			expect(weak.status()).toBe(200);
+			expect(await weak.text()).toBe('abcdefghij');
+		} else {
+			expect(headers).not.toHaveProperty('etag');
+			expect(headers).not.toHaveProperty('cache-control');
+		}
+	});
+
+	test('static response preserves dev and preview HTML lookup', async ({ request }) => {
+		const file = await request.get('/subdirectory/index.html');
+		expect(file.status()).toBe(200);
+		expect(file.headers()['content-type']).toBe('text/html;charset=utf-8');
+		expect(await file.text()).toContain('<title>Directory index</title>');
+
+		for (const [path, title] of [
+			['/subdirectory/', 'File alias'],
+			['/subdirectory/index', 'Directory index']
+		]) {
+			const response = await request.get(path);
+			expect(response.status()).toBe(process.env.DEV ? 404 : 200);
+			if (!process.env.DEV) expect(await response.text()).toContain(`<title>${title}</title>`);
+		}
+	});
+
+	test('preview serves prerendered dependencies with ranges and validators', async ({
+		request
+	}) => {
+		test.skip(!!process.env.DEV);
+		const url = '/reroute/api/prerendered';
+		const full = await request.get(url);
+		expect(full.status()).toBe(200);
+		expect((await full.text()).trim()).toBe('/reroute/async/b');
+		const { etag } = full.headers();
+		expect(etag).toMatch(/^W\/"\d+-\d+"$/);
+		expect(full.headers()['cache-control']).toBe('public,max-age=0,must-revalidate');
+
+		const partial = await request.get(url, { headers: { range: 'bytes=0-0' } });
+		expect(partial.status()).toBe(206);
+		expect(partial.headers()['content-range']).toBe(
+			`bytes 0-0/${full.headers()['content-length']}`
+		);
+		expect(partial.headers()['content-length']).toBe('1');
+		expect(partial.headers()).not.toHaveProperty('content-type');
+		expect(await partial.text()).toBe('/');
+
+		const conditional = await request.get(url, { headers: { 'if-none-match': etag } });
+		expect(conditional.status()).toBe(304);
+		expect(conditional.headers().etag).toBe(etag);
+		expect(await conditional.text()).toBe('');
+	});
+
 	test('does not use Vite to serve contents of static directory', async ({ request }) => {
 		const response = await request.get('/static/static.json');
 		expect(response.status()).toBe(process.env.DEV ? 403 : 404);

@@ -25,8 +25,7 @@
 		"devalue": "^6.0.4",
 		"esm-env": "^1.2.2",
 		"magic-string": "^1.2.3",
-		"mrmime": "^2.0.1",
-		"sirv": "^3.0.2"
+		"mrmime": "^2.0.1"
 	},
 	"devDependencies": {
 		"@opentelemetry/api": "catalog:",

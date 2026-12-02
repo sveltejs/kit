@@ -7,7 +7,6 @@ import path from 'node:path';
 import { URL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { styleText } from 'node:util';
-import sirv from 'sirv';
 import { generate_manifest, loud_ssr_load_module } from './generate_manifest.js';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
 import { coalesce_to_error, set_error_stack } from '../../../utils/error.js';
@@ -19,7 +18,7 @@ import { load_error_page } from '../../../core/config/index.js';
 import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
 import { get_runtime_base } from '../../../core/utils.js';
-import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
+import { serve_file } from '../static.js';
 import {
 	adds_vite_devtools_dock,
 	is_chrome_devtools_request,
@@ -270,12 +269,8 @@ export async function dev(
 	});
 
 	const assets = svelte_config.paths.assets ? SVELTE_KIT_ASSETS : svelte_config.paths.base;
-	const asset_server = sirv(svelte_config.files.assets, {
-		dev: true,
-		etag: true,
-		maxAge: 0,
-		extensions: []
-	});
+	const asset_dir = path.resolve(svelte_config.files.assets);
+	const asset_prefix = asset_dir.endsWith(path.sep) ? asset_dir : asset_dir + path.sep;
 
 	vite_dev_server.middlewares.use((req, res, next) => {
 		const base = `${vite_dev_server.config.server.https ? 'https' : 'http'}://${
@@ -291,14 +286,12 @@ export async function dev(
 		}
 
 		if (decoded.startsWith(assets)) {
-			const pathname = decoded.slice(assets.length);
-			const file = svelte_config.files.assets + pathname;
-
-			if (fs.existsSync(file) && !fs.statSync(file).isDirectory()) {
-				if (has_correct_case(file, svelte_config.files.assets)) {
-					req.url = encodeURI(pathname); // don't need query/hash
-					asset_server(req, res);
-					return;
+			const file = path.normalize(svelte_config.files.assets + decoded.slice(assets.length));
+			// Check containment after normalizing any platform-specific path separators.
+			if (file.startsWith(asset_prefix) && file !== asset_dir && fs.existsSync(file)) {
+				const stats = fs.statSync(file, { throwIfNoEntry: false });
+				if (stats?.isFile() && has_correct_case(file, asset_dir)) {
+					return serve_file(req, res, file, stats, { etag: true, cache_control: 'no-cache' });
 				}
 			}
 		}
