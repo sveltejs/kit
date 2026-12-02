@@ -336,9 +336,10 @@ export interface Config extends VitePluginSvelteOptions {
 		 *
 		 * Each entry must be a complete origin including the protocol. Origins are compared exactly, so wildcards are not supported.
 		 *
-		 * > [!NOTE] Only list origins that serve this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
+		 * > [!NOTE] This applies to every page served from a listed origin, so only list an origin if everything served from it is this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
 		 *
 		 * @default []
+		 * @since 3.5.0
 		 * @example
 		 * ```js
 		 * ['https://my-site.some-proxy.com']
