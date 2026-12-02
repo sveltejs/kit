@@ -1,6 +1,20 @@
-import * as devalue from 'devalue';
-import { expect, test } from 'vitest';
-import { init_transport, replacer } from './transport.js';
+import { expect, test, vi } from 'vitest';
+
+// devalue 5 passes replacers a nested `uneval` where devalue 6 passes the `js` tag
+vi.mock('devalue', async (original) => {
+	const devalue = /** @type {typeof import('devalue')} */ (await original());
+
+	return {
+		...devalue,
+		/**
+		 * @param {any} value
+		 * @param {(value: any, uneval: (value: any) => string) => string | void} replacer
+		 */
+		uneval: (value, replacer) => replacer(value, devalue.uneval) ?? devalue.uneval(value)
+	};
+});
+
+const transport = await import('./transport.js');
 
 class Vector {
 	/**
@@ -13,16 +27,13 @@ class Vector {
 	}
 }
 
-test('returns a string when called by the uneval of devalue 5', () => {
-	init_transport({
+test('serializes transported values when devalue 5 is loaded', () => {
+	transport.init_transport({
 		Vector: {
 			encode: (value) => value instanceof Vector && [value.x, value.y],
 			decode: ([x, y]) => new Vector(x, y)
 		}
 	});
 
-	// devalue 5 passes a nested `uneval` where devalue 6 passes the `js` tag
-	const nested_uneval = /** @type {any} */ ((/** @type {any} */ value) => devalue.uneval(value));
-
-	expect(replacer(new Vector(30, 40), nested_uneval)).toBe('app.decode("Vector", [30,40])');
+	expect(transport.uneval(new Vector(30, 40))).toBe('app.decode("Vector", [30,40])');
 });
