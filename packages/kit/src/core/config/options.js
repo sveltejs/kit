@@ -197,7 +197,16 @@ const options = {
 				e.config_expected_string_array({ keypath });
 			}
 
-			return input.map((origin, i) => validate_origin(origin, `${keypath}[${i}]`));
+			return input.map((origin, i) => {
+				const entry_keypath = `${keypath}[${i}]`;
+
+				// origins are compared exactly, so this would silently never match
+				if (typeof origin === 'string' && origin.includes('*')) {
+					e.config_origin_wildcard({ keypath: entry_keypath, input: origin });
+				}
+
+				return validate_origin(origin, entry_keypath);
+			});
 		}),
 		relative: boolean(true)
 	}),

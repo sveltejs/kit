@@ -334,6 +334,8 @@ export interface Config extends VitePluginSvelteOptions {
 		 *
 		 * Form submissions and remote function calls are accepted from these origins as if they came from the main one. Nothing else changes: `event.url` and prerendering are unaffected.
 		 *
+		 * Each entry must be a complete origin including the protocol. Origins are compared exactly, so wildcards are not supported.
+		 *
 		 * > [!NOTE] Only list origins that serve this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
 		 *
 		 * @default []

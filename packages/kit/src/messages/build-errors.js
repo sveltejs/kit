@@ -398,6 +398,16 @@ export function config_origin_protocol(_values, options) {
 }
 
 /**
+ * `%keypath%` must be an exact origin — received `'%input%'` which contains a wildcard
+ * @param {{ "keypath": string; "input": string }} _values
+ * @param {ThrowOptions} [options]
+ * @returns {never}
+ */
+export function config_origin_wildcard(_values, options) {
+	throw_error('config_origin_wildcard', `\`${_values.keypath}\` must be an exact origin — received \`'${_values.input}'\` which contains a wildcard`, options, config_origin_wildcard);
+}
+
+/**
  * `%keypath%` option must be an absolute path, if specified
  * @param {{ "keypath": string }} _values
  * @param {ThrowOptions} [options]

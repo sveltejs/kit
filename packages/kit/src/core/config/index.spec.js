@@ -488,6 +488,23 @@ test('fails if one of paths.additionalOrigins is not a bare origin', () => {
 	);
 });
 
+test.each(['https://*.example.com', '*'])(
+	'fails if one of paths.additionalOrigins is the wildcard %s',
+	(origin) => {
+		assert_logs_error_and_throws(
+			() => {
+				validate_config({
+					paths: {
+						additionalOrigins: ['https://example.com', origin]
+					}
+				});
+			},
+			'config_origin_wildcard',
+			['config.paths.additionalOrigins[1]', `'${origin}'`]
+		);
+	}
+);
+
 test('fails if one of paths.additionalOrigins is not a string', () => {
 	assert_logs_error_and_throws(
 		() => {
