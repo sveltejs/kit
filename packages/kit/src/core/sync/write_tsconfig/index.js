@@ -3,6 +3,7 @@ import process from 'node:process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { write_if_changed } from '../utils.js';
+import { ts } from '../typescript/index.js';
 import {
 	ESSENTIAL_OPTIONS,
 	normalize_config,
@@ -14,7 +15,6 @@ import * as e from '../../../messages/build-errors.js';
 import * as w from '../../../messages/build-warnings.js';
 import { posixify } from '../../../utils/os.js';
 import { bullet_list } from '../../../utils/format.js';
-import { ts } from '../typescript/index.js';
 
 /**
  * Generates the tsconfig that the user's tsconfig inherits from.
