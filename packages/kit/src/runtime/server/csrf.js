@@ -71,5 +71,5 @@ export function is_remote_forbidden({ request, request_origin, self_origin }) {
  */
 function is_same_origin(request_origin, self_origin) {
 	// Opaque origins serialize to "null", but are never same-origin.
-	return request_origin !== null && request_origin !== 'null' && request_origin === self_origin;
+	return request_origin === self_origin && self_origin !== 'null';
 }
