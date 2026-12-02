@@ -94,6 +94,7 @@ export default function (opts = {}) {
 			builder.copy(server, `${dest}/server`);
 			builder.copy(handoff_file, `${dest}/adapter-bun.js`);
 			fs.writeFileSync(`${dest}/index.js`, `import './server/adapter-index.js';\n`);
+			fs.writeFileSync(`${dest}/handler.js`, `export * from './server/handler.js';\n`);
 
 			if (!embed) return;
 
@@ -142,7 +143,7 @@ export default function (opts = {}) {
 					bundleRuntime({
 						name: '@sveltejs/adapter-bun',
 						src: new URL('./src', import.meta.url),
-						input: { 'adapter-index': 'index.js' }
+						input: { 'adapter-index': 'index.js', handler: 'handler.js' }
 					})
 				]
 			}
