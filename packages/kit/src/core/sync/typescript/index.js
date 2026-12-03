@@ -1,6 +1,5 @@
 /** @import { TsFacade } from './facade.js' */
 import * as w from '../../../messages/build-warnings.js';
-import { create_ts6_facade } from './ts6.js';
 import { create_ts7_facade } from './ts7.js';
 
 /**
@@ -35,11 +34,13 @@ export async function load_typescript(name) {
 			continue;
 		}
 
-		const version = typescript?.version ?? 'unknown';
-		const [major, minor] = version.split('.').map(Number);
+		const ts_version = typescript?.version ?? 'unknown';
+		const [major, minor] = ts_version.split('.').map(Number);
+		const version = ts_version + (package_name === 'tsrs' ? ' (tsrs)' : '');
 
 		if (major < 7) {
-			return create_ts6_facade(/** @type {typeof import('typescript')} */ (typescript));
+			// The facade has the signatures of TypeScript 6, so this is simply its `ts` namespace.
+			return /** @type {typeof import('typescript')} */ (typescript);
 		}
 
 		if (major === 7 && minor < 1) {
