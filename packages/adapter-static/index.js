@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import sirv from 'sirv';
 import { platforms } from './platforms.js';
@@ -7,10 +7,16 @@ import { platforms } from './platforms.js';
 export default function (options) {
 	return {
 		name: '@sveltejs/adapter-static',
-		vite: ({ config }) => ({
-			customPreview: true,
-			plugins: [preview(options, config)]
-		}),
+		vite: ({ config }) => {
+			// pages built with `paths.assets` load their assets from that URL, which may not have
+			// this build yet. SvelteKit's own preview renders pages that load them locally instead
+			if (config.paths.assets) return {};
+
+			return {
+				customPreview: true,
+				plugins: [preview(options, config)]
+			};
+		},
 		async adapt(builder) {
 			if (!options?.fallback && builder.config.router?.type !== 'hash') {
 				const dynamic_routes = builder.routes.filter((route) => route.prerender !== true);
@@ -109,11 +115,11 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 /**
  * makes vite preview serve the build output like a static host instead of rendering on the server
  * @param {import('./index.js').AdapterOptions | undefined} options
- * @param {{ appDir: string, paths: { base: string, assets: string } }} config
+ * @param {{ appDir: string, paths: { base: string } }} config
  * @returns {import('vite').Plugin}
  */
 function preview(options, config) {
-	const { base, assets: assets_url } = config.paths;
+	const { base } = config.paths;
 
 	return {
 		name: 'vite-plugin-sveltekit-adapter-static',
@@ -176,27 +182,15 @@ function preview(options, config) {
 				}
 			};
 
-			/**
-			 * @param {import('node:http').ServerResponse} res
-			 * @param {string} file
-			 * @param {number} status
-			 */
-			const send_html = (res, file, status) => {
-				res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
-
-				if (assets_url) {
-					// the build may not be on `paths.assets` yet, so load the assets from the output instead
-					res.end(readFileSync(file, 'utf-8').replaceAll(assets_url, base));
-				} else {
-					createReadStream(file).pipe(res);
-				}
-			};
-
 			/** @param {import('node:http').ServerResponse} res */
 			const not_found = (res) => {
 				for (const [file, status] of not_found_pages) {
 					const match = find(file);
-					if (match) return send_html(res, match.file, status);
+					if (match) {
+						res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' });
+						createReadStream(match.file).pipe(res);
+						return;
+					}
 				}
 
 				res.writeHead(404).end('Not Found');
@@ -234,10 +228,6 @@ function preview(options, config) {
 					for (const suffix of encoded.endsWith('/') ? ['index.html'] : ['', '.html']) {
 						const match = find(decoded + suffix);
 						if (match) {
-							if (assets_url && match.file.endsWith('.html')) {
-								return send_html(res, match.file, 200);
-							}
-
 							req.url = encoded + suffix;
 							return match.serve(req, res, () => not_found(res));
 						}

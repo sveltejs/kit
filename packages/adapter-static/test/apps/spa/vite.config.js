@@ -13,8 +13,7 @@ const config = {
 				precompress: true
 			}),
 			paths: {
-				base: '/path-base',
-				assets: 'https://cdn.example.com'
+				base: '/path-base'
 			}
 		})
 	]

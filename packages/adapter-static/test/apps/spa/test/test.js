@@ -27,16 +27,6 @@ test('renders content in fallback page when JS runs', async ({ page }) => {
 	expect(await page.textContent('h1')).toEqual('This page was not prerendered');
 });
 
-test('loads assets from the build output instead of `paths.assets`', async ({ page }) => {
-	/** @type {string[]} */
-	const requests = [];
-	page.on('request', (request) => requests.push(request.url()));
-
-	await page.goto('/path-base/about');
-	expect(await page.textContent('h1')).toEqual('This page was prerendered');
-	expect(requests.filter((url) => url.startsWith('https://cdn.example.com'))).toEqual([]);
-});
-
 test('serves precompressed files', async ({ request }) => {
 	const response = await request.get('/path-base/_app/version.json', {
 		headers: { 'accept-encoding': 'br' }
