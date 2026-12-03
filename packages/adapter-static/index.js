@@ -56,7 +56,7 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				}
 			}
 
-			const platform = platforms.find((platform) => platform.test());
+			const { platform, pages, assets, fallback, precompress } = resolve(options);
 
 			if (platform) {
 				if (options) {
@@ -67,13 +67,6 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 					builder.log.info(`Detected ${platform.name}, using zero-config mode`);
 				}
 			}
-
-			const {
-				pages = 'build',
-				assets = pages,
-				fallback,
-				precompress
-			} = options ?? platform?.defaults ?? /** @type {import('./index.js').AdapterOptions} */ ({});
 
 			rmSync(assets, { force: true, recursive: true });
 			rmSync(pages, { force: true, recursive: true });
@@ -107,6 +100,23 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 }
 
 /**
+ * the options to use, which are the detected platform's defaults when none were passed
+ * @param {import('./index.js').AdapterOptions | undefined} options
+ */
+function resolve(options) {
+	const platform = platforms.find((platform) => platform.test());
+
+	const {
+		pages = 'build',
+		assets = pages,
+		fallback,
+		precompress
+	} = options ?? platform?.defaults ?? /** @type {import('./index.js').AdapterOptions} */ ({});
+
+	return { platform, pages, assets, fallback, precompress };
+}
+
+/**
  * makes vite preview serve the build output like a static host instead of rendering on the server
  * @param {import('./index.js').AdapterOptions | undefined} options
  * @param {{ appDir: string, paths: { base: string } }} config
@@ -118,14 +128,7 @@ function preview(options, config) {
 	return {
 		name: 'vite-plugin-sveltekit-adapter-static',
 		configurePreviewServer(server) {
-			const {
-				pages = 'build',
-				assets = pages,
-				fallback,
-				precompress
-			} = options ??
-			platforms.find((platform) => platform.test())?.defaults ??
-			/** @type {import('./index.js').AdapterOptions} */ ({});
+			const { pages, assets, fallback, precompress } = resolve(options);
 
 			/** @type {Map<string, import('sirv').RequestHandler>} */
 			const dirs = new Map();
@@ -190,17 +193,19 @@ function preview(options, config) {
 				res.writeHead(404).end('Not Found');
 			};
 
+			const allow = 'GET, HEAD, OPTIONS';
+
 			// runs after vite middleware such as preview.proxy, but before sveltekit renders the request
 			return () => {
 				server.middlewares.use((req, res) => {
 					if (req.method === 'OPTIONS') {
 						// vite's cors middleware has already set the headers that answer a preflight request
-						res.writeHead(204, { allow: 'GET, HEAD, OPTIONS' }).end();
+						res.writeHead(204, { allow }).end();
 						return;
 					}
 
 					if (req.method !== 'GET' && req.method !== 'HEAD') {
-						res.writeHead(405, { allow: 'GET, HEAD, OPTIONS' }).end('Method Not Allowed');
+						res.writeHead(405, { allow }).end('Method Not Allowed');
 						return;
 					}
 
