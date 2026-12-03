@@ -13,6 +13,9 @@ minimumReleaseAgeExclude:
   - esm-env
   - vite-imagetools
   - imagetools-core
+  # TODO revert these once TS 7.1 stable is out for a few days
+  - typescript
+  - '@typescript/*'
 blockExoticSubdeps: true
 linkWorkspacePackages: true
 shellEmulator: true
@@ -71,7 +74,7 @@ catalog:
   # `kit` and `package` cannot follow the catalog version because they require it
   # for generating types and TypeScript can have breaking changes in minors
   typescript: ^6.0.3
-  '@typescript/native': npm:typescript@^7.0.2
+  '@typescript/native': npm:typescript@7.1.0-dev.20261202.1
   valibot: ^1.4.2
   vite: ^8.2.1
   wrangler: ^4.162.0
