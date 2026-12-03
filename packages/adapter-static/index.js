@@ -119,7 +119,7 @@ function resolve(options) {
 /**
  * makes vite preview serve the build output like a static host instead of rendering on the server
  * @param {import('./index.js').AdapterOptions | undefined} options
- * @param {{ appDir: string, paths: { base: string } }} config
+ * @param {{ appDir: string, outDir: string, paths: { base: string } }} config
  * @returns {import('vite').Plugin}
  */
 function preview(options, config) {
@@ -127,6 +127,13 @@ function preview(options, config) {
 
 	return {
 		name: 'vite-plugin-sveltekit-adapter-static',
+		config(_, { isPreview }) {
+			if (!isPreview) return;
+
+			// vite's preview server serves the files in `build.outDir` (`dist` by default) itself,
+			// before this plugin sees the request. point it at a directory that is never written to
+			return { build: { outDir: path.join(config.outDir, 'output/preview') } };
+		},
 		configurePreviewServer(server) {
 			const { pages, assets, fallback, precompress } = resolve(options);
 

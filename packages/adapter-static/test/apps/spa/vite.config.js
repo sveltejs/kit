@@ -9,6 +9,8 @@ const config = {
 	plugins: [
 		sveltekit({
 			adapter: adapter({
+				// vite's default `build.outDir`, which its preview server serves files from itself
+				pages: 'dist',
 				fallback: '200.html',
 				precompress: true
 			}),

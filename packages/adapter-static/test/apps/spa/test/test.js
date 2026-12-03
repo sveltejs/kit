@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { location } from '../../../../../../test-utils/deploy.js';
 
 // the app is built and served from a deploy copy, see test-utils/serve.js
-const build = path.join(location(process.cwd()), 'build');
+const build = path.join(location(process.cwd()), 'dist');
 
 test('generates a fallback page', async ({ page }) => {
 	expect(fs.existsSync(path.join(build, '200.html'))).toBeTruthy();

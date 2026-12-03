@@ -47,7 +47,7 @@ test.describe('vite preview', () => {
 
 	test('fails to start when the build output is missing', () => {
 		const { vite } = adapter({ pages: 'does-not-exist' });
-		const config = { appDir: '_app', paths: { base: '', assets: '' } };
+		const config = { appDir: '_app', outDir: '.svelte-kit', paths: { base: '', assets: '' } };
 		const [plugin] = /** @type {any} */ (vite)({ config }).plugins;
 
 		expect(() => plugin.configurePreviewServer({})).toThrow(/`does-not-exist` does not exist/);
