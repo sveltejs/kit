@@ -9,7 +9,13 @@
 import { DEV } from 'esm-env';
 import { settled, tick, fork, onMount, hydrate, mount } from 'svelte';
 import { HttpError, Redirect, SvelteKitError, HandledHttpError } from '@sveltejs/kit/internal';
-import { decode_pathname, strip_hash, make_trackable, normalize_path } from '../../utils/url.js';
+import {
+	decode_pathname,
+	strip_hash,
+	make_trackable,
+	normalize_path,
+	SCHEME
+} from '../../utils/url.js';
 import { dev_fetch, initial_fetch, lock_fetch, subsequent_fetch, unlock_fetch } from './fetcher.js';
 import { parse_routes, parse_server_route } from './parse.js';
 import * as storage from './session-storage.js';
@@ -2122,6 +2128,7 @@ async function navigate({
 			})
 		};
 
+		resolve_relative_media_urls();
 		const fn = replace_state ? history.replaceState : history.pushState;
 		fn.call(history, entry, '', url);
 		set_history_options(current_history_index, entry[HISTORY_METADATA_KEY]);
@@ -2938,6 +2945,7 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 		})
 	};
 
+	resolve_relative_media_urls();
 	const fn = replace ? history.replaceState : history.pushState;
 	fn.call(history, entry, '', url);
 	set_history_options(current_history_index, entry[HISTORY_METADATA_KEY]);
@@ -3819,5 +3827,84 @@ function apply_navigation_result(result) {
 
 	if ('error' in result.props) {
 		props.error = result.props.error;
+	}
+}
+
+/**
+ * @param {string} url
+ */
+function is_page_relative(url) {
+	return !!url && url[0] !== '/' && url[0] !== '#' && !SCHEME.test(url);
+}
+
+/**
+ * @param {string} url
+ */
+function resolve_relative_url(url) {
+	const resolved = new URL(url, document.baseURI);
+	return resolved.origin === location.origin
+		? resolved.pathname + resolved.search + resolved.hash
+		: resolved.href;
+}
+
+/**
+ * @param {string} srcset
+ * @returns {string | null}
+ */
+function resolve_relative_srcset(srcset) {
+	let changed = false;
+	let result = '';
+	let i = 0;
+
+	while (i < srcset.length) {
+		const sep_start = i;
+		while (i < srcset.length && /[\s,]/.test(srcset[i])) i++;
+		result += srcset.slice(sep_start, i);
+		if (i >= srcset.length) break;
+
+		const url_start = i;
+		while (i < srcset.length && !/\s/.test(srcset[i])) i++;
+		const raw_url = srcset.slice(url_start, i);
+		const url = raw_url.replace(/,+$/, '');
+		const trailing_commas = raw_url.slice(url.length);
+
+		if (is_page_relative(url)) {
+			result += resolve_relative_url(url) + trailing_commas;
+			changed = true;
+		} else {
+			result += raw_url;
+		}
+
+		if (!trailing_commas) {
+			const desc_start = i;
+			while (i < srcset.length && srcset[i] !== ',') i++;
+			result += srcset.slice(desc_start, i);
+		}
+	}
+
+	return changed ? result : null;
+}
+
+/**
+ * Make page-relative `src` and `srcset` attributes on `<img>` and `<source>`
+ * root-relative/absolute before `pushState`/`replaceState` changes `location.href`,
+ * because Svelte preserves server-rendered values during hydration.
+ */
+function resolve_relative_media_urls() {
+	if (!__SVELTEKIT_PATHS_RELATIVE__) return;
+
+	for (const el of document.querySelectorAll('img, source')) {
+		const src = el.getAttribute('src');
+		if (src && is_page_relative(src)) {
+			el.setAttribute('src', resolve_relative_url(src));
+		}
+
+		const srcset = el.getAttribute('srcset');
+		if (srcset) {
+			const resolved = resolve_relative_srcset(srcset);
+			if (resolved !== null) {
+				el.setAttribute('srcset', resolved);
+			}
+		}
 	}
 }

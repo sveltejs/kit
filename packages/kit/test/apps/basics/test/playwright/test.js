@@ -869,6 +869,51 @@ test.describe('$app/paths', () => {
 		);
 	});
 
+	test('resolves relative img and source urls before client-side navigation', async ({
+		baseURL,
+		page,
+		clicknav,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/stale-asset-url');
+
+		const img = page.locator('picture img');
+		await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?narrow`);
+
+		const requests = [];
+		page.on('request', (request) => {
+			if (request.url().includes('favicon.png')) {
+				requests.push(request.url());
+			}
+		});
+
+		await clicknav('a:has-text("go to a/b")');
+		expect(page.url()).toBe(`${baseURL}/stale-asset-url/a/b`);
+
+		// Updating src/srcset before navigation must not re-request the already-loaded image
+		expect(requests.filter((url) => url.endsWith('?narrow'))).toEqual([]);
+
+		// Resizing past 800px selects the <source media="(min-width: 800px)"> srcset
+		await page.setViewportSize({ width: 1000, height: 600 });
+		await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?wide`);
+
+		// Also verify multi-candidate srcset on <img> was resolved without corrupting data: URLs
+		expect(await page.getAttribute('.srcset-img', 'srcset')).toBe(
+			'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7 1x, /favicon.png?2x 2x'
+		);
+
+		// Also verify shallow routing resolves relative URLs before pushState
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/stale-asset-url');
+		await page.click('button:has-text("shallow to a/b")');
+		await expect(page).toHaveURL(`${baseURL}/stale-asset-url/a/b`);
+		await page.setViewportSize({ width: 1000, height: 600 });
+		await expect(img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?wide`);
+	});
+
 	test('match() returns route id and params for matching routes', async ({
 		page,
 		javaScriptEnabled
