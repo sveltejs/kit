@@ -142,7 +142,7 @@ export function create_ts7_facade({ sync, ast }) {
 	const missing = FACADE_MEMBERS.filter((name) => facade[name] === undefined);
 	if (missing.length > 0) {
 		throw new Error(
-			`Error creating facade from TS7: its API lacks ${missing.join(', ')}. This is almost certainly a SvelteKit bug, please open an issue.`
+			`Error creating facade from TS7: its API lacks ${missing.join(', ')}. This is almost certainly a SvelteKit bug, please open an issue through https://github.com/sveltejs/kit/issues/new?template=bug_report.yml`
 		);
 	}
 
