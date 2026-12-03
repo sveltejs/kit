@@ -13,6 +13,7 @@ export default defineConfig({
 			'packages/kit/vitest.kit.config.js',
 			'packages/kit/test/apps/async',
 			'packages/kit/test/apps/basics',
+			'packages/kit/test/apps/basics/vitest.env.config.js',
 			'packages/kit/test/apps/options/vite.custom.config.js',
 			'packages/kit/test/build-errors',
 			'packages/kit/test/prerendering/basics',

@@ -537,13 +537,17 @@ function kit({ svelte_config }) {
 				// that runs outside of a test will freak out over
 				// them not being defined
 				if (process.env.VITEST === 'true') {
+					if (!is_build) {
+						// Tests have no Kit-rendered page to supply the boot payload.
+						new_config.define.__SVELTEKIT_PAYLOAD__ = s({ version: kit.version.name });
+					}
+
 					for (const key in new_config.define) {
 						const value = new_config.define[key];
 						try {
 							/** @type {Record<string, any>} */ (globalThis)[key] = JSON.parse(value);
 						} catch {
-							// `kit_global` isn't JSON, so don't try to parse it. We may one day
-							// need to define it in Vitest somehow but for now, ignore it
+							// Some defines (e.g. an undefined paths.origin) aren't JSON.
 						}
 					}
 				}

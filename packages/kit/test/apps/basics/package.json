@@ -17,7 +17,7 @@
 		"server:build": "node test/playwright/setup.js && pnpm build && vitest run -c vitest.server.config.js",
 		"test:cross-platform:dev": "pnpm test:client-import && node test/playwright/setup.js && DEV=true playwright test test/playwright/cross-platform/",
 		"test:cross-platform:build": "node test/playwright/setup.js && playwright test test/playwright/cross-platform/",
-		"test:client-import": "svelte-kit sync && vitest run"
+		"test:client-import": "svelte-kit sync && vitest run && vitest run -c vitest.env.config.js"
 	},
 	"devDependencies": {
 		"@opentelemetry/api": "catalog:",
