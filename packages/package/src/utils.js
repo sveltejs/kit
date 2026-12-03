@@ -94,9 +94,9 @@ export function adjust_imports(content, adjust) {
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
-	// import(...)
+	// import(...), including template literals without substitutions
 	content = content.replace(
-		/\bimport\s*\(\s*(['"])([^'";]+)\1\s*\)/g,
+		/\bimport\s*\(\s*(['"`])((?:(?!\$\{)[^'"`;])+)\1\s*\)/g,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 

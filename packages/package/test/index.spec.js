@@ -439,23 +439,26 @@ test('warns about files in a server directory that do not import $app/server', (
 	]);
 });
 
-test('does not warn about server files that import $app/server', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
-	analyse_code('utils.server.js', `import '$app/server';`);
-	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
-		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
-	});
+test.each([`import '$app/server';`, 'await import(`$app/server`);'])(
+	'does not warn about server files that import $app/server (%s)',
+	(code) => {
+		const { analyse_code, validate } = _create_validator({
+			config: {},
+			cwd: '',
+			input: '',
+			output: '',
+			preserve_output: false,
+			types: true
+		});
+		analyse_code('utils.server.js', code);
+		const warnings = validate({
+			exports: { '.': { svelte: './dist/index.js' } },
+			peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
+		});
 
-	expect(warnings.length).toEqual(0);
-});
+		expect(warnings.length).toEqual(0);
+	}
+);
 
 test('does not warn about server files that import $app/env/private', () => {
 	const { analyse_code, validate } = _create_validator({
@@ -620,6 +623,9 @@ import '$lib/polyfill.js';
 const dynamicImport = import('$lib/dynamic.js');
 const dynamicWithAwait = await import('$lib/async.js');
 const dynamicInFunction = () => import('$lib/function.js');
+const dynamicTemplate = import(\`$lib/template.js\`);
+// template literals with substitutions are left alone
+const interpolated = import(\`$lib/\${name}.js\`);
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
@@ -665,6 +671,9 @@ import './polyfill.js';
 const dynamicImport = import('./dynamic.js');
 const dynamicWithAwait = await import('./async.js');
 const dynamicInFunction = () => import('./function.js');
+const dynamicTemplate = import(\`./template.js\`);
+// template literals with substitutions are left alone
+const interpolated = import(\`$lib/\${name}.js\`);
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
