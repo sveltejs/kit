@@ -90,7 +90,6 @@ describe('package discovery', () => {
 		]) {
 			vi.doUnmock(name);
 		}
-		vi.clearAllMocks();
 		vi.restoreAllMocks();
 	});
 
