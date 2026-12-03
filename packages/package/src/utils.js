@@ -71,7 +71,8 @@ export function adjust_imports(content, adjust) {
 	const replace_import_path = (match, quote, import_path) => {
 		const adjusted = adjust(import_path);
 		if (adjusted !== import_path) {
-			return match.replace(quote + import_path + quote, quote + adjusted + quote);
+			// a replacer function, so `$` in the path isn't read as a replacement pattern
+			return match.replace(quote + import_path + quote, () => quote + adjusted + quote);
 		}
 		return match;
 	};

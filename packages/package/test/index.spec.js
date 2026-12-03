@@ -638,6 +638,9 @@ import * as AllWithDefault, { named } from '$lib/utils.js';
 import  Button2  from  '$lib/Button2.svelte';
 import{named3}from'$lib/utils2.js';
 import(  '$lib/dynamic2.js'  );
+
+// $ in a resolved path stays literal, not a replacement pattern
+import store from '$lib/$$store.js';
 `;
 
 	const expectedResolved = `
@@ -686,6 +689,9 @@ import * as AllWithDefault, { named } from '$lib/utils.js';
 import  Button2  from  './Button2.svelte';
 import{named3}from'./utils2.js';
 import(  './dynamic2.js'  );
+
+// $ in a resolved path stays literal, not a replacement pattern
+import store from './$$store.js';
 `;
 
 	const resolved = resolve_aliases(input, file, source, alias);
