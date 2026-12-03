@@ -7,16 +7,10 @@ import { platforms } from './platforms.js';
 export default function (options) {
 	return {
 		name: '@sveltejs/adapter-static',
-		vite: ({ config }) => {
-			// pages built with `paths.assets` load their assets from that URL, which may not have
-			// this build yet. SvelteKit's own preview renders pages that load them locally instead
-			if (config.paths.assets) return {};
-
-			return {
-				customPreview: true,
-				plugins: [preview(options, config)]
-			};
-		},
+		vite: ({ config }) => ({
+			customPreview: true,
+			plugins: [preview(options, config)]
+		}),
 		async adapt(builder) {
 			if (!options?.fallback && builder.config.router?.type !== 'hash') {
 				const dynamic_routes = builder.routes.filter((route) => route.prerender !== true);
