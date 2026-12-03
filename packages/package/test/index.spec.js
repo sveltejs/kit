@@ -624,8 +624,9 @@ const dynamicImport = import('$lib/dynamic.js');
 const dynamicWithAwait = await import('$lib/async.js');
 const dynamicInFunction = () => import('$lib/function.js');
 const dynamicTemplate = import(\`$lib/template.js\`);
-// template literals with substitutions are left alone
+// template literals with substitutions are left alone, but \${ is literal in quotes
 const interpolated = import(\`$lib/\${name}.js\`);
+const quotedDollarBrace = import('$lib/\${name}.js');
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
@@ -675,8 +676,9 @@ const dynamicImport = import('./dynamic.js');
 const dynamicWithAwait = await import('./async.js');
 const dynamicInFunction = () => import('./function.js');
 const dynamicTemplate = import(\`./template.js\`);
-// template literals with substitutions are left alone
+// template literals with substitutions are left alone, but \${ is literal in quotes
 const interpolated = import(\`$lib/\${name}.js\`);
+const quotedDollarBrace = import('./\${name}.js');
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
