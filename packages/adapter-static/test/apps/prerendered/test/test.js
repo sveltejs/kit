@@ -61,7 +61,7 @@ test('answers a CORS preflight request', async ({ request }) => {
 	expect(response.headers()['access-control-allow-origin']).toBe('http://localhost:3000');
 });
 
-test('responds with 405 to methods other than GET and HEAD', async ({ request }) => {
+test('responds with 405 to methods other than GET, HEAD and OPTIONS', async ({ request }) => {
 	const response = await request.post('/');
 	expect(response.status()).toBe(405);
 });
