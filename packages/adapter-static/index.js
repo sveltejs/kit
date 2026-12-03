@@ -193,8 +193,14 @@ function preview(options, config) {
 			// runs after vite middleware such as preview.proxy, but before sveltekit renders the request
 			return () => {
 				server.middlewares.use((req, res) => {
+					if (req.method === 'OPTIONS') {
+						// vite's cors middleware has already set the headers that answer a preflight request
+						res.writeHead(204, { allow: 'GET, HEAD, OPTIONS' }).end();
+						return;
+					}
+
 					if (req.method !== 'GET' && req.method !== 'HEAD') {
-						res.writeHead(405, { allow: 'GET, HEAD' }).end('Method Not Allowed');
+						res.writeHead(405, { allow: 'GET, HEAD, OPTIONS' }).end('Method Not Allowed');
 						return;
 					}
 

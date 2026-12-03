@@ -52,6 +52,15 @@ test('fails to start when the build output is missing', () => {
 	expect(() => plugin.configurePreviewServer({})).toThrow(/`does-not-exist` does not exist/);
 });
 
+test('answers a CORS preflight request', async ({ request }) => {
+	const response = await request.fetch('/endpoint/explicit.json', {
+		method: 'OPTIONS',
+		headers: { origin: 'http://localhost:3000', 'access-control-request-method': 'GET' }
+	});
+	expect(response.status()).toBe(204);
+	expect(response.headers()['access-control-allow-origin']).toBe('http://localhost:3000');
+});
+
 test('responds with 405 to methods other than GET and HEAD', async ({ request }) => {
 	const response = await request.post('/');
 	expect(response.status()).toBe(405);
