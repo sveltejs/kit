@@ -27,17 +27,19 @@ test('renders content in fallback page when JS runs', async ({ page }) => {
 	expect(await page.textContent('h1')).toEqual('This page was not prerendered');
 });
 
-test('serves precompressed files', async ({ request }) => {
-	const response = await request.get('/path-base/_app/version.json', {
-		headers: { 'accept-encoding': 'br' }
+test.describe('vite preview', () => {
+	test('serves precompressed files', async ({ request }) => {
+		const response = await request.get('/path-base/_app/version.json', {
+			headers: { 'accept-encoding': 'br' }
+		});
+		expect(response.headers()['content-encoding']).toBe('br');
 	});
-	expect(response.headers()['content-encoding']).toBe('br');
-});
 
-test('serves hashed files with an immutable cache-control header', async ({ request }) => {
-	const [file] = fs.globSync('_app/immutable/entry/start.*.js', { cwd: build });
-	const response = await request.get(`/path-base/${file}`);
-	expect(response.headers()['cache-control']).toBe('public,max-age=31536000,immutable');
+	test('serves hashed files with an immutable cache-control header', async ({ request }) => {
+		const [file] = fs.globSync('_app/immutable/entry/start.*.js', { cwd: build });
+		const response = await request.get(`/path-base/${file}`);
+		expect(response.headers()['cache-control']).toBe('public,max-age=31536000,immutable');
+	});
 });
 
 test('renders error page for missing page', async ({ page }) => {
