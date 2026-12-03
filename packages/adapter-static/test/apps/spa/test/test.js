@@ -28,6 +28,12 @@ test('renders content in fallback page when JS runs', async ({ page }) => {
 });
 
 test.describe('vite preview', () => {
+	test('serves the fallback page for unknown URLs', async ({ request }) => {
+		const response = await request.get('/path-base/nosuchpage');
+		expect(response.status()).toBe(200);
+		expect(await response.text()).toEqual(fs.readFileSync(path.join(build, '200.html'), 'utf-8'));
+	});
+
 	test('serves precompressed files', async ({ request }) => {
 		const response = await request.get('/path-base/_app/version.json', {
 			headers: { 'accept-encoding': 'br' }
@@ -43,8 +49,7 @@ test.describe('vite preview', () => {
 });
 
 test('renders error page for missing page', async ({ page }) => {
-	const response = await page.goto('/path-base/nosuchpage');
-	expect(response?.status()).toBe(200);
+	await page.goto('/path-base/nosuchpage');
 	expect(await page.textContent('h1')).toEqual('404');
 });
 
