@@ -439,26 +439,27 @@ test('warns about files in a server directory that do not import $app/server', (
 	]);
 });
 
-test.each([`import '$app/server';`, 'await import(`$app/server`);'])(
-	'does not warn about server files that import $app/server (%s)',
-	(code) => {
-		const { analyse_code, validate } = _create_validator({
-			config: {},
-			cwd: '',
-			input: '',
-			output: '',
-			preserve_output: false,
-			types: true
-		});
-		analyse_code('utils.server.js', code);
-		const warnings = validate({
-			exports: { '.': { svelte: './dist/index.js' } },
-			peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
-		});
+test.each([
+	`import '$app/server';`,
+	'await import(`$app/server`);',
+	`await import(/* @vite-ignore */ '$app/server', {});`
+])('does not warn about server files that import $app/server (%s)', (code) => {
+	const { analyse_code, validate } = _create_validator({
+		config: {},
+		cwd: '',
+		input: '',
+		output: '',
+		preserve_output: false,
+		types: true
+	});
+	analyse_code('utils.server.js', code);
+	const warnings = validate({
+		exports: { '.': { svelte: './dist/index.js' } },
+		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
+	});
 
-		expect(warnings.length).toEqual(0);
-	}
-);
+	expect(warnings.length).toEqual(0);
+});
 
 test('does not warn about server files that import $app/env/private', () => {
 	const { analyse_code, validate } = _create_validator({
@@ -640,6 +641,18 @@ import  Button2  from  '$lib/Button2.svelte';
 import{named3}from'$lib/utils2.js';
 import(  '$lib/dynamic2.js'  );
 
+// identifiers with _ or $, default + namespace imports
+import my_util from '$lib/my_util.js';
+import $store, { type Store } from '$lib/store.js';
+import * as $ns from '$lib/utils.js';
+export * as my_ns from '$lib/utils.js';
+import Default, * as Namespace from '$lib/utils.js';
+
+// dynamic imports with magic comments or options
+import(/* @vite-ignore */ '$lib/dynamic3.js');
+import(/* webpackChunkName: "chunk" */ /* webpackMode: "lazy" */ '$lib/dynamic4.js');
+const json = import('$lib/data.json', { with: { type: 'json' } });
+
 // $ in a resolved path stays literal, not a replacement pattern
 import store from '$lib/$$store.js';
 `;
@@ -691,6 +704,18 @@ import * as AllWithDefault, { named } from '$lib/utils.js';
 import  Button2  from  './Button2.svelte';
 import{named3}from'./utils2.js';
 import(  './dynamic2.js'  );
+
+// identifiers with _ or $, default + namespace imports
+import my_util from './my_util.js';
+import $store, { type Store } from './store.js';
+import * as $ns from './utils.js';
+export * as my_ns from './utils.js';
+import Default, * as Namespace from './utils.js';
+
+// dynamic imports with magic comments or options
+import(/* @vite-ignore */ './dynamic3.js');
+import(/* webpackChunkName: "chunk" */ /* webpackMode: "lazy" */ './dynamic4.js');
+const json = import('./data.json', { with: { type: 'json' } });
 
 // $ in a resolved path stays literal, not a replacement pattern
 import store from './$$store.js';

@@ -68,7 +68,9 @@ export function _create_validator(options) {
 
 		const file_imports = [
 			...content.matchAll(/from\s+('|")([^"';,]+?)\1/g),
-			...content.matchAll(/import\s*\(\s*('|"|`(?![^`]*\$\{))((?:(?!\1)[^"';,])+?)\1\s*\)/g),
+			...content.matchAll(
+				/import\s*\(\s*(?:\/\*[^]*?\*\/\s*)*('|"|`(?![^`]*\$\{))((?:(?!\1)[^"';,])+?)\1\s*[,)]/g
+			),
 			...content.matchAll(/import\s+('|")([^"';,]+?)\1/g)
 		];
 		let has_guard_import = false;

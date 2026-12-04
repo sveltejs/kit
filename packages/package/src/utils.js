@@ -63,6 +63,9 @@ export function resolve_ts_endings(content) {
  * @returns {string}
  */
 export function adjust_imports(content, adjust) {
+	// a JS identifier, e.g. `my_util` or `$store`
+	const ident = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
+
 	/**
 	 * @param {string} match
 	 * @param {string} quote
@@ -79,13 +82,19 @@ export function adjust_imports(content, adjust) {
 
 	// import/export (type) (xxx | xxx,) { ... } from ...
 	content = content.replace(
-		/\b(?:import|export)(?:\s+type)?(?:(?:\s+\p{L}[\p{L}0-9]*\s+)|(?:(?:\s+\p{L}[\p{L}0-9]*\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1/gmu,
+		new RegExp(
+			String.raw`\b(?:import|export)(?:\s+type)?(?:(?:\s+${ident}\s+)|(?:(?:\s+${ident}\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1`,
+			'gmu'
+		),
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
-	// import/export (type) * as xxx from ...
+	// import/export (type) (xxx,) * as xxx from ...
 	content = content.replace(
-		/\b(?:import|export)(?:\s+type)?\s*\*\s*as\s+\p{L}[\p{L}0-9]*\s+from\s*(['"])([^'";]+)\1/gmu,
+		new RegExp(
+			String.raw`\b(?:import|export)(?:\s+type)?(?:\s+${ident}\s*,)?\s*\*\s*as\s+${ident}\s+from\s*(['"])([^'";]+)\1`,
+			'gmu'
+		),
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
@@ -95,9 +104,9 @@ export function adjust_imports(content, adjust) {
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
-	// import(...), including template literals without substitutions
+	// import(...), including template literals without substitutions, magic comments and options
 	content = content.replace(
-		/\bimport\s*\(\s*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*\)/g,
+		/\bimport\s*\(\s*(?:\/\*[^]*?\*\/\s*)*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*[,)]/g,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
