@@ -106,7 +106,7 @@ export function adjust_imports(content, adjust) {
 
 	// import(...), including template literals without substitutions, magic comments and options
 	content = content.replace(
-		/\bimport\s*\(\s*(?:\/\*[^]*?\*\/\s*)*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*[,)]/g,
+		/\bimport\s*\(\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*[,)]/g,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 

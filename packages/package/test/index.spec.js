@@ -397,7 +397,11 @@ test('validates package (all ok 2)', () => {
 	expect(warnings.length).toEqual(0);
 });
 
-test('warns about .server. files that do not import $app/server', () => {
+test.each([
+	'export const x = 1;',
+	// a comment before a variable specifier doesn't reach into later code
+	`await import(/* @vite-ignore */ url);\nlog(/* note */ '$app/server');`
+])('warns about .server. files that do not import $app/server (%s)', (code) => {
 	const { analyse_code, validate } = _create_validator({
 		config: {},
 		cwd: '',
@@ -406,7 +410,7 @@ test('warns about .server. files that do not import $app/server', () => {
 		preserve_output: false,
 		types: true
 	});
-	analyse_code('utils.server.js', 'export const x = 1;');
+	analyse_code('utils.server.js', code);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
@@ -652,6 +656,9 @@ import Default, * as Namespace from '$lib/utils.js';
 import(/* @vite-ignore */ '$lib/dynamic3.js');
 import(/* webpackChunkName: "chunk" */ /* webpackMode: "lazy" */ '$lib/dynamic4.js');
 const json = import('$lib/data.json', { with: { type: 'json' } });
+// a comment before a variable specifier doesn't reach into later code
+const variable = import(/* @vite-ignore */ url);
+log(/* note */ '$lib/not-an-import.js', 1);
 
 // $ in a resolved path stays literal, not a replacement pattern
 import store from '$lib/$$store.js';
@@ -716,6 +723,9 @@ import Default, * as Namespace from './utils.js';
 import(/* @vite-ignore */ './dynamic3.js');
 import(/* webpackChunkName: "chunk" */ /* webpackMode: "lazy" */ './dynamic4.js');
 const json = import('./data.json', { with: { type: 'json' } });
+// a comment before a variable specifier doesn't reach into later code
+const variable = import(/* @vite-ignore */ url);
+log(/* note */ '$lib/not-an-import.js', 1);
 
 // $ in a resolved path stays literal, not a replacement pattern
 import store from './$$store.js';
