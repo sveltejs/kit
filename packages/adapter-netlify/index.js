@@ -278,7 +278,7 @@ function generate_serverless_function(builder, fn, uuid, node_version) {
 		builder.instrument({
 			entrypoint: filename,
 			instrumentation: `${sveltekit_internal_path}/server/instrumentation.server.js`,
-			start: `${sveltekit_internal_path}/server/${fn.name}.start.mjs`,
+			start: `${sveltekit_internal_path}/${fn.name}.start.mjs`,
 			initializer,
 			module: {
 				generateText: generate_traced_module(config)
