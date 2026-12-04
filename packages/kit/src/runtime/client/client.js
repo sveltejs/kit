@@ -369,6 +369,9 @@ function get_history_metadata(state = history.state) {
 /** @type {{}} Token for the latest navigation. Updated on new navigations */
 let navigation_token;
 
+/** @type {{}} Token for the latest navigation whose state is being rendered */
+let rendering_token;
+
 /**
  * @type {{}}
  * The latest invalidate(All) token. Superseeded by both later invalidate(All)s and navigations.
@@ -2180,6 +2183,8 @@ async function navigate({
 
 		const fork = load_cache_fork && (await load_cache_fork);
 
+		rendering_token = nav_token;
+
 		if (fork) {
 			commit_promise = fork.commit();
 			// `fork.commit()` applies the preloaded state synchronously before the
@@ -2205,6 +2210,7 @@ async function navigate({
 
 		has_navigated = true;
 	} else {
+		rendering_token = nav_token;
 		await initialize(navigation_result, target, false);
 	}
 
@@ -2252,8 +2258,9 @@ async function run_on_navigate_callbacks(navigation) {
 }
 
 /**
- * Settles the navigation once `updated` resolves. Returns `false` if a newer navigation
- * superseded it in the meantime, in which case the caller must stop
+ * Settles the navigation once `updated` resolves. A newer request can still be loading
+ * when this navigation renders, so only reject if a newer navigation applied its state.
+ * Returns `false` if the caller must leave shared state and snapshots to a newer request.
  * @param {ReturnType<typeof create_navigation>} nav
  * @param {{}} nav_token
  * @param {URL} url
@@ -2264,7 +2271,7 @@ async function run_on_navigate_callbacks(navigation) {
 async function finish_navigation(nav, nav_token, url, popped_scroll, reset, updated) {
 	await updated;
 
-	if (navigation_token !== nav_token) {
+	if (rendering_token !== nav_token) {
 		nav.reject(new Error('navigation aborted'));
 		return false;
 	}
@@ -2274,7 +2281,7 @@ async function finish_navigation(nav, nav_token, url, popped_scroll, reset, upda
 		reset_focus(url);
 	}
 
-	is_navigating = false;
+	if (navigation_token === nav_token) is_navigating = false;
 
 	nav.fulfil(undefined);
 
@@ -2285,7 +2292,7 @@ async function finish_navigation(nav, nav_token, url, popped_scroll, reset, upda
 
 	after_navigate_callbacks.forEach((fn) => fn(/** @type {AfterNavigate} */ (nav.navigation)));
 
-	return true;
+	return navigation_token === nav_token;
 }
 
 /**
@@ -2953,6 +2960,8 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 
 	blur_active_element(reset);
 
+	if (nav) rendering_token = nav_token;
+
 	update_page({
 		state,
 		shallow: {
@@ -3369,6 +3378,8 @@ function _start_router() {
 				// got here after a modal navigation then a reload
 
 				blur_active_element(reset);
+
+				rendering_token = token;
 
 				update_page({
 					state,
