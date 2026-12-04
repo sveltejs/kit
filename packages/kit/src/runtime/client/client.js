@@ -1515,28 +1515,22 @@ async function load_route({ id, invalidating, url, params, route, preload, actio
 					};
 				}
 
-				if (preload && preload_tokens.has(preload)) {
-					throw await handle_error(err, { params, url, route: { id: route.id } });
-				}
-
-				/** @type {App.Error} */
-				let error;
-
-				if (server_data_nodes?.includes(/** @type {import('types').ServerErrorNode} */ (err))) {
-					// this is the server error rethrown above, reconstruct but don't invoke
-					// the client error handler; it should've already been handled on the server
-					error = /** @type {import('types').ServerErrorNode} */ (err).error;
-				} else if (err instanceof HttpError) {
-					error = await handle_error(err, { params, url, route: { id: route.id } });
-				} else {
-					// Referenced node could have been removed due to redeploy, check
-					if (await updated.check()) {
-						// Before reloading, try to update the service worker if it exists
-						await update_service_worker();
-						return await native_navigation(url);
+				// Referenced node could have been removed due to redeploy, check
+				if (!(err instanceof HttpError) && (await updated.check())) {
+					if (preload && preload_tokens.has(preload)) {
+						// A speculative preload must not report a stale-build error or reload the page.
+						throw { status: 500, message: 'Internal Error' };
 					}
 
-					error = await handle_error(err, { params, url, route: { id: route.id } });
+					// Before reloading, try to update the service worker if it exists
+					await update_service_worker();
+					return await native_navigation(url);
+				}
+
+				const error = await handle_error(err, { params, url, route: { id: route.id } });
+
+				if (preload && preload_tokens.has(preload)) {
+					throw error;
 				}
 
 				return load_route_error({
