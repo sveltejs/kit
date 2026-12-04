@@ -574,16 +574,12 @@ export async function internal_respond(request, state) {
 
 		// respond with 304 if etag matches
 		if (response.status === 200 && response.headers.has('etag')) {
-			let if_none_match_value = request.headers.get('if-none-match');
-
-			// ignore W/ prefix https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-None-Match#directives
-			if (if_none_match_value?.startsWith('W/"')) {
-				if_none_match_value = if_none_match_value.substring(2);
-			}
-
+			const if_none_match = request.headers.get('if-none-match');
 			const etag = /** @type {string} */ (response.headers.get('etag'));
 
-			if (if_none_match_value === etag) {
+			// If-None-Match uses weak comparison, which ignores a W/ prefix on either tag
+			// https://www.rfc-editor.org/rfc/rfc9110#section-13.1.2
+			if (if_none_match?.replace(/^W\//, '') === etag.replace(/^W\//, '')) {
 				const headers = new Headers({ etag });
 
 				// https://datatracker.ietf.org/doc/html/rfc7232#section-4.1
