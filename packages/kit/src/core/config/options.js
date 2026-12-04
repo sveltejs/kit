@@ -191,28 +191,22 @@ const options = {
 
 			return input;
 		}),
-		origin: validate(undefined, (input, keypath) => {
-			assert_string(input, keypath);
-
-			let url;
-
-			try {
-				url = new URL(input);
-			} catch {
-				e.config_origin_invalid({ keypath, input });
+		origin: validate(undefined, validate_origin),
+		additionalOrigins: validate([], (input, keypath) => {
+			if (!Array.isArray(input)) {
+				e.config_expected_string_array({ keypath });
 			}
 
-			if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-				e.config_origin_protocol({ keypath, protocol: url.protocol });
-			}
+			return input.map((origin, i) => {
+				const entry_keypath = `${keypath}[${i}]`;
 
-			const origin = url.origin;
+				// origins are compared exactly, so this would silently never match
+				if (typeof origin === 'string' && origin.includes('*')) {
+					e.config_origin_wildcard({ keypath: entry_keypath, input: origin });
+				}
 
-			if (input !== origin) {
-				e.config_origin_has_path({ keypath, input, origin });
-			}
-
-			return origin;
+				return validate_origin(origin, entry_keypath);
+			});
 		}),
 		relative: boolean(true)
 	}),
@@ -388,6 +382,35 @@ function string(fallback, allow_empty = true) {
 
 		return input;
 	});
+}
+
+/**
+ * @param {any} input
+ * @param {string} keypath
+ * @returns {string}
+ */
+function validate_origin(input, keypath) {
+	assert_string(input, keypath);
+
+	let url;
+
+	try {
+		url = new URL(input);
+	} catch {
+		e.config_origin_invalid({ keypath, input });
+	}
+
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+		e.config_origin_protocol({ keypath, protocol: url.protocol });
+	}
+
+	const origin = url.origin;
+
+	if (input !== origin) {
+		e.config_origin_has_path({ keypath, input, origin });
+	}
+
+	return origin;
 }
 
 /**

@@ -10,7 +10,7 @@ vi.mock(import('./page/server_routing.js'), () => ({
 vi.mock('<sveltekit:generated>/env/config.js', () => ({}));
 vi.mock('<sveltekit:generated>/server.js', () => ({
 	get_hooks: () => Promise.resolve({}),
-	options: { csrf_trusted_origins: [] }
+	options: { csrf_trusted_origins: [], paths_additional_origins: [] }
 }));
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
