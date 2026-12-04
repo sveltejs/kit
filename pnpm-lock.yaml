@@ -1885,18 +1885,9 @@ importers:
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
-      '@typescript/native':
-        specifier: 'catalog:'
-        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
-      svelte-check:
-        specifier: 'catalog:'
-        version: 4.7.6(picomatch@4.0.7)(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@6.0.3)
-      typescript:
-        specifier: 'catalog:'
-        version: 6.0.3
       vite:
         specifier: 'catalog:'
         version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
