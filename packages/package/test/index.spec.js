@@ -397,7 +397,11 @@ test('validates package (all ok 2)', () => {
 	expect(warnings.length).toEqual(0);
 });
 
-test('warns about .server. files that do not import $app/server', () => {
+test.each([
+	'export const x = 1;',
+	// a comment before a variable specifier doesn't reach into later code
+	`await import(/* @vite-ignore */ url);\nlog(/* note */ '$app/server');`
+])('warns about .server. files that do not import $app/server (%s)', (code) => {
 	const { analyse_code, validate } = _create_validator({
 		config: {},
 		cwd: '',
@@ -406,7 +410,7 @@ test('warns about .server. files that do not import $app/server', () => {
 		preserve_output: false,
 		types: true
 	});
-	analyse_code('utils.server.js', 'export const x = 1;');
+	analyse_code('utils.server.js', code);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
@@ -439,7 +443,11 @@ test('warns about files in a server directory that do not import $app/server', (
 	]);
 });
 
-test('does not warn about server files that import $app/server', () => {
+test.each([
+	`import '$app/server';`,
+	'await import(`$app/server`);',
+	`await import(/* @vite-ignore */ '$app/server', {});`
+])('does not warn about server files that import $app/server (%s)', (code) => {
 	const { analyse_code, validate } = _create_validator({
 		config: {},
 		cwd: '',
@@ -448,7 +456,7 @@ test('does not warn about server files that import $app/server', () => {
 		preserve_output: false,
 		types: true
 	});
-	analyse_code('utils.server.js', `import '$app/server';`);
+	analyse_code('utils.server.js', code);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
@@ -620,6 +628,10 @@ import '$lib/polyfill.js';
 const dynamicImport = import('$lib/dynamic.js');
 const dynamicWithAwait = await import('$lib/async.js');
 const dynamicInFunction = () => import('$lib/function.js');
+const dynamicTemplate = import(\`$lib/template.js\`);
+// template literals with substitutions are left alone, but \${ is literal in quotes
+const interpolated = import(\`$lib/\${name}.js\`);
+const quotedDollarBrace = import('$lib/\${name}.js');
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
@@ -632,6 +644,24 @@ import * as AllWithDefault, { named } from '$lib/utils.js';
 import  Button2  from  '$lib/Button2.svelte';
 import{named3}from'$lib/utils2.js';
 import(  '$lib/dynamic2.js'  );
+
+// identifiers with _ or $, default + namespace imports
+import my_util from '$lib/my_util.js';
+import $store, { type Store } from '$lib/store.js';
+import * as $ns from '$lib/utils.js';
+export * as my_ns from '$lib/utils.js';
+import Default, * as Namespace from '$lib/utils.js';
+
+// dynamic imports with magic comments or options
+import(/* @vite-ignore */ '$lib/dynamic3.js');
+import(/* webpackChunkName: "chunk" */ /* webpackMode: "lazy" */ '$lib/dynamic4.js');
+const json = import('$lib/data.json', { with: { type: 'json' } });
+// a comment before a variable specifier doesn't reach into later code
+const variable = import(/* @vite-ignore */ url);
+log(/* note */ '$lib/not-an-import.js', 1);
+
+// $ in a resolved path stays literal, not a replacement pattern
+import store from '$lib/$$store.js';
 `;
 
 	const expectedResolved = `
@@ -665,6 +695,10 @@ import './polyfill.js';
 const dynamicImport = import('./dynamic.js');
 const dynamicWithAwait = await import('./async.js');
 const dynamicInFunction = () => import('./function.js');
+const dynamicTemplate = import(\`./template.js\`);
+// template literals with substitutions are left alone, but \${ is literal in quotes
+const interpolated = import(\`$lib/\${name}.js\`);
+const quotedDollarBrace = import('./\${name}.js');
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
@@ -677,6 +711,24 @@ import * as AllWithDefault, { named } from '$lib/utils.js';
 import  Button2  from  './Button2.svelte';
 import{named3}from'./utils2.js';
 import(  './dynamic2.js'  );
+
+// identifiers with _ or $, default + namespace imports
+import my_util from './my_util.js';
+import $store, { type Store } from './store.js';
+import * as $ns from './utils.js';
+export * as my_ns from './utils.js';
+import Default, * as Namespace from './utils.js';
+
+// dynamic imports with magic comments or options
+import(/* @vite-ignore */ './dynamic3.js');
+import(/* webpackChunkName: "chunk" */ /* webpackMode: "lazy" */ './dynamic4.js');
+const json = import('./data.json', { with: { type: 'json' } });
+// a comment before a variable specifier doesn't reach into later code
+const variable = import(/* @vite-ignore */ url);
+log(/* note */ '$lib/not-an-import.js', 1);
+
+// $ in a resolved path stays literal, not a replacement pattern
+import store from './$$store.js';
 `;
 
 	const resolved = resolve_aliases(input, file, source, alias);

@@ -4,5 +4,6 @@
 </script>
 
 {helper()}{helper2()}
+{#await import(`./helper2.ts`) then module}{module.helper2()}{/await}
 
 <pre>import.meta.glob('./helper*.ts')</pre>
