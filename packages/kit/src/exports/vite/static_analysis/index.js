@@ -3,6 +3,31 @@
 import path from 'node:path';
 import { parseSync } from 'vite';
 import { read } from '../../../utils/filesystem.js';
+import { ENDPOINT_METHODS } from '../../../constants.js';
+
+const endpoint_exports = new Set([...ENDPOINT_METHODS, 'fallback']);
+
+/**
+ * Whether a module could export endpoint handlers, without resolving re-exports.
+ * @param {string} filename
+ */
+export function has_server_exports(filename) {
+	try {
+		const source = parseSync(filename, read(filename), { sourceType: 'module' });
+		if (source.errors.length) return true;
+
+		return source.module.staticExports.some((declaration) =>
+			declaration.entries.some(
+				(entry) =>
+					!entry.isType &&
+					(entry.exportName.kind === 'None' || endpoint_exports.has(entry.exportName.name ?? ''))
+			)
+		);
+	} catch {
+		// Keep the warning if the file cannot be read or parsed.
+		return true;
+	}
+}
 
 export const valid_page_options_array = /** @type {const} */ ([
 	'ssr',
