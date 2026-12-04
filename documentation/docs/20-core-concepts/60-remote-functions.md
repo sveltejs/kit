@@ -834,6 +834,31 @@ We can customize what happens when the form is submitted with the `enhance` meth
 
 The callback receives a copy of the form instance. It has all the same properties and methods except `enhance`, and `form.submit()` performs the submission directly without re-running the enhance callback. Inside the callback, `form.element` is always defined.
 
+### Pending state
+
+Every form object has a `pending` property: the number of submissions that are currently in progress. It goes up as soon as the form is submitted and goes back down once the submission, including any `enhance` callback, has finished. On the server it is always `0`.
+
+You can use it to disable the submit button and show feedback while a submission is in flight, which also stops the form from being submitted twice:
+
+```svelte
+<!--- file: src/routes/blog/new/+page.svelte --->
+<script>
+	import { createPost } from '../data.remote';
+</script>
+
+<h1>Create a new post</h1>
+
+<form {...createPost}>
+	<!-- -->
+
+	<button disabled={!!createPost.pending}>
+		{createPost.pending ? 'Publishing...' : 'Publish!'}
+	</button>
+</form>
+```
+
+Each instance created with [`for(id)`](#form-Multiple-instances-of-a-form) tracks its own `pending` count.
+
 ### Multiple instances of a form
 
 Some forms may be repeated as part of a list. In this case you can create separate instances of a form function via `for(id)` to achieve isolation.
