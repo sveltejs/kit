@@ -19,14 +19,42 @@ import { posixify } from '../../../utils/os.js';
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
 
 /**
+ * @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null; }} GetConfig
+ */
+
+/**
  * Ensures that client-side code can't accidentally import server-side code,
  * whether in `*.server.js` files, `$app/server`, any `/server/` directory, or `$app/env/private`
  * @param {ValidatedConfig} kit
- * @param {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null; }} get_config
+ * @param {GetConfig} get_config
  * @param {() => ManifestData} get_manifest_data
  * @returns {Plugin}
  */
 export function plugin_guard(kit, get_config, get_manifest_data) {
+	return {
+		...create_guard(kit, get_config, get_manifest_data),
+
+		config(config) {
+			// vite bundles worker imports in a separate build that only runs worker.plugins
+			const user_plugins = config.worker?.plugins;
+
+			config.worker ??= {};
+			config.worker.plugins = () => [
+				create_guard(kit, get_config, get_manifest_data),
+				// vite still accepts the legacy array form
+				typeof user_plugins === 'function' ? user_plugins() : user_plugins
+			];
+		}
+	};
+}
+
+/**
+ * @param {ValidatedConfig} kit
+ * @param {GetConfig} get_config
+ * @param {() => ManifestData} get_manifest_data
+ * @returns {Plugin}
+ */
+function create_guard(kit, get_config, get_manifest_data) {
 	/** @type {string} */
 	let root;
 
