@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { spawn } from 'node:child_process';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 const compiled = process.env.COMPILE === 'true';
 
@@ -139,4 +141,40 @@ test('disables timeouts and proxy buffering for server-sent events', async ({ re
 
 	const regular = await request.get('/platform');
 	expect(regular.headers()['x-accel-buffering']).toBeUndefined();
+});
+
+test('build/handler.js lets a custom server run in front of SvelteKit', async () => {
+	test.skip(compiled, 'executables have no separate handler module');
+
+	const child = spawn('bun', [fileURLToPath(new URL('../custom-server.js', import.meta.url))], {
+		cwd: fileURLToPath(new URL('..', import.meta.url)),
+		stdio: ['ignore', 'pipe', 'inherit']
+	});
+
+	try {
+		const url = await new Promise((fulfil, reject) => {
+			let output = '';
+			child.stdout.on('data', (chunk) => {
+				output += chunk;
+				const line = output.split('\n', 2);
+				if (line.length === 2) fulfil(line[0]);
+			});
+			child.on('error', reject);
+			child.on('exit', (code) => reject(new Error(`custom server exited with ${code}`)));
+		});
+
+		const custom = await fetch(new URL('/custom', url));
+		expect(await custom.text()).toBe('handled before SvelteKit');
+
+		const platform = await fetch(new URL('/platform', url));
+		expect(platform.headers.get('x-custom-server')).toBe('true');
+		expect((await platform.json()).server).toBe(true);
+
+		// the static routes bypass `fetch`
+		const file = await fetch(new URL('/data.json', url));
+		expect(await file.json()).toEqual({ message: 'hello from a static file' });
+		expect(file.headers.get('x-custom-server')).toBeNull();
+	} finally {
+		child.kill();
+	}
 });

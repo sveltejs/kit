@@ -106,7 +106,7 @@ JSON-serializable defaults passed to `Bun.serve`. The supported properties are:
 
 Environment variables take precedence over these defaults. A configured Unix socket takes precedence over `hostname`, `port`, `reusePort`, and `ipv6Only`.
 
-The generated server owns `fetch` and `routes`. It does not expose `websocket`, `error`, TLS, HTTP/3, or HTTP/1 configuration through `serverOptions`. Use a custom Bun integration if your application requires those `Bun.serve` options.
+The generated server owns `fetch` and `routes`. It does not expose `websocket`, `error`, TLS, HTTP/3, or HTTP/1 configuration through `serverOptions`. Use a [custom server](#Custom-server) if your application requires those `Bun.serve` options.
 
 ### buildOptions
 
@@ -249,3 +249,40 @@ process.on('sveltekit:shutdown', async (reason) => {
 Connections that are still open after `SHUTDOWN_TIMEOUT` seconds are closed forcefully, so idle connections such as open event streams cannot delay the shutdown indefinitely. The value must be a non-negative integer and defaults to `30`.
 
 Sending a second shutdown signal forces the process to exit with status `1`.
+
+## Custom server
+
+The build directory contains two entry points, `index.js` and `handler.js`. Running `index.js` — e.g. `bun ./build`, if you use the default build directory — starts the generated server.
+
+Alternatively, you can import `handler.js` and call `Bun.serve` yourself. It exports `handler`, which takes a `Request` and the Bun server and returns a `Response`, and `routes`, the static file routes the generated server passes to `Bun.serve`:
+
+```js
+// @errors: 2307
+/// file: my-server.js
+import { handler, routes } from './build/handler.js';
+
+Bun.serve({
+	port: 3000,
+	// optional: omit `routes` to serve static files through `fetch` instead
+	routes,
+	async fetch(request, server) {
+		// add a route that lives separately from the SvelteKit app
+		if (new URL(request.url).pathname === '/healthcheck') {
+			return new Response('ok');
+		}
+
+		// let SvelteKit handle everything else, including serving prerendered pages and static assets
+		return handler(request, server);
+	}
+});
+```
+
+Bun answers requests that match `routes` without calling `fetch`. Leave `routes` out if your server needs to see every request, such as to add a header to static files. `handler` serves those files itself when `routes` doesn't.
+
+> [!NOTE] When you use `handler.js` in a custom server, only the environment variables read by the handler itself take effect: `ORIGIN`, `PROTOCOL_HEADER`, `HOST_HEADER`, `PORT_HEADER`, `ADDRESS_HEADER`, and `XFF_DEPTH`.
+>
+> The server variables (`HOST`, `PORT`, `SOCKET_PATH`, `REUSE_PORT`, `IPV6_ONLY`, `CONNECTION_IDLE_TIMEOUT`, `BODY_SIZE_LIMIT`, `DEVELOPMENT` and `SHUTDOWN_TIMEOUT`), `serverOptions`, and [graceful shutdown](#Graceful-shutdown) are only handled by the generated server. Implement them yourself in a custom server if you need the same behavior — for example, the snippet above listens on a hardcoded `3000` regardless of `PORT`.
+
+`handler.js` does not load `src/instrumentation.server.js`. If your app has one, import `./build/server/__sveltekit_env_init.js` and then `./build/server/instrumentation.server.js` before `./build/handler.js`, in the same order as `index.js`.
+
+`handler.js` is not available with [`buildOptions.compile`](#Options-buildOptions), since the executable contains the generated server.
