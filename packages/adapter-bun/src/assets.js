@@ -23,7 +23,7 @@ const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 const MAX_FILE_SIZE = 1024 * 1024;
 
 // how much more the server reads into memory. An executable already holds its embedded files there
-let memory = embed ? 0 : 64 * 1024 * 1024;
+let memory = embed ? 0 : 64 * MAX_FILE_SIZE;
 
 /**
  * Embedded assets are imported by identity path; on-disk assets live under the
