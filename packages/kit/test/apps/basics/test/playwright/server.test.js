@@ -123,6 +123,12 @@ test.describe('Static files', () => {
 		});
 	}
 
+	test('serves a static file with a `%` in its name', async ({ request }) => {
+		const response = await request.get('/100%25.txt');
+		expect(response.status()).toBe(200);
+		expect(await response.text()).toBe('percent\n');
+	});
+
 	test('does not use Vite to serve contents of static directory', async ({ request }) => {
 		const response = await request.get('/static/static.json');
 		expect(response.status()).toBe(process.env.DEV ? 403 : 404);

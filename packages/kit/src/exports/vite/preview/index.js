@@ -1,14 +1,14 @@
 /** @import { PreviewServer } from 'vite' */
 /** @import { ValidatedConfig, ServerModule } from 'types' */
 import fs from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnv } from 'vite';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
 import { send_file } from '../../../exports/node/send_file.js';
 import { SVELTE_KIT_ASSETS } from '../../../constants.js';
 import { walk } from '../../../utils/filesystem.js';
-import { decode_pathname, relative_pathname } from '../../../utils/url.js';
+import { relative_pathname } from '../../../utils/url.js';
 import { file_response, is_chrome_devtools_request, not_found } from '../utils.js';
 import { set_error_stack } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -96,7 +96,7 @@ export async function preview(vite, svelte_config) {
 			let file;
 
 			try {
-				file = files.get(decode_pathname(pathname));
+				file = files.get(decodeURI(pathname));
 			} catch {
 				// malformed URI
 			}
@@ -167,7 +167,7 @@ export async function preview(vite, svelte_config) {
  * @param {string} assets
  * @param {Set<string>} prerendered
  */
-function create_file_map(svelte_config, assets, prerendered) {
+export function create_file_map(svelte_config, assets, prerendered) {
 	/** @type {Map<string, import('../../node/send_file.js').FileResponse | 'redirect'>} */
 	const files = new Map();
 
@@ -215,8 +215,13 @@ function create_file_map(svelte_config, assets, prerendered) {
 
 		for (const category of ['pages', 'dependencies', 'data']) {
 			const dir = join(svelte_config.outDir, 'output/prerendered', category);
-			add(pathname, join(dir, file));
-			add(pathname, join(dir, file + (file.endsWith('/') ? 'index.html' : '.html')));
+			const candidate = join(dir, file);
+
+			// a decoded `\` is a path separator on Windows, which can take the path out of the directory
+			if (!candidate.startsWith(dir + sep)) continue;
+
+			add(pathname, candidate);
+			add(pathname, candidate + (file.endsWith('/') ? 'index.html' : '.html'));
 		}
 	}
 
