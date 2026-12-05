@@ -92,6 +92,37 @@ test.describe('Static files', () => {
 		expect(response.headers()['content-type']).toBe('image/x-icon');
 	});
 
+	for (const [range, content_range, body] of [
+		['bytes=0-0', 'bytes 0-0/10', 'a'],
+		['bytes=-3', 'bytes 7-9/10', 'hij'],
+		['bytes=7-', 'bytes 7-9/10', 'hij'],
+		['bytes=7-99', 'bytes 7-9/10', 'hij']
+	]) {
+		test(`static response for Range: ${range}`, async ({ request }) => {
+			const response = await request.get('/range.txt?query', { headers: { range } });
+			expect(response.status()).toBe(206);
+			expect.soft(response.headers()).toMatchObject({
+				'accept-ranges': 'bytes',
+				'content-type': 'text/plain',
+				'content-range': content_range,
+				'content-length': String(body.length)
+			});
+			expect(await response.text()).toBe(body);
+		});
+	}
+
+	for (const [path, body] of [
+		['/unknown-mime.unknownext', 'unknown MIME type'],
+		['/no-extension', 'no file extension']
+	]) {
+		test(`static response omits Content-Type for ${path}`, async ({ request }) => {
+			const response = await request.get(path);
+			expect(response.status()).toBe(200);
+			expect(await response.text()).toBe(body + '\n');
+			expect(response.headers()).not.toHaveProperty('content-type');
+		});
+	}
+
 	test('does not use Vite to serve contents of static directory', async ({ request }) => {
 		const response = await request.get('/static/static.json');
 		expect(response.status()).toBe(process.env.DEV ? 403 : 404);
