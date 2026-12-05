@@ -1537,6 +1537,7 @@ declare module '@sveltejs/kit/hooks' {
 }
 
 declare module '@sveltejs/kit/node' {
+	import type { IncomingMessage, ServerResponse } from 'node:http';
 	export function getRequest({ request, response, base, bodySizeLimit }: {
 		request: import("http").IncomingMessage;
 		response?: import("http").ServerResponse;
@@ -1550,6 +1551,22 @@ declare module '@sveltejs/kit/node' {
 	 * @since 2.4.0
 	 */
 	export function createReadableStream(file: string): ReadableStream;
+	/**
+	 * Responds to a `GET` or `HEAD` request with a file, honouring `If-None-Match`, `Range` and `If-Range`.
+	 * Any other method gets a 405.
+	 *
+	 * `headers` are also sent with a 304, which makes them the place for `cache-control` and `vary`.
+	 * @since 3.6.0
+	 */
+	export function sendFile(req: IncomingMessage, res: ServerResponse, { file, size, etag, type, encoding, headers }: FileResponse): void;
+	type FileResponse = {
+		file: string;
+		size: number;
+		etag: string;
+		type?: string;
+		encoding?: string;
+		headers?: Record<string, string>;
+	};
 
 	export {};
 }
