@@ -616,7 +616,9 @@ async function prerender({
 
 			if (is_html) {
 				prerendered.pages.set(decoded, {
-					file
+					file,
+					trailingSlash:
+						route_id !== null ? metadata.routes.get(route_id)?.trailing_slash : undefined
 				});
 			} else {
 				prerendered.assets.set(decoded, {
