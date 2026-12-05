@@ -28,3 +28,8 @@ test('_headers are copied to publish directory', () => {
 	const headers = fs.readFileSync(path.join(app, 'build/_headers'), 'utf-8');
 	expect(headers).toContain('X-Custom-Header: test-value');
 });
+
+test('internal server files are not written to a reserved Frameworks API path', () => {
+	expect(fs.existsSync(path.join(app, '.netlify/v1/server'))).toBe(false);
+	expect(fs.existsSync(path.join(app, '.netlify/v1/sveltekit/server/index.js'))).toBe(true);
+});
