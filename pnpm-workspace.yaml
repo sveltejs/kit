@@ -13,6 +13,9 @@ minimumReleaseAgeExclude:
   - esm-env
   - vite-imagetools
   - imagetools-core
+  # TODO revert these once TS 7.1 stable is out for a few days
+  - typescript
+  - '@typescript/*'
 blockExoticSubdeps: true
 linkWorkspacePackages: true
 shellEmulator: true
@@ -51,10 +54,9 @@ catalog:
   '@changesets/changelog-github': 1.0.1
   '@fontsource/libre-barcode-128-text': ^5.3.0
   '@opentelemetry/api': ^1.10.0
-  '@opentelemetry/sdk-node': ^0.300.0
+  '@opentelemetry/sdk-node': ^0.301.0
   '@opentelemetry/sdk-trace': ^3.0.0
   '@playwright/test': ^1.62.1
-  '@polka/url': ^1.0.0-next.29
   '@standard-schema/spec': ^1.1.0
   '@sveltejs/eslint-config': ^10.0.4
   '@sveltejs/vite-plugin-svelte': ^7.3.0
@@ -65,17 +67,17 @@ catalog:
   prettier: ^3.9.6
   prettier-plugin-svelte: ^4.1.1
   sirv-cli: ^3.0.1
-  svelte: ^5.57.1
+  svelte: ^5.59.2
   svelte-check: ^4.7.5
   svelte-preprocess: ^6.0.5
   # This version of TypeScript is for apps using it just for type checking.
   # `kit` and `package` cannot follow the catalog version because they require it
   # for generating types and TypeScript can have breaking changes in minors
   typescript: ^6.0.3
-  '@typescript/native': npm:typescript@^7.0.2
+  '@typescript/native': npm:typescript@7.1.0-dev.20261202.1
   valibot: ^1.4.2
   vite: ^8.2.1
-  wrangler: ^4.120.1
+  wrangler: ^4.162.0
 
   # unit test deps that should be upgraded together
   '@vitest/browser-playwright': ^5.0.1
