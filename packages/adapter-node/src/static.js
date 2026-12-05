@@ -1,7 +1,6 @@
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
-import fs from 'node:fs';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
+import { sendFile } from '@sveltejs/kit/node';
 import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-server/runtime';
 
 /**
@@ -36,18 +35,6 @@ function split_url(req) {
 	}
 
 	return { pathname, search };
-}
-
-/**
- * Whether an `If-None-Match` value matches `etag`, using weak comparison
- * @param {string | undefined} header
- * @param {string} etag
- */
-function etag_matches(header, etag) {
-	if (!header) return false;
-	if (header.trim() === '*') return true;
-
-	return header.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag);
 }
 
 /**
@@ -142,6 +129,12 @@ export function serve_static(files) {
 		let size = asset.size;
 		let etag = `"${asset.etag}"`;
 
+		/** @type {Record<string, string>} */
+		const headers = {};
+
+		if (asset.br || asset.gz) headers.vary = 'Accept-Encoding';
+		if (asset.cache_control) headers['cache-control'] = asset.cache_control;
+
 		const variant = negotiateEncoding(req.headers['accept-encoding'], asset);
 		if (variant) {
 			size = /** @type {number} */ (asset[variant]);
@@ -149,65 +142,13 @@ export function serve_static(files) {
 			etag = `"${asset.etag}.${variant}"`;
 		}
 
-		/** @type {Record<string, string | number>} */
-		const headers = { etag };
-
-		if (asset.br || asset.gz) headers.vary = 'Accept-Encoding';
-		if (asset.cache_control) headers['cache-control'] = asset.cache_control;
-
-		if (etag_matches(req.headers['if-none-match'], etag)) {
-			res.writeHead(304, headers).end();
-			return;
-		}
-		headers['content-length'] = size;
-		headers['accept-ranges'] = 'bytes';
-		if (asset.type) headers['content-type'] = asset.type;
-		if (variant) headers['content-encoding'] = variant === 'gz' ? 'gzip' : 'br';
-
-		/** @type {{ start?: number, end?: number }} */
-		const range = {};
-		let status = 200;
-
-		// a stale `If-Range` validator means the client's partial copy is of an older
-		// representation, so it gets the whole current one
-		const if_range = req.headers['if-range'];
-		if (req.method === 'GET' && req.headers.range && (!if_range || if_range === etag)) {
-			const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
-
-			if (match && (match[1] || match[2])) {
-				let start = match[1] ? parseInt(match[1], 10) : NaN;
-				let end = match[2] ? parseInt(match[2], 10) : size - 1;
-
-				if (isNaN(start)) {
-					// suffix range: the last `match[2]` bytes
-					start = Math.max(size - end, 0);
-					end = size - 1;
-				} else {
-					end = Math.min(end, size - 1);
-				}
-
-				if (start >= size || start > end) {
-					res.writeHead(416, { 'content-range': `bytes */${size}` }).end();
-					return;
-				}
-
-				status = 206;
-				headers['content-range'] = `bytes ${start}-${end}/${size}`;
-				headers['content-length'] = end - start + 1;
-				range.start = start;
-				range.end = end;
-			}
-		}
-
-		res.writeHead(status, headers);
-
-		if (req.method === 'HEAD') {
-			res.end();
-			return;
-		}
-
-		// the headers are already sent, so a failed read can only drop the connection.
-		// `pipeline` also closes the file when the client goes away mid-transfer
-		pipeline(fs.createReadStream(file, range), res, () => {});
+		sendFile(req, res, {
+			file,
+			size,
+			etag,
+			type: asset.type,
+			encoding: variant && (variant === 'gz' ? 'gzip' : 'br'),
+			headers
+		});
 	};
 }
