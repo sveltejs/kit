@@ -7,7 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createReadableStream, getRequest, setResponse } from '@sveltejs/kit/node';
 import { createServer, loadEnv } from 'vite';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { hash_bytes } from '../../../../../src/runtime/server/page/hash_bytes.js';
 import * as records from '../../../../records.js';
 
@@ -128,6 +128,53 @@ async function start_server(handler) {
 
 afterEach(async () => {
 	await Promise.all(servers.splice(0).map((server) => new Promise((r) => server.close(r))));
+});
+
+describe('SSR fetch diagnostics', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	test.each(['global', 'event', 'relative'])(
+		'does not emit render diagnostics for concurrent %s fetch in server load',
+		async (fetch_type) => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const id = randomBytes(8).toString('hex');
+			const route = '/load/fetch-concurrent';
+			const [data, page] = await Promise.all([
+				get(`${route}/__data.json?mode=load&id=${id}&${fetch_type}`),
+				get(`${route}?mode=render&id=${id}`)
+			]);
+
+			expect(data.status).toBe(200);
+			const text = await data.text();
+			expect(text).toContain(
+				fetch_type === 'relative' ? (dev ? 'fetch_relative_url' : 'Failed to parse URL') : 'loaded'
+			);
+			expect(text).not.toContain('ssr_fetch_relative_url');
+			expect(page.status).toBe(200);
+			expect(await page.text()).toContain('<p>rendered</p>');
+			expect(warn.mock.calls.flat().join('')).not.toContain('ssr_fetch_eager');
+		}
+	);
+
+	test('warns once per render for eager fetches', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		for (let i = 0; i < 2; i += 1) {
+			const response = await get('/load/fetch-concurrent?mode=eager');
+			expect(response.status).toBe(200);
+			await response.text();
+		}
+		expect(
+			warn.mock.calls.filter((args) => args.join('').includes('ssr_fetch_eager'))
+		).toHaveLength(dev ? 2 : 0);
+	});
+
+	test.skipIf(!dev)('rejects relative URLs fetched eagerly during render', async () => {
+		const response = await get('/load/fetch-concurrent?mode=relative');
+		expect(response.status).toBe(500);
+		expect(await response.text()).toContain('ssr_fetch_relative_url');
+	});
 });
 
 describe('Caching', () => {
