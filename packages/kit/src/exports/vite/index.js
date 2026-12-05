@@ -282,6 +282,21 @@ function kit({ svelte_config }) {
 					}
 				}
 			}
+		},
+		configureServer: {
+			// another plugin's `configureServer` can start a dependency scan that reads the generated files
+			order: 'pre',
+			handler() {
+				write_tsconfig(kit, root);
+
+				try {
+					manifest_data = create_manifest_data(kit, root);
+					sync.create(kit, root, manifest_data, false);
+				} catch {
+					// `dev` retries and reports the error
+					manifest_data = undefined;
+				}
+			}
 		}
 	};
 
@@ -325,20 +340,6 @@ function kit({ svelte_config }) {
 				kit = process_config(svelte_config, root);
 				out_dir = posixify(kit.outDir);
 				out = `${out_dir}/output`;
-
-				if (!is_build && !config_env.isPreview) {
-					// Other plugins can start a dependency scan before `configureServer` runs,
-					// so the generated files have to exist by now
-					write_tsconfig(kit, root);
-
-					try {
-						manifest_data = create_manifest_data(kit, root);
-						sync.create(kit, root, manifest_data, false);
-					} catch {
-						// `dev` retries and reports the error
-						manifest_data = undefined;
-					}
-				}
 
 				global_name = get_global_name(kit.version.name, !is_build);
 				kit_global = `globalThis.${global_name}`;

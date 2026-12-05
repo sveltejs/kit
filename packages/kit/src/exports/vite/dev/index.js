@@ -40,7 +40,7 @@ import create_manifest_data from '../../../core/sync/create_manifest_data/index.
  * @param {ValidatedConfig} svelte_config
  * @param {() => Map<string, RemoteChunk>} get_remotes
  * @param {string} root The project root directory
- * @param {ManifestData | undefined} manifest_data The manifest the `config` hook synced, if it could
+ * @param {ManifestData | undefined} manifest_data The manifest synced before other plugins configured the server, if it could be
  * @param {(manifest_data: ManifestData) => void} set_manifest_data
  * @return {Promise<Promise<() => void>>}
  */
