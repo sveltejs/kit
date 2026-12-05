@@ -3230,6 +3230,19 @@ function _start_router() {
 
 			update_url(url);
 
+			// Firefox does not fire a `hashchange` event when the hash goes from absent to empty,
+			// so record the entry as soon as the browser moves to it
+			// see https://github.com/sveltejs/kit/issues/17825
+			if (hash === '' && current_hash === undefined && 'navigation' in window) {
+				/** @type {EventTarget} */ (window.navigation).addEventListener(
+					'currententrychange',
+					() => {
+						if (!event.defaultPrevented && location.href === url.href) finish_hash_navigation();
+					},
+					{ once: true }
+				);
+			}
+
 			if (!options.replace_state) return;
 
 			// hashchange event shouldn't occur if the router is replacing state.
@@ -3421,7 +3434,7 @@ function _start_router() {
 		}
 	});
 
-	addEventListener('hashchange', () => {
+	function finish_hash_navigation() {
 		// if the hashchange happened as a result of clicking on a link,
 		// we need to update history, otherwise we have to leave it alone
 		if (hash_navigating) {
@@ -3442,7 +3455,9 @@ function _start_router() {
 			);
 			set_history_options(current_history_index, history_metadata);
 		}
-	});
+	}
+
+	addEventListener('hashchange', finish_hash_navigation);
 
 	// fix link[rel=icon], because browsers will occasionally try to load relative
 	// URLs after a pushState/replaceState, resulting in a 404 — see
