@@ -14,10 +14,16 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 
 /**
  * @typedef {(request: Request) => Response} Serve
- * @typedef {{ hash: string, mtime: number, br?: boolean, gz?: boolean, memory?: boolean }} AssetMeta
+ * @typedef {{ hash: string, size: number, mtime: number, br?: boolean, gz?: boolean }} AssetMeta
  */
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
+
+// on Linux, Bun sends a file of 1 MiB or more with sendfile, which costs less than answering from memory
+const MAX_FILE_SIZE = 1024 * 1024;
+
+// how much more the server reads into memory. An executable already holds its embedded files there
+let memory = embed ? 0 : 64 * 1024 * 1024;
 
 /**
  * Embedded assets are imported by identity path; on-disk assets live under the
@@ -70,7 +76,7 @@ function is_fresh(request, etag, mtime) {
 /**
  * Serves one file with its build-time validator and precompressed variants. Everything
  * that does not depend on the request is created once, here, including the `Headers`
- * (Bun copies them into each response) and the contents of a file the build marked for memory.
+ * (Bun copies them into each response).
  * @param {string} file
  * @param {AssetMeta} meta
  * @param {boolean} [immutable]
@@ -79,6 +85,7 @@ function is_fresh(request, etag, mtime) {
 function file_entry(file, meta, immutable = false) {
 	const source = Bun.file(file);
 	const compressed = Boolean(meta.br || meta.gz);
+	const held = meta.size < MAX_FILE_SIZE && memory > 0;
 
 	/** @type {Record<string, string>} */
 	const base_headers = {
@@ -94,11 +101,13 @@ function file_entry(file, meta, immutable = false) {
 		const headers = { ...base_headers, etag };
 
 		const path = encoding ? `${file}.${encoding}` : file;
+		const body = held ? new Blob([fs.readFileSync(path)]) : encoding ? Bun.file(path) : source;
+		if (held) memory -= body.size;
 
 		return {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
-			body: meta.memory ? new Blob([fs.readFileSync(path)]) : encoding ? Bun.file(path) : source,
+			body,
 			ok: {
 				headers: new Headers(
 					encoding ? { ...headers, 'content-encoding': CONTENT_ENCODING[encoding] } : headers
@@ -125,16 +134,15 @@ function file_entry(file, meta, immutable = false) {
 		if (is_fresh(request, etag, meta.mtime)) return new Response(null, not_modified);
 
 		// Bun takes a range out of a file, not out of memory
-		const ranged = meta.memory && !encoding && request.headers.get('range') !== null;
+		const ranged = held && !encoding && request.headers.get('range') !== null;
 		return new Response(ranged ? source : body, ok);
 	};
 
 	// Given the validators as headers, a Bun file route answers conditional requests, HEAD and
 	// Range without calling into JavaScript. It opens the file before checking them though, which
 	// makes its 304 slower than `serve`'s, so only files that are never revalidated use it.
-	// A route that answers from memory ignores Range, so those files keep `serve`
-	const native =
-		immutable && !compressed && !meta.memory ? new Response(source, identity.ok) : undefined;
+	// A route that answers from memory ignores Range, so a held file keeps `serve`
+	const native = immutable && !compressed && !held ? new Response(source, identity.ok) : undefined;
 
 	return { serve, native };
 }

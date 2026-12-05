@@ -4,7 +4,9 @@ import path from 'node:path';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { mock_handoff } from './mocks.js';
 
-const meta = { hash: 'abc', mtime: 0 };
+const MiB = 1024 * 1024;
+// a file of 1 MiB or more is served from disk, and these do not exist
+const meta = { hash: 'abc', size: MiB, mtime: 0 };
 const dir = '/build';
 let instance = 0;
 
@@ -143,38 +145,45 @@ test('Bun serves immutable files without JavaScript unless they are precompresse
 	expect(lookup('/data.json')?.headers.has('cache-control')).toBe(false);
 });
 
-test('files the build marked are answered from memory, except for ranges', async () => {
+test('files smaller than 1 MiB are answered from memory until 64 MiB are held', async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-bun-'));
-	const file = (name: string) => path.join(tmp, 'client', name);
-	fs.mkdirSync(path.dirname(file('_app/immutable/chunk.js')), { recursive: true });
-	for (const name of ['data.json', 'data.json.br', '_app/immutable/chunk.js']) {
-		fs.writeFileSync(file(name), `${name} at startup`);
-	}
+	const write = (name: string, contents: string | Buffer) =>
+		fs.writeFileSync(path.join(tmp, 'client', name), contents);
+	fs.mkdirSync(path.join(tmp, 'client'));
+	for (const name of ['small.txt', 'small.txt.br']) write(name, `${name} at startup`);
+	write('filler', Buffer.alloc(MiB - 1));
 
 	try {
-		const memory = { ...meta, memory: true };
-		const { module, get: lookup } = await load({
+		const small = { ...meta, size: 20 };
+		const { module, get } = await load({
 			dir: tmp,
 			assets: [
-				['client_asset', 'data.json', 'data.json', { ...memory, br: true }],
-				['client_asset', '_app/immutable/chunk.js', '_app/immutable/chunk.js', memory]
+				['client_asset', 'small.txt', 'small.txt', { ...small, br: true }],
+				['client_asset', '_app/immutable/small.txt', 'small.txt', small],
+				...Array.from({ length: 65 }, (_, i) => [
+					'client_asset',
+					`filler/${i}`,
+					'filler',
+					{ ...meta, size: MiB - 1 }
+				]),
+				['client_asset', 'late.txt', 'small.txt', small]
 			]
 		});
+		for (const name of ['small.txt', 'small.txt.br']) write(name, `${name} now`);
 
-		for (const name of ['data.json', 'data.json.br']) fs.writeFileSync(file(name), `${name} now`);
-
-		expect(await lookup('/data.json')?.text()).toBe('data.json at startup');
-		expect(await lookup('/data.json', { headers: { 'accept-encoding': 'br' } })?.text()).toBe(
-			'data.json.br at startup'
+		expect(await get('/small.txt')?.text()).toBe('small.txt at startup');
+		expect(await get('/small.txt', { headers: { 'accept-encoding': 'br' } })?.text()).toBe(
+			'small.txt.br at startup'
 		);
-		// Bun takes a range out of a file
+		// Bun takes a range out of a file, and a Bun route that answers from memory ignores ranges
 		const ranged = { 'accept-encoding': 'br', range: 'bytes=0-3' };
-		expect(await lookup('/data.json', { headers: ranged })?.text()).toBe('data.json now');
-
-		// a Bun route that answers from memory ignores Range, so no file in memory is given to one
-		expect((module.routes['/_app/immutable/chunk.js'] as { GET: unknown }).GET).toBeInstanceOf(
+		expect(await get('/small.txt', { headers: ranged })?.text()).toBe('small.txt now');
+		expect((module.routes['/_app/immutable/small.txt'] as { GET: unknown }).GET).toBeInstanceOf(
 			Function
 		);
+
+		// the fillers before it took the rest of the 64 MiB
+		expect(await get('/late.txt')?.text()).toBe('small.txt now');
 	} finally {
 		fs.rmSync(tmp, { recursive: true });
 	}
@@ -253,7 +262,8 @@ test('embedded builds use the imported asset instead of a filesystem path', asyn
 	const { module, file } = await load({
 		embed: true,
 		assets: [
-			['client_asset', 'asset.txt', '/embedded/client.txt', meta],
+			// an executable already holds its files in memory, so even a small one is not read again
+			['client_asset', 'asset.txt', '/embedded/client.txt', { ...meta, size: 1 }],
 			['prerendered_asset', 'other.txt', '/embedded/prerendered.txt', meta]
 		],
 		server_assets: [['asset.txt', '/embedded/server.txt']]

@@ -3,41 +3,37 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bundleRuntime, isHidden } from '@sveltejs/adapter-server';
 
-// on Linux, Bun sends a file of 1 MiB or more with sendfile, which costs less than answering from memory
-const MAX_FILE_SIZE = 1024 * 1024;
-// the most the server holds in memory, across every file and precompressed variant
-const MAX_MEMORY = 64 * 1024 * 1024;
-
 /**
- * The build-time validators for conditional requests and the precompressed variants of a file,
- * with the bytes the server would hold if it answered for the file from memory
+ * The build-time validator for conditional requests: Bun only generates ETags for
+ * in-memory static routes, not file-backed responses, so the adapter ships its own.
+ * The file is hashed a buffer at a time, each chunk seeded with the hash of those before it
  * @param {string} file
+ * @param {Buffer} buffer
  * @param {boolean} precompress
  */
-function asset_meta(file, precompress) {
-	const source = Bun.file(file);
-	const small = source.size < MAX_FILE_SIZE;
+function asset_meta(file, buffer, precompress) {
+	const fd = fs.openSync(file, 'r');
+	let hash = 0n;
+	let size = 0;
 
-	/** @type {{ hash: string, mtime: number, br?: boolean, gz?: boolean, memory?: boolean }} */
-	const meta = {
-		// `Bun.hash` takes one buffer, so a file too large to be read whole is mapped
-		hash: Bun.hash.xxHash64(small ? fs.readFileSync(file) : Bun.mmap(file)).toString(16),
-		mtime: source.lastModified
-	};
-
-	let bytes = small ? source.size : Infinity;
-
-	if (precompress) {
-		for (const encoding of /** @type {const} */ (['br', 'gz'])) {
-			const variant = fs.statSync(`${file}.${encoding}`, { throwIfNoEntry: false });
-			if (!variant) continue;
-
-			meta[encoding] = true;
-			bytes += variant.size;
+	try {
+		let read;
+		while ((read = fs.readSync(fd, buffer)) > 0) {
+			hash = Bun.hash.xxHash64(buffer.subarray(0, read), hash);
+			size += read;
 		}
+	} finally {
+		fs.closeSync(fd);
 	}
 
-	return { meta, bytes };
+	/** @type {{ hash: string, size: number, mtime: number, br?: boolean, gz?: boolean }} */
+	const meta = { hash: hash.toString(16), size, mtime: Bun.file(file).lastModified };
+	if (precompress) {
+		if (fs.existsSync(`${file}.br`)) meta.br = true;
+		if (fs.existsSync(`${file}.gz`)) meta.gz = true;
+	}
+
+	return meta;
 }
 
 /** @type {import('./index.js').default} */
@@ -186,6 +182,7 @@ async function create_assets({ builder, out, embed, precompress }) {
 
 	/** @type {Map<string, string>} */
 	const embedded = new Map();
+	const buffer = Buffer.allocUnsafe(64 * 1024);
 
 	/**
 	 * @param {string} kind
@@ -196,10 +193,7 @@ async function create_assets({ builder, out, embed, precompress }) {
 	const entry = (kind, url, dir, filename = url) => {
 		const file = `${dest}/${dir}/${filename}`;
 		if (embed) embedded.set(file, `asset_${embedded.size}`);
-		return {
-			tuple: `${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${embedded.get(file) ?? JSON.stringify(filename)}`,
-			...asset_meta(file, precompress)
-		};
+		return `[${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${embedded.get(file) ?? JSON.stringify(filename)}, ${JSON.stringify(asset_meta(file, buffer, precompress))}]`;
 	};
 
 	const pages = [...builder.prerendered.pages];
@@ -212,16 +206,6 @@ async function create_assets({ builder, out, embed, precompress }) {
 			.filter((file) => !page_files.has(file))
 			.map((file) => entry('prerendered_asset', file, 'prerendered'))
 	];
-
-	// An executable already holds its embedded files in memory. Otherwise the server answers
-	// from memory for the files that fit, smallest first so that most do
-	if (!embed) {
-		let memory = MAX_MEMORY;
-		for (const asset of [...assets].sort((a, b) => a.bytes - b.bytes)) {
-			if ((memory -= asset.bytes) < 0) break;
-			asset.meta.memory = true;
-		}
-	}
 
 	const server_assets = builder
 		.findServerAssets(builder.routes.filter((route) => route.prerender !== true))
@@ -241,7 +225,7 @@ async function create_assets({ builder, out, embed, precompress }) {
 			([file, asset]) =>
 				`import ${asset} from ${JSON.stringify(path.resolve(file))} with { type: 'file' };`
 		),
-		`export const assets = [\n${assets.map(({ tuple, meta }) => `[${tuple}, ${JSON.stringify(meta)}]`).join(',\n')}\n];`,
+		`export const assets = [\n${assets.join(',\n')}\n];`,
 		`export const redirects = ${JSON.stringify(redirects)};`,
 		`export const server_assets = [\n${server_assets.join(',\n')}\n];`
 	];
