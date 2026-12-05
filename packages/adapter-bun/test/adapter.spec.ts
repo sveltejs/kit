@@ -9,11 +9,15 @@ const handoff_file = `${process.cwd()}/.svelte-kit/output/adapter-bun.js`;
 const entrypoint = `${server_dir}/adapter-index.js`;
 const handoff = '#@sveltejs/adapter-bun';
 
+const MiB = 1024 * 1024;
+
 let bun_build: Mock<(options: any) => Promise<any>>;
+/** sizes of the files the build asks about, by the end of their path; any other file is 1 byte */
+let sizes: Record<string, number>;
 let read_file: Mock<typeof fs.readFileSync>;
 let write_file: Mock<typeof fs.writeFileSync>;
 
-// the real Bun.build would bundle and the real hashers would read assets off
+// the real Bun.build would bundle and the real hash would read assets off
 // disk, so the build APIs stay test doubles even under Bun
 beforeEach(() => {
 	bun_build = spyOn(Bun, 'build').mockImplementation((async (_options: any): Promise<any> => ({
@@ -21,20 +25,18 @@ beforeEach(() => {
 		logs: [],
 		outputs: []
 	})) as any) as any;
-	spyOn(Bun, 'file').mockImplementation(((_path: string) => ({
-		stream: () => new Blob([]).stream(),
+	sizes = {};
+	const size = (path: string) =>
+		Object.entries(sizes).find(([file]) => path.endsWith(file))?.[1] ?? 1;
+	spyOn(Bun, 'file').mockImplementation(((path: string) => ({
+		size: size(path),
 		lastModified: 0
 	})) as never);
-	spyOn(Bun, 'CryptoHasher').mockImplementation(function () {
-		return {
-			update() {},
-			digest() {
-				return 'abc';
-			}
-		};
-	} as never);
+	spyOn(Bun, 'mmap').mockImplementation((() => 'mapped') as never);
+	spyOn(Bun.hash, 'xxHash64').mockImplementation(((input: unknown) =>
+		input === 'mapped' ? 0xdefn : 0xabcn) as never);
 
-	spyOn(fs, 'existsSync').mockReturnValue(true);
+	spyOn(fs, 'statSync').mockImplementation(((path: string) => ({ size: size(path) })) as never);
 	spyOn(fs, 'rmSync').mockImplementation(() => {});
 	read_file = spyOn(fs, 'readFileSync').mockImplementation((() => undefined) as any) as any;
 	write_file = spyOn(fs, 'writeFileSync').mockImplementation(() => {});
@@ -285,21 +287,21 @@ describe('generated routes', () => {
 		expect(builder.findServerAssets).toHaveBeenCalledWith([dynamic]);
 		const source = handoff_source();
 		expect(source).toContain(
-			'["client_asset", "data.json", "data.json", {"hash":"abc","mtime":0}]'
+			'["client_asset", "data.json", "data.json", {"hash":"abc","mtime":0,"memory":true}]'
 		);
 		expect(source).toContain(
-			'["client_asset", "_app/immutable/read.txt", "_app/immutable/read.txt", {"hash":"abc","mtime":0}]'
+			'["client_asset", "_app/immutable/read.txt", "_app/immutable/read.txt", {"hash":"abc","mtime":0,"memory":true}]'
 		);
 		// like sirv, dotfiles are not served, apart from .well-known
 		expect(source).not.toContain('.env');
 		expect(source).toContain(
-			'["client_asset", ".well-known/security.txt", ".well-known/security.txt", {"hash":"abc","mtime":0}]'
+			'["client_asset", ".well-known/security.txt", ".well-known/security.txt", {"hash":"abc","mtime":0,"memory":true}]'
 		);
 		expect(source).toContain(
-			'["prerendered_page", "/page/", "page/index.html", {"hash":"abc","mtime":0}]'
+			'["prerendered_page", "/page/", "page/index.html", {"hash":"abc","mtime":0,"memory":true}]'
 		);
 		expect(source).toContain(
-			'["prerendered_asset", "icon.png", "icon.png", {"hash":"abc","mtime":0}]'
+			'["prerendered_asset", "icon.png", "icon.png", {"hash":"abc","mtime":0,"memory":true}]'
 		);
 		expect(source).toContain('export const redirects = [["/old",301,"/new"]];');
 		expect(source).toContain('export const server_assets = [\n["_app/immutable/read.txt"]\n];');
@@ -359,8 +361,42 @@ describe('generated routes', () => {
 		expect(builder.compress).toHaveBeenCalledWith('build/client');
 		expect(builder.compress).toHaveBeenCalledWith('build/prerendered');
 		expect(handoff_source()).toContain(
-			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true}]'
+			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true,"memory":true}]'
 		);
+	});
+
+	test('marks the files the server answers from memory, smallest first', async () => {
+		sizes = {
+			'empty.txt': 0,
+			'a.js': MiB - 1,
+			'a.js.br': 40 * MiB,
+			'a.js.gz': 30 * MiB,
+			'b.js': MiB - 1,
+			'b.js.br': 3 * MiB,
+			'b.js.gz': 0,
+			'c.js': MiB - 1,
+			'c.js.br': 0,
+			'c.js.gz': 0,
+			'video.mp4': MiB
+		};
+		const builder = create_builder({
+			client_files: ['a.js', 'b.js', 'c.js', 'empty.txt', 'video.mp4']
+		});
+
+		await adapter({ precompress: true }).adapt(builder);
+
+		const meta = Object.fromEntries(
+			[...handoff_source().matchAll(/"client_asset", "(.+?)", ".+?", ({.+?})\]/g)].map(
+				([, file, meta]) => [file, JSON.parse(meta)]
+			)
+		);
+		// the variants count: `a.js` would take the total past 64 MiB
+		expect(meta['a.js'].memory).toBeUndefined();
+		expect(meta['b.js'].memory).toBe(true);
+		expect(meta['c.js'].memory).toBe(true);
+		expect(meta['empty.txt'].memory).toBe(true);
+		// a file of 1 MiB or more stays on disk, and is hashed without being read whole
+		expect(meta['video.mp4']).toEqual({ hash: 'def', mtime: 0, br: true, gz: true });
 	});
 
 	test('warns when precompress is combined with compile', async () => {

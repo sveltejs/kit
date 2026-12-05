@@ -3,55 +3,41 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bundleRuntime, isHidden } from '@sveltejs/adapter-server';
 
-// bounds open file handles while every asset hashes concurrently
-const MAX_OPEN_FILES = 64;
-let open_files = 0;
-/** @type {Array<() => void>} */
-const file_waiters = [];
+// on Linux, Bun sends a file of 1 MiB or more with sendfile, which costs less than answering from memory
+const MAX_FILE_SIZE = 1024 * 1024;
+// the most the server holds in memory, across every file and precompressed variant
+const MAX_MEMORY = 64 * 1024 * 1024;
 
 /**
- * Streams the file through the hasher so build memory stays bounded by chunk
- * size instead of total asset size.
+ * The build-time validators for conditional requests and the precompressed variants of a file,
+ * with the bytes the server would hold if it answered for the file from memory
  * @param {string} file
- * @returns {Promise<string>}
+ * @param {boolean} precompress
  */
-async function hash_file(file) {
-	if (open_files === MAX_OPEN_FILES) {
-		await new Promise((resolve) => {
-			file_waiters.push(() => resolve(undefined));
-		});
-	}
-	open_files++;
-	try {
-		const hasher = new Bun.CryptoHasher('blake2b256');
-		for await (const chunk of Bun.file(file).stream()) {
-			hasher.update(chunk);
-		}
-		return hasher.digest('hex').slice(0, 16);
-	} finally {
-		open_files--;
-		file_waiters.shift()?.();
-	}
-}
+function asset_meta(file, precompress) {
+	const source = Bun.file(file);
+	const small = source.size < MAX_FILE_SIZE;
 
-/**
- * The build-time validator for conditional requests: Bun only generates ETags for
- * in-memory static routes, not file-backed responses, so the adapter ships its own.
- * @param {string} file
- * @param {boolean} [precompress]
- * @returns {Promise<{ hash: string, mtime: number, br?: boolean, gz?: boolean }>}
- */
-async function asset_meta(file, precompress = false) {
-	const hash = await hash_file(file);
+	/** @type {{ hash: string, mtime: number, br?: boolean, gz?: boolean, memory?: boolean }} */
+	const meta = {
+		// `Bun.hash` takes one buffer, so a file too large to be read whole is mapped
+		hash: Bun.hash.xxHash64(small ? fs.readFileSync(file) : Bun.mmap(file)).toString(16),
+		mtime: source.lastModified
+	};
 
-	/** @type {{ hash: string, mtime: number, br?: boolean, gz?: boolean }} */
-	const meta = { hash, mtime: Bun.file(file).lastModified };
+	let bytes = small ? source.size : Infinity;
+
 	if (precompress) {
-		if (fs.existsSync(`${file}.br`)) meta.br = true;
-		if (fs.existsSync(`${file}.gz`)) meta.gz = true;
+		for (const encoding of /** @type {const} */ (['br', 'gz'])) {
+			const variant = fs.statSync(`${file}.${encoding}`, { throwIfNoEntry: false });
+			if (!variant) continue;
+
+			meta[encoding] = true;
+			bytes += variant.size;
+		}
 	}
 
-	return meta;
+	return { meta, bytes };
 }
 
 /** @type {import('./index.js').default} */
@@ -207,22 +193,35 @@ async function create_assets({ builder, out, embed, precompress }) {
 	 * @param {string} dir
 	 * @param {string} [filename]
 	 */
-	const entry = async (kind, url, dir, filename = url) => {
+	const entry = (kind, url, dir, filename = url) => {
 		const file = `${dest}/${dir}/${filename}`;
 		if (embed) embedded.set(file, `asset_${embedded.size}`);
-		return `[${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${embedded.get(file) ?? JSON.stringify(filename)}, ${JSON.stringify(await asset_meta(file, precompress))}]`;
+		return {
+			tuple: `${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${embedded.get(file) ?? JSON.stringify(filename)}`,
+			...asset_meta(file, precompress)
+		};
 	};
 
 	const pages = [...builder.prerendered.pages];
 	const page_files = new Set(pages.map(([_, { file }]) => file));
 
-	const assets = await Promise.all([
+	const assets = [
 		...client_files.map((file) => entry('client_asset', file, 'client')),
 		...pages.map(([path, { file }]) => entry('prerendered_page', path, 'prerendered', file)),
 		...prerendered_files
 			.filter((file) => !page_files.has(file))
 			.map((file) => entry('prerendered_asset', file, 'prerendered'))
-	]);
+	];
+
+	// An executable already holds its embedded files in memory. Otherwise the server answers
+	// from memory for the files that fit, smallest first so that most do
+	if (!embed) {
+		let memory = MAX_MEMORY;
+		for (const asset of [...assets].sort((a, b) => a.bytes - b.bytes)) {
+			if ((memory -= asset.bytes) < 0) break;
+			asset.meta.memory = true;
+		}
+	}
 
 	const server_assets = builder
 		.findServerAssets(builder.routes.filter((route) => route.prerender !== true))
@@ -242,7 +241,7 @@ async function create_assets({ builder, out, embed, precompress }) {
 			([file, asset]) =>
 				`import ${asset} from ${JSON.stringify(path.resolve(file))} with { type: 'file' };`
 		),
-		`export const assets = [\n${assets.join(',\n')}\n];`,
+		`export const assets = [\n${assets.map(({ tuple, meta }) => `[${tuple}, ${JSON.stringify(meta)}]`).join(',\n')}\n];`,
 		`export const redirects = ${JSON.stringify(redirects)};`,
 		`export const server_assets = [\n${server_assets.join(',\n')}\n];`
 	];

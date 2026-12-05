@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { mock_handoff } from './mocks.js';
 
@@ -138,6 +141,43 @@ test('Bun serves immutable files without JavaScript unless they are precompresse
 		expect(lookup(path)?.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
 	}
 	expect(lookup('/data.json')?.headers.has('cache-control')).toBe(false);
+});
+
+test('files the build marked are answered from memory, except for ranges', async () => {
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-bun-'));
+	const file = (name: string) => path.join(tmp, 'client', name);
+	fs.mkdirSync(path.dirname(file('_app/immutable/chunk.js')), { recursive: true });
+	for (const name of ['data.json', 'data.json.br', '_app/immutable/chunk.js']) {
+		fs.writeFileSync(file(name), `${name} at startup`);
+	}
+
+	try {
+		const memory = { ...meta, memory: true };
+		const { module, get: lookup } = await load({
+			dir: tmp,
+			assets: [
+				['client_asset', 'data.json', 'data.json', { ...memory, br: true }],
+				['client_asset', '_app/immutable/chunk.js', '_app/immutable/chunk.js', memory]
+			]
+		});
+
+		for (const name of ['data.json', 'data.json.br']) fs.writeFileSync(file(name), `${name} now`);
+
+		expect(await lookup('/data.json')?.text()).toBe('data.json at startup');
+		expect(await lookup('/data.json', { headers: { 'accept-encoding': 'br' } })?.text()).toBe(
+			'data.json.br at startup'
+		);
+		// Bun takes a range out of a file
+		const ranged = { 'accept-encoding': 'br', range: 'bytes=0-3' };
+		expect(await lookup('/data.json', { headers: ranged })?.text()).toBe('data.json now');
+
+		// a Bun route that answers from memory ignores Range, so no file in memory is given to one
+		expect((module.routes['/_app/immutable/chunk.js'] as { GET: unknown }).GET).toBeInstanceOf(
+			Function
+		);
+	} finally {
+		fs.rmSync(tmp, { recursive: true });
+	}
 });
 
 const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
