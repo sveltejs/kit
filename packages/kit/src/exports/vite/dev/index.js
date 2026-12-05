@@ -7,9 +7,9 @@ import path from 'node:path';
 import { URL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { styleText } from 'node:util';
-import sirv from 'sirv';
 import { generate_manifest, loud_ssr_load_module } from './generate_manifest.js';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
+import { send_file } from '../../../exports/node/send_file.js';
 import { coalesce_to_error, set_error_stack } from '../../../utils/error.js';
 import { resolve_entry } from '../../../utils/filesystem.js';
 import { load_and_validate_params } from '../../../core/params.js';
@@ -19,9 +19,9 @@ import { load_error_page } from '../../../core/config/index.js';
 import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
 import { get_runtime_base } from '../../../core/utils.js';
-import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
 import {
 	adds_vite_devtools_dock,
+	file_response,
 	is_chrome_devtools_request,
 	is_remote_module,
 	not_found
@@ -270,12 +270,6 @@ export async function dev(
 	});
 
 	const assets = svelte_config.paths.assets ? SVELTE_KIT_ASSETS : svelte_config.paths.base;
-	const asset_server = sirv(svelte_config.files.assets, {
-		dev: true,
-		etag: true,
-		maxAge: 0,
-		extensions: []
-	});
 
 	vite_dev_server.middlewares.use((req, res, next) => {
 		const base = `${vite_dev_server.config.server.https ? 'https' : 'http'}://${
@@ -291,15 +285,16 @@ export async function dev(
 		}
 
 		if (decoded.startsWith(assets)) {
-			const pathname = decoded.slice(assets.length);
-			const file = svelte_config.files.assets + pathname;
+			const file = path.join(svelte_config.files.assets, decoded.slice(assets.length));
+			const stats = fs.statSync(file, { throwIfNoEntry: false });
 
-			if (fs.existsSync(file) && !fs.statSync(file).isDirectory()) {
-				if (has_correct_case(file, svelte_config.files.assets)) {
-					req.url = encodeURI(pathname); // don't need query/hash
-					asset_server(req, res);
-					return;
-				}
+			// `has_correct_case` also rejects a path that decoding has taken outside the directory
+			if (stats?.isFile() && has_correct_case(file, svelte_config.files.assets)) {
+				send_file(req, res, {
+					...file_response(file, stats),
+					headers: { 'cache-control': 'no-cache' }
+				});
+				return;
 			}
 		}
 
