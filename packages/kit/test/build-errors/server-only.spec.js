@@ -53,3 +53,9 @@ test('#lib/*.server.* is not importable from the client with a query containing 
 		contains: ['#lib/test.server.js']
 	});
 });
+
+test('#lib/**/server/* is not importable from a web worker', { timeout }, () => {
+	expect(build('server-only-worker', env)).toContainKitDiagnostic('server_only_import', {
+		contains: ['#lib/server/secret.js', ' #lib/worker.js imports\n  #lib/server/secret.js']
+	});
+});
