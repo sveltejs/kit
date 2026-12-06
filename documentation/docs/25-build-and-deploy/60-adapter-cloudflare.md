@@ -59,6 +59,15 @@ Whether to build a Worker. It defaults to `true`. Set this to `false` if you onl
 
 You can use the Wrangler CLI to deploy your application by running `npx wrangler deploy` or use the [Cloudflare Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/) to enable automatic builds and deployments on push.
 
+## Environment variables
+
+[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#environment-variables) keeps build-time and runtime environment variables separate. In your Worker's settings in the Cloudflare dashboard:
+
+- Set [static variables](environment-variables#Static-variables) under **Build** > **Build variables and secrets**. SvelteKit inlines their values at build time, so keep runtime secrets dynamic to avoid putting them in the bundle.
+- Set dynamic variables under **Variables and Secrets** for the deployed Worker. These values are not available to the build. If a variable is needed in both environments, configure it in both places.
+
+SvelteKit [validates environment variables](environment-variables#Validation) at build time, including dynamic variables. For a variable that is only needed at runtime, use [`building`]($app-env#building) to make its schema accept a missing value during the build while still requiring it at runtime.
+
 ## Runtime APIs
 
 The [`env`](https://developers.cloudflare.com/workers/runtime-apis/fetch-event#parameters) object contains your project's [bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/), which consist of KV/DO namespaces, etc. It is available on the [`cloudflare:workers`](https://developers.cloudflare.com/workers/runtime-apis/bindings/#importing-env-as-a-global) module.
