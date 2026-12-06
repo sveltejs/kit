@@ -1,6 +1,5 @@
 /** @import { WorkerConfig } from '@cloudflare/vite-plugin' */
 import process from 'node:process';
-import { unstable_getVarsForDev } from 'wrangler';
 
 /**
  * @param {WorkerConfig} wrangler_config
@@ -159,7 +158,9 @@ const wrangler_config_vars = new Map();
  * without overwriting variables set elsewhere and removing the ones we set previously
  * @param {WorkerConfig} wrangler_config
  */
-export function sync_process_env(wrangler_config) {
+export async function sync_process_env(wrangler_config) {
+	const { unstable_getVarsForDev } = await import('wrangler');
+
 	for (const [key, value] of wrangler_config_vars) {
 		if (process.env[key] === value) delete process.env[key];
 	}

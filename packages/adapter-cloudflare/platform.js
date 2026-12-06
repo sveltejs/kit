@@ -2,7 +2,6 @@
 /** @import { GetPlatformProxyOptions } from 'wrangler' */
 import path from 'node:path';
 import { exactRegex } from '@rolldown/pluginutils';
-import { getPlatformProxy } from 'wrangler';
 
 /**
  * @param {GetPlatformProxyOptions} options
@@ -15,6 +14,7 @@ export function plugin_platform(options, stub_import, get_environment) {
 
 	// shared so that concurrent servers start one proxy and only the last close disposes it
 	const setup = async () => {
+		const { getPlatformProxy } = await import('wrangler');
 		const shared = (globalThis.__sveltekit_cloudflare_platform_setup ??= {
 			servers: 0,
 			proxy: getPlatformProxy(options)

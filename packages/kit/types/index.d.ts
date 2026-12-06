@@ -2,7 +2,7 @@
 /// <reference types="vite/client" />
 
 declare module '@sveltejs/kit' {
-	import type { Plugin } from 'vite';
+	import type { PluginOption } from 'vite';
 	import type { RouteId as AppRouteId, LayoutParams as AppLayoutParams } from '$app/types';
 	import type { StandardSchemaV1 } from '@standard-schema/spec';
 	import type { getRequest, setResponse } from '@sveltejs/kit/node';
@@ -82,18 +82,18 @@ declare module '@sveltejs/kit' {
 		 * @since 3.0.0
 		 */
 		plugins?:
-			| Plugin[]
+			| PluginOption[]
 			| {
 					/**
 					 * Vite plugins placed before any of SvelteKit's own plugins.
 					 * @since 3.0.0
 					 */
-					pre?: Plugin[];
+					pre?: PluginOption[];
 					/**
 					 * Vite plugins placed after any of SvelteKit's own plugins.
 					 * @since 3.0.0
 					 */
-					post?: Plugin[];
+					post?: PluginOption[];
 			  };
 	}
 

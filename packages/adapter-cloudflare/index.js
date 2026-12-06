@@ -188,7 +188,7 @@ export default function (options = {}) {
 							vite_config = config;
 						}
 					},
-					...plugin_config(
+					plugin_config(
 						options.config,
 						(config) => (wrangler_config = config),
 						[
@@ -206,8 +206,8 @@ export default function (options = {}) {
 							// runs after the Cloudflare Vite plugin resolved the Wrangler config
 							// but before SvelteKit reads `process.env`
 							order: 'post',
-							handler() {
-								sync_process_env(wrangler_config);
+							async handler() {
+								await sync_process_env(wrangler_config);
 							}
 						}
 					},

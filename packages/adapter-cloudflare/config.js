@@ -3,7 +3,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cloudflare } from '@cloudflare/vite-plugin';
 import MagicString from 'magic-string';
 import { needs_nodejs_als, validate_main } from './utils.js';
 
@@ -34,9 +33,11 @@ export const is_dev_or_build = (_config, env) => !env.isPreview;
  * @param {string[]} server_entries paths, without the file extension, to the hooks and
  * instrumentation files. Vite scans them for dependencies along with the route files
  * @param {boolean} worker whether a Worker is deployed
- * @returns {Plugin[]}
+ * @returns {Promise<Plugin[]>}
  */
-export function plugin_config(config_path, set_worker_config, server_entries, worker) {
+export async function plugin_config(config_path, set_worker_config, server_entries, worker) {
+	// This also imports Wrangler, so defer it until the adapter's Vite plugins are needed.
+	const { cloudflare } = await import('@cloudflare/vite-plugin');
 	const cloudflare_plugins = cloudflare({
 		configPath: config_path,
 		viteEnvironment: { name: 'ssr' },

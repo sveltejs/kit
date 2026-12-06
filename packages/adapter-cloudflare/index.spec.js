@@ -1,7 +1,9 @@
-/** @import { Plugin } from 'vite' */
+/** @import { PluginOption } from 'vite' */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createServer } from 'vite';
 import { getPlatformProxy } from 'wrangler';
@@ -25,7 +27,7 @@ beforeEach(() => {
  */
 function get_vite_config(instance = adapter(), assets = '') {
 	if (typeof instance.vite !== 'function') throw new Error('Expected an adapter config function');
-	return /** @type {{ plugins: Plugin[] }} */ (
+	return /** @type {{ plugins: PluginOption[] }} */ (
 		instance.vite({
 			config: /** @type {Parameters<typeof instance.vite>[0]['config']} */ ({
 				paths: { assets },
@@ -39,6 +41,26 @@ function get_vite_config(instance = adapter(), assets = '') {
 		})
 	);
 }
+
+test('does not load Wrangler when importing and instantiating the adapter', () => {
+	// Use a fresh Node process so neither Vitest's mocks nor its module cache can hide eager imports.
+	const loaded = execFileSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'--eval',
+			`
+				import { createRequire } from 'node:module';
+				import adapter from ${JSON.stringify(new URL('./index.js', import.meta.url).href)};
+				adapter();
+				const cache = createRequire(import.meta.url).cache;
+				process.stdout.write(JSON.stringify(Object.keys(cache).filter((file) => file.replaceAll('\\\\', '/').endsWith('/wrangler-dist/cli.js'))));
+			`
+		],
+		{ encoding: 'utf8' }
+	);
+	expect(JSON.parse(loaded)).toEqual([]);
+});
 
 test.each(['https://cdn.example.com', '/assets'])(
 	'rejects paths.assets=%s when configuring the adapter',

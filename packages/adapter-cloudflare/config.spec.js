@@ -30,7 +30,7 @@ test('selects Wrangler configuration and named environments from Vite env files'
 				mode: 'production',
 				configFile: false,
 				logLevel: 'silent',
-				plugins: plugin_config(undefined, set_worker_config, [], true)
+				plugins: [plugin_config(undefined, set_worker_config, [], true)]
 			},
 			'build'
 		);
@@ -52,7 +52,7 @@ test('resolves a relative wrangler config path against the Vite root', async () 
 				root: path.resolve('test/apps/workers'),
 				configFile: false,
 				logLevel: 'silent',
-				plugins: plugin_config('config/wrangler.jsonc', () => {}, [], true)
+				plugins: [plugin_config('config/wrangler.jsonc', () => {}, [], true)]
 			},
 			'build'
 		)
@@ -76,7 +76,7 @@ test.each([
 				root,
 				configFile: false,
 				logLevel: 'silent',
-				plugins: plugin_config(undefined, () => {}, [], worker)
+				plugins: [plugin_config(undefined, () => {}, [], worker)]
 			},
 			'build'
 		);
