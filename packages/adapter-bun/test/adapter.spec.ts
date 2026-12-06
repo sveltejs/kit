@@ -13,27 +13,25 @@ let bun_build: Mock<(options: any) => Promise<any>>;
 let read_file: Mock<typeof fs.readFileSync>;
 let write_file: Mock<typeof fs.writeFileSync>;
 
-// the real Bun.build would bundle and the real hashers would read assets off
-// disk, so the build APIs stay test doubles even under Bun
+// every file reads as the chunks `a` and `b`, each hashed with the hash of the chunks before it
+const hash = Bun.hash.xxHash64('b', Bun.hash.xxHash64('a', 0n)).toString(16);
+const meta = `{"hash":"${hash}","size":2,"mtime":0`;
+
+// the real Bun.build would bundle and the real file system has none of the
+// assets, so the build APIs stay test doubles even under Bun
 beforeEach(() => {
 	bun_build = spyOn(Bun, 'build').mockImplementation((async (_options: any): Promise<any> => ({
 		success: true,
 		logs: [],
 		outputs: []
 	})) as any) as any;
-	spyOn(Bun, 'file').mockImplementation(((_path: string) => ({
-		stream: () => new Blob([]).stream(),
-		lastModified: 0
-	})) as never);
-	spyOn(Bun, 'CryptoHasher').mockImplementation(function () {
-		return {
-			update() {},
-			digest() {
-				return 'abc';
-			}
-		};
-	} as never);
+	spyOn(Bun, 'file').mockImplementation(((_path: string) => ({ lastModified: 0 })) as never);
 
+	let chunks: string[] = [];
+	spyOn(fs, 'openSync').mockImplementation((() => ((chunks = ['a', 'b']), 0)) as never);
+	spyOn(fs, 'readSync').mockImplementation(((_fd: number, buffer: Buffer) =>
+		buffer.write(chunks.shift() ?? '')) as never);
+	spyOn(fs, 'closeSync').mockImplementation(() => {});
 	spyOn(fs, 'existsSync').mockReturnValue(true);
 	spyOn(fs, 'rmSync').mockImplementation(() => {});
 	read_file = spyOn(fs, 'readFileSync').mockImplementation((() => undefined) as any) as any;
@@ -284,23 +282,17 @@ describe('generated routes', () => {
 		expect(builder.writePrerendered).toHaveBeenCalledWith('build/prerendered');
 		expect(builder.findServerAssets).toHaveBeenCalledWith([dynamic]);
 		const source = handoff_source();
+		expect(source).toContain(`["client_asset", "data.json", "data.json", ${meta}}]`);
 		expect(source).toContain(
-			'["client_asset", "data.json", "data.json", {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["client_asset", "_app/immutable/read.txt", "_app/immutable/read.txt", {"hash":"abc","mtime":0}]'
+			`["client_asset", "_app/immutable/read.txt", "_app/immutable/read.txt", ${meta}}]`
 		);
 		// like sirv, dotfiles are not served, apart from .well-known
 		expect(source).not.toContain('.env');
 		expect(source).toContain(
-			'["client_asset", ".well-known/security.txt", ".well-known/security.txt", {"hash":"abc","mtime":0}]'
+			`["client_asset", ".well-known/security.txt", ".well-known/security.txt", ${meta}}]`
 		);
-		expect(source).toContain(
-			'["prerendered_page", "/page/", "page/index.html", {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["prerendered_asset", "icon.png", "icon.png", {"hash":"abc","mtime":0}]'
-		);
+		expect(source).toContain(`["prerendered_page", "/page/", "page/index.html", ${meta}}]`);
+		expect(source).toContain(`["prerendered_asset", "icon.png", "icon.png", ${meta}}]`);
 		expect(source).toContain('export const redirects = [["/old",301,"/new"]];');
 		expect(source).toContain('export const server_assets = [\n["_app/immutable/read.txt"]\n];');
 		expect(source).not.toContain("with { type: 'file' }");
@@ -328,26 +320,16 @@ describe('generated routes', () => {
 		expect(source).toContain(
 			`import asset_0 from ${JSON.stringify(`${process.cwd()}/.svelte-kit/adapter-bun/client/.well-known/asset.txt`)} with { type: 'file' };`
 		);
-		expect(source).toContain('["client_asset", "data.json", asset_2, {"hash":"abc","mtime":0}]');
-		expect(source).toContain(
-			'["client_asset", ".well-known/asset.txt", asset_0, {"hash":"abc","mtime":0}]'
-		);
+		expect(source).toContain(`["client_asset", "data.json", asset_2, ${meta}}]`);
+		expect(source).toContain(`["client_asset", ".well-known/asset.txt", asset_0, ${meta}}]`);
 		// a skipped dotfile takes no import, and the same relative path in the client
 		// and prerendered output stays two imports
 		expect(source).not.toContain('.secret');
-		expect(source).toContain(
-			'["client_asset", "page/index.html", asset_3, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain('["prerendered_page", "/page/", asset_4, {"hash":"abc","mtime":0}]');
-		expect(source).toContain(
-			'["prerendered_asset", "favicon.ico", asset_5, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["prerendered_asset", "dependency.json", asset_6, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["prerendered_asset", "page/__data.json", asset_7, {"hash":"abc","mtime":0}]'
-		);
+		expect(source).toContain(`["client_asset", "page/index.html", asset_3, ${meta}}]`);
+		expect(source).toContain(`["prerendered_page", "/page/", asset_4, ${meta}}]`);
+		expect(source).toContain(`["prerendered_asset", "favicon.ico", asset_5, ${meta}}]`);
+		expect(source).toContain(`["prerendered_asset", "dependency.json", asset_6, ${meta}}]`);
+		expect(source).toContain(`["prerendered_asset", "page/__data.json", asset_7, ${meta}}]`);
 		expect(source).toContain('["_app/read.txt", asset_1]');
 	});
 
@@ -359,7 +341,7 @@ describe('generated routes', () => {
 		expect(builder.compress).toHaveBeenCalledWith('build/client');
 		expect(builder.compress).toHaveBeenCalledWith('build/prerendered');
 		expect(handoff_source()).toContain(
-			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true}]'
+			`["client_asset", "app.js", "app.js", ${meta},"br":true,"gz":true}]`
 		);
 	});
 
