@@ -101,8 +101,17 @@ function file_entry(file, meta, immutable = false) {
 		const headers = { ...base_headers, etag };
 
 		const path = encoding ? `${file}.${encoding}` : file;
-		const body = held ? new Blob([fs.readFileSync(path)]) : encoding ? Bun.file(path) : source;
-		if (held) memory -= body.size;
+		/** @type {Blob} */
+		let body = encoding ? Bun.file(path) : source;
+
+		if (held) {
+			try {
+				body = new Blob([fs.readFileSync(path)]);
+				memory -= body.size;
+			} catch {
+				// a file that cannot be read stays on disk, where only a request for it fails
+			}
+		}
 
 		return {
 			etag,

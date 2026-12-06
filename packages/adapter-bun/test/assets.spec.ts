@@ -160,6 +160,7 @@ test('files smaller than 1 MiB are answered from memory until 64 MiB are held', 
 			assets: [
 				['client_asset', 'small.txt', 'small.txt', { ...small, br: true }],
 				['client_asset', '_app/immutable/small.txt', 'small.txt', small],
+				['client_asset', 'gone.txt', 'gone.txt', { ...small, br: true }],
 				...Array.from({ length: 65 }, (_, i) => [
 					'client_asset',
 					`filler/${i}`,
@@ -181,6 +182,9 @@ test('files smaller than 1 MiB are answered from memory until 64 MiB are held', 
 		expect((module.routes['/_app/immutable/small.txt'] as { GET: unknown }).GET).toBeInstanceOf(
 			Function
 		);
+
+		// a file deleted after the build only fails when it is requested
+		await expect(get('/gone.txt')?.text()).rejects.toThrow();
 
 		// the fillers before it took the rest of the 64 MiB
 		expect(await get('/late.txt')?.text()).toBe('small.txt now');
