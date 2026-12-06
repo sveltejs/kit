@@ -8,12 +8,16 @@ import { send_file } from './send_file.js';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-send-file-'));
 const file = path.join(dir, 'range.txt');
 fs.writeFileSync(file, '0123456789');
+const empty = path.join(dir, 'empty.txt');
+fs.writeFileSync(empty, '');
 
 /** @type {Record<string, import('./send_file.js').FileResponse>} */
 const routes = {
 	'/strong': { file, size: 10, etag: '"abc"', type: 'text/plain', headers: { vary: 'x' } },
 	'/weak': { file, size: 10, etag: 'W/"abc"' },
-	'/encoded': { file, size: 10, etag: '"abc.br"', encoding: 'br' }
+	'/encoded': { file, size: 10, etag: '"abc.br"', encoding: 'br' },
+	'/empty': { file: empty, size: 0, etag: '"empty"' },
+	'/short': { file, size: 4, etag: '"short"' }
 };
 
 const server = http.createServer((req, res) => send_file(req, res, routes[req.url ?? '']));
@@ -145,4 +149,13 @@ test('ignores a range that is conditional on a stale validator or sent with HEAD
 	const head = await get('/strong', { method: 'HEAD', headers: { range } });
 	expect(head.status).toBe(200);
 	expect(head.headers['content-length']).toBe('10');
+});
+
+test('reads no further than the size it was given', async () => {
+	const response = await get('/empty');
+	expect(response.status).toBe(200);
+	expect(response.headers['content-length']).toBe('0');
+	expect(response.body).toBe('');
+
+	expect((await get('/short')).body).toBe('0123');
 });
