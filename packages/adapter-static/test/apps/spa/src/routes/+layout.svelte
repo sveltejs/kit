@@ -1,6 +1,10 @@
+<script>
+	import { resolve } from '$app/paths';
+</script>
+
 <nav>
-	<a href="/">home</a>
-	<a href="/about">about</a>
+	<a href={resolve('/')}>home</a>
+	<a href={resolve('/about')}>about</a>
 </nav>
 
 <slot />

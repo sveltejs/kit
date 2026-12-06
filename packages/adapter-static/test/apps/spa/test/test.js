@@ -5,12 +5,12 @@ import { expect, test } from '@playwright/test';
 import { location } from '../../../../../../test-utils/deploy.js';
 
 // the app is built and served from a deploy copy, see test-utils/serve.js
-const build = path.join(location(process.cwd()), 'build');
+const build = path.join(location(process.cwd()), 'dist');
 
 test('generates a fallback page', async ({ page }) => {
 	expect(fs.existsSync(path.join(build, '200.html'))).toBeTruthy();
 
-	await page.goto('/fallback/a/b/c');
+	await page.goto('/path-base/fallback/a/b/c');
 	expect(await page.textContent('h1')).toEqual('the fallback page was rendered');
 });
 
@@ -23,17 +23,38 @@ test('prerenders page with prerender=true', () => {
 });
 
 test('renders content in fallback page when JS runs', async ({ page }) => {
-	await page.goto('/');
+	await page.goto('/path-base/');
 	expect(await page.textContent('h1')).toEqual('This page was not prerendered');
 });
 
+test.describe('vite preview', () => {
+	test('serves the fallback page for unknown URLs', async ({ request }) => {
+		const response = await request.get('/path-base/nosuchpage');
+		expect(response.status()).toBe(200);
+		expect(await response.text()).toEqual(fs.readFileSync(path.join(build, '200.html'), 'utf-8'));
+	});
+
+	test('serves precompressed files', async ({ request }) => {
+		const response = await request.get('/path-base/_app/version.json', {
+			headers: { 'accept-encoding': 'br' }
+		});
+		expect(response.headers()['content-encoding']).toBe('br');
+	});
+
+	test('serves hashed files with an immutable cache-control header', async ({ request }) => {
+		const [file] = fs.globSync('_app/immutable/entry/start.*.js', { cwd: build });
+		const response = await request.get(`/path-base/${file}`);
+		expect(response.headers()['cache-control']).toBe('public,max-age=31536000,immutable');
+	});
+});
+
 test('renders error page for missing page', async ({ page }) => {
-	await page.goto('/nosuchpage');
+	await page.goto('/path-base/nosuchpage');
 	expect(await page.textContent('h1')).toEqual('404');
 });
 
 test('uses correct environment variables for fallback page (mode = staging)', async ({ page }) => {
-	await page.goto('/fallback/x/y/z');
+	await page.goto('/path-base/fallback/x/y/z');
 	expect(await page.textContent('b')).toEqual('42');
 });
 
@@ -48,7 +69,7 @@ test.describe(() => {
 			const url = request.url();
 			if (url.endsWith('.css')) requests.push(url);
 		});
-		await page.goto('/');
+		await page.goto('/path-base/');
 		expect(requests.length).toBe(1);
 	});
 });
