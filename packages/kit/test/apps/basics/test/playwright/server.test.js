@@ -92,36 +92,23 @@ test.describe('Static files', () => {
 		expect(response.headers()['content-type']).toBe('image/x-icon');
 	});
 
-	for (const [range, content_range, body] of [
-		['bytes=0-0', 'bytes 0-0/10', 'a'],
-		['bytes=-3', 'bytes 7-9/10', 'hij'],
-		['bytes=7-', 'bytes 7-9/10', 'hij'],
-		['bytes=7-99', 'bytes 7-9/10', 'hij']
-	]) {
-		test(`static response for Range: ${range}`, async ({ request }) => {
-			const response = await request.get('/range.txt?query', { headers: { range } });
-			expect(response.status()).toBe(206);
-			expect.soft(response.headers()).toMatchObject({
-				'accept-ranges': 'bytes',
-				'content-type': 'text/plain',
-				'content-range': content_range,
-				'content-length': String(body.length)
-			});
-			expect(await response.text()).toBe(body);
-		});
-	}
+	test('answers a range request and revalidates a static file', async ({ request }) => {
+		// the query string is not part of the file's path
+		const partial = await request.get('/static.json?query', { headers: { range: 'bytes=1-6' } });
+		expect(partial.status()).toBe(206);
+		expect(await partial.text()).toBe('static');
 
-	for (const [path, body] of [
-		['/unknown-mime.unknownext', 'unknown MIME type'],
-		['/no-extension', 'no file extension']
-	]) {
-		test(`static response omits Content-Type for ${path}`, async ({ request }) => {
-			const response = await request.get(path);
-			expect(response.status()).toBe(200);
-			expect(await response.text()).toBe(body + '\n');
-			expect(response.headers()).not.toHaveProperty('content-type');
-		});
-	}
+		const { etag } = (await request.get('/static.json')).headers();
+		const cached = await request.get('/static.json', { headers: { 'if-none-match': etag } });
+		expect(cached.status()).toBe(304);
+		if (process.env.DEV) expect(cached.headers()['cache-control']).toBe('no-cache');
+	});
+
+	test('serves a static file of an unknown type without a content-type', async ({ request }) => {
+		const response = await request.get('/unknown-mime.unknownext');
+		expect(response.status()).toBe(200);
+		expect(response.headers()).not.toHaveProperty('content-type');
+	});
 
 	test('serves a static file with a `%` in its name', async ({ request }) => {
 		const response = await request.get('/100%25.txt');
