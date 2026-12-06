@@ -191,10 +191,10 @@ export function validate_config(config) {
 			}
 		}
 
-		if (typeof config.adapter?.vite === 'function') {
-			validated.adapter.vite = config.adapter.vite({
-				config: validated
-			});
+		for (const key of /** @type {const} */ (['dev', 'vite'])) {
+			if (typeof config.adapter?.[key] === 'function') {
+				validated.adapter[key] = config.adapter[key]({ config: validated });
+			}
 		}
 
 		return validated;
