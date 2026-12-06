@@ -51,8 +51,8 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 	if (type) head['content-type'] = type;
 	if (encoding) head['content-encoding'] = encoding;
 
-	/** @type {{ start?: number, end?: number }} */
-	const range = {};
+	// told where the file ends, the read allocates no more than that and does not read again to find the end
+	const range = { start: 0, end: Math.max(size - 1, 0) };
 	let status = 200;
 
 	// a stale `If-Range` means the client's partial copy is outdated, so it gets the whole file
