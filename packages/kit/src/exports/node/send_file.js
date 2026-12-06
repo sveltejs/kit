@@ -1,6 +1,9 @@
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFile } from 'node:fs';
 import { pipeline } from 'node:stream';
+
+// how much of a file a stream reads at a time
+const CHUNK_SIZE = 64 * 1024;
 
 /**
  * @typedef {{
@@ -51,13 +54,13 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 		return;
 	}
 
-	head['content-length'] = size;
 	head['accept-ranges'] = 'bytes';
 	if (type) head['content-type'] = type;
 	if (encoding) head['content-encoding'] = encoding;
 
-	// told where the file ends, the read allocates no more than that and does not read again to find the end
-	const range = { start: 0, end: Math.max(size - 1, 0) };
+	// the bytes to send: all of them, unless a range asks for fewer
+	let start = 0;
+	let end = size - 1;
 	let status = 200;
 
 	// a stale `If-Range` means the client's partial copy is outdated, so it gets the whole file
@@ -66,8 +69,8 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 		const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
 
 		if (match && (match[1] || match[2])) {
-			let start = match[1] ? parseInt(match[1], 10) : NaN;
-			let end = match[2] ? parseInt(match[2], 10) : size - 1;
+			start = match[1] ? parseInt(match[1], 10) : NaN;
+			if (match[2]) end = parseInt(match[2], 10);
 
 			if (isNaN(start)) {
 				// suffix range: the last `match[2]` bytes
@@ -84,12 +87,10 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 
 			status = 206;
 			head['content-range'] = `bytes ${start}-${end}/${size}`;
-			head['content-length'] = end - start + 1;
-			range.start = start;
-			range.end = end;
 		}
 	}
 
+	head['content-length'] = end - start + 1;
 	res.writeHead(status, head);
 
 	if (req.method === 'HEAD') {
@@ -98,5 +99,14 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 	}
 
 	// the headers are already sent, so a failed read can only drop the connection
-	pipeline(createReadStream(file, range), res, () => {});
+	if (size <= CHUNK_SIZE) {
+		// a stream would hand over a file this small in one piece too, and costs more to set up than the read
+		readFile(file, (error, data) =>
+			error ? res.destroy() : res.end(data.subarray(start, end + 1))
+		);
+		return;
+	}
+
+	// told where to stop, the stream allocates no more than it sends and does not read again to find the end
+	pipeline(createReadStream(file, { start, end }), res, () => {});
 }
