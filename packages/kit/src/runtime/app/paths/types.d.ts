@@ -6,20 +6,25 @@ type StripSearchOrHash<T extends string> = T extends `${infer U}?${string}`
 		? U
 		: T;
 
-/**
- * The parameters of `resolve`. A route id requires a second `params` argument when the
- * route has parameters; a pathname takes none.
- *
- * The `/${string}` check is deliberately non-distributive: unlike a naked `T extends`,
- * `[T] extends [...]` does not turn the result into a union of tuples. That matters for
- * pathnames, which are commonly held in a variable typed as the full `Path` union — a
- * `[pathname: 'a'] | [pathname: 'b']` target can never be satisfied by a single
- * argument whose type is `'a' | 'b'`, so distributing would reject valid calls.
- */
-export type ResolveArgs<T> = [T] extends [`/${string}`]
+/** The members of `T` that are route ids without params */
+type StaticRoute<T> = T extends `/${string}`
 	? StripSearchOrHash<T> extends infer U extends RouteId
 		? RouteParams<U> extends Record<string, never>
-			? [route: T]
+			? T
+			: never
+		: never
+	: never;
+
+// pathnames, and route ids without params, each share one tuple: an argument whose type is a
+// union of 26 or more of them is not assignable to a union of one tuple per member
+export type ResolveArgs<
+	T,
+	Static = StaticRoute<T>,
+	Pathname = Exclude<T, `/${string}`>
+> = T extends `/${string}`
+	? StripSearchOrHash<T> extends infer U extends RouteId
+		? RouteParams<U> extends Record<string, never>
+			? [route: Static]
 			: [route: T, params: RouteParams<U>]
 		: [never]
-	: [pathname: T];
+	: [pathname: Pathname];

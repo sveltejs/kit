@@ -21,20 +21,26 @@ const _invalid_boolean = ['/parsed/[id=number]', { id: true }];
 
 /** @typedef {import('$app/paths/types.js').ResolveArgs<'a' | 'foo/bar'>} PathnameUnionResolveArgs */
 
-// pathnames are commonly held in a variable whose type is the generated `Path` union —
-// a table of contents, a CMS field, a command map. `ResolveArgs` must therefore describe
-// a pathname union with ONE tuple instead of one tuple per member: with the distributed
-// form there is no single argument shape that matches, and `resolve(path)` starts failing
-// once the union covers many routes (it becomes visible somewhere around 26 literals,
-// where TypeScript stops inferring `T` and falls back to the constraint)
+// a union of one tuple per pathname stops accepting a union typed argument at 26 members
 /** @type {Equals<PathnameUnionResolveArgs, [pathname: 'a' | 'foo/bar']>} */
 const _pathname_union_is_one_tuple = true;
 
-// route ids keep distributing per member, because whether a second `params` argument is
-// required depends on the individual route
-/** @typedef {import('$app/paths/types.js').ResolveArgs<'/parsed/[id=number]'>} ParsedRouteResolveArgs */
-/** @type {Equals<ParsedRouteResolveArgs, [route: '/parsed/[id=number]', params: { id: number }]>} */
-const _route_id_keeps_params = true;
+/** @typedef {import('$app/paths/types.js').ResolveArgs<'/plain' | '/plain/nested'>} StaticUnionResolveArgs */
+/** @type {Equals<StaticUnionResolveArgs, [route: '/plain' | '/plain/nested']>} */
+const _static_route_union_is_one_tuple = true;
 
-void _pathname_union_is_one_tuple;
-void _route_id_keeps_params;
+/** @type {import('$app/paths/types.js').ResolveArgs<'/plain' | '/parsed/[id=number]'>} */
+// @ts-expect-error one of the routes needs params
+const _static_or_dynamic = [/** @type {'/plain' | '/parsed/[id=number]'} */ ('/plain')];
+
+/** @type {import('$app/paths/types.js').ResolveArgs<'a' | '/parsed/[id=number]'>} */
+// @ts-expect-error the route needs params
+const _pathname_or_dynamic = [/** @type {'a' | '/parsed/[id=number]'} */ ('a')];
+
+/** @typedef {'/parsed/[id=number]' | '/required/[regularParam=boolean]'} TwoDynamicRoutes */
+/** @type {import('$app/paths/types.js').ResolveArgs<TwoDynamicRoutes>} */
+// @ts-expect-error the params belong to the other route
+const _other_route_params = [
+	/** @type {TwoDynamicRoutes} */ ('/parsed/[id=number]'),
+	{ regularParam: true }
+];
