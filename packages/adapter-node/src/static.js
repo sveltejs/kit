@@ -164,8 +164,8 @@ export function serve_static(files) {
 		if (asset.type) headers['content-type'] = asset.type;
 		if (variant) headers['content-encoding'] = variant === 'gz' ? 'gzip' : 'br';
 
-		/** @type {{ start?: number, end?: number }} */
-		const range = {};
+		// told where the file ends, the read allocates no more than that and does not read again to find the end
+		const range = { start: 0, end: Math.max(size - 1, 0) };
 		let status = 200;
 
 		// a stale `If-Range` validator means the client's partial copy is of an older
