@@ -56,6 +56,16 @@ test.describe('Errors', () => {
 });
 
 test.describe('Routing', () => {
+	test('serves a prerendered page whose URL has an extension as HTML', async ({ request }) => {
+		// `/content-types/article.md` is read from `article.md.html`; guessing the type from
+		// the request path instead makes preview answer `text/markdown`, so browsers show the
+		// HTML as plain text (or download it) instead of rendering the page
+		const response = await request.get('/content-types/article.md');
+		expect(response.status()).toBe(200);
+		expect(response.headers()['content-type']).toContain('text/html');
+		expect(await response.text()).toContain('<h1>prerendered page with a .md suffix</h1>');
+	});
+
 	test('Vite trailing slash redirect for prerendered pages retains URL query string', async ({
 		request
 	}) => {
