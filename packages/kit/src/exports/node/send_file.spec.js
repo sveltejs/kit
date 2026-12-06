@@ -10,6 +10,9 @@ const file = path.join(dir, 'range.txt');
 fs.writeFileSync(file, '0123456789');
 const empty = path.join(dir, 'empty.txt');
 fs.writeFileSync(empty, '');
+// more than a stream reads at a time
+const large = path.join(dir, 'large.txt');
+fs.writeFileSync(large, '0123456789'.repeat(10_000));
 
 /** @type {Record<string, import('./send_file.js').FileResponse>} */
 const routes = {
@@ -17,7 +20,8 @@ const routes = {
 	'/weak': { file, size: 10, etag: 'W/"abc"' },
 	'/encoded': { file, size: 10, etag: '"abc.br"', encoding: 'br' },
 	'/empty': { file: empty, size: 0, etag: '"empty"' },
-	'/short': { file, size: 4, etag: '"short"' }
+	'/short': { file, size: 4, etag: '"short"' },
+	'/large': { file: large, size: 100_000, etag: '"large"' }
 };
 
 const server = http.createServer((req, res) => send_file(req, res, routes[req.url ?? '']));
@@ -158,4 +162,14 @@ test('reads no further than the size it was given', async () => {
 	expect(response.body).toBe('');
 
 	expect((await get('/short')).body).toBe('0123');
+});
+
+test('streams a file that is larger than one read', async () => {
+	const response = await get('/large');
+	expect(response.headers['content-length']).toBe('100000');
+	expect(response.body).toBe('0123456789'.repeat(10_000));
+
+	const partial = await get('/large', { headers: { range: 'bytes=70003-70006' } });
+	expect(partial.status).toBe(206);
+	expect(partial.body).toBe('3456');
 });
