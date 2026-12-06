@@ -330,6 +330,23 @@ export interface Config extends VitePluginSvelteOptions {
 		 */
 		origin?: string;
 		/**
+		 * Other origins that this same app is served from, in addition to its main origin (which is [`paths.origin`](#paths) if set, and otherwise derived from the request). An example is an app that is also embedded in a third-party proxy, where the browser sees the proxy's origin.
+		 *
+		 * Form submissions and remote function calls are accepted from these origins as if they came from the main one. Nothing else changes: `event.url` and prerendering are unaffected.
+		 *
+		 * Each entry must be a complete origin including the protocol. Origins are compared exactly, so wildcards are not supported.
+		 *
+		 * > [!NOTE] This applies to every page served from a listed origin, so only list an origin if everything served from it is this app. To accept form submissions from a third party, use [`csrf.trustedOrigins`](#csrf) instead.
+		 *
+		 * @default []
+		 * @since 3.5.0
+		 * @example
+		 * ```js
+		 * ['https://my-site.some-proxy.com']
+		 * ```
+		 */
+		additionalOrigins?: string[];
+		/**
 		 * Whether to use relative asset paths.
 		 *
 		 * If `true`, paths created with `resolve()` and `asset()` imported from `$app/paths` will be replaced with relative asset paths during server-side rendering, resulting in more portable HTML.

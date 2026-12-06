@@ -100,7 +100,12 @@ export async function internal_respond(request, state) {
 
 	if (!__SVELTEKIT_DEV__) {
 		const request_origin = request.headers.get('origin');
-		const self_origin = get_self_origin(__SVELTEKIT_PATHS_ORIGIN__, url.origin);
+		const self_origin = get_self_origin(
+			__SVELTEKIT_PATHS_ORIGIN__,
+			url.origin,
+			options.paths_additional_origins,
+			request_origin
+		);
 
 		if (remote_id) {
 			if (
