@@ -12,6 +12,7 @@ import { treeshake_prerendered_remotes } from './remote.js';
 import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
+import { check_feature } from '../../../core/features.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
 import analyse from '../../../core/postbuild/analyse.js';
 import prerender from '../../../core/postbuild/prerender.js';
@@ -508,7 +509,7 @@ export function plugin_compile(
 
 				log.info('Analysing routes');
 
-				const { metadata } = await analyse({
+				const { metadata, features } = await analyse({
 					hash: kit.router.type === 'hash',
 					manifest_path,
 					manifest_data,
@@ -516,8 +517,14 @@ export function plugin_compile(
 					tracked_features,
 					env,
 					remotes,
-					vite_config_file: vite_config.configFile
+					out
 				});
+				for (const [id, route_features] of features) {
+					const route = metadata.routes.get(id);
+					for (const feature of route_features) {
+						check_feature(id, route?.config ?? {}, feature, kit.adapter);
+					}
+				}
 				set_build_metadata(metadata);
 
 				log.info('Building app');
@@ -803,7 +810,10 @@ export function plugin_compile(
 						metadata,
 						verbose,
 						env,
+						config: kit,
 						vite_config_file: vite_config.configFile,
+						root,
+						mode: vite_config.mode,
 						is_tty: process.stdout.isTTY
 					});
 
