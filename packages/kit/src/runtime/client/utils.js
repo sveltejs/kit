@@ -1,5 +1,6 @@
 import { DEV } from 'esm-env';
 import { PRELOAD_PRIORITIES } from './constants.js';
+import { has_scheme_or_authority } from '../../utils/url.js';
 import * as w from '../../messages/client-warnings.js';
 
 export const origin = location.origin;
@@ -286,5 +287,103 @@ export function load_css(deps) {
 			link.setAttribute('nonce', csp_nonce);
 		}
 		document.head.appendChild(link);
+	}
+}
+
+const ASCII_WHITESPACE = /^[\t\n\f\r ]$/;
+
+/**
+ * Resolve a URL string against `document.baseURI` if it is page-relative, otherwise return `null`.
+ * @param {string} url
+ * @returns {string | null}
+ */
+function resolve_relative_asset_url(url) {
+	const trimmed = url.trim();
+	if (!trimmed || trimmed[0] === '/' || trimmed[0] === '#' || has_scheme_or_authority(trimmed)) {
+		return null;
+	}
+
+	return resolve_url(trimmed).href;
+}
+
+/**
+ * Resolve any page-relative URLs in a `srcset` attribute against `document.baseURI`.
+ * Returns `null` if no candidate URL is page-relative.
+ * @param {string} srcset
+ * @returns {string | null}
+ */
+export function resolve_relative_srcset(srcset) {
+	let result = '';
+	let last = 0;
+	let changed = false;
+	let i = 0;
+	const len = srcset.length;
+
+	while (i < len) {
+		while (i < len && (srcset[i] === ',' || ASCII_WHITESPACE.test(srcset[i]))) {
+			i++;
+		}
+		if (i >= len) break;
+
+		const url_start = i;
+		while (i < len && !ASCII_WHITESPACE.test(srcset[i])) {
+			i++;
+		}
+
+		let url_end = i;
+		let has_trailing_comma = false;
+		while (url_end > url_start && srcset[url_end - 1] === ',') {
+			url_end--;
+			has_trailing_comma = true;
+		}
+
+		const resolved = resolve_relative_asset_url(srcset.slice(url_start, url_end));
+		if (resolved !== null) {
+			result += srcset.slice(last, url_start) + resolved;
+			last = url_end;
+			changed = true;
+		}
+
+		if (has_trailing_comma) continue;
+
+		let paren_depth = 0;
+		while (i < len) {
+			const ch = srcset[i];
+			if (ch === '(') {
+				paren_depth++;
+			} else if (ch === ')' && paren_depth > 0) {
+				paren_depth--;
+			} else if (ch === ',' && paren_depth === 0) {
+				i++;
+				break;
+			}
+			i++;
+		}
+	}
+
+	return changed ? result + srcset.slice(last) : null;
+}
+
+/**
+ * Rewrite page-relative `src` and `srcset` attributes on `<img>` and `<source>` elements
+ * to absolute URLs resolved against `document.baseURI` before client-side URL changes.
+ */
+export function fix_relative_asset_urls() {
+	for (const el of document.querySelectorAll('img, source')) {
+		const src = el.getAttribute('src');
+		if (src) {
+			const resolved = resolve_relative_asset_url(src);
+			if (resolved !== null) {
+				el.setAttribute('src', resolved);
+			}
+		}
+
+		const srcset = el.getAttribute('srcset');
+		if (srcset) {
+			const resolved = resolve_relative_srcset(srcset);
+			if (resolved !== null) {
+				el.setAttribute('srcset', resolved);
+			}
+		}
 	}
 }

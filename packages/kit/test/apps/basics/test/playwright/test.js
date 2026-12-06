@@ -869,6 +869,81 @@ test.describe('$app/paths', () => {
 		);
 	});
 
+	test('resolves relative img and source URLs in layout before client-side navigation', async ({
+		baseURL,
+		page,
+		clicknav,
+		javaScriptEnabled
+	}) => {
+		if (!javaScriptEnabled) return;
+
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/paths/relative-assets');
+
+		const picture_img = page.getByTestId('layout-picture-img');
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/test.ico`);
+
+		const eager_img = page.getByTestId('layout-eager-img');
+		await expect(eager_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?eager`);
+		await expect(eager_img).toHaveJSProperty('complete', true);
+
+		/** @type {string[]} */
+		const failed_urls = [];
+		/** @type {string[]} */
+		const eager_requests = [];
+		page.on('request', (req) => {
+			if (req.url() === `${baseURL}/favicon.png?eager`) {
+				eager_requests.push(req.url());
+			}
+		});
+		page.on('response', (res) => {
+			if (res.status() === 404) failed_urls.push(res.url());
+		});
+
+		await clicknav('a[href="/paths/relative-assets/nested/deep"]');
+		await page.setViewportSize({ width: 900, height: 600 });
+
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png`);
+		await expect(picture_img).toHaveJSProperty('complete', true);
+		expect(
+			await picture_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+
+		const lazy_img = page.getByTestId('layout-lazy-img');
+		await lazy_img.scrollIntoViewIfNeeded();
+		await expect(lazy_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?lazy`);
+		await expect(lazy_img).toHaveJSProperty('complete', true);
+		expect(
+			await lazy_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+
+		expect(failed_urls).toEqual([]);
+		expect(eager_requests).toEqual([]);
+	});
+
+	test('resolves relative img and source URLs in layout before shallow routing pushState', async ({
+		baseURL,
+		page,
+		javaScriptEnabled
+	}) => {
+		if (!javaScriptEnabled) return;
+
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/paths/relative-assets');
+
+		const picture_img = page.getByTestId('layout-picture-img');
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/test.ico`);
+
+		await page.click('button');
+		await expect(page).toHaveURL(`${baseURL}/paths/relative-assets/nested/deep`);
+		await page.setViewportSize({ width: 900, height: 600 });
+
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png`);
+		expect(
+			await picture_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+	});
+
 	test('match() returns route id and params for matching routes', async ({
 		page,
 		javaScriptEnabled

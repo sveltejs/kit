@@ -17,6 +17,7 @@ import { blur_active_element, reset_focus } from './focus.js';
 import { disable_scroll_handling, restore_scroll } from './scroll.js';
 import {
 	find_anchor,
+	fix_relative_asset_urls,
 	resolve_url,
 	get_link_info,
 	get_router_options,
@@ -2122,6 +2123,10 @@ async function navigate({
 			})
 		};
 
+		if (url.pathname !== location.pathname) {
+			fix_relative_asset_urls();
+		}
+
 		const fn = replace_state ? history.replaceState : history.pushState;
 		fn.call(history, entry, '', url);
 		set_history_options(current_history_index, entry[HISTORY_METADATA_KEY]);
@@ -2937,6 +2942,10 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 			resetIndex: current_reset_index
 		})
 	};
+
+	if (resolve_url(url).pathname !== location.pathname) {
+		fix_relative_asset_urls();
+	}
 
 	const fn = replace ? history.replaceState : history.pushState;
 	fn.call(history, entry, '', url);
