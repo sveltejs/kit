@@ -236,6 +236,18 @@ describe('get_local_secrets', () => {
 		}
 	});
 
+	test('parses quoted values like the Cloudflare Vite plugin', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
+		try {
+			fs.writeFileSync(path.join(dir, '.dev.vars'), String.raw`SECRET="before\"after"`);
+			expect(get_local_secrets(worker, dir, 'development')).toEqual({
+				SECRET: String.raw`before\"after`
+			});
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	test('expands references to other variables in `.env` files', () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
 		vi.stubEnv('OTHER', 'from process.env');
