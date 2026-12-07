@@ -122,7 +122,7 @@ async function start_platform_proxy(config, config_path, options, env_dir, mode,
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
 	delete wrangler_config.assets;
-	// wrangler looks for secrets next to its config file, so we find them ourselves
+	// we use secrets from cloudflare.config.ts instead
 	delete wrangler_config.secrets;
 
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });
