@@ -87,7 +87,6 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 					},
 					config.envDir,
 					config.mode,
-					// a build doesn't need local secrets
 					config.command === 'serve' ? (message) => config.logger.warn(message) : undefined
 				);
 		},
