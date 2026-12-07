@@ -76,7 +76,7 @@ describe('_redirects', () => {
 				['/old', { status: 308, location: '/new' }],
 				['/café', { status: 302, location: 'https://example.com/a#b' }]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -103,7 +103,7 @@ describe('_redirects', () => {
 				['/a?b#c', { status: 303, location: '/login' }],
 				['/a"<>`{}^b', { status: 303, location: '/login' }]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -129,7 +129,7 @@ describe('_redirects', () => {
 					{ status: 303, location: '/login' }
 				]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -139,9 +139,7 @@ describe('_redirects', () => {
 });
 
 describe('sync_process_env', () => {
-	/**
-	 * @param {Record<string, string | Json>} vars
-	 */
+	/** @param {Record<string, string | Json>} vars */
 	const worker = (vars) =>
 		/** @type {CloudflareConfig['worker']} */ ({
 			name: 'app',
