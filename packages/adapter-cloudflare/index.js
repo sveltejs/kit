@@ -236,7 +236,6 @@ export default function (options = {}) {
 							order: 'post',
 							handler(user_config, env) {
 								const root = path.resolve(user_config.root ?? process.cwd());
-								// a build must not use local secrets
 								const env_dir =
 									env.command === 'build' || user_config.envDir === false
 										? false
