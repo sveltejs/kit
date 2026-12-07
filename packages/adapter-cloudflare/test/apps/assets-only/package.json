@@ -9,7 +9,7 @@
 		"test": "playwright test"
 	},
 	"devDependencies": {
-		"@cloudflare/config": "1.0.0-rc.5",
+		"@cloudflare/config": "^1.0.0-rc.7",
 		"@sveltejs/adapter-cloudflare": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
