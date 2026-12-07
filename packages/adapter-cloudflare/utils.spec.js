@@ -1,3 +1,5 @@
+/** @import { Json } from '@cloudflare/config' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 import process from 'node:process';
 import { describe, test, vi, expect } from 'vitest';
 import {
@@ -138,10 +140,10 @@ describe('_redirects', () => {
 
 describe('sync_process_env', () => {
 	/**
-	 * @param {Record<string, string | import('@cloudflare/config').Json>} vars
+	 * @param {Record<string, string | Json>} vars
 	 */
 	const worker = (vars) =>
-		/** @type {import('@cloudflare/vite-plugin').CloudflareConfig['worker']} */ ({
+		/** @type {CloudflareConfig['worker']} */ ({
 			name: 'app',
 			compatibilityDate: '2026-09-01',
 			env: Object.fromEntries(
@@ -197,7 +199,9 @@ describe('not_found_handling', () => {
 			expected: '404-page'
 		}
 	])('$name', ({ worker, configured, expected }) => {
-		const config = /** @type {any} */ ({ assets: { notFoundHandling: configured } });
+		const config = /** @type {CloudflareConfig['worker']} */ ({
+			assets: { notFoundHandling: configured }
+		});
 		expect(resolve_not_found_handling(config, worker)).toBe(expected);
 	});
 });
