@@ -1,4 +1,4 @@
-import { read_implementation, manifest } from '../../server/internal.js';
+import { read_implementation, manifest, server_asset_headers } from '../../server/internal.js';
 import { assets } from '#app/paths';
 import { base64_decode, text_encoder } from '../../utils.js';
 import * as e from '../../../messages/server-errors.js';
@@ -64,15 +64,7 @@ export function read(asset) {
 	);
 
 	if (file in manifest.server_assets) {
-		const length = manifest.server_assets[file];
-		const type = manifest.mime_types[file.slice(file.lastIndexOf('.'))];
-
-		return new Response(read_implementation(file), {
-			headers: {
-				'Content-Length': '' + length,
-				'Content-Type': type
-			}
-		});
+		return new Response(read_implementation(file), { headers: server_asset_headers(file) });
 	}
 
 	e.read_asset_missing({ file });
