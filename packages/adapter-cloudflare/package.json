@@ -63,6 +63,7 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^3.4.0"
+		"@sveltejs/kit": "^3.4.0",
+		"vite": "^8.0.12"
 	}
 }

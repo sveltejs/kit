@@ -86,7 +86,9 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 								: adapter_options.remoteBindings
 					},
 					config.envDir,
-					config.mode
+					config.mode,
+					// a build doesn't need local secrets
+					config.command === 'serve' ? (message) => config.logger.warn(message) : undefined
 				);
 		},
 		configureServer: setup,
@@ -112,9 +114,10 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
  * @param {GetPlatformProxyOptions} options
  * @param {string | false} env_dir
  * @param {string} mode
+ * @param {(message: string) => void} [warn] called when secret bindings have no local value
  * @returns {Promise<PlatformProxy>}
  */
-async function start_platform_proxy(config, config_path, options, env_dir, mode) {
+async function start_platform_proxy(config, config_path, options, env_dir, mode, warn) {
 	const wrangler_config = convertToWranglerConfig(config);
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
@@ -127,8 +130,23 @@ async function start_platform_proxy(config, config_path, options, env_dir, mode)
 
 	const proxy = await getPlatformProxy({ ...options, configPath: config_path });
 
-	return {
-		...proxy,
-		env: { ...proxy.env, ...get_local_secrets(config.worker, env_dir, mode) }
-	};
+	const secrets = get_local_secrets(config.worker, env_dir, mode);
+
+	const missing = Object.entries(config.worker.env ?? {})
+		.filter(([key, binding]) => binding.type === 'secret' && !(key in secrets))
+		.map(([key]) => key);
+
+	if (missing.length > 0) {
+		warn?.(
+			`Missing required secrets: ${missing.join(', ')}. Add them to a \`.dev.vars\` file, or to a \`.env\` file or the environment if there is no \`.dev.vars\` file`
+		);
+	}
+
+	// like workerd, only the declared bindings are available. `getPlatformProxy` can add
+	// others, such as with `CLOUDFLARE_INCLUDE_PROCESS_ENV`
+	const env = Object.fromEntries(
+		Object.entries({ ...proxy.env, ...secrets }).filter(([key]) => key in (config.worker.env ?? {}))
+	);
+
+	return { ...proxy, env };
 }

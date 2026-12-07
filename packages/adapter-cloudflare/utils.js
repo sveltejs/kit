@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { parseEnv } from 'node:util';
-import { unstable_getVarsForDev } from 'wrangler';
+import { loadEnv } from 'vite';
 
 /** @type {Plugin['apply']} */
 export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
@@ -141,25 +141,43 @@ ${formatted_headers}
 `.trim();
 }
 
-/** @type {Map<string, string>} */
+/** @type {Map<string, { value: string, previous: string | undefined }>} */
 const cloudflare_config_vars = new Map();
 
 /**
  * Copies the values of the Worker's text, JSON and secret bindings into `process.env` so that
- * SvelteKit can read them while it runs in Node. Secrets are read from `.dev.vars.<mode>` or
- * `.dev.vars`, and otherwise from `.env` files, which Vite already loads
+ * SvelteKit reads the same values as the Worker while it runs in Node. The values they replace
+ * are put back the next time this runs
  * @param {CloudflareConfig['worker']} worker_config
- * @param {string | false} env_dir where to find `.dev.vars` files, or `false` to not read them
+ * @param {string | false} env_dir where to find local secrets, or `false` to not read files
  * @param {string} mode
  */
 export function sync_process_env(worker_config, env_dir, mode) {
-	for (const [key, value] of cloudflare_config_vars) {
-		if (process.env[key] === value) delete process.env[key];
+	for (const [key, { value, previous }] of cloudflare_config_vars) {
+		if (process.env[key] !== value) continue;
+		if (previous === undefined) {
+			delete process.env[key];
+		} else {
+			process.env[key] = previous;
+		}
 	}
 	cloudflare_config_vars.clear();
 
-	const dev_vars = env_dir === false ? undefined : read_dev_vars(env_dir, mode);
+	for (const [key, value] of Object.entries(get_worker_vars(worker_config, env_dir, mode))) {
+		if (process.env[key] === value) continue;
+		cloudflare_config_vars.set(key, { value, previous: process.env[key] });
+		process.env[key] = value;
+	}
+}
 
+/**
+ * The variables the Worker receives during development, as they appear on its `process.env`
+ * @param {CloudflareConfig['worker']} worker_config
+ * @param {string | false} env_dir where to find local secrets, or `false` to not read files
+ * @param {string} mode
+ * @returns {Record<string, string>}
+ */
+function get_worker_vars(worker_config, env_dir, mode) {
 	/** @type {Record<string, string>} */
 	const vars = {};
 
@@ -168,29 +186,10 @@ export function sync_process_env(worker_config, env_dir, mode) {
 			vars[key] = binding.value;
 		} else if (binding.type === 'json') {
 			vars[key] = JSON.stringify(binding.value);
-		} else if (binding.type === 'secret' && dev_vars?.[key] !== undefined) {
-			vars[key] = dev_vars[key];
 		}
 	}
 
-	for (const [key, value] of Object.entries(vars)) {
-		if (key in process.env) continue;
-		process.env[key] = value;
-		cloudflare_config_vars.set(key, value);
-	}
-}
-
-/**
- * Reads the same `.dev.vars` files as the Cloudflare Vite plugin, where the first one found wins
- * @param {string} env_dir
- * @param {string} mode
- * @returns {Record<string, string | undefined> | undefined}
- */
-function read_dev_vars(env_dir, mode) {
-	for (const file of [`.dev.vars.${mode}`, '.dev.vars']) {
-		const file_path = path.join(env_dir, file);
-		if (fs.existsSync(file_path)) return parseEnv(fs.readFileSync(file_path, 'utf8'));
-	}
+	return { ...vars, ...get_local_secrets(worker_config, env_dir, mode) };
 }
 
 /**
@@ -202,27 +201,24 @@ function read_dev_vars(env_dir, mode) {
  * @returns {Record<string, string>}
  */
 export function get_local_secrets(worker_config, env_dir, mode) {
-	const required = Object.entries(worker_config.env ?? {})
-		.filter(([, binding]) => binding.type === 'secret')
-		.map(([key]) => key);
+	/** @type {Record<string, string | undefined>} */
+	let values = process.env;
+
+	if (env_dir !== false) {
+		const dev_vars = [`.dev.vars.${mode}`, '.dev.vars']
+			.map((file) => path.join(env_dir, file))
+			.find((file) => fs.existsSync(file));
+
+		// a `.dev.vars` file is used instead of `.env` files and `process.env`, not merged with them
+		values = dev_vars ? parseEnv(fs.readFileSync(dev_vars, 'utf8')) : loadEnv(mode, env_dir, '');
+	}
 
 	/** @type {Record<string, string>} */
 	const secrets = {};
 
-	if (env_dir === false) {
-		for (const key of required) {
-			const value = process.env[key];
-			if (value !== undefined) secrets[key] = value;
-		}
-		return secrets;
-	}
-
-	// wrangler looks for the files next to the config file, which doesn't need to exist
-	const config_path = path.join(env_dir, 'wrangler.json');
-	const vars = unstable_getVarsForDev(config_path, undefined, {}, mode, true, { required });
-
-	for (const [key, binding] of Object.entries(vars)) {
-		secrets[key] = /** @type {string} */ (binding.value);
+	for (const [key, binding] of Object.entries(worker_config.env ?? {})) {
+		const value = values[key];
+		if (binding.type === 'secret' && value !== undefined) secrets[key] = value;
 	}
 
 	return secrets;

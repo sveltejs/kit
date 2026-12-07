@@ -150,10 +150,10 @@ describe('sync_process_env', () => {
 		expect('SYNC_A' in process.env).toBe(false);
 	});
 
-	test('does not overwrite variables set elsewhere', () => {
+	test('replaces variables set elsewhere until the binding is gone', () => {
 		process.env.SYNC_A = 'shell';
 		sync_process_env(mock_vars({ SYNC_A: 'config' }), dir, 'development');
-		expect(process.env.SYNC_A).toBe('shell');
+		expect(process.env.SYNC_A).toBe('config');
 
 		sync_process_env(mock_vars({}), dir, 'development');
 		expect(process.env.SYNC_A).toBe('shell');
