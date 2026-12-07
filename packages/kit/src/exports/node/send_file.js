@@ -13,7 +13,7 @@ const CHUNK_SIZE = 64 * 1024;
  *   type?: string;
  *   encoding?: string;
  *   headers?: Record<string, string>;
- * }} FileResponse `headers` are also sent with a 304, so they suit `cache-control` and `vary`
+ * }} FileResponse
  */
 
 /**
@@ -30,10 +30,15 @@ function etag_matches(header, etag) {
 }
 
 /**
- * Answers a request with a file the caller has already looked up
+ * Responds to a `GET` or `HEAD` request with a file, honouring `If-None-Match`, `Range` and `If-Range`.
+ * Any other method gets a 405.
+ *
+ * `headers` are also sent with a 304, which makes them the place for `cache-control` and `vary`.
  * @param {IncomingMessage} req
  * @param {ServerResponse} res
  * @param {FileResponse} response
+ * @returns {void}
+ * @since 3.6.0
  */
 export function send_file(req, res, { file, size, etag, type, encoding, headers }) {
 	if (req.method !== 'GET' && req.method !== 'HEAD') {
