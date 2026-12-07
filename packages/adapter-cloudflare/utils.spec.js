@@ -121,50 +121,49 @@ describe('_redirects', () => {
 	});
 });
 
+/** @param {Record<string, string | Json>} vars */
+function mock_vars(vars) {
+	return /** @type {CloudflareConfig['worker']} */ ({
+		env: Object.fromEntries(
+			Object.entries(vars).map(([key, value]) => [
+				key,
+				typeof value === 'string' ? { type: 'text', value } : { type: 'json', value }
+			])
+		)
+	});
+}
+
 describe('sync_process_env', () => {
 	// an empty directory so that no `.dev.vars` files are picked up
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 
-	/** @param {Record<string, string | Json>} vars */
-	const worker = (vars) =>
-		/** @type {CloudflareConfig['worker']} */ ({
-			name: 'app',
-			compatibilityDate: '2026-09-01',
-			env: Object.fromEntries(
-				Object.entries(vars).map(([key, value]) => [
-					key,
-					typeof value === 'string' ? { type: 'text', value } : { type: 'json', value }
-				])
-			)
-		});
-
 	test('adds variables and removes the ones that are gone', () => {
-		sync_process_env(worker({ SYNC_A: 'a', SYNC_B: { json: true } }), dir, 'development');
+		sync_process_env(mock_vars({ SYNC_A: 'a', SYNC_B: { json: true } }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('a');
 		expect(process.env.SYNC_B).toBe('{"json":true}');
 
-		sync_process_env(worker({ SYNC_A: 'changed' }), dir, 'development');
+		sync_process_env(mock_vars({ SYNC_A: 'changed' }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('changed');
 		expect('SYNC_B' in process.env).toBe(false);
 
-		sync_process_env(worker({}), dir, 'development');
+		sync_process_env(mock_vars({}), dir, 'development');
 		expect('SYNC_A' in process.env).toBe(false);
 	});
 
 	test('does not overwrite variables set elsewhere', () => {
 		process.env.SYNC_A = 'shell';
-		sync_process_env(worker({ SYNC_A: 'config' }), dir, 'development');
+		sync_process_env(mock_vars({ SYNC_A: 'config' }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('shell');
 
-		sync_process_env(worker({}), dir, 'development');
+		sync_process_env(mock_vars({}), dir, 'development');
 		expect(process.env.SYNC_A).toBe('shell');
 		delete process.env.SYNC_A;
 	});
 
 	test('reads secrets from the `.dev.vars` file for the mode before the default one', () => {
 		const env_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
-		const with_secret = /** @type {ReturnType<typeof worker>} */ ({
-			...worker({}),
+		const with_secret = /** @type {CloudflareConfig['worker']} */ ({
+			...mock_vars({}),
 			env: { SYNC_SECRET: { type: 'secret' } }
 		});
 		try {
@@ -188,11 +187,11 @@ describe('sync_process_env', () => {
 		try {
 			fs.writeFileSync(path.join(env_dir, '.dev.vars'), 'SYNC_TEXT=dev-vars\nSYNC_OTHER=dev-vars');
 
-			sync_process_env(worker({ SYNC_TEXT: 'config' }), env_dir, 'development');
+			sync_process_env(mock_vars({ SYNC_TEXT: 'config' }), env_dir, 'development');
 			expect(process.env.SYNC_TEXT).toBe('config');
 			expect('SYNC_OTHER' in process.env).toBe(false);
 
-			sync_process_env(worker({}), env_dir, 'development');
+			sync_process_env(mock_vars({}), env_dir, 'development');
 		} finally {
 			fs.rmSync(env_dir, { recursive: true, force: true });
 		}

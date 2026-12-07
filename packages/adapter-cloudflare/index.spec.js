@@ -12,7 +12,6 @@ function get_vite_config(instance = adapter(), assets = '') {
 		instance.vite({
 			config: /** @type {Parameters<typeof instance.vite>[0]['config']} */ ({
 				paths: { assets },
-				outDir: '.svelte-kit',
 				files: {
 					src: 'src',
 					routes: 'src/routes',

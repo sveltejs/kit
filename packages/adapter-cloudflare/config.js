@@ -1,6 +1,6 @@
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
-/** @import { PluginOptions } from './index.js' */
+/** @import { AdapterOptions } from './index.js' */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,22 +31,28 @@ const is_preview = (_config, env) => env.isPreview === true;
  * @param {(config: CloudflareConfig) => void} set_config
  * @param {string[]} server_entries paths, without the file extension, to the hooks and
  * instrumentation files. Vite scans them for dependencies along with the route files
- * @param {boolean} worker whether a Worker is deployed
- * @param {PluginOptions} plugin_options preferences for the local bindings during preview
+ * @param {AdapterOptions} adapter_options
  * @returns {Plugin[]}
  */
-export function plugin_config(set_config, server_entries, worker, plugin_options = {}) {
+export function plugin_config(set_config, server_entries, adapter_options) {
 	const cloudflare_plugins = cloudflare({
-		...plugin_options,
+		persistState: adapter_options.persistState,
+		remoteBindings: adapter_options.remoteBindings,
 		viteEnvironment: { name: 'ssr' },
 		config(config) {
-			validate_entrypoint(config.worker.entrypoint, worker);
+			validate_entrypoint(config.worker.entrypoint, !!adapter_options.worker);
 
 			if (config.worker.assets?.basePath !== undefined) {
 				// assets are already written under `paths.base`, so stripping `basePath` makes lookups miss
 				throw new Error(
 					'Remove `assets.basePath` from cloudflare.config.ts and set `paths.base` in your SvelteKit config instead'
 				);
+			}
+
+			if (!adapter_options.worker) {
+				set_config(config);
+				// the server is still built to prerender pages
+				return { ...config, worker: { ...config.worker, entrypoint: worker_entry } };
 			}
 
 			const env = { ...config.worker.env };
@@ -61,7 +67,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 			}
 
 			/** @type {CloudflareConfig} */
-			const customized = {
+			const config_with_worker_entrypoint = {
 				...config,
 				worker: {
 					...config.worker,
@@ -72,8 +78,8 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 				}
 			};
 
-			set_config(customized);
-			return customized;
+			set_config(config_with_worker_entrypoint);
+			return config_with_worker_entrypoint;
 		}
 	});
 

@@ -25,7 +25,7 @@ async function resolve(cloudflare_config, set_config, mode, worker = true) {
 				mode,
 				configFile: false,
 				logLevel: 'silent',
-				plugins: plugin_config(set_config, [], worker)
+				plugins: plugin_config(set_config, [], { worker })
 			},
 			'build'
 		);
