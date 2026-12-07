@@ -26,9 +26,6 @@ const useful_cloudflare_build_plugins = new Set(['vite-plugin-cloudflare:output-
 /** @type {NonNullable<Plugin['apply']>} */
 const is_preview = (_config, env) => env.isPreview === true;
 
-/** @type {NonNullable<Plugin['apply']>} */
-const is_build_or_preview = (_config, env) => env.isPreview === true || env.command === 'build';
-
 /**
  * Applies the Worker environment config that `@cloudflare/vite-plugin` generates
  * so that dev emulates workerd and the server output suits it.
@@ -89,6 +86,22 @@ export function plugin_config(
 	}
 
 	return [
+		{
+			name: 'vite-plugin-sveltekit-adapter-cloudflare-preview-guard',
+			apply: is_preview,
+			// runs before the Cloudflare Vite plugin tries to read the deployment config
+			config(config) {
+				const deploy_config = path.resolve(config.root ?? '', '.wrangler/deploy/config.json');
+				if (!fs.existsSync(deploy_config)) {
+					// TODO: use @sveltejs/message-box to throw e.preview_build_missing
+					const error = new Error(
+						`Deployment config not found at \`${deploy_config}\`, did you run \`build\` first?`
+					);
+					error.stack = '';
+					throw error;
+				}
+			}
+		},
 		...cloudflare_plugins.flatMap(
 			/** @returns {Plugin[]} */ (plugin) => {
 				if (useful_cloudflare_plugins.has(plugin.name)) {
@@ -96,7 +109,7 @@ export function plugin_config(
 				}
 
 				if (useful_cloudflare_build_plugins.has(plugin.name)) {
-					return [{ ...plugin, apply: is_build_or_preview }];
+					return [{ ...plugin, apply: 'build' }];
 				}
 
 				// leaves `.wasm` imports in the server output for workerd to import
@@ -173,7 +186,6 @@ export function plugin_config(
 					];
 				}
 
-				// the rest are only needed to run the built Worker in workerd during preview
 				return [{ ...plugin, apply: is_preview }];
 			}
 		),
