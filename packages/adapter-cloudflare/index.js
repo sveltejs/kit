@@ -29,7 +29,8 @@ const files = fileURLToPath(new URL('./files', import.meta.url));
 
 /** @type {typeof import('./index.js').default} */
 export default function (options = {}) {
-	const worker = options.worker ?? true;
+	options.worker ??= true;
+
 	// Add a random query so we can reliably string-replace the stub
 	const stub_import =
 		import.meta.resolve('./src/virtual-cloudflare-workers.js') + '?' + crypto.randomUUID();
@@ -77,7 +78,10 @@ export default function (options = {}) {
 
 			// If no Worker script is present or the Worker fetches an asset,
 			// this file is served when a request fails to match an asset.
-			const not_found_handling = resolve_not_found_handling(cloudflare_config.worker, worker);
+			const not_found_handling = resolve_not_found_handling(
+				cloudflare_config.worker,
+				!!options.worker
+			);
 
 			if (not_found_handling === '404-page') {
 				// generate 404.html first which can then be overridden by prerendering, if the user defined such a page.
@@ -91,7 +95,7 @@ export default function (options = {}) {
 				await builder.generateFallback(path.join(assets, 'index.html'));
 			}
 
-			if (worker) {
+			if (options.worker) {
 				const worker_dir = getWorkerBundleDir(vite_config.root);
 				const worker_dest = `${worker_dir}/index.js`;
 				const server_dir = `${worker_dir}/server`;
@@ -110,6 +114,7 @@ export default function (options = {}) {
 						ASSETS_BINDING: get_assets_binding(cloudflare_config.worker)
 					}
 				});
+
 				if (builder.hasServerInstrumentationFile()) {
 					const initializer = builder.createInstrumentationInitializer({
 						outputDirectory: worker_dir,
@@ -160,7 +165,7 @@ export default function (options = {}) {
 			await writeWorkerConfig({
 				root: vite_config.root,
 				config: output_config,
-				manifest: worker
+				manifest: options.worker
 					? {
 							type: 'partial',
 							mainModule: 'index.js',
@@ -220,7 +225,7 @@ export default function (options = {}) {
 							config.files.hooks.universal,
 							`${config.files.src}/instrumentation.server`
 						].map(posixify),
-						{ ...options, worker }
+						options
 					),
 					...plugin_wasm(),
 					{
