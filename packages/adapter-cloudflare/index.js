@@ -51,12 +51,6 @@ export default function (options = {}) {
 		);
 	}
 
-	/** @type {import('./index.js').PluginOptions} */
-	const plugin_options = {
-		persistState: options.persistState,
-		remoteBindings: options.remoteBindings
-	};
-
 	return {
 		name: '@sveltejs/adapter-cloudflare',
 		async adapt(builder) {
@@ -226,8 +220,7 @@ export default function (options = {}) {
 							config.files.hooks.universal,
 							`${config.files.src}/instrumentation.server`
 						].map(posixify),
-						worker,
-						plugin_options
+						options
 					),
 					...plugin_wasm(),
 					{
@@ -243,7 +236,7 @@ export default function (options = {}) {
 					},
 					plugin_platform({
 						get_config: () => cloudflare_config,
-						plugin_options,
+						adapter_options: options,
 						out_dir: config.outDir,
 						stub_import
 					})

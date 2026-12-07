@@ -1,7 +1,7 @@
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
 /** @import { GetPlatformProxyOptions, PlatformProxy } from 'wrangler' */
-/** @import { PluginOptions } from './index.js' */
+/** @import { AdapterOptions } from './index.js' */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -13,12 +13,12 @@ import { is_dev_or_build } from './utils.js';
 /**
  * @param {object} options
  * @param {() => CloudflareConfig} options.get_config the config the Cloudflare Vite plugin resolved
- * @param {PluginOptions} options.plugin_options the options also passed to the Cloudflare Vite plugin
+ * @param {AdapterOptions} options.adapter_options
  * @param {string} options.out_dir SvelteKit's `outDir`
  * @param {string} options.stub_import
  * @returns {Plugin}
  */
-export function plugin_platform({ get_config, plugin_options, out_dir, stub_import }) {
+export function plugin_platform({ get_config, adapter_options, out_dir, stub_import }) {
 	/** @type {() => Promise<PlatformProxy>} */
 	let start;
 
@@ -63,7 +63,7 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 		name: 'vite-plugin-sveltekit-adapter-cloudflare-virtual-workers-module',
 		apply: is_dev_or_build,
 		configResolved(config) {
-			const { persistState = true } = plugin_options;
+			const { persistState = true } = adapter_options;
 
 			start = () =>
 				start_platform_proxy(
@@ -83,7 +83,7 @@ export function plugin_platform({ get_config, plugin_options, out_dir, stub_impo
 						remoteBindings:
 							process.env.CLOUDFLARE_VITE_FORCE_LOCAL === 'true'
 								? false
-								: plugin_options.remoteBindings
+								: adapter_options.remoteBindings
 					}
 				);
 		},

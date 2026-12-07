@@ -31,5 +31,3 @@ export interface AdapterOptions {
 	 */
 	worker?: boolean;
 }
-
-export type PluginOptions = Pick<PluginConfig, 'persistState' | 'remoteBindings'>;
