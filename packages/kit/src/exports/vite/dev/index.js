@@ -284,7 +284,7 @@ export async function dev(
 			return next();
 		}
 
-		if (decoded.startsWith(assets)) {
+		if (decoded.startsWith(assets + '/')) {
 			const file = path.join(svelte_config.files.assets, decoded.slice(assets.length));
 			const stats = fs.statSync(file, { throwIfNoEntry: false });
 
