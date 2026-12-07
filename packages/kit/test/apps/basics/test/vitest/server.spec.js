@@ -174,6 +174,17 @@ describe('Content-Type', () => {
 		const response = await get('/content-type-header');
 		expect(response.headers.get('content-type')).toBe('text/html');
 	});
+
+	test.each([
+		['csv', 'text/csv'],
+		['unknown', null]
+	])('read and fetch give a server asset its type: %s', async (file, type) => {
+		const read = await get(`/read-file/type?file=${file}`);
+		const fetched = await get(`/read-file/type?file=${file}&fetch`);
+
+		expect(read.headers.get('content-type')).toBe(type);
+		expect(fetched.headers.get('content-type')).toBe(type);
+	});
 });
 
 describe('Content-Length', () => {
