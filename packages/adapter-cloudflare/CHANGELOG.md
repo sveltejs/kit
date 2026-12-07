@@ -1,5 +1,16 @@
 # @sveltejs/adapter-cloudflare
 
+## 9.1.0
+
+### Minor Changes
+
+- feat: run `vite preview` in workerd with the Cloudflare Vite plugin ([#17521](https://github.com/sveltejs/kit/pull/17521))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.1
+
 ## 9.0.1
 
 ### Patch Changes
