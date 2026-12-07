@@ -1,3 +1,4 @@
+/** @import { ResolvedOutputWorkerConfig } from '@cloudflare/build-output-utils' */
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { ResolvedConfig } from 'vite' */
 import fs from 'node:fs';
@@ -76,13 +77,9 @@ export default function (options = {}) {
 				);
 			}
 
-			const worker_config = cloudflare_config.worker;
-			const not_found_handling = resolve_not_found_handling(worker_config, worker);
-			const root = vite_config.root;
+			await cleanBuildOutputDir(vite_config.root);
 
-			await cleanBuildOutputDir(root);
-
-			const assets = getWorkerAssetsDir(root);
+			const assets = getWorkerAssetsDir(vite_config.root);
 			fs.mkdirSync(assets, { recursive: true });
 
 			// client assets and prerendered pages
@@ -91,6 +88,8 @@ export default function (options = {}) {
 
 			// If no Worker script is present or the Worker fetches an asset,
 			// this file is served when a request fails to match an asset.
+			const not_found_handling = resolve_not_found_handling(cloudflare_config.worker, worker);
+
 			if (not_found_handling === '404-page') {
 				// generate 404.html first which can then be overridden by prerendering, if the user defined such a page.
 				await builder.generateFallback(path.join(assets, '404.html'));
@@ -104,7 +103,7 @@ export default function (options = {}) {
 			}
 
 			if (worker) {
-				const worker_dir = getWorkerBundleDir(root);
+				const worker_dir = getWorkerBundleDir(vite_config.root);
 				const worker_dest = `${worker_dir}/index.js`;
 				const server_dir = `${worker_dir}/server`;
 				builder.writeServer(server_dir);
@@ -119,7 +118,7 @@ export default function (options = {}) {
 						APP_PATH: JSON.stringify(builder.getAppPath()),
 						MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
 						PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
-						ASSETS_BINDING: get_assets_binding(worker_config)
+						ASSETS_BINDING: get_assets_binding(cloudflare_config.worker)
 					}
 				});
 				if (builder.hasServerInstrumentationFile()) {
@@ -161,32 +160,34 @@ export default function (options = {}) {
 				fs.writeFileSync(redirects_dest, prerendered_redirects, { flag: 'a' });
 			}
 
-			/** @type {typeof worker_config} */
+			/** @type {ResolvedOutputWorkerConfig} */
 			const output_config = {
-				...worker_config,
-				assets: { ...worker_config.assets, notFoundHandling: not_found_handling }
+				...cloudflare_config.worker,
+				assets: { ...cloudflare_config.worker.assets, notFoundHandling: not_found_handling }
 			};
 			if (!worker) {
 				// an assets binding is rejected when there is no worker to use it
 				output_config.env = Object.fromEntries(
-					Object.entries(worker_config.env ?? {}).filter(([, binding]) => binding.type !== 'assets')
+					Object.entries(cloudflare_config.worker.env ?? {}).filter(
+						([, binding]) => binding.type !== 'assets'
+					)
 				);
 			}
 
 			await writeWorkerConfig({
-				root,
+				root: vite_config.root,
 				config: output_config,
 				// without a manifest, only the assets are deployed
 				manifest: worker
 					? {
 							type: 'partial',
 							mainModule: 'index.js',
-							modules: get_wasm_modules(getWorkerBundleDir(root))
+							modules: get_wasm_modules(getWorkerBundleDir(vite_config.root))
 						}
 					: undefined
 			});
 			await writeRootConfig({
-				root,
+				root: vite_config.root,
 				settings: {
 					accountId: cloudflare_config.accountId,
 					complianceRegion: cloudflare_config.complianceRegion
