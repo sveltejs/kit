@@ -165,14 +165,6 @@ export default function (options = {}) {
 				...cloudflare_config.worker,
 				assets: { ...cloudflare_config.worker.assets, notFoundHandling: not_found_handling }
 			};
-			if (!worker) {
-				// an assets binding is rejected when there is no worker to use it
-				output_config.env = Object.fromEntries(
-					Object.entries(cloudflare_config.worker.env ?? {}).filter(
-						([, binding]) => binding.type !== 'assets'
-					)
-				);
-			}
 
 			await writeWorkerConfig({
 				root: vite_config.root,
@@ -186,6 +178,7 @@ export default function (options = {}) {
 						}
 					: undefined
 			});
+
 			await writeRootConfig({
 				root: vite_config.root,
 				settings: {
