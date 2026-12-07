@@ -27,11 +27,6 @@ import {
 
 const files = fileURLToPath(new URL('./files', import.meta.url));
 
-/** @type {{ name: string, version: string }} */
-const { name, version } = JSON.parse(
-	fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
-);
-
 /** @type {typeof import('./index.js').default} */
 export default function (options = {}) {
 	const worker = options.worker ?? true;
@@ -179,6 +174,11 @@ export default function (options = {}) {
 						}
 					: undefined
 			});
+
+			/** @type {{ name: string, version: string }} */
+			const { name, version } = JSON.parse(
+				fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+			);
 			await writeRootConfig({
 				root: vite_config.root,
 				settings: {
