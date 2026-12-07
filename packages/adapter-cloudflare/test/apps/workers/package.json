@@ -15,7 +15,7 @@
 		"@sveltejs/adapter-cloudflare": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
-		"cf": "1.0.0-rc.7",
+		"cf": "catalog:",
 		"cjs-dep": "file:cjs-dep",
 		"conditions-dep": "file:conditions-dep",
 		"server-side-dep": "file:server-side-dep",

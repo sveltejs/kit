@@ -63,6 +63,7 @@ catalog:
   '@types/connect': ^3.4.38
   '@types/estree': ^1.0.8
   '@types/node': ^22.19.19
+  cf: ^1.0.0-rc.7
   eslint: ^10.8.1
   prettier: ^3.9.6
   prettier-plugin-svelte: ^4.1.1
