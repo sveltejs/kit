@@ -220,7 +220,7 @@ export default function (options = {}) {
 							config.files.hooks.universal,
 							`${config.files.src}/instrumentation.server`
 						].map(posixify),
-						options
+						{ ...options, worker }
 					),
 					...plugin_wasm(),
 					{

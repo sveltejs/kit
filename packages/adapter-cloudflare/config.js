@@ -51,7 +51,8 @@ export function plugin_config(set_config, server_entries, adapter_options) {
 
 			if (!adapter_options.worker) {
 				set_config(config);
-				return config;
+				// the server is still built to prerender pages
+				return { ...config, worker: { ...config.worker, entrypoint: worker_entry } };
 			}
 
 			const env = { ...config.worker.env };
