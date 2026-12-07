@@ -50,7 +50,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 			}
 
 			const env = { ...config.worker.env };
-			if (!Object.values(env).some((binding) => binding.type === 'assets')) {
+			if (worker && !Object.values(env).some((binding) => binding.type === 'assets')) {
 				env.ASSETS = { type: 'assets' };
 			}
 
