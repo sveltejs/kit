@@ -91,12 +91,7 @@ export function plugin_config(
 			apply: is_preview,
 			// runs before the Cloudflare Vite plugin tries to read the deployment config
 			config(config) {
-				let deploy_config = path.resolve(config.root ?? '', '.wrangler/deploy/config.json');
-				if (fs.existsSync(deploy_config)) {
-					// it points to the config in the build output, which can be gone while it remains
-					const { configPath } = JSON.parse(fs.readFileSync(deploy_config, 'utf-8'));
-					deploy_config = path.resolve(path.dirname(deploy_config), configPath);
-				}
+				const deploy_config = path.resolve(config.root ?? '', '.wrangler/deploy/config.json');
 				if (!fs.existsSync(deploy_config)) {
 					// TODO: use @sveltejs/message-box to throw e.preview_build_missing
 					const error = new Error(
