@@ -487,7 +487,9 @@ export function load({ locals }) {
 
 > [!NOTE] Don't use `redirect()` inside a `try {...}` block, as the redirect will immediately trigger the catch statement.
 
-In the browser, you can also navigate programmatically outside of a `load` function using [`goto`]($app-navigation#goto) from [`$app.navigation`]($app-navigation).
+When a universal `load` function calls `redirect(...)` during browser-side navigation, there is no HTTP redirect response. SvelteKit follows the destination with its client router for in-app URLs. The redirect status does not change whether the navigation adds or replaces a history entry; that follows the original navigation's options (for example, [`data-sveltekit-replacestate`](link-options#data-sveltekit-replacestate)). The same `load` function can also run on the server, so choose a status appropriate for the HTTP response in that case.
+
+In the browser, you can also navigate programmatically outside of a `load` function using [`goto`]($app-navigation#goto) from [`$app/navigation`]($app-navigation).
 
 > [!NOTE] [In SvelteKit 1.x](migrating-to-sveltekit-2#redirect-and-error-are-no-longer-thrown-by-you) you had to `throw` the `redirect` yourself
 
