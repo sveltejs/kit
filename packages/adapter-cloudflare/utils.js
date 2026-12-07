@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { parseEnv } from 'node:util';
-import { loadEnv } from 'vite';
+import { parse } from 'dotenv';
+import { expand } from 'dotenv-expand';
 
 /** @type {Plugin['apply']} */
 export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
@@ -205,12 +205,27 @@ export function get_local_secrets(worker_config, env_dir, mode) {
 	let values = process.env;
 
 	if (env_dir !== false) {
-		const dev_vars = [`.dev.vars.${mode}`, '.dev.vars']
-			.map((file) => path.join(env_dir, file))
-			.find((file) => fs.existsSync(file));
+		/** @param {string} file */
+		const read = (file) => {
+			const file_path = path.join(env_dir, file);
+			if (fs.existsSync(file_path)) return parse(fs.readFileSync(file_path, 'utf8'));
+		};
 
 		// a `.dev.vars` file is used instead of `.env` files and `process.env`, not merged with them
-		values = dev_vars ? parseEnv(fs.readFileSync(dev_vars, 'utf8')) : loadEnv(mode, env_dir, '');
+		const dev_vars = read(`.dev.vars.${mode}`) ?? read('.dev.vars');
+
+		if (dev_vars) {
+			values = dev_vars;
+		} else {
+			/** @type {Record<string, string>} */
+			const parsed = {};
+			for (const file of ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]) {
+				Object.assign(parsed, read(file));
+			}
+			// a copy, because `expand` writes the values it expands to `processEnv`
+			expand({ parsed, processEnv: /** @type {Record<string, string>} */ ({ ...process.env }) });
+			values = { ...parsed, ...process.env };
+		}
 	}
 
 	/** @type {Record<string, string>} */
