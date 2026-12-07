@@ -49,8 +49,13 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 				);
 			}
 
+			if (!worker) {
+				set_config(config);
+				return config;
+			}
+
 			const env = { ...config.worker.env };
-			if (worker && !Object.values(env).some((binding) => binding.type === 'assets')) {
+			if (!Object.values(env).some((binding) => binding.type === 'assets')) {
 				env.ASSETS = { type: 'assets' };
 			}
 
@@ -61,7 +66,7 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 			}
 
 			/** @type {CloudflareConfig} */
-			const customized = {
+			const config_with_worker_entrypoint = {
 				...config,
 				worker: {
 					...config.worker,
@@ -72,8 +77,8 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 				}
 			};
 
-			set_config(customized);
-			return customized;
+			set_config(config_with_worker_entrypoint);
+			return config_with_worker_entrypoint;
 		}
 	});
 
