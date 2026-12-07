@@ -166,6 +166,8 @@ export default function (options = {}) {
 				assets: { ...cloudflare_config.worker.assets, notFoundHandling: not_found_handling }
 			};
 
+			// write the deployment config picked up by cf deploy
+			// see https://github.com/cloudflare/workers-sdk/blob/main/packages/vite-plugin-cloudflare/src/plugins/build-output.ts
 			await writeWorkerConfig({
 				root: vite_config.root,
 				config: output_config,
@@ -177,7 +179,6 @@ export default function (options = {}) {
 						}
 					: undefined
 			});
-
 			await writeRootConfig({
 				root: vite_config.root,
 				settings: {
