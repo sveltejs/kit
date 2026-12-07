@@ -138,28 +138,26 @@ ${formatted_headers}
 }
 
 /** @type {Map<string, string>} */
-const synced_vars = new Map();
+const cloudflare_config_vars = new Map();
 
 /**
  * Copies the values of the Worker's text and JSON bindings into `process.env` so that
- * SvelteKit can read them while it runs in Node, without overwriting variables set elsewhere
- * and removing the ones we set previously
- * @param {CloudflareConfig['worker']} worker
+ * SvelteKit can read them while it runs in Node
+ * @param {CloudflareConfig['worker']} worker_config
  */
-export function sync_process_env(worker) {
-	for (const [key, value] of synced_vars) {
+export function sync_process_env(worker_config) {
+	for (const [key, value] of cloudflare_config_vars) {
 		if (process.env[key] === value) delete process.env[key];
 	}
-	synced_vars.clear();
+	cloudflare_config_vars.clear();
 
 	/** @type {Record<string, string>} */
 	const vars = {};
 
-	for (const [key, binding] of Object.entries(worker.env ?? {})) {
+	for (const [key, binding] of Object.entries(worker_config.env ?? {})) {
 		if (binding.type === 'text') {
 			vars[key] = binding.value;
 		} else if (binding.type === 'json') {
-			// matches how workerd exposes JSON vars on `process.env`
 			vars[key] = JSON.stringify(binding.value);
 		}
 	}
@@ -167,15 +165,15 @@ export function sync_process_env(worker) {
 	for (const [key, value] of Object.entries(vars)) {
 		if (key in process.env) continue;
 		process.env[key] = value;
-		synced_vars.set(key, value);
+		cloudflare_config_vars.set(key, value);
 	}
 }
 
 /**
- * @param {CloudflareConfig['worker']} worker
+ * @param {CloudflareConfig['worker']} worker_config
  * @returns {string}
  */
-export function get_assets_binding(worker) {
-	const binding = Object.entries(worker.env ?? {}).find(([, value]) => value.type === 'assets');
+export function get_assets_binding(worker_config) {
+	const binding = Object.entries(worker_config.env ?? {}).find(([, value]) => value.type === 'assets');
 	return binding?.[0] ?? 'ASSETS';
 }
