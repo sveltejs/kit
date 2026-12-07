@@ -5,7 +5,7 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
-		"preview": "wrangler dev",
+		"preview": "vite preview --port 8787",
 		"test": "playwright test"
 	},
 	"devDependencies": {

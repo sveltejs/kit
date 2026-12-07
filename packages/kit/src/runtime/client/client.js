@@ -371,7 +371,7 @@ let navigation_token;
 
 /**
  * @type {{}}
- * The latest invalidate(All) token. Superseeded by both later invalidate(All)s and navigations.
+ * The latest invalidate(All) token. Superseded by both later invalidate(All)s and navigations.
  * This is separate to navigation_token because an invalidate(All) might be triggered while a navigation
  * is in progress, and we want to be able to finish this navigation (unless the invalidation finishes before
  * it and redirects, in which case we will do the redirect triggered by the invalidation).
