@@ -117,39 +117,38 @@ describe('_redirects', () => {
 	});
 });
 
-describe('sync_process_env', () => {
-	/** @param {Record<string, string | Json>} vars */
-	const worker = (vars) =>
-		/** @type {CloudflareConfig['worker']} */ ({
-			name: 'app',
-			compatibilityDate: '2026-09-01',
-			env: Object.fromEntries(
-				Object.entries(vars).map(([key, value]) => [
-					key,
-					typeof value === 'string' ? { type: 'text', value } : { type: 'json', value }
-				])
-			)
-		});
+/** @param {Record<string, string | Json>} vars */
+function mock_vars(vars) {
+	return /** @type {CloudflareConfig['worker']} */ ({
+		env: Object.fromEntries(
+			Object.entries(vars).map(([key, value]) => [
+				key,
+				typeof value === 'string' ? { type: 'text', value } : { type: 'json', value }
+			])
+		)
+	});
+}
 
+describe('sync_process_env', () => {
 	test('adds variables and removes the ones that are gone', () => {
-		sync_process_env(worker({ SYNC_A: 'a', SYNC_B: { json: true } }));
+		sync_process_env(mock_vars({ SYNC_A: 'a', SYNC_B: { json: true } }));
 		expect(process.env.SYNC_A).toBe('a');
 		expect(process.env.SYNC_B).toBe('{"json":true}');
 
-		sync_process_env(worker({ SYNC_A: 'changed' }));
+		sync_process_env(mock_vars({ SYNC_A: 'changed' }));
 		expect(process.env.SYNC_A).toBe('changed');
 		expect('SYNC_B' in process.env).toBe(false);
 
-		sync_process_env(worker({}));
+		sync_process_env(mock_vars({}));
 		expect('SYNC_A' in process.env).toBe(false);
 	});
 
 	test('does not overwrite variables set elsewhere', () => {
 		process.env.SYNC_A = 'shell';
-		sync_process_env(worker({ SYNC_A: 'config' }));
+		sync_process_env(mock_vars({ SYNC_A: 'config' }));
 		expect(process.env.SYNC_A).toBe('shell');
 
-		sync_process_env(worker({}));
+		sync_process_env(mock_vars({}));
 		expect(process.env.SYNC_A).toBe('shell');
 		delete process.env.SYNC_A;
 	});
