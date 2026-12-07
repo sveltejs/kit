@@ -169,7 +169,6 @@ export default function (options = {}) {
 			await writeWorkerConfig({
 				root: vite_config.root,
 				config: output_config,
-				// without a manifest, only the assets are deployed
 				manifest: worker
 					? {
 							type: 'partial',
