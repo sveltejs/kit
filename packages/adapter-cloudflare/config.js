@@ -86,6 +86,21 @@ export function plugin_config(
 	}
 
 	return [
+		{
+			name: 'vite-plugin-sveltekit-adapter-cloudflare-preview-guard',
+			apply: is_preview,
+			// runs before the Cloudflare Vite plugin tries to read the deployment config
+			config(config) {
+				const deploy_config = path.resolve(config.root ?? '', '.wrangler/deploy/config.json');
+				if (!fs.existsSync(deploy_config)) {
+					const error = new Error(
+						`Deployment config not found at \`${deploy_config}\`, did you run \`build\` first?`
+					);
+					error.stack = '';
+					throw error;
+				}
+			}
+		},
 		...cloudflare_plugins.flatMap(
 			/** @returns {Plugin[]} */ (plugin) => {
 				if (useful_cloudflare_plugins.has(plugin.name)) {
@@ -165,6 +180,43 @@ export function plugin_config(
 											: null
 									};
 								}
+							}
+						}
+					];
+				}
+
+				if (plugin.name === 'vite-plugin-cloudflare:preview') {
+					const configure_preview_server = /** @type {Function} */ (plugin.configurePreviewServer);
+
+					return [
+						{
+							...plugin,
+							apply: is_preview,
+							// the plugin adds its request handler ahead of Vite's own middleware,
+							// so we defer it to keep `preview.proxy` and compression working
+							async configurePreviewServer(server) {
+								/** @type {any[][]} */
+								const deferred = [];
+								const middlewares = new Proxy(server.middlewares, {
+									get: (target, key) =>
+										key === 'use'
+											? (/** @type {any[]} */ ...args) => deferred.push(args)
+											: Reflect.get(target, key)
+								});
+								await configure_preview_server.call(
+									this,
+									new Proxy(server, {
+										get: (target, key) =>
+											key === 'middlewares' ? middlewares : Reflect.get(target, key)
+									})
+								);
+
+								return () => {
+									for (const args of deferred) {
+										// @ts-expect-error
+										server.middlewares.use(...args);
+									}
+								};
 							}
 						}
 					];
