@@ -15,10 +15,5 @@
 		"lib": ["es2024"],
 		"types": ["node"]
 	},
-	"include": [
-		"src",
-		"*.js",
-		"*.d.ts",
-		"test/utils.js"
-	]
+	"include": ["src", "*.js", "*.d.ts", "test/utils.js"]
 }
