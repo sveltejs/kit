@@ -213,8 +213,8 @@ catalogs:
       specifier: ^22.19.19
       version: 22.20.4
     '@typescript/native':
-      specifier: npm:typescript@^7.0.2
-      version: 7.0.2
+      specifier: npm:typescript@7.1.0-dev.20261202.1
+      version: 7.1.0-dev.20261202.1
     '@vitest/browser-playwright':
       specifier: ^5.0.1
       version: 5.0.1
@@ -300,7 +300,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       vitest:
         specifier: 'catalog:'
         version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
@@ -387,7 +387,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       vite:
         specifier: 'catalog:'
         version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
@@ -472,7 +472,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       vitest:
         specifier: 'catalog:'
         version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
@@ -572,7 +572,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       vitest:
         specifier: 'catalog:'
         version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
@@ -615,7 +615,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       vite:
         specifier: 'catalog:'
         version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
@@ -636,7 +636,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -700,7 +700,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       vitest:
         specifier: 'catalog:'
         version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
@@ -797,7 +797,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -841,8 +841,8 @@ importers:
         specifier: ^2.0.1
         version: 2.0.1
       devalue:
-        specifier: ^5.9.4
-        version: 5.9.4
+        specifier: ^6.0.4
+        version: 6.0.4
       esm-env:
         specifier: ^1.2.2
         version: 1.2.2
@@ -876,7 +876,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       dts-buddy:
         specifier: ^0.8.3
         version: 0.8.3(typescript@6.0.3)
@@ -906,7 +906,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -915,7 +915,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -924,7 +924,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -933,7 +933,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -942,7 +942,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -954,7 +954,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -963,7 +963,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -972,7 +972,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -981,7 +981,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -990,7 +990,7 @@ importers:
     devDependencies:
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -1008,7 +1008,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       e2e-test-dep-plain:
         specifier: file:./_test_dependencies/plain-lib
         version: file:packages/kit/test/apps/async/_test_dependencies/plain-lib
@@ -1050,7 +1050,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       '@vitest/browser-playwright':
         specifier: 'catalog:'
         version: 5.0.1(playwright@1.63.0)(vite@8.3.3)(vitest@5.0.1)
@@ -1086,7 +1086,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       '@vitejs/devtools':
         specifier: ^0.7.6
         version: 0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.3.3)
@@ -1143,7 +1143,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1167,7 +1167,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1191,7 +1191,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1215,7 +1215,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1242,7 +1242,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1272,7 +1272,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1302,7 +1302,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1326,7 +1326,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1350,7 +1350,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1380,7 +1380,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1404,7 +1404,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1428,7 +1428,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1452,7 +1452,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1476,7 +1476,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1503,7 +1503,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1530,7 +1530,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1557,7 +1557,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1584,7 +1584,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1611,7 +1611,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1635,7 +1635,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1674,7 +1674,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1698,7 +1698,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1722,7 +1722,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1746,7 +1746,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1770,7 +1770,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1794,7 +1794,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1818,7 +1818,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1842,7 +1842,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1866,7 +1866,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1905,7 +1905,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1929,7 +1929,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1956,7 +1956,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1983,7 +1983,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -2023,7 +2023,7 @@ importers:
         version: 22.20.4
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       prettier:
         specifier: 'catalog:'
         version: 3.9.8
@@ -2086,7 +2086,7 @@ importers:
         version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
       '@typescript/native':
         specifier: 'catalog:'
-        version: typescript@7.0.2
+        version: typescript@7.1.0-dev.20261202.1
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -3475,122 +3475,44 @@ packages:
     resolution: {integrity: sha512-Vwj9lUIW5Xq3wQ9w6gv3R86g1hMK8f2zNOdGTAgeXUMMXFK78G9ruCjjqutHMNJc0+CH7LYRnHeUB9IT8wFmcw==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@typescript/typescript-aix-ppc64@7.0.2':
-    resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [ppc64]
-    os: [aix]
-
-  '@typescript/typescript-darwin-arm64@7.0.2':
-    resolution: {integrity: sha512-gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA==}
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-OC7P6SdrYo82xE+x3XUMBUONFMyM5vjAWIQrCAnt9HpmVbjpXw9Dqqd0dr+o+OdlSUAjSCwAiuNeGenc6Ps5Dg==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@typescript/typescript-darwin-x64@7.0.2':
-    resolution: {integrity: sha512-SZ9xZInqApNlNGc9s0W1VSsktYSOe9cFqNOIqmN1Gs8SmkjKZYFt017G4VwPxASInODuAdbTW7sXiFUf893RgA==}
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-VlxqXV1f6RcYqa59RI/OmiwUt1p6S2IpnOXbvLMmOaqFsNTRCxeOVgLdSo8Tznjy63HbjVpeTxIMB5e7zsWj7w==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@typescript/typescript-freebsd-arm64@7.0.2':
-    resolution: {integrity: sha512-W5NH4y/J0plIIS5b2xvTEkU7JFxyqdMAOgf+Ilhl0vHQXKO5dZoxd+C/jEtq56c4F3wk71RB4BMRQ2XdI+bwYQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [arm64]
-    os: [freebsd]
-
-  '@typescript/typescript-freebsd-x64@7.0.2':
-    resolution: {integrity: sha512-UMGDx5sTpzNw3WiPebH7l90IWfJggEd+egHt/q6p7/Cm3zqoV7VxkGXt+3DxPIw8CcmvAB0j3sVVfbhX+M4Tpw==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@typescript/typescript-linux-arm64@7.0.2':
-    resolution: {integrity: sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==}
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-qh8sdY2t8xo1PgQ86kFQQZiDn5nw5Ltc0ReFBTVOLvaYy0rtRyx6JZKuTT7f6rMJ9V8qZlvNc11cJflVQT9sQw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
 
-  '@typescript/typescript-linux-arm@7.0.2':
-    resolution: {integrity: sha512-gffT3xPz9sR7j/YJExkyPntrI0P2EP9XbOyWzth2/Gs0RstK+90RBcO0ncXoXy/beYll1SXw846Nf2zdnEz0QQ==}
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-XaqxSN74qfSE8NDJn2yWKTx/mLBBTvefxRA3KrIsRT2ZHEOIODSJuecitKojYxVW+rZjDWCUZ4bbSIZ44zDxsA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm]
     os: [linux]
 
-  '@typescript/typescript-linux-loong64@7.0.2':
-    resolution: {integrity: sha512-uEHck9i8hoAzXPiYRib1O7miOnz23SxIeVl6F4LXox+qov1K35jHcEW6VHKvZI+pyvl7fZEP4MCU5LYvIq1GuQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [loong64]
-    os: [linux]
-
-  '@typescript/typescript-linux-mips64el@7.0.2':
-    resolution: {integrity: sha512-R4KvAMnE43W5Qeqb0Ly56O3mWMWIAgsMyz36DCaycd5nbg/9kzm0liw3JocfRqyJY0KPmzFjbswozXyW0DnIYA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [mips64el]
-    os: [linux]
-
-  '@typescript/typescript-linux-ppc64@7.0.2':
-    resolution: {integrity: sha512-DORx5b3sd/4S7eayxm4FQv+A7CrkUIGRaHiwI8oiHTAI1fAPWhF4J0vAlkC8biAlHSVVwxMQ3tjZ2/DVbnQiiA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [ppc64]
-    os: [linux]
-
-  '@typescript/typescript-linux-riscv64@7.0.2':
-    resolution: {integrity: sha512-wf0jqEDOjrPRnKwYRyyJDRo11KMbvMFrU+q4zqKyChODBzvlkbhNQfKvLxQCcwTpdDaXSHZTVuh0JoCrKCUMHQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [riscv64]
-    os: [linux]
-
-  '@typescript/typescript-linux-s390x@7.0.2':
-    resolution: {integrity: sha512-IkwJc3L7yhytWd/ewjyxNDfOmswCm9GWMJT/ue/dU4aZNbwZeYAetq42VyLmsmSjvoX7z74X6ZaYCtzAr0EuGw==}
-    engines: {node: '>=16.20.0'}
-    cpu: [s390x]
-    os: [linux]
-
-  '@typescript/typescript-linux-x64@7.0.2':
-    resolution: {integrity: sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==}
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-Xts08wClqsUhjjzzBV66u5qQPlE6/SwlpeB6hjYMnogIEFFFVgBRZlkQW8MRIit2Ami1D3Iz6ixItuL1XlktkA==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [linux]
 
-  '@typescript/typescript-netbsd-arm64@7.0.2':
-    resolution: {integrity: sha512-+polYF4MF04aPpO5FTkHran9yUQDSXqy5GiSDKpsll5jy3l3+g9QLhpf39T+ePtefhXLOGrLl0QIjkQP6VnelA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [arm64]
-    os: [netbsd]
-
-  '@typescript/typescript-netbsd-x64@7.0.2':
-    resolution: {integrity: sha512-8YIT0EHM/3dq10ZOVF/A7pc/YSMtbcecct4rWtexrnSCHOPcpC2KTLXfTCR6vDpnSiY12heNb1GiN/wu+T/FyA==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [netbsd]
-
-  '@typescript/typescript-openbsd-arm64@7.0.2':
-    resolution: {integrity: sha512-APT8+ClYnuYm1u9+kgGXoMj2VzWzcymwh2gNSQVySHfkRDGOTVkoWLjCmOQSaO+PoqQ57B0flRp9SA+7GnnkzQ==}
-    engines: {node: '>=16.20.0'}
-    cpu: [arm64]
-    os: [openbsd]
-
-  '@typescript/typescript-openbsd-x64@7.0.2':
-    resolution: {integrity: sha512-yX7s+Q0Dln0Dt9tEzZsAjXXR/+ytBM7AlglaqyeMPxQszJ1JhlJdZ6jLA+IzldHtflX81em7lDao1xXu+aRRkg==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [openbsd]
-
-  '@typescript/typescript-sunos-x64@7.0.2':
-    resolution: {integrity: sha512-dLJDGaLZ1D4HPQn62u1n8mBDkJREwMsAkCdkwd4Ieqw+x3TUyTsqY0YiBCtE6H6OzzgGk3iuZ3vFWRS+E8/d1g==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [sunos]
-
-  '@typescript/typescript-win32-arm64@7.0.2':
-    resolution: {integrity: sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ==}
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-RFtMe3vrIZgdWeyz7vCTIqvxbc9mAxj3zhFpReXAvuScFqZXQUIvxI1WPMZaoJld0yrkYO+tC4gtVm9EtQLCzQ==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@typescript/typescript-win32-x64@7.0.2':
-    resolution: {integrity: sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==}
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261202.1':
+    resolution: {integrity: sha512-5EYLLgqSXsq00v5as6IK+Llf4Gysg7Zf8d5BA9fiU1tdzQgy6GsVonX/inIFfQqsk7A+l5WGreE4MLWwYcbpNA==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -3892,9 +3814,6 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
-
-  devalue@5.9.4:
-    resolution: {integrity: sha512-sPAT4pztbu6586/hrhOnMKS17IJrvg12mXiSPSS3W5qDeN2RGgvZ0diZCm31dBbnevfVmujNO3IM2wrS4Y2Rhg==}
 
   devalue@6.0.4:
     resolution: {integrity: sha512-8L3d5HaKt6/wnWKRtwmJu7qrLM6YiGb6mxktIFfgjQzQzIAR5vAZdHioZv/252Pp4SN/xu47oxe7RlwoZzWTTA==}
@@ -5012,8 +4931,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  typescript@7.0.2:
-    resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
+  typescript@7.1.0-dev.20261202.1:
+    resolution: {integrity: sha512-VVhq3MLGegRk3nCAH6DUMFgvt+kls54Sz1jb4mqcsNiF007HbuBtwZMJ0tgfDtMCReLrr0ZHQRfDX56WYId3yw==}
     engines: {node: '>=16.20.0'}
     hasBin: true
 
@@ -6515,64 +6434,25 @@ snapshots:
       '@typescript-eslint/types': 8.70.1
       eslint-visitor-keys: 5.0.1
 
-  '@typescript/typescript-aix-ppc64@7.0.2':
+  '@typescript/typescript-darwin-arm64@7.1.0-dev.20261202.1':
     optional: true
 
-  '@typescript/typescript-darwin-arm64@7.0.2':
+  '@typescript/typescript-darwin-x64@7.1.0-dev.20261202.1':
     optional: true
 
-  '@typescript/typescript-darwin-x64@7.0.2':
+  '@typescript/typescript-linux-arm64@7.1.0-dev.20261202.1':
     optional: true
 
-  '@typescript/typescript-freebsd-arm64@7.0.2':
+  '@typescript/typescript-linux-arm@7.1.0-dev.20261202.1':
     optional: true
 
-  '@typescript/typescript-freebsd-x64@7.0.2':
+  '@typescript/typescript-linux-x64@7.1.0-dev.20261202.1':
     optional: true
 
-  '@typescript/typescript-linux-arm64@7.0.2':
+  '@typescript/typescript-win32-arm64@7.1.0-dev.20261202.1':
     optional: true
 
-  '@typescript/typescript-linux-arm@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-loong64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-mips64el@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-ppc64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-riscv64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-s390x@7.0.2':
-    optional: true
-
-  '@typescript/typescript-linux-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-netbsd-arm64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-netbsd-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-openbsd-arm64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-openbsd-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-sunos-x64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-win32-arm64@7.0.2':
-    optional: true
-
-  '@typescript/typescript-win32-x64@7.0.2':
+  '@typescript/typescript-win32-x64@7.1.0-dev.20261202.1':
     optional: true
 
   '@vercel/nft@1.11.0(supports-color@10.2.2)':
@@ -6901,8 +6781,6 @@ snapshots:
   destr@2.0.5: {}
 
   detect-libc@2.1.2: {}
-
-  devalue@5.9.4: {}
 
   devalue@6.0.4: {}
 
@@ -7986,28 +7864,15 @@ snapshots:
 
   typescript@6.0.3: {}
 
-  typescript@7.0.2:
+  typescript@7.1.0-dev.20261202.1:
     optionalDependencies:
-      '@typescript/typescript-aix-ppc64': 7.0.2
-      '@typescript/typescript-darwin-arm64': 7.0.2
-      '@typescript/typescript-darwin-x64': 7.0.2
-      '@typescript/typescript-freebsd-arm64': 7.0.2
-      '@typescript/typescript-freebsd-x64': 7.0.2
-      '@typescript/typescript-linux-arm': 7.0.2
-      '@typescript/typescript-linux-arm64': 7.0.2
-      '@typescript/typescript-linux-loong64': 7.0.2
-      '@typescript/typescript-linux-mips64el': 7.0.2
-      '@typescript/typescript-linux-ppc64': 7.0.2
-      '@typescript/typescript-linux-riscv64': 7.0.2
-      '@typescript/typescript-linux-s390x': 7.0.2
-      '@typescript/typescript-linux-x64': 7.0.2
-      '@typescript/typescript-netbsd-arm64': 7.0.2
-      '@typescript/typescript-netbsd-x64': 7.0.2
-      '@typescript/typescript-openbsd-arm64': 7.0.2
-      '@typescript/typescript-openbsd-x64': 7.0.2
-      '@typescript/typescript-sunos-x64': 7.0.2
-      '@typescript/typescript-win32-arm64': 7.0.2
-      '@typescript/typescript-win32-x64': 7.0.2
+      '@typescript/typescript-darwin-arm64': 7.1.0-dev.20261202.1
+      '@typescript/typescript-darwin-x64': 7.1.0-dev.20261202.1
+      '@typescript/typescript-linux-arm': 7.1.0-dev.20261202.1
+      '@typescript/typescript-linux-arm64': 7.1.0-dev.20261202.1
+      '@typescript/typescript-linux-x64': 7.1.0-dev.20261202.1
+      '@typescript/typescript-win32-arm64': 7.1.0-dev.20261202.1
+      '@typescript/typescript-win32-x64': 7.1.0-dev.20261202.1
 
   ufo@1.6.4: {}
 

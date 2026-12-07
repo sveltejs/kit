@@ -170,7 +170,6 @@ export function plugin_config(set_config, server_entries, worker, plugin_options
 					];
 				}
 
-				// the rest are only needed to run the built Worker in workerd during preview
 				return [{ ...plugin, apply: is_preview }];
 			}
 		),
