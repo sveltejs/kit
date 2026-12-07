@@ -2,7 +2,7 @@ import { parseSetCookie } from 'cookie';
 import { noop } from '../../utils/functions.js';
 import { respond } from './respond.js';
 import * as paths from '#app/paths';
-import { hooks, manifest, read_implementation } from './internal.js';
+import { hooks, manifest, read_implementation, server_asset_headers } from './internal.js';
 import { has_prerendered_path } from './utils.js';
 import { fork_state_for_subrequest } from './state.js';
 
@@ -102,14 +102,8 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 							headers: type ? { 'content-type': type } : {}
 						});
 					} else if (read_implementation && file in manifest.server_assets) {
-						const length = manifest.server_assets[file];
-						const type = manifest.mime_types[file.slice(file.lastIndexOf('.'))];
-
 						return new Response(read_implementation(file), {
-							headers: {
-								'Content-Length': '' + length,
-								'Content-Type': type
-							}
+							headers: server_asset_headers(file)
 						});
 					}
 
