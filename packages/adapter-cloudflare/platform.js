@@ -142,8 +142,8 @@ async function start_platform_proxy(config, config_path, options, env_dir, mode,
 		);
 	}
 
-	// like workerd, only the declared bindings are available. `getPlatformProxy` can add
-	// others, such as with `CLOUDFLARE_INCLUDE_PROCESS_ENV`
+	// ensure `getPlatformProxy` doesn't add additional environment variables when
+	// `CLOUDFLARE_INCLUDE_PROCESS_ENV` is enabled
 	const env = Object.fromEntries(
 		Object.entries({ ...proxy.env, ...secrets }).filter(([key]) => key in (config.worker.env ?? {}))
 	);
