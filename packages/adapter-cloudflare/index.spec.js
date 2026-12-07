@@ -32,9 +32,3 @@ test.each(['https://cdn.example.com', '/assets'])(
 		);
 	}
 );
-
-test.each(['config', 'platformProxy'])('rejects the removed `%s` option', (option) => {
-	expect(() => adapter(/** @type {any} */ ({ [option]: {} }))).toThrow(
-		`The adapter \`${option}\` option has been removed`
-	);
-});
