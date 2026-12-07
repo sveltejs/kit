@@ -39,7 +39,7 @@ export function generate_manifest(
 		// server assets are not known up front in dev, so types are looked up when asked for
 		mime_types: new Proxy(get_mime_lookup(manifest_data), {
 			get: (types, /** @type {string} */ ext) =>
-				types[ext] ?? (ext[0] === '.' ? lookup(ext) : undefined)
+				types[ext] ?? (ext[0] === '.' ? lookup(ext) : '')
 		}),
 		client: {
 			start: `${get_runtime_base(root)}/client/entry.js`,
