@@ -1,4 +1,4 @@
-import { defineConfig } from '@cloudflare/config';
+import { defineConfig } from 'cf/config';
 
 export default defineConfig({
 	worker: {

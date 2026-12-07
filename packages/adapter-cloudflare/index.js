@@ -18,7 +18,6 @@ import { plugin_wasm, restore_wasm_imports } from './wasm.js';
 import {
 	get_assets_binding,
 	resolve_not_found_handling,
-	validate_worker_settings,
 	generate_redirects,
 	append_headers,
 	is_dev_or_build,
@@ -76,8 +75,6 @@ export default function (options = {}) {
 					`The _redirects file should be placed in the project root rather than the ${builder.config.files.assets} directory`
 				);
 			}
-
-			validate_worker_settings();
 
 			const worker_config = cloudflare_config.worker;
 			const not_found_handling = resolve_not_found_handling(worker_config, worker);

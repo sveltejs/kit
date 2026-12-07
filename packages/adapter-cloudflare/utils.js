@@ -12,14 +12,6 @@ export const is_dev = (_config, env) => env.command === 'serve' && !env.isPrevie
 /** @type {Plugin['apply']} */
 export const is_dev_or_build = (_config, env) => !env.isPreview;
 
-export function validate_worker_settings() {
-	if (process.env.CF_PAGES) {
-		throw new Error(
-			`Cloudflare Pages is no longer supported. Deploy with Cloudflare Workers instead. Consult https://svelte.dev/docs/kit/adapter-cloudflare#Migrating-from-Cloudflare-Pages`
-		);
-	}
-}
-
 /**
  * Checks if we need an explicit `nodejs_als` flag.
  * `nodejs_compat` already provides `node:async_hooks` and is enabled by its flag
@@ -150,33 +142,31 @@ ${formatted_headers}
 }
 
 /** @type {Map<string, string>} */
-const synced_vars = new Map();
+const cloudflare_config_vars = new Map();
 
 /**
  * Copies the values of the Worker's text, JSON and secret bindings into `process.env` so that
- * SvelteKit can read them while it runs in Node, without overwriting variables set elsewhere
- * and removing the ones we set previously. Secrets are read from `.dev.vars.<mode>` or
+ * SvelteKit can read them while it runs in Node. Secrets are read from `.dev.vars.<mode>` or
  * `.dev.vars`, and otherwise from `.env` files, which Vite already loads
- * @param {CloudflareConfig['worker']} worker
+ * @param {CloudflareConfig['worker']} worker_config
  * @param {string | false} env_dir where to find `.dev.vars` files, or `false` to not read them
  * @param {string} mode
  */
-export function sync_process_env(worker, env_dir, mode) {
-	for (const [key, value] of synced_vars) {
+export function sync_process_env(worker_config, env_dir, mode) {
+	for (const [key, value] of cloudflare_config_vars) {
 		if (process.env[key] === value) delete process.env[key];
 	}
-	synced_vars.clear();
+	cloudflare_config_vars.clear();
 
 	const dev_vars = env_dir === false ? undefined : read_dev_vars(env_dir, mode);
 
 	/** @type {Record<string, string>} */
 	const vars = {};
 
-	for (const [key, binding] of Object.entries(worker.env ?? {})) {
+	for (const [key, binding] of Object.entries(worker_config.env ?? {})) {
 		if (binding.type === 'text') {
 			vars[key] = binding.value;
 		} else if (binding.type === 'json') {
-			// matches how workerd exposes JSON vars on `process.env`
 			vars[key] = JSON.stringify(binding.value);
 		} else if (binding.type === 'secret' && dev_vars?.[key] !== undefined) {
 			vars[key] = dev_vars[key];
@@ -186,7 +176,7 @@ export function sync_process_env(worker, env_dir, mode) {
 	for (const [key, value] of Object.entries(vars)) {
 		if (key in process.env) continue;
 		process.env[key] = value;
-		synced_vars.set(key, value);
+		cloudflare_config_vars.set(key, value);
 	}
 }
 
@@ -206,13 +196,13 @@ function read_dev_vars(env_dir, mode) {
 /**
  * Finds the values of the Worker's secret bindings like the Cloudflare Vite plugin does during
  * development: in `.dev.vars.<mode>` or `.dev.vars`, and otherwise in `.env` files and `process.env`
- * @param {CloudflareConfig['worker']} worker
+ * @param {CloudflareConfig['worker']} worker_config
  * @param {string | false} env_dir where to find the files, or `false` to not read them
  * @param {string} mode
  * @returns {Record<string, string>}
  */
-export function get_local_secrets(worker, env_dir, mode) {
-	const required = Object.entries(worker.env ?? {})
+export function get_local_secrets(worker_config, env_dir, mode) {
+	const required = Object.entries(worker_config.env ?? {})
 		.filter(([, binding]) => binding.type === 'secret')
 		.map(([key]) => key);
 
@@ -239,10 +229,12 @@ export function get_local_secrets(worker, env_dir, mode) {
 }
 
 /**
- * @param {CloudflareConfig['worker']} worker
+ * @param {CloudflareConfig['worker']} worker_config
  * @returns {string}
  */
-export function get_assets_binding(worker) {
-	const binding = Object.entries(worker.env ?? {}).find(([, value]) => value.type === 'assets');
+export function get_assets_binding(worker_config) {
+	const binding = Object.entries(worker_config.env ?? {}).find(
+		([, value]) => value.type === 'assets'
+	);
 	return binding?.[0] ?? 'ASSETS';
 }

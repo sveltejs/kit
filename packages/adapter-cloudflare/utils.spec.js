@@ -1,3 +1,5 @@
+/** @import { Json } from '@cloudflare/config' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,32 +8,11 @@ import { describe, test, vi, expect } from 'vitest';
 import {
 	needs_nodejs_als,
 	resolve_not_found_handling,
-	validate_worker_settings,
 	generate_redirects,
 	append_headers,
 	sync_process_env,
 	get_local_secrets
 } from './utils.js';
-
-describe('validate_worker_settings', () => {
-	test('rejects Cloudflare Pages builds', () => {
-		vi.stubEnv('CF_PAGES', '1');
-		try {
-			expect(() => validate_worker_settings()).toThrow('Cloudflare Pages is no longer supported');
-		} finally {
-			vi.unstubAllEnvs();
-		}
-	});
-
-	test('accepts Workers builds', () => {
-		vi.stubEnv('CF_PAGES', undefined);
-		try {
-			expect(() => validate_worker_settings()).not.toThrow();
-		} finally {
-			vi.unstubAllEnvs();
-		}
-	});
-});
 
 describe('_headers', () => {
 	test('adds URL and its headers', () => {
@@ -78,7 +59,7 @@ describe('_redirects', () => {
 				['/old', { status: 308, location: '/new' }],
 				['/café', { status: 302, location: 'https://example.com/a#b' }]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -105,7 +86,7 @@ describe('_redirects', () => {
 				['/a?b#c', { status: 303, location: '/login' }],
 				['/a"<>`{}^b', { status: 303, location: '/login' }]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -131,7 +112,7 @@ describe('_redirects', () => {
 					{ status: 303, location: '/login' }
 				]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -144,11 +125,9 @@ describe('sync_process_env', () => {
 	// an empty directory so that no `.dev.vars` files are picked up
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 
-	/**
-	 * @param {Record<string, string | import('@cloudflare/config').Json>} vars
-	 */
+	/** @param {Record<string, string | Json>} vars */
 	const worker = (vars) =>
-		/** @type {import('@cloudflare/vite-plugin').CloudflareConfig['worker']} */ ({
+		/** @type {CloudflareConfig['worker']} */ ({
 			name: 'app',
 			compatibilityDate: '2026-09-01',
 			env: Object.fromEntries(
@@ -284,7 +263,9 @@ describe('not_found_handling', () => {
 			expected: '404-page'
 		}
 	])('$name', ({ worker, configured, expected }) => {
-		const config = /** @type {any} */ ({ assets: { notFoundHandling: configured } });
+		const config = /** @type {CloudflareConfig['worker']} */ ({
+			assets: { notFoundHandling: configured }
+		});
 		expect(resolve_not_found_handling(config, worker)).toBe(expected);
 	});
 });

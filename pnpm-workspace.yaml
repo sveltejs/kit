@@ -13,13 +13,6 @@ minimumReleaseAgeExclude:
   - esm-env
   - vite-imagetools
   - imagetools-core
-  # TODO: remove once these are older than minimumReleaseAge
-  - '@cloudflare/vite-plugin@2.0.0-rc.7'
-  - '@cloudflare/build-output-utils@1.0.0-rc.6'
-  - '@cloudflare/config@1.0.0-rc.5'
-  - '@cloudflare/runtime-types@0.1.36'
-  - 'miniflare@5.20261127.1-beta'
-  - 'cf@1.0.0-rc.7'
   # TODO revert these once TS 7.1 stable is out for a few days
   - typescript
   - '@typescript/*'
@@ -70,6 +63,7 @@ catalog:
   '@types/connect': ^3.4.38
   '@types/estree': ^1.0.8
   '@types/node': ^22.19.19
+  cf: ^1.0.0-rc.7
   eslint: ^10.8.1
   prettier: ^3.9.6
   prettier-plugin-svelte: ^4.1.1
@@ -84,7 +78,6 @@ catalog:
   '@typescript/native': npm:typescript@7.1.0-dev.20261202.1
   valibot: ^1.4.2
   vite: ^8.2.1
-
   # unit test deps that should be upgraded together
   '@vitest/browser-playwright': ^5.0.1
   vitest: ^5.0.1
