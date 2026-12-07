@@ -186,43 +186,6 @@ export function plugin_config(
 					];
 				}
 
-				if (plugin.name === 'vite-plugin-cloudflare:preview') {
-					const configure_preview_server = /** @type {Function} */ (plugin.configurePreviewServer);
-
-					return [
-						{
-							...plugin,
-							apply: is_preview,
-							// the plugin adds its request handler ahead of Vite's own middleware,
-							// so we defer it to keep `preview.proxy` and compression working
-							async configurePreviewServer(server) {
-								/** @type {any[][]} */
-								const deferred = [];
-								const middlewares = new Proxy(server.middlewares, {
-									get: (target, key) =>
-										key === 'use'
-											? (/** @type {any[]} */ ...args) => deferred.push(args)
-											: Reflect.get(target, key)
-								});
-								await configure_preview_server.call(
-									this,
-									new Proxy(server, {
-										get: (target, key) =>
-											key === 'middlewares' ? middlewares : Reflect.get(target, key)
-									})
-								);
-
-								return () => {
-									for (const args of deferred) {
-										// @ts-expect-error
-										server.middlewares.use(...args);
-									}
-								};
-							}
-						}
-					];
-				}
-
 				// the rest are only needed to run the built Worker in workerd during preview
 				return [{ ...plugin, apply: is_preview }];
 			}
