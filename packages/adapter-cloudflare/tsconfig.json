@@ -15,5 +15,11 @@
 		"lib": ["es2024"],
 		"types": ["node"]
 	},
-	"include": ["src", "*.js", "globals.d.ts", "test/utils.js"]
+	"include": [
+		"src",
+		"*.js",
+		// don't include index.d.ts or else eslint will complain about index.js not being in the project
+		"globals.d.ts",
+		"test/utils.js"
+	]
 }
