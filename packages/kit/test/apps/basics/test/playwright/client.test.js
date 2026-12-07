@@ -2622,6 +2622,98 @@ test.describe('Shallow routing', () => {
 		await expect(page.locator('span')).not.toHaveText(now);
 	});
 
+	for (const [refresh, method] of [
+		['refreshAll', 'shallow goto'],
+		['refreshAll', 'shallow replace'],
+		['refreshAll', 'back'],
+		['refreshAll', 'forward'],
+		['invalidateKeepState', 'shallow goto'],
+		['invalidateKeepState', 'back'],
+		['invalidate', 'shallow goto'],
+		['invalidateAll', 'back']
+	]) {
+		test(`${refresh} survives ${method} while loading`, async ({ page, app }) => {
+			await page.goto('/shallow-routing/refresh');
+			await page.locator('[data-id="activate"]').click();
+			await expect(page.locator('p')).toHaveText('active: true');
+
+			if (method === 'forward') {
+				await page.goBack();
+				await expect(page.locator('p')).toHaveText('active: false');
+			}
+
+			const now = /** @type {string} */ (await page.locator('span').textContent());
+			const preserving = refresh === 'refreshAll' || refresh === 'invalidateKeepState';
+			const active = method === 'forward';
+			await page.route('**/shallow-routing/refresh/__data.json*', async (route) => {
+				const response = await route.fetch();
+				if (method === 'back') {
+					await page.goBack();
+				} else if (method === 'forward') {
+					await page.goForward();
+				} else {
+					await app.goto('?panel=1', {
+						shallow: true,
+						replace: method === 'shallow replace',
+						state: { active: false }
+					});
+				}
+				await expect(page.locator('p')).toHaveText(`active: ${active}`);
+				await route.fulfill({ response });
+			});
+
+			await page.locator(`[data-id="${refresh}"]`).click();
+			await page.evaluate(() => window.promise);
+			await expect(page.locator('span')).not.toHaveText(now);
+			await expect(page.locator('p')).toHaveText(`active: ${preserving && active}`);
+			await expect(page.locator('output')).toHaveText(method === 'back' ? '' : page.url());
+		});
+	}
+
+	test('refreshAll preserves hash traversal while loading', async ({ page }) => {
+		await page.goto('/shallow-routing/refresh');
+		await page.locator('a[href="#one"]').click();
+		await page.locator('a[href="#two"]').click();
+		const now = /** @type {string} */ (await page.locator('span').textContent());
+
+		await page.route('**/shallow-routing/refresh/__data.json*', async (route) => {
+			const response = await route.fetch();
+			await page.goBack();
+			await expect(page.locator('output')).toHaveAttribute('data-rendered-url', page.url());
+			await route.fulfill({ response });
+		});
+
+		await page.locator('[data-id="refreshAll"]').click();
+		await page.evaluate(() => window.promise);
+		await expect(page.locator('span')).not.toHaveText(now);
+		await expect(page).toHaveURL('/shallow-routing/refresh#one');
+		await expect(page.locator('output')).toHaveAttribute('data-rendered-url', page.url());
+	});
+
+	for (const method of ['goto', 'popstate']) {
+		test(`refreshAll is still superseded by a non-shallow ${method}`, async ({ page, app }) => {
+			await page.goto('/');
+			await app.goto('/shallow-routing/refresh');
+			const heading = 'the answer is 42';
+
+			await page.route('**/shallow-routing/refresh/__data.json*', async (route) => {
+				const response = await route.fetch();
+				if (method === 'goto') {
+					await app.goto('/');
+				} else {
+					await page.goBack();
+				}
+				await expect(page.locator('h1')).toHaveText(heading);
+				await route.fulfill({ response });
+			});
+
+			await page.locator('[data-id="refreshAll"]').click();
+			await page.evaluate(() => window.promise);
+			await expect(page.locator('h1')).toHaveText(heading);
+			await expect(page).toHaveURL('/');
+		});
+	}
+
 	for (const refresh of ['refreshAll', 'invalidateKeepState']) {
 		for (const method of ['pushState', 'replaceState']) {
 			test(`${refresh} preserves ${method} updates made while loading`, async ({ page }) => {
