@@ -1064,17 +1064,6 @@
 		],
 		"details": "SvelteKit reads your `tsconfig.json` (or `jsconfig.json`) to check that it is compatible with the configuration it generates, and TypeScript could not parse the file. Fix the problem at the reported location. Note that the file may contain comments and trailing commas, but must otherwise be valid JSON."
 	},
-	"typescript_compiler_api_missing": {
-		"variants": [
-			{
-				"text": "TypeScript %version% does not provide the JavaScript compiler API required by SvelteKit. Install `typescript@^6.0.0`. To use TypeScript 7 for type checking, install it separately as `@typescript/native`.",
-				"variables": [
-					"version"
-				]
-			}
-		],
-		"details": "SvelteKit uses the TypeScript 6 JavaScript compiler API to validate your `tsconfig.json` (or `jsconfig.json`) and generate route types. TypeScript 7 does not include this API. Keep TypeScript 6 installed as `typescript`, even if you use `@typescript/native` for type checking."
-	},
 	"adapter_missing": {
 		"variants": [
 			{
@@ -1265,6 +1254,18 @@
 			}
 		],
 		"details": "Your `tsconfig.json` extends SvelteKit's generated configuration, but overrides settings that SvelteKit relies on. In every case, the fix is to stop overriding what [`$app/tsconfig`](https://svelte.dev/docs/kit/$app-tsconfig) sets, or to add back what's missing:\n\n- **`types` was overwritten** — SvelteKit includes `\"$app/types\"` in `compilerOptions.types`, so that TypeScript can see generated module declarations for things like [environment variables](https://svelte.dev/docs/kit/environment-variables). Setting `types` yourself replaces that array rather than merging with it, so include the missing entries, for example `\"types\": [\"$app/types\", \"node\"]`.\n- **`paths` was overwritten** — SvelteKit generates `compilerOptions.paths` from the (deprecated) [`alias`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#alias) option, so that TypeScript resolves these imports the same way Vite does. Remove your `paths`, and declare aliases with [subpath imports](https://nodejs.org/api/packages.html#subpath-imports) in `package.json` instead.\n- **A file should be added to the `exclude` array** — service workers run in a different environment from the rest of your app and need their own TypeScript project, which extends [`$app/tsconfig/service-worker`](https://svelte.dev/docs/kit/$app-tsconfig-service-worker). Exclude them from your root `tsconfig.json`, for example `\"exclude\": [\"src/service-worker\"]`.\n- **An essential option was overwritten** — `isolatedModules` must be `true` because Vite compiles modules one at a time, and `verbatimModuleSyntax` must be `true` so that type imports are safely removed from `.svelte` files. Remove the override."
+	},
+	"typescript_unsupported": {
+		"variants": [
+			{
+				"text": "Could not load TypeScript %version%: %details%",
+				"variables": [
+					"version",
+					"details"
+				]
+			}
+		],
+		"details": "SvelteKit uses TypeScript to generate the `./$types` of your route files and to validate your `tsconfig.json`. It supports TypeScript 6, TypeScript 7.1 or later, and compatible `tsrs` releases, but could not use the API of the reported version. SvelteKit tries `typescript` first, then `tsrs`; if neither can be loaded, it continues as if TypeScript was not installed. Install a version of TypeScript that SvelteKit supports."
 	},
 	"enhance_file_without_enctype": {
 		"variants": [
