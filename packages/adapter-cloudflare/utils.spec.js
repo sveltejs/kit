@@ -182,6 +182,7 @@ describe('sync_process_env', () => {
 			fs.rmSync(env_dir, { recursive: true, force: true });
 		}
 	});
+
 	test('leaves out `.dev.vars` keys that are not secret bindings, like the Worker', () => {
 		const env_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
 		try {
