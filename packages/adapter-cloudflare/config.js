@@ -86,9 +86,8 @@ export function plugin_config(set_config, server_entries, adapter_options) {
 	const cloudflare_config_plugin = cloudflare_plugins.find(
 		(plugin) => plugin.name === 'vite-plugin-cloudflare:config'
 	);
-	const cloudflare_config_hook = cloudflare_config_plugin?.config;
-	const cloudflare_config_resolved_hook = cloudflare_config_plugin?.configResolved;
 
+	const cloudflare_config_hook = cloudflare_config_plugin?.config;
 	if (typeof cloudflare_config_hook !== 'function') {
 		throw new Error(
 			"Failed to find the vite-plugin-cloudflare:config plugin's config hook. This should not happen."
@@ -278,20 +277,8 @@ export function plugin_config(set_config, server_entries, adapter_options) {
 					config.resolve.external = [];
 				}
 			},
-			configResolved(config) {
-				if (typeof cloudflare_config_resolved_hook !== 'function') return;
-
-				// the hook points `build.outDir` at the build output, so it gets copies of the environments
-				return cloudflare_config_resolved_hook.call(this, {
-					...config,
-					environments: Object.fromEntries(
-						Object.entries(config.environments).map(([name, environment]) => [
-							name,
-							{ ...environment, build: { ...environment.build } }
-						])
-					)
-				});
-			}
+			// lets the Cloudflare output-config Vite plugin read the resolved Vite config
+			configResolved: cloudflare_config_plugin?.configResolved
 		}
 	];
 }
