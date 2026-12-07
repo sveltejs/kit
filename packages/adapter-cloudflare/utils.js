@@ -174,6 +174,8 @@ export function sync_process_env(worker_config) {
  * @returns {string}
  */
 export function get_assets_binding(worker_config) {
-	const binding = Object.entries(worker_config.env ?? {}).find(([, value]) => value.type === 'assets');
+	const binding = Object.entries(worker_config.env ?? {}).find(
+		([, value]) => value.type === 'assets'
+	);
 	return binding?.[0] ?? 'ASSETS';
 }
