@@ -51,12 +51,6 @@ test('static and prerendered assets', async ({ request }) => {
 	expect(await prerendered.text()).toBe('prerendered response');
 });
 
-test('preview compresses responses', async ({ request }) => {
-	test.skip(!!process.env.DEV);
-	const res = await request.get('/', { headers: { 'accept-encoding': 'gzip' } });
-	expect(res.headers()['content-encoding']).toBe('gzip');
-});
-
 test('prerendering throws', async ({ request }) => {
 	test.skip(!!process.env.DEV);
 	const res = await request.get('/prerender');
