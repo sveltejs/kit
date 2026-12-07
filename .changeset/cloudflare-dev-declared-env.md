@@ -1,5 +1,5 @@
 ---
-'@sveltejs/adapter-cloudflare': major
+'@sveltejs/adapter-cloudflare': patch
 ---
 
-breaking: only expose the bindings declared in `cloudflare.config.ts` through `env` and `$app/env/*` during `vite dev`, with the values the Worker receives
+fix: only expose environment variables declared as text/json bindings or `secrets` in `cloudflare.config.ts`
