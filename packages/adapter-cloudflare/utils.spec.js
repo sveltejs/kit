@@ -5,31 +5,10 @@ import { describe, test, vi, expect } from 'vitest';
 import {
 	needs_nodejs_als,
 	resolve_not_found_handling,
-	validate_worker_settings,
 	generate_redirects,
 	append_headers,
 	sync_process_env
 } from './utils.js';
-
-describe('validate_worker_settings', () => {
-	test('rejects Cloudflare Pages builds', () => {
-		vi.stubEnv('CF_PAGES', '1');
-		try {
-			expect(() => validate_worker_settings()).toThrow('Cloudflare Pages is no longer supported');
-		} finally {
-			vi.unstubAllEnvs();
-		}
-	});
-
-	test('accepts Workers builds', () => {
-		vi.stubEnv('CF_PAGES', undefined);
-		try {
-			expect(() => validate_worker_settings()).not.toThrow();
-		} finally {
-			vi.unstubAllEnvs();
-		}
-	});
-});
 
 describe('_headers', () => {
 	test('adds URL and its headers', () => {

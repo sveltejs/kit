@@ -8,14 +8,6 @@ export const is_dev = (_config, env) => env.command === 'serve' && !env.isPrevie
 /** @type {Plugin['apply']} */
 export const is_dev_or_build = (_config, env) => !env.isPreview;
 
-export function validate_worker_settings() {
-	if (process.env.CF_PAGES) {
-		throw new Error(
-			`Cloudflare Pages is no longer supported. Deploy with Cloudflare Workers instead. Consult https://svelte.dev/docs/kit/adapter-cloudflare#Migrating-from-Cloudflare-Pages`
-		);
-	}
-}
-
 /**
  * Checks if we need an explicit `nodejs_als` flag.
  * `nodejs_compat` already provides `node:async_hooks` and is enabled by its flag
