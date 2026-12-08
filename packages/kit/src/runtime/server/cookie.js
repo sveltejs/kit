@@ -110,8 +110,8 @@ export function get_cookies(request, url) {
 			// since we don't know which path they were set at)
 			if (DEV && !cookie) {
 				const paths = Array.from(cookie_paths[name] ?? []).filter((path) => {
-					// we only care about paths that are _more_ specific than the current path
-					return path_matches(path, url.pathname) && path !== url.pathname;
+					// we only care about more specific paths that don't cover the current request
+					return path_matches(path, url.pathname) && !path_matches(url.pathname, path);
 				});
 
 				if (paths.length > 0) {
