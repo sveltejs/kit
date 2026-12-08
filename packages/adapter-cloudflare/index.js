@@ -104,7 +104,7 @@ export default function (options = {}) {
 				restore_wasm_imports(server_dir);
 
 				builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
-				builder.copy(`${files}/environment.js`, `${worker_dir}/environment.js`);
+				builder.copy(`${files}/env.js`, `${worker_dir}/env.js`);
 				builder.copy(`${files}/worker.js`, worker_dest, {
 					replace: {
 						SERVER: './server.js',
@@ -120,7 +120,7 @@ export default function (options = {}) {
 					const initializer = builder.createInstrumentationInitializer({
 						outputDirectory: worker_dir,
 						serverDirectory: server_dir,
-						environment: `export { default } from './environment.js';\n`
+						environment: `export { environment_variables as default } from './env.js';\n`
 					});
 					builder.instrument({
 						entrypoint: worker_dest,

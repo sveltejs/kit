@@ -5,5 +5,5 @@
 		// worker types are full of typescript errors we can't fix
 		"skipLibCheck": true
 	},
-	"include": ["environment.js", "worker.js", "internal.d.ts"]
+	"include": ["env.js", "worker.js", "internal.d.ts"]
 }

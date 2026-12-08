@@ -28,7 +28,7 @@
 	"types": "index.d.ts",
 	"files": [
 		"src/virtual-cloudflare-workers.js",
-		"files/environment.js",
+		"files/env.js",
 		"files/worker.js",
 		"index.js",
 		"index.d.ts",

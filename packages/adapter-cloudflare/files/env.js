@@ -13,15 +13,11 @@ function is_variable(value) {
 }
 
 /**
- * The environment variables SvelteKit can read. Bindings such as a Secrets Store secret are left
- * out because they are only declared in the Wrangler configuration, so they don't exist in
- * `process.env` during development, and they are used through `cloudflare:workers` instead
+ * The environment variables SvelteKit can read
  * @type {Record<string, any>}
  */
-const variables = {};
+export const environment_variables = {};
 
 for (const [key, value] of Object.entries(env)) {
-	if (is_variable(value)) variables[key] = value;
+	if (is_variable(value)) environment_variables[key] = value;
 }
-
-export default variables;
