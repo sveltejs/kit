@@ -2832,5 +2832,16 @@
 			}
 		],
 		"details": "Firefox treats `moz-icon:`, `view-source:` and `jar:` as special URI schemes. For a custom dependency passed to [`depends`](https://svelte.dev/docs/kit/load#Rerunning-load-functions-Manual-invalidation), choose a different application-specific scheme, such as `app:posts`, and use the same identifier when invalidating it."
+	},
+	"cloudflare_preview_build_missing": {
+		"variants": [
+			{
+				"text": "Deployment config not found at `%file%`, did you run `build` first?",
+				"variables": [
+					"file"
+				]
+			}
+		],
+		"details": "`vite preview` runs the Worker that a previous production build created. That build also writes the deployment config (`.wrangler/deploy/config.json`), which tells the Cloudflare Vite plugin where to find the Worker. Run `vite build` (usually `npm run build`) before `vite preview`, from the same project root."
 	}
 }

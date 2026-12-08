@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import MagicString from 'magic-string';
+import * as e from './src/messages/build-errors.js';
 import { is_dev_or_build, needs_nodejs_als, validate_main } from './utils.js';
 
 const worker_entry = fileURLToPath(new URL('./files/worker.js', import.meta.url));
@@ -93,12 +94,7 @@ export function plugin_config(
 			config(config) {
 				const deploy_config = path.resolve(config.root ?? '', '.wrangler/deploy/config.json');
 				if (!fs.existsSync(deploy_config)) {
-					// TODO: use @sveltejs/message-box to throw e.preview_build_missing
-					const error = new Error(
-						`Deployment config not found at \`${deploy_config}\`, did you run \`build\` first?`
-					);
-					error.stack = '';
-					throw error;
+					e.cloudflare_preview_build_missing({ file: deploy_config }, { stackless: true });
 				}
 			}
 		},
