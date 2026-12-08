@@ -24,6 +24,7 @@
 <h1>{data.id}</h1>
 <a href="/navigation-lifecycle/on-navigate-superseded/a">a</a>
 <a href="/navigation-lifecycle/on-navigate-superseded/b">b</a>
+<a href="/navigation-lifecycle/on-navigate-superseded/missing">missing</a>
 <button
 	onclick={() =>
 		void goto('/navigation-lifecycle/on-navigate-superseded/shallow', {

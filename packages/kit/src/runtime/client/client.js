@@ -327,13 +327,6 @@ const on_navigate_callbacks = new Set();
 /** @type {Set<(navigation: AfterNavigate) => void>} */
 const after_navigate_callbacks = new Set();
 
-/**
- * The entries each navigation registered in `after_navigate_callbacks` for the functions its
- * `onNavigate` callbacks returned, until they run or the navigation is aborted
- * @type {Set<Array<(navigation: AfterNavigate) => void>>}
- */
-const on_navigate_registrations = new Set();
-
 /** @type {import('./types.js').NavigationState & { nav: NavigationEvent }} */
 let current = {
 	branch: [],
@@ -2073,11 +2066,17 @@ async function navigate({
 
 		if (!navigation_result) return;
 	} else if (/** @type {number} */ (navigation_result.props.page.status) >= 400) {
-		if (await updated.check()) {
+		if ((await updated.check()) && navigation_token === nav_token) {
 			// Before reloading, try to update the service worker if it exists
 			await update_service_worker();
 			return await native_navigation(url, replace_state);
 		}
+	}
+
+	// abort if user navigated during the version check or while the error page loaded
+	if (navigation_token !== nav_token) {
+		nav.reject(new Error('navigation aborted'));
+		return;
 	}
 
 	// reset invalidation only after a finished navigation. If there are redirects or
@@ -2157,8 +2156,8 @@ async function navigate({
 	 */
 	let commit_promise;
 
-	/** @type {Array<(navigation: AfterNavigate) => void>} */
-	let after_navigate = [];
+	/** @type {((navigation: AfterNavigate) => void) | undefined} */
+	let after_navigate;
 
 	if (started) {
 		const returned = await run_on_navigate_callbacks(/** @type {OnNavigate} */ (nav.navigation));
@@ -2171,7 +2170,7 @@ async function navigate({
 			return;
 		}
 
-		after_navigate = register_after_navigate(returned);
+		after_navigate = register_after_navigate(nav.navigation, returned);
 
 		// Type-casts are save because we know this resolved a proper SvelteKit route
 		const target = popped?.shallow
@@ -2267,33 +2266,25 @@ async function run_on_navigate_callbacks(navigation) {
 
 /**
  * Registers the functions returned by `onNavigate` callbacks to run once, after the navigation.
- * Each gets an entry of its own, so removing one navigation's entries never removes another's
- * registration of the same function
- * @param {Array<() => void>} returned
- * @returns {Array<(navigation: AfterNavigate) => void>} the registered entries
+ * `after_navigate_callbacks` runs for whichever navigation completes, so the entry ignores
+ * every navigation but its own: a superseded navigation's functions never run
+ * @param {object} navigation the navigation the functions belong to
+ * @param {Array<(navigation: AfterNavigate) => void>} returned
+ * @returns {((navigation: AfterNavigate) => void) | undefined} the registered entry
  */
-function register_after_navigate(returned) {
-	if (returned.length === 0) return [];
+function register_after_navigate(navigation, returned) {
+	if (returned.length === 0) return;
 
-	/** @type {Array<(navigation: AfterNavigate) => void>} */
-	const entries = returned.map(
-		(fn) => (navigation) => /** @type {(navigation: AfterNavigate) => void} */ (fn)(navigation)
-	);
+	/** @param {AfterNavigate} completed */
+	const entry = (completed) => {
+		if (completed !== navigation) return;
+		after_navigate_callbacks.delete(entry);
+		// a function returned more than once still runs once, as it did when each was registered
+		new Set(returned).forEach((fn) => fn(completed));
+	};
 
-	entries.push(() => unregister_after_navigate(entries));
-	entries.forEach((entry) => after_navigate_callbacks.add(entry));
-	on_navigate_registrations.add(entries);
-
-	return entries;
-}
-
-/**
- * Removes entries added by `register_after_navigate`
- * @param {Array<(navigation: AfterNavigate) => void>} entries
- */
-function unregister_after_navigate(entries) {
-	entries.forEach((entry) => after_navigate_callbacks.delete(entry));
-	on_navigate_registrations.delete(entries);
+	after_navigate_callbacks.add(entry);
+	return entry;
 }
 
 /**
@@ -2305,7 +2296,7 @@ function unregister_after_navigate(entries) {
  * @param {{ x: number, y: number } | null | undefined} popped_scroll the scroll position to restore for popstate navigations
  * @param {boolean} reset
  * @param {Promise<void> | undefined} updated
- * @param {Array<(navigation: AfterNavigate) => void>} after_navigate the entries this navigation registered for the functions its `onNavigate` callbacks returned
+ * @param {((navigation: AfterNavigate) => void) | undefined} after_navigate the entry this navigation registered for the functions its `onNavigate` callbacks returned
  */
 async function finish_navigation(
 	nav,
@@ -2319,8 +2310,8 @@ async function finish_navigation(
 	await updated;
 
 	if (navigation_token !== nav_token) {
-		// they belong to this navigation, so they must not run when the newer one finishes
-		unregister_after_navigate(after_navigate);
+		// it would never run, since only this navigation's completion runs it
+		if (after_navigate) after_navigate_callbacks.delete(after_navigate);
 		nav.reject(new Error('navigation aborted'));
 		return false;
 	}
@@ -2337,12 +2328,6 @@ async function finish_navigation(
 	// Update to.scroll to the actual scroll position after navigation completed
 	if (nav.navigation.to) {
 		nav.navigation.to.scroll = scroll_state();
-	}
-
-	// a navigation this one superseded may not have reached its own abort yet (it can still be
-	// waiting for its render to settle), so its entries are removed here before they can run
-	for (const entries of on_navigate_registrations) {
-		if (entries !== after_navigate) unregister_after_navigate(entries);
 	}
 
 	after_navigate_callbacks.forEach((fn) => fn(/** @type {AfterNavigate} */ (nav.navigation)));
@@ -3009,8 +2994,8 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 		clear_onward_history(current_history_index, current_navigation_index);
 	}
 
-	/** @type {Array<(navigation: AfterNavigate) => void>} */
-	let after_navigate = [];
+	/** @type {((navigation: AfterNavigate) => void) | undefined} */
+	let after_navigate;
 
 	if (nav) {
 		const returned = await run_on_navigate_callbacks(/** @type {OnNavigate} */ (nav.navigation));
@@ -3021,7 +3006,7 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 			return;
 		}
 
-		after_navigate = register_after_navigate(returned);
+		after_navigate = register_after_navigate(nav.navigation, returned);
 	}
 
 	blur_active_element(reset);
