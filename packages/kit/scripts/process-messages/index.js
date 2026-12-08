@@ -13,7 +13,7 @@ const seen = new Set();
 /** @type {Record<string, Omit<Message, 'code'> & { code: undefined }>} */
 const all = {};
 
-// kit goes first so its messages stay at the top of the json file
+// kit goes first to keep its messages at the top of the json file
 const packages = fs
 	.readdirSync(packages_dir)
 	.filter((name) => fs.existsSync(new URL(`${name}/messages/`, packages_dir)))

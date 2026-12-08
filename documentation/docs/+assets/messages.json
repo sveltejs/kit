@@ -2842,6 +2842,6 @@
 				]
 			}
 		],
-		"details": "`vite preview` runs the Worker that a previous production build created. That build also writes the deployment config (`.wrangler/deploy/config.json`), which tells the Cloudflare Vite plugin where to find the Worker. Run `vite build` (usually `npm run build`) before `vite preview`, from the same project root."
+		"details": "`vite preview` serves the output of a previous production build. Run `vite build` (usually `npm run build`) before `vite preview`, and make sure both commands run from the same working directory."
 	}
 }
