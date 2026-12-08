@@ -26,6 +26,11 @@ test('secret bindings read `.dev.vars`', async ({ request }) => {
 	expect(await res.text()).toBe('from .dev.vars');
 });
 
+test('$app/env/private does not expose bindings', async ({ request }) => {
+	const res = await request.get('/env/binding');
+	expect(await res.text()).toBe('undefined');
+});
+
 test('Request.cf', async ({ request }) => {
 	const res = await request.get('cf');
 	const cf = await res.json();
