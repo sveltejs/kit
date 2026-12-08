@@ -4,6 +4,8 @@
 
 ### Major Changes
 
+- breaking: configure Cloudflare Workers deployments with `cloudflare.config.ts` instead of a Wrangler configuration file ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
 - breaking: require `@sveltejs/kit` 3.4.0 or later ([#17899](https://github.com/sveltejs/kit/pull/17899))
 
 - breaking: replace the `platformProxy` option with `persistState` and `remoteBindings` ([#17707](https://github.com/sveltejs/kit/pull/17707))
