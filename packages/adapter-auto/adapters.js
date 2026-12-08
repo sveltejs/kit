@@ -13,7 +13,7 @@ export const adapters = [
 		name: 'Cloudflare Workers',
 		test: () => !!process.env.WORKERS_CI,
 		module: '@sveltejs/adapter-cloudflare',
-		version: '9'
+		version: '10'
 	},
 	{
 		name: 'Netlify',

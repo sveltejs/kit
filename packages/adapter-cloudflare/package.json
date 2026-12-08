@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/adapter-cloudflare",
-	"version": "9.0.1",
+	"version": "9.1.0",
 	"description": "Adapts SvelteKit applications for Cloudflare Workers",
 	"keywords": [
 		"adapter",
@@ -51,7 +51,7 @@
 		"magic-string": "^1.4.1"
 	},
 	"devDependencies": {
-		"@cloudflare/workers-types": "^5.20261113.1",
+		"@cloudflare/workers-types": "^5.20261127.1",
 		"@playwright/test": "catalog:",
 		"@sveltejs/kit": "workspace:^",
 		"@types/node": "catalog:",
@@ -60,7 +60,7 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^3.0.0-next.0",
-		"wrangler": "^4.162.0"
+		"@sveltejs/kit": "^3.4.0",
+		"wrangler": "^4.169.0"
 	}
 }

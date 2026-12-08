@@ -149,6 +149,12 @@ class Span {
 	updateName() {
 		return this;
 	}
+	addLink() {
+		return this;
+	}
+	addLinks() {
+		return this;
+	}
 	end() {}
 	recordException() {}
 	spanContext() {
