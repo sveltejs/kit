@@ -1,5 +1,5 @@
-## cloudflare_preview_build_missing
+## cloudflare_paths_assets_unsupported
 
-> Deployment config not found at `%file%`, did you run `build` first?
+> @sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.
 
-`vite preview` serves the output of a previous production build. Run `vite build` (usually `npm run build`) before `vite preview`, and make sure both commands run from the same working directory.
+Assets served from a separate [`paths.assets`](https://svelte.dev/docs/kit/configuration#paths) location can't be served when the app is previewed in workerd, so the adapter rejects the option.

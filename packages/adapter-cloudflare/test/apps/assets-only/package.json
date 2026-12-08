@@ -12,9 +12,9 @@
 		"@sveltejs/adapter-cloudflare": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"cf": "catalog:",
 		"svelte": "catalog:",
-		"vite": "catalog:",
-		"wrangler": "catalog:"
+		"vite": "catalog:"
 	},
 	"type": "module"
 }

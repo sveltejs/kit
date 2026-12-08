@@ -4,11 +4,11 @@
 import { throw_error } from './internal/build.js';
 
 /**
- * Deployment config not found at `%file%`, did you run `build` first?
- * @param {{ "file": string }} _values
+ * @sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.
+ * @param {void} _values
  * @param {ThrowOptions} [options]
  * @returns {never}
  */
-export function cloudflare_preview_build_missing(_values, options) {
-	throw_error('cloudflare_preview_build_missing', `Deployment config not found at \`${_values.file}\`, did you run \`build\` first?`, options, cloudflare_preview_build_missing);
+export function cloudflare_paths_assets_unsupported(_values, options) {
+	throw_error('cloudflare_paths_assets_unsupported', `@sveltejs/adapter-cloudflare does not support \`paths.assets\`. Remove it from your SvelteKit configuration.`, options, cloudflare_paths_assets_unsupported);
 }

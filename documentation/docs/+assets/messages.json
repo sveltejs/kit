@@ -2833,15 +2833,13 @@
 		],
 		"details": "Firefox treats `moz-icon:`, `view-source:` and `jar:` as special URI schemes. For a custom dependency passed to [`depends`](https://svelte.dev/docs/kit/load#Rerunning-load-functions-Manual-invalidation), choose a different application-specific scheme, such as `app:posts`, and use the same identifier when invalidating it."
 	},
-	"cloudflare_preview_build_missing": {
+	"cloudflare_paths_assets_unsupported": {
 		"variants": [
 			{
-				"text": "Deployment config not found at `%file%`, did you run `build` first?",
-				"variables": [
-					"file"
-				]
+				"text": "@sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.",
+				"variables": []
 			}
 		],
-		"details": "`vite preview` serves the output of a previous production build. Run `vite build` (usually `npm run build`) before `vite preview`, and make sure both commands run from the same working directory."
+		"details": "Assets served from a separate [`paths.assets`](https://svelte.dev/docs/kit/configuration#paths) location can't be served when the app is previewed in workerd, so the adapter rejects the option."
 	}
 }
