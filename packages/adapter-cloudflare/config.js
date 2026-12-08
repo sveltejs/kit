@@ -1,12 +1,12 @@
-/** @import { WorkerConfig } from '@cloudflare/vite-plugin' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
-/** @import { GetPlatformProxyOptions } from 'wrangler' */
+/** @import { AdapterOptions } from './index.js' */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import MagicString from 'magic-string';
-import { is_dev_or_build, needs_nodejs_als, validate_main } from './utils.js';
+import { is_dev_or_build, needs_nodejs_als, validate_entrypoint } from './utils.js';
 
 const worker_entry = fileURLToPath(new URL('./files/worker.js', import.meta.url));
 
@@ -21,61 +21,73 @@ const useful_cloudflare_plugins = new Set([
 	'vite-plugin-cloudflare:wasm-helper'
 ]);
 
-const useful_cloudflare_build_plugins = new Set(['vite-plugin-cloudflare:output-config']);
-
 /** @type {NonNullable<Plugin['apply']>} */
 const is_preview = (_config, env) => env.isPreview === true;
 
 /**
  * Applies the Worker environment config that `@cloudflare/vite-plugin` generates
  * so that dev emulates workerd and the server output suits it.
- * It also generates the Wrangler deployment config for the build output
- * and runs the built Worker in workerd during preview
- * @param {string | undefined} config_path
- * @param {(config: WorkerConfig) => void} set_worker_config
+ * It also runs the built Worker in workerd during preview
+ * @param {(config: CloudflareConfig) => void} set_config
  * @param {string[]} server_entries paths, without the file extension, to the hooks and
  * instrumentation files. Vite scans them for dependencies along with the route files
- * @param {boolean} worker whether a Worker is deployed
- * @param {GetPlatformProxyOptions} platform_proxy preferences for the local bindings
+ * @param {AdapterOptions} adapter_options
  * @returns {Plugin[]}
  */
-export function plugin_config(
-	config_path,
-	set_worker_config,
-	server_entries,
-	worker,
-	platform_proxy = {}
-) {
+export function plugin_config(set_config, server_entries, adapter_options) {
 	const cloudflare_plugins = cloudflare({
-		configPath: config_path,
-		// during preview, the Cloudflare Vite plugin creates the local bindings instead of
-		// `getPlatformProxy`, so we pass it the same preferences
-		persistState: platform_proxy.persist,
-		remoteBindings: platform_proxy.remoteBindings,
+		persistState: adapter_options.persistState,
+		remoteBindings: adapter_options.remoteBindings,
 		viteEnvironment: { name: 'ssr' },
 		config(config) {
-			validate_main(config.main, config.configPath, worker);
+			validate_entrypoint(config.worker.entrypoint, !!adapter_options.worker);
 
-			// the plugin requires `main` to be populated, so we set it to avoid it
-			// trying to resolve the build-generated entry in the user's wrangler config
-			config.main = worker_entry;
-			config.assets ??= {};
-			config.assets.binding ??= 'ASSETS';
-
-			// Svelte and SvelteKit use `node:async_hooks`
-			if (needs_nodejs_als(config.compatibility_date, config.compatibility_flags)) {
-				config.compatibility_flags.push('nodejs_als');
+			if (config.worker.assets?.basePath !== undefined) {
+				// assets are already written under `paths.base`, so stripping `basePath` makes lookups miss
+				throw new Error(
+					'Remove `assets.basePath` from cloudflare.config.ts and set `paths.base` in your SvelteKit config instead'
+				);
 			}
 
-			set_worker_config(config);
+			if (!adapter_options.worker) {
+				set_config(config);
+				// the server is still built to prerender pages
+				return { ...config, worker: { ...config.worker, entrypoint: worker_entry } };
+			}
+
+			const env = { ...config.worker.env };
+			if (!Object.values(env).some((binding) => binding.type === 'assets')) {
+				env.ASSETS = { type: 'assets' };
+			}
+
+			const compatibility_flags = [...(config.worker.compatibilityFlags ?? [])];
+			// Svelte and SvelteKit use `node:async_hooks`
+			if (needs_nodejs_als(config.worker.compatibilityDate, compatibility_flags)) {
+				compatibility_flags.push('nodejs_als');
+			}
+
+			/** @type {CloudflareConfig} */
+			const config_with_worker_entrypoint = {
+				...config,
+				worker: {
+					...config.worker,
+					// stands in for the entry that the adapter writes after the build
+					entrypoint: worker_entry,
+					compatibilityFlags: compatibility_flags,
+					env
+				}
+			};
+
+			set_config(config_with_worker_entrypoint);
+			return config_with_worker_entrypoint;
 		}
 	});
 
 	const cloudflare_config_plugin = cloudflare_plugins.find(
 		(plugin) => plugin.name === 'vite-plugin-cloudflare:config'
 	);
-	const cloudflare_config_hook = cloudflare_config_plugin?.config;
 
+	const cloudflare_config_hook = cloudflare_config_plugin?.config;
 	if (typeof cloudflare_config_hook !== 'function') {
 		throw new Error(
 			"Failed to find the vite-plugin-cloudflare:config plugin's config hook. This should not happen."
@@ -83,30 +95,10 @@ export function plugin_config(
 	}
 
 	return [
-		{
-			name: 'vite-plugin-sveltekit-adapter-cloudflare-preview-guard',
-			apply: is_preview,
-			// runs before the Cloudflare Vite plugin tries to read the deployment config
-			config(config) {
-				const deploy_config = path.resolve(config.root ?? '', '.wrangler/deploy/config.json');
-				if (!fs.existsSync(deploy_config)) {
-					// TODO: use @sveltejs/message-box to throw e.preview_build_missing
-					const error = new Error(
-						`Deployment config not found at \`${deploy_config}\`, did you run \`build\` first?`
-					);
-					error.stack = '';
-					throw error;
-				}
-			}
-		},
 		...cloudflare_plugins.flatMap(
 			/** @returns {Plugin[]} */ (plugin) => {
 				if (useful_cloudflare_plugins.has(plugin.name)) {
 					return [{ ...plugin, apply: undefined }];
-				}
-
-				if (useful_cloudflare_build_plugins.has(plugin.name)) {
-					return [{ ...plugin, apply: 'build' }];
 				}
 
 				// leaves `.wasm` imports in the server output for workerd to import
@@ -218,7 +210,7 @@ export function plugin_config(
 							},
 							optimizeDeps: {
 								...cloudflare_ssr.optimizeDeps,
-								// avoid optimising the Wrangler `main` entry, which points to our build-only worker
+								// avoid optimising our stand-in entrypoint
 								entries: undefined
 							},
 							build: {
