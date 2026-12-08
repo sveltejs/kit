@@ -14,10 +14,6 @@
 
 - breaking: store the data of local bindings in `<path>/v3` during `vite dev`, same as `vite preview` ([#17900](https://github.com/sveltejs/kit/pull/17900))
 
-### Minor Changes
-
-- feat: run `vite preview` in workerd with the Cloudflare Vite plugin ([#17899](https://github.com/sveltejs/kit/pull/17899))
-
 ### Patch Changes
 
 - Updated dependencies:
