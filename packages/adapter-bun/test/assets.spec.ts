@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { mock_handoff } from './mocks.js';
+import fs from 'node:fs';
 
 const meta = { hash: 'abc', mtime: 0 };
 const dir = '/build';
@@ -219,9 +220,72 @@ test('embedded builds use the imported asset instead of a filesystem path', asyn
 		server_assets: [['asset.txt', '/embedded/server.txt']]
 	});
 
+	expect(fs.existsSync).not.toHaveBeenCalled();
 	expect(file).toHaveBeenCalledWith('/embedded/client.txt');
 	expect(file).toHaveBeenCalledWith('/embedded/prerendered.txt');
 	expect(module.server_assets.get('asset.txt')?.name).toBe('/embedded/server.txt');
+});
+
+test('files removed after adaptation have no routes, aliases or canonical redirects', async () => {
+	const { module, get } = await load(
+		{
+			assets: [
+				['client_asset', '_app/immutable/chunk.js.map', '_app/immutable/chunk.js.map', meta],
+				['client_asset', 'docs/index.html', 'docs/index.html', meta],
+				['client_asset', 'page.html', 'page.html', meta],
+				['prerendered_page', '/page/', 'page/index.html', meta],
+				['prerendered_asset', 'data.json', 'data.json', meta]
+			],
+			redirects: [['/old', 301, '/new']]
+		},
+		[
+			`${dir}/client/_app/immutable/chunk.js.map`,
+			`${dir}/client/docs/index.html`,
+			`${dir}/client/page.html`,
+			`${dir}/prerendered/page/index.html`,
+			`${dir}/prerendered/data.json`
+		]
+	);
+
+	expect(Object.keys(module.routes)).toEqual(['/old']);
+	for (const path of [
+		'/_app/immutable/chunk.js.map',
+		'/docs/index.html',
+		'/docs/',
+		'/docs',
+		'/page.html',
+		'/page',
+		'/page/',
+		'/data.json'
+	]) {
+		for (const method of ['GET', 'HEAD']) {
+			expect(get(path, { method })).toBeUndefined();
+		}
+	}
+	expect(get('/old')?.status).toBe(301);
+});
+
+test('missing precompressed variants fall back to an available representation', async () => {
+	const { get } = await load(
+		{
+			assets: [
+				['client_asset', 'app.js', 'app.js', { ...meta, br: true, gz: true }],
+				['prerendered_asset', 'data.json', 'data.json', { ...meta, br: true, gz: true }]
+			]
+		},
+		[
+			`${dir}/client/app.js.br`,
+			`${dir}/prerendered/data.json.br`,
+			`${dir}/prerendered/data.json.gz`
+		]
+	);
+
+	const gzip = get('/app.js', { headers: { 'accept-encoding': 'br, gzip' } });
+	expect(gzip?.headers.get('content-encoding')).toBe('gzip');
+	expect(gzip?.headers.get('etag')).toBe('"abc-gz"');
+	const identity = get('/data.json', { headers: { 'accept-encoding': 'br, gzip' } });
+	expect(identity?.headers.has('content-encoding')).toBe(false);
+	expect(identity?.headers.get('etag')).toBe('"abc"');
 });
 
 test('server assets resolve from the client output in regular builds', async () => {
@@ -276,8 +340,9 @@ test('prerendered redirects retain their status and location', async () => {
 	expect(response?.headers.get('location')).toBe('/new');
 });
 
-async function load(handoff: Parameters<typeof mock_handoff>[0] = {}) {
+async function load(handoff: Parameters<typeof mock_handoff>[0] = {}, missing: string[] = []) {
 	mock_handoff({ dir, ...handoff });
+	spyOn(fs, 'existsSync').mockImplementation((file) => !missing.includes(String(file)));
 	// the real Bun.file runs, with the spy recording resolved paths; the files it
 	// points at need not exist because nothing reads their contents
 	const file = spyOn(Bun, 'file');
