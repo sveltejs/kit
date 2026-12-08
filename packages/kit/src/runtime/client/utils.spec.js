@@ -52,3 +52,43 @@ test('fix_relative_asset_urls rewrites only page-relative src and srcset on img 
 	expect(imgs[1].getAttribute('srcset')).toBe('/root-1x.png 1x, /root-2x.png 2x');
 	expect(imgs[2].getAttribute('src')).toBe('data:image/gif;base64,R0lGODlhAQABAAAAACw=');
 });
+
+test('fix_relative_asset_urls resolves against explicit base after popstate URL change', () => {
+	const origin = location.origin;
+	const outgoing_url = new URL('/paths/relative-assets', origin);
+
+	document.body.innerHTML = `
+		<picture>
+			<source media="(min-width: 800px)" srcset="../favicon.png" />
+			<img src="../test.ico" alt="" />
+		</picture>
+	`;
+
+	// Simulate popstate having moved location to a deeper route before stabilization ran
+	history.replaceState(null, '', '/paths/relative-assets/nested/deep');
+	fix_relative_asset_urls(outgoing_url);
+
+	expect(document.querySelector('source')?.getAttribute('srcset')).toBe(`${origin}/favicon.png`);
+	expect(document.querySelector('img')?.getAttribute('src')).toBe(`${origin}/test.ico`);
+});
+
+test('fix_relative_asset_urls honors <base href> over explicit popstate base', () => {
+	const origin = location.origin;
+	const outgoing_url = new URL('/paths/relative-assets', origin);
+
+	const base = document.createElement('base');
+	base.href = `${origin}/custom-base/`;
+	document.head.appendChild(base);
+
+	try {
+		document.body.innerHTML = `<img src="logo.png" alt="" />`;
+		history.replaceState(null, '', '/paths/relative-assets/nested/deep');
+		fix_relative_asset_urls(outgoing_url);
+
+		expect(document.querySelector('img')?.getAttribute('src')).toBe(
+			`${origin}/custom-base/logo.png`
+		);
+	} finally {
+		base.remove();
+	}
+});

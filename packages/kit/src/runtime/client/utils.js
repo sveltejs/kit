@@ -293,26 +293,28 @@ export function load_css(deps) {
 const ASCII_WHITESPACE = /^[\t\n\f\r ]$/;
 
 /**
- * Resolve a URL string against `document.baseURI` if it is page-relative, otherwise return `null`.
+ * Resolve a URL string against `base` (or `document.baseURI`) if it is page-relative, otherwise return `null`.
  * @param {string} url
+ * @param {string | URL} [base]
  * @returns {string | null}
  */
-function resolve_relative_asset_url(url) {
+function resolve_relative_asset_url(url, base) {
 	const trimmed = url.trim();
 	if (!trimmed || trimmed[0] === '/' || trimmed[0] === '#' || has_scheme_or_authority(trimmed)) {
 		return null;
 	}
 
-	return resolve_url(trimmed).href;
+	return (base ? new URL(trimmed, base) : resolve_url(trimmed)).href;
 }
 
 /**
- * Resolve any page-relative URLs in a `srcset` attribute against `document.baseURI`.
+ * Resolve any page-relative URLs in a `srcset` attribute against `base` (or `document.baseURI`).
  * Returns `null` if no candidate URL is page-relative.
  * @param {string} srcset
+ * @param {string | URL} [base]
  * @returns {string | null}
  */
-export function resolve_relative_srcset(srcset) {
+export function resolve_relative_srcset(srcset, base) {
 	let result = '';
 	let last = 0;
 	let changed = false;
@@ -337,7 +339,7 @@ export function resolve_relative_srcset(srcset) {
 			has_trailing_comma = true;
 		}
 
-		const resolved = resolve_relative_asset_url(srcset.slice(url_start, url_end));
+		const resolved = resolve_relative_asset_url(srcset.slice(url_start, url_end), base);
 		if (resolved !== null) {
 			result += srcset.slice(last, url_start) + resolved;
 			last = url_end;
@@ -366,13 +368,17 @@ export function resolve_relative_srcset(srcset) {
 
 /**
  * Rewrite page-relative `src` and `srcset` attributes on `<img>` and `<source>` elements
- * to absolute URLs resolved against `document.baseURI` before client-side URL changes.
+ * to absolute URLs resolved against `base` (or `document.baseURI`) before client-side URL changes.
+ * @param {string | URL} [base]
  */
-export function fix_relative_asset_urls() {
+export function fix_relative_asset_urls(base) {
+	// An explicit <base href> pins document.baseURI independently of location.href
+	const resolution_base = base && !document.querySelector('base[href]') ? base : undefined;
+
 	for (const el of document.querySelectorAll('img, source')) {
 		const src = el.getAttribute('src');
 		if (src) {
-			const resolved = resolve_relative_asset_url(src);
+			const resolved = resolve_relative_asset_url(src, resolution_base);
 			if (resolved !== null) {
 				el.setAttribute('src', resolved);
 			}
@@ -380,7 +386,7 @@ export function fix_relative_asset_urls() {
 
 		const srcset = el.getAttribute('srcset');
 		if (srcset) {
-			const resolved = resolve_relative_srcset(srcset);
+			const resolved = resolve_relative_srcset(srcset, resolution_base);
 			if (resolved !== null) {
 				el.setAttribute('srcset', resolved);
 			}

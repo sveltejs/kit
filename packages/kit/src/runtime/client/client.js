@@ -3314,6 +3314,17 @@ function _start_router() {
 		});
 	});
 
+	/**
+	 * Stabilize page-relative asset URLs against the outgoing page URL during popstate because
+	 * the browser has already updated `location.href` / `document.baseURI` before `popstate` fires.
+	 */
+	function stabilize_popped_asset_urls() {
+		const outgoing_url = page.shallow?.url ?? current.url;
+		if (outgoing_url && location.pathname !== outgoing_url.pathname) {
+			fix_relative_asset_urls(outgoing_url.href);
+		}
+	}
+
 	addEventListener('popstate', async (event) => {
 		const history_metadata = get_history_metadata(event.state);
 
@@ -3324,6 +3335,8 @@ function _start_router() {
 			// if a popstate-driven navigation is cancelled, we need to counteract it
 			// with history.go, which means we end up back here, hence this check
 			if (history_index === current_history_index) return;
+
+			stabilize_popped_asset_urls();
 
 			navigation_token = invalidation_token = {};
 
@@ -3419,6 +3432,7 @@ function _start_router() {
 			// the navigation. otherwise we would be updating the page store twice.
 			if (!hash_navigating) {
 				const url = new URL(location.href);
+				stabilize_popped_asset_urls();
 				update_url(url);
 
 				// if the user edits the hash via the browser URL bar, trigger a full-page
