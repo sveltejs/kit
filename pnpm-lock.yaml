@@ -372,6 +372,9 @@ importers:
       magic-string:
         specifier: ^1.4.1
         version: 1.4.1
+      miniflare:
+        specifier: 5.20261201.0-beta
+        version: 5.20261201.0-beta(@types/node@22.20.4)
       wrangler:
         specifier: ^4.169.0
         version: 4.169.0(@cloudflare/workers-types@5.20261128.1)(@types/node@22.20.4)(vitest@5.0.1)

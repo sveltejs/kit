@@ -1,13 +1,14 @@
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
-/** @import { GetPlatformProxyOptions, PlatformProxy } from 'wrangler' */
 /** @import { AdapterOptions } from './index.js' */
+/** @typedef {Awaited<ReturnType<typeof start_platform_proxy>>} PlatformProxy */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
-import { getPlatformProxy } from 'wrangler';
+import { Miniflare, resolveLocalBindings } from 'miniflare';
+import { maybeStartOrUpdateRemoteProxySession, unstable_getVarsForDev } from 'wrangler';
 import { is_dev_or_build } from './utils.js';
 
 /**
@@ -103,14 +104,14 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 }
 
 /**
- * Wrangler's `getPlatformProxy` only reads Wrangler configuration files, so we give it one
- * converted from `cloudflare.config.ts`
+ * Use the same native Miniflare config as preview for local bindings. Wrangler's
+ * platform proxy assigns different default IDs to bindings without an explicit ID.
+ * The Wrangler config is still used to resolve local variables and remote sessions.
  * @param {CloudflareConfig} config
  * @param {string} config_path where to write the Wrangler configuration file
- * @param {GetPlatformProxyOptions} options
- * @returns {Promise<PlatformProxy>}
+ * @param {{ persist: false | { path: string }, remoteBindings?: boolean }} options
  */
-function start_platform_proxy(config, config_path, options) {
+async function start_platform_proxy(config, config_path, options) {
 	const wrangler_config = convertToWranglerConfig(config);
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
@@ -119,5 +120,79 @@ function start_platform_proxy(config, config_path, options) {
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });
 	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
 
-	return getPlatformProxy({ ...options, configPath: config_path });
+	const session =
+		options.remoteBindings === false
+			? undefined
+			: (await maybeStartOrUpdateRemoteProxySession({ path: config_path }))?.session;
+
+	/** @type {Miniflare | undefined} */
+	let mf;
+	try {
+		const vars = unstable_getVarsForDev(
+			config_path,
+			undefined,
+			wrangler_config.vars ?? {},
+			undefined,
+			true,
+			wrangler_config.secrets
+		);
+		const env = { ...config.worker.env };
+		for (const [name, binding] of Object.entries(env)) {
+			if (['assets', 'text', 'json', 'secret'].includes(binding.type)) delete env[name];
+		}
+		for (const [name, binding] of Object.entries(vars)) {
+			env[name] =
+				binding.type === 'json'
+					? { type: 'json', value: binding.value }
+					: { type: 'text', value: binding.value };
+		}
+
+		// SvelteKit runs in Node during dev. This Worker only supplies bindings, not handlers or assets.
+		const { entrypoint, assets, exports, triggers, ...worker } = config.worker;
+		mf = new Miniflare({
+			resourcePersistencePath: options.persist ? options.persist.path : undefined,
+			workers: [
+				{
+					config: {
+						...worker,
+						env: resolveLocalBindings(env, {
+							workerName: worker.name,
+							localEnv: /** @type {Record<string, string>} */ (process.env),
+							mode: undefined,
+							remoteBindings: options.remoteBindings,
+							logger: console
+						}),
+						manifest: {
+							mainModule: 'index.js',
+							modules: {
+								'index.js': { type: 'esm', contents: 'export default {}' }
+							}
+						}
+					},
+					dev: { remoteProxyConnectionString: session?.remoteProxyConnectionString }
+				}
+			]
+		});
+		const [bindings, cf, caches] = await Promise.all([
+			mf.getBindings(),
+			mf.getCf(),
+			mf.getCaches()
+		]);
+		const runtime = mf;
+		return {
+			env: bindings,
+			cf,
+			caches,
+			dispose: async () => {
+				try {
+					await session?.dispose();
+				} finally {
+					await runtime.dispose();
+				}
+			}
+		};
+	} catch (error) {
+		await Promise.all([session?.dispose(), mf?.dispose()]);
+		throw error;
+	}
 }

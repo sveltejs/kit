@@ -51,6 +51,7 @@
 		"@cloudflare/vite-plugin": "^2.0.0-rc.9",
 		"@rolldown/pluginutils": "^1.0.1",
 		"magic-string": "^1.4.1",
+		"miniflare": "5.20261201.0-beta",
 		"wrangler": "^4.169.0"
 	},
 	"devDependencies": {

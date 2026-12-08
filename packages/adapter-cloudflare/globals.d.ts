@@ -1,4 +1,4 @@
-import type { PlatformProxy } from 'wrangler';
+import type { PlatformProxy } from './platform.js';
 
 declare global {
 	var __sveltekit_cloudflare_platform: PlatformProxy | undefined;
