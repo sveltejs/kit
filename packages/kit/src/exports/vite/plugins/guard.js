@@ -126,7 +126,6 @@ function create_guard(kit, get_config, get_manifest_data) {
 		},
 
 		load: {
-			// run before other loaders, since the first one to return content wins
 			order: 'pre',
 			filter: {
 				id: [
