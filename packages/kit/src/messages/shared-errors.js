@@ -69,6 +69,19 @@ export function form_field_invalid_name(_values) {
 }
 
 /**
+ * Form field `%name%` has too many missing array indexes
+ * @param {{ "name": string }} _values
+ * @returns {never}
+ */
+export function form_field_too_many_gaps(_values) {
+	if (DEV || (!BROWSER && verbose)) {
+		throw_error('form_field_too_many_gaps', `Form field \`${_values.name}\` has too many missing array indexes`, form_field_too_many_gaps);
+	}
+
+	throw new Error('https://svelte.dev/e/kit/form_field_too_many_gaps');
+}
+
+/**
  * Form contained a field that wasn't created with `form.fields.as(...)`: `%name%`
  * @param {{ "name": string }} _values
  * @returns {never}
@@ -287,6 +300,19 @@ export function resolve_params_missing(_values) {
 	}
 
 	throw new Error('https://svelte.dev/e/kit/resolve_params_missing');
+}
+
+/**
+ * Cannot use `resolve(...)` with an absolute or protocol-relative URL (got "%id%")
+ * @param {{ "id": string }} _values
+ * @returns {never}
+ */
+export function resolve_url_input(_values) {
+	if (DEV || (!BROWSER && verbose)) {
+		throw_error('resolve_url_input', `Cannot use \`resolve(...)\` with an absolute or protocol-relative URL (got "${_values.id}")`, resolve_url_input);
+	}
+
+	throw new Error('https://svelte.dev/e/kit/resolve_url_input');
 }
 
 /**

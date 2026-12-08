@@ -220,11 +220,15 @@ function native_navigation(url, replace = false) {
  * tries to update it.
  */
 async function update_service_worker() {
-	if ('serviceWorker' in navigator) {
-		const registration = await navigator.serviceWorker.getRegistration(base || '/');
-		if (registration) {
-			await registration.update();
+	try {
+		if ('serviceWorker' in navigator) {
+			const registration = await navigator.serviceWorker.getRegistration(base || '/');
+			if (registration) {
+				await registration.update();
+			}
 		}
+	} catch {
+		// A failed service worker update must not prevent the fallback document navigation.
 	}
 }
 
@@ -374,7 +378,7 @@ let navigation_token;
 
 /**
  * @type {{}}
- * The latest invalidate(All) token. Superseeded by both later invalidate(All)s and navigations.
+ * The latest invalidate(All) token. Superseded by both later invalidate(All)s and navigations.
  * This is separate to navigation_token because an invalidate(All) might be triggered while a navigation
  * is in progress, and we want to be able to finish this navigation (unless the invalidation finishes before
  * it and redirects, in which case we will do the redirect triggered by the invalidation).
@@ -607,8 +611,6 @@ async function _invalidate(reset_page_state = true) {
 		}
 	}
 
-	const prev_state = page.state;
-	const prev_shallow = page.shallow;
 	const navigation_result = intent && (await load_route(intent));
 	if (!navigation_result || token !== invalidation_token || nav_token !== navigation_token) {
 		return;
@@ -629,16 +631,13 @@ async function _invalidate(reset_page_state = true) {
 		return;
 	}
 
-	apply_navigation_result(navigation_result);
-
-	// Preserve `page.state` when invalidating without resetting it (e.g. `refresh`/`refreshAll`).
-	// Must run after `apply_navigation_result`, which overwrites `state`/`shallow` with the fresh
-	// page object's `{}`/`null` values when the page changed.
+	// `pushState`/`replaceState` can change these mid-load without cancelling the invalidation
 	if (!reset_page_state) {
-		update_page({ state: prev_state });
+		navigation_result.props.page.state = page.state;
 	}
+	navigation_result.props.page.shallow = page.shallow;
 
-	update_page({ shallow: prev_shallow });
+	apply_navigation_result(navigation_result);
 	current = { ...navigation_result.state, nav: current.nav };
 	reset_invalidation();
 
@@ -891,8 +890,8 @@ async function initialize(result, target, should_hydrate) {
 
 	/** @type {NavigationEvent} */
 	const nav = {
-		params: current.params,
-		route: { id: current.route?.id ?? null },
+		params: result.state.params,
+		route: { id: result.state.route?.id ?? null },
 		url: new URL(location.href)
 	};
 
@@ -944,7 +943,10 @@ async function initialize(result, target, should_hydrate) {
 	}
 
 	restore_snapshot(current_navigation_index);
-	restore_navigation_snapshot(current_history_index);
+	// Client-only startup restores in `navigate` so don't restore twice
+	if (hydrated) {
+		restore_navigation_snapshot(current_history_index);
+	}
 
 	started = true;
 }
@@ -1749,6 +1751,8 @@ async function load_root_error_page({ error, url, route }) {
  * @returns {Promise<URL | undefined>}
  */
 async function get_rerouted_url(url) {
+	if (!__SVELTEKIT_HAS_REROUTE__) return url;
+
 	const href = url.href;
 
 	if (reroute_cache.has(href)) {
@@ -1836,8 +1840,10 @@ export async function get_navigation_intent(url, invalidating) {
 	} else {
 		/** @type {{ route?: import('types').CSRRouteServer, params: Record<string, string>}} */
 		const { route, params } = await import(
+			// prefix with the origin, since a pathname like `//evil.com/x` would otherwise be treated
+			// as protocol-relative. Don't use `new URL(pathname, origin)`, which has the same problem
 			/* @vite-ignore */
-			add_resolution_suffix(url.pathname)
+			url.origin + add_resolution_suffix(url.pathname)
 		);
 
 		if (!route) return;
@@ -2080,7 +2086,8 @@ async function navigate({
 
 	updating = true;
 
-	if (!popped) {
+	// Initial entry has no outgoing page, and its persisted snapshots must survive startup.
+	if (started && !popped) {
 		// popstate captures the source entry synchronously, before the traversal is resolved
 		capture_scroll(previous_history_index);
 		capture_snapshot(previous_navigation_index);
@@ -2674,7 +2681,7 @@ async function resolve_intent(url, caller) {
  * `goto` is intended for navigations to routes that belong to the app, and will reject if a route cannot be resolved.
  * For external URLs, use `window.location = url` to perform a full-page navigation instead of calling `goto(url)`.
  *
- * @param {string | URL} url Where to navigate to. Note that if you've set [`config.paths.base`](https://svelte.dev/docs/kit/configuration#paths) and the URL is root-relative, you need to prepend the base path if you want to navigate within the app.
+ * @param {string | URL} url Where to navigate to. Note that if you've set [`config.paths.base`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#paths) and the URL is root-relative, you need to prepend the base path if you want to navigate within the app.
  * @param {GotoOptions} [opts] Options related to the navigation
  * @returns {Promise<void>}
  */
@@ -2834,7 +2841,7 @@ export async function preloadData(href) {
  * Typically, you might call this to speed up subsequent navigation.
  *
  * Takes a route ID such as `/about` or `/blog/[slug]`. Unlike pathnames, route IDs
- * are never prefixed with the app's [base path](https://svelte.dev/docs/kit/configuration#paths).
+ * are never prefixed with the app's [base path](https://svelte.dev/docs/kit/@sveltejs-kit-vite#paths).
  * If you have a pathname rather than a route ID, you can convert it with
  * [`match`](https://svelte.dev/docs/kit/$app-paths#match) from `$app/paths`:
  *
@@ -3739,9 +3746,12 @@ async function process_stream(resolve, res) {
 		return devalue.unflatten(data, {
 			...app.decoders,
 			Promise: (id) => {
-				return new Promise((fulfil, reject) => {
+				const promise = new Promise((fulfil, reject) => {
 					deferreds.set(id, { fulfil, reject });
 				});
+				// The page may not be mounted yet, or this data may only be preloaded.
+				promise.catch(noop);
+				return promise;
 			}
 		});
 	}
@@ -3826,12 +3836,16 @@ function create_navigation(
 
 	/** @type {(Navigation | AfterNavigate) & { type: T }} */
 	const navigation = /** @type {any} */ ({
-		from: {
-			params: current.params,
-			route: { id: current.route?.id ?? null },
-			url: current.url,
-			scroll: scroll_state()
-		},
+		// the app's first navigation has no page to come from
+		from:
+			type === 'enter'
+				? null
+				: {
+						params: current.params,
+						route: { id: current.route?.id ?? null },
+						url: current.url,
+						scroll: scroll_state()
+					},
 		to: url && {
 			params: target ? target.params : (intent?.params ?? null),
 			route: { id: target ? (target.route?.id ?? null) : (intent?.route?.id ?? null) },

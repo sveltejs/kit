@@ -1,5 +1,30 @@
 # @sveltejs/adapter-netlify
 
+## 7.1.1
+
+### Patch Changes
+
+- fix: write the adapter's internal server files to `.netlify/v1/sveltekit` so they can't clash with Netlify Frameworks API paths ([#17931](https://github.com/sveltejs/kit/pull/17931))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.0
+
+## 7.1.0
+
+### Minor Changes
+
+- feat: allow configuring the Node.js runtime version with the adapter's optional `nodeVersion` option ([#17272](https://github.com/sveltejs/kit/pull/17272))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.4.1
+
+## 7.0.1
+
+### Patch Changes
+
+- fix: support bare Node built-in imports and `.wasm`/font files in edge functions ([#17324](https://github.com/sveltejs/kit/pull/17324))
+
 ## 7.0.0
 
 ### Major Changes

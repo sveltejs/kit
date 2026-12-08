@@ -32,7 +32,7 @@ A union of all the route IDs in your app — the union of `PageRouteId` and `End
 <div class="ts-block">
 
 ```dts
-type RouteId = '/' | '/my-route' | '/my-other-route/[param]' | '/my-endpoint';
+type RouteId = '/' | '/my-route' | '/my-other-route/[param]' | '/(my-group)/my-grouped-route' | '/my-endpoint';
 ```
 
 </div>
@@ -46,7 +46,7 @@ A route ID can be in both `PageRouteId` and `EndpointRouteId`, if its directory 
 <div class="ts-block">
 
 ```dts
-type PageRouteId = '/' | '/my-route' | '/my-other-route/[param]';
+type PageRouteId = '/' | '/my-route' | '/my-other-route/[param]' | '/(my-group)/my-grouped-route';
 ```
 
 </div>
@@ -72,14 +72,14 @@ A union of all valid paths in your app, relative to the `base` path.
 <div class="ts-block">
 
 ```dts
-type Path = '' | 'my-route' | `my-other-route/${string}` & {};
+type Path = '' | 'my-route' | 'my-grouped-route' | `my-other-route/${string}` & {};
 ```
 
 </div>
 
 ## ResolvedPathname
 
-Similar to `Path`, but prefixed with a [base path](configuration#paths). Used for `page.url.pathname`.
+Similar to `Path`, but prefixed with a [base path](@sveltejs-kit-vite#paths). Used for `page.url.pathname`.
 
 <div class="ts-block">
 

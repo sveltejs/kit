@@ -16,12 +16,9 @@
 		"types": ["node"]
 	},
 	"include": [
-		"index.js",
-		"index.spec.js",
 		"src",
-		"utils.js",
-		"utils.spec.js",
-		"vitest.config.js",
+		"*.js",
+		// don't include index.d.ts or else eslint will complain about index.js not being in the project
 		"globals.d.ts",
 		"test/utils.js"
 	]

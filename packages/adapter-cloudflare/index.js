@@ -1,40 +1,60 @@
-/** @import { Plugin } from 'vite' */
-/** @import { GetPlatformProxyOptions } from 'wrangler' */
-
+/** @import { ResolvedOutputWorkerConfig } from '@cloudflare/build-output-utils' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
+/** @import { ResolvedConfig } from 'vite' */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { getPlatformProxy, unstable_readConfig } from 'wrangler';
 import {
-	is_building_for_cloudflare_pages,
-	validate_worker_settings,
-	get_routes_json,
-	parse_redirects,
-	append_headers
-} from './utils.js';
-import { exactRegex } from '@rolldown/pluginutils';
+	cleanBuildOutputDir,
+	getWorkerAssetsDir,
+	getWorkerBundleDir,
+	writeRootConfig,
+	writeWorkerConfig
+} from '@cloudflare/build-output-utils';
 import { getRequest } from '@sveltejs/kit/node';
+import { plugin_config } from './config.js';
+import { plugin_platform } from './platform.js';
+import { plugin_wasm, restore_wasm_imports } from './wasm.js';
+import {
+	get_assets_binding,
+	resolve_not_found_handling,
+	generate_redirects,
+	append_headers,
+	is_dev_or_build,
+	sync_process_env
+} from './utils.js';
 
-const name = '@sveltejs/adapter-cloudflare';
+const files = fileURLToPath(new URL('./files', import.meta.url));
 
 /** @type {typeof import('./index.js').default} */
 export default function (options = {}) {
+	options.worker ??= true;
+
 	// Add a random query so we can reliably string-replace the stub
 	const stub_import =
 		import.meta.resolve('./src/virtual-cloudflare-workers.js') + '?' + crypto.randomUUID();
-	return {
-		name,
-		async adapt(builder) {
-			if (
-				fs.existsSync('_routes.json') ||
-				fs.existsSync(`${builder.config.files.assets}/_routes.json`)
-			) {
-				throw new Error(
-					"Cloudflare Pages' _routes.json should be configured from the adapter option of the SvelteKit plugin in your vite.config.js. See https://svelte.dev/docs/kit/adapter-cloudflare#Options-routes"
-				);
-			}
 
+	/** @type {ResolvedConfig} */
+	let vite_config;
+	/** @type {CloudflareConfig} */
+	let cloudflare_config;
+
+	if (/** @type {Record<string, unknown>} */ (options).config !== undefined) {
+		throw new Error(
+			'The adapter `config` option has been removed. Please remove it from your adapter configuration'
+		);
+	}
+
+	if (/** @type {Record<string, unknown>} */ (options).platformProxy !== undefined) {
+		throw new Error(
+			'The adapter `platformProxy` option has been removed. Use the `persistState` and `remoteBindings` options instead'
+		);
+	}
+
+	return {
+		name: '@sveltejs/adapter-cloudflare',
+		async adapt(builder) {
 			if (fs.existsSync(`${builder.config.files.assets}/_headers`)) {
 				throw new Error(
 					`The _headers file should be placed in the project root rather than the ${builder.config.files.assets} directory`
@@ -47,106 +67,75 @@ export default function (options = {}) {
 				);
 			}
 
-			const { wrangler_config, building_for_cloudflare_pages } = validate_wrangler_config(
-				options.config
-			);
+			await cleanBuildOutputDir(vite_config.root);
 
-			let dest = builder.getBuildDirectory('cloudflare');
-			let worker_dest = `${dest}/_worker.js`;
-			let assets_binding = 'ASSETS';
-
-			if (building_for_cloudflare_pages) {
-				if (wrangler_config.pages_build_output_dir) {
-					dest = wrangler_config.pages_build_output_dir;
-					worker_dest = `${dest}/_worker.js`;
-				}
-			} else {
-				if (wrangler_config.main) {
-					worker_dest = wrangler_config.main;
-				}
-				if (wrangler_config.assets?.directory) {
-					// wrangler doesn't resolve `assets.directory` to an absolute path unlike
-					// `main` and `pages_build_output_dir` so we need to do it ourselves here
-					const parent_dir = wrangler_config.configPath
-						? path.dirname(path.resolve(wrangler_config.configPath))
-						: process.cwd();
-					dest = path.resolve(parent_dir, wrangler_config.assets.directory);
-				}
-				if (wrangler_config.assets?.binding) {
-					assets_binding = wrangler_config.assets.binding;
-				}
-			}
-
-			const files = fileURLToPath(new URL('./files', import.meta.url).href);
-			const tmp = builder.getBuildDirectory('cloudflare-tmp');
-
-			fs.rmSync(dest, { force: true, recursive: true });
-			fs.rmSync(worker_dest, { force: true, recursive: true });
-
-			fs.mkdirSync(dest, { recursive: true });
-			fs.mkdirSync(tmp, { recursive: true });
-
-			replace_stub(builder.getServerDirectory(), stub_import);
+			const assets = getWorkerAssetsDir(vite_config.root);
+			fs.mkdirSync(assets, { recursive: true });
 
 			// client assets and prerendered pages
-			const assets_dest = `${dest}${builder.config.paths.base}`;
+			const assets_dest = `${assets}${builder.config.paths.base}`;
 			fs.mkdirSync(assets_dest, { recursive: true });
-			if (
-				building_for_cloudflare_pages ||
-				wrangler_config.assets?.not_found_handling === '404-page'
-			) {
-				// generate plaintext 404.html first which can then be overridden by prerendering, if the user defined such a page.
-				// This file is served when a request fails to match an asset.
-				// If we're building for Cloudflare Pages, it's only served when a request matches an entry in `routes.exclude`
-				const fallback = path.join(assets_dest, '404.html');
-				if (options.fallback === 'spa') {
-					await builder.generateFallback(fallback);
-				} else {
-					fs.writeFileSync(fallback, 'Not Found');
-				}
+
+			// If no Worker script is present or the Worker fetches an asset,
+			// this file is served when a request fails to match an asset.
+			const not_found_handling = resolve_not_found_handling(
+				cloudflare_config.worker,
+				!!options.worker
+			);
+
+			if (not_found_handling === '404-page') {
+				// generate 404.html first which can then be overridden by prerendering, if the user defined such a page.
+				await builder.generateFallback(path.join(assets, '404.html'));
 			}
-			const client_assets = builder.writeClient(assets_dest);
+			builder.writeClient(assets_dest);
+			restore_wasm_imports(`${assets}/${builder.getAppPath()}/immutable/assets`);
 			builder.writePrerendered(assets_dest);
-			if (
-				!building_for_cloudflare_pages &&
-				wrangler_config.assets?.not_found_handling === 'single-page-application'
-			) {
-				await builder.generateFallback(path.join(assets_dest, 'index.html'));
+			if (not_found_handling === 'single-page-application') {
+				// this is served with a 200 OK
+				await builder.generateFallback(path.join(assets, 'index.html'));
 			}
 
-			// worker
-			const worker_dest_dir = path.dirname(worker_dest);
-			builder.generateServerInstance(`${tmp}/server.js`);
-			builder.copy(`${files}/worker.js`, worker_dest, {
-				replace: {
-					// the paths returned by the Wrangler config might be Windows paths,
-					// so we need to convert them to POSIX paths or else the backslashes
-					// will be interpreted as escape characters and create an incorrect import path.
-					// We also need to ensure the relative imports start with ./ since Wrangler
-					// errors if a relative import looks like a package import
-					SERVER: `./${posixify(path.relative(worker_dest_dir, tmp))}/server.js`,
-					BASE_PATH: JSON.stringify(builder.config.paths.base),
-					APP_PATH: JSON.stringify(builder.getAppPath()),
-					MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
-					PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
-					ASSETS_BINDING: assets_binding
+			if (options.worker) {
+				const worker_dir = getWorkerBundleDir(vite_config.root);
+				const worker_dest = `${worker_dir}/index.js`;
+				const server_dir = `${worker_dir}/server`;
+				builder.writeServer(server_dir);
+				replace_stub(server_dir, stub_import);
+				restore_wasm_imports(server_dir);
+
+				builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
+				builder.copy(`${files}/worker.js`, worker_dest, {
+					replace: {
+						SERVER: './server.js',
+						BASE_PATH: JSON.stringify(builder.config.paths.base),
+						APP_PATH: JSON.stringify(builder.getAppPath()),
+						MANIFEST_ASSETS: `new Set(${JSON.stringify(builder.manifest.assets.map((a) => a.path))})`,
+						PRERENDERED: `new Set(${JSON.stringify(builder.prerendered.paths)})`,
+						ASSETS_BINDING: get_assets_binding(cloudflare_config.worker)
+					}
+				});
+
+				if (builder.hasServerInstrumentationFile()) {
+					const initializer = builder.createInstrumentationInitializer({
+						outputDirectory: worker_dir,
+						serverDirectory: server_dir,
+						environment: `import { env } from 'cloudflare:workers';\nexport default env;\n`
+					});
+					builder.instrument({
+						entrypoint: worker_dest,
+						instrumentation: `${server_dir}/instrumentation.server.js`,
+						initializer,
+						module: {
+							generateText: ({ instrumentation, start, initializer }) =>
+								`import './${initializer}';\nimport './${instrumentation}';\nexport { default } from './${start}';\n`
+						}
+					});
 				}
-			});
-			if (builder.hasServerInstrumentationFile()) {
-				const initializer = builder.createInstrumentationInitializer({
-					outputDirectory: worker_dest_dir,
-					environment: `import { env } from 'cloudflare:workers';\nexport default env;\n`
-				});
-				builder.instrument({
-					entrypoint: worker_dest,
-					instrumentation: `${builder.getServerDirectory()}/instrumentation.server.js`,
-					initializer
-				});
 			}
 
 			// _headers
 			const headers_src = '_headers';
-			const headers_dest = `${dest}/_headers`;
+			const headers_dest = `${assets}/_headers`;
 			/** @type {string | undefined} */
 			let headers;
 			if (fs.existsSync(headers_src)) {
@@ -156,102 +145,108 @@ export default function (options = {}) {
 
 			// _redirects
 			const redirects_src = '_redirects';
-			const redirects_dest = `${dest}/_redirects`;
+			const redirects_dest = `${assets}/_redirects`;
 			if (fs.existsSync(redirects_src)) {
 				fs.copyFileSync(redirects_src, redirects_dest);
 			}
-			if (builder.prerendered.redirects.size > 0) {
-				fs.writeFileSync(redirects_dest, generate_redirects(builder.prerendered.redirects), {
-					flag: 'a'
-				});
+			const prerendered_redirects = generate_redirects(builder.prerendered.redirects, builder.log);
+			if (prerendered_redirects) {
+				fs.writeFileSync(redirects_dest, prerendered_redirects, { flag: 'a' });
 			}
 
-			if (building_for_cloudflare_pages) {
-				// _routes.json
+			/** @type {ResolvedOutputWorkerConfig} */
+			const output_config = {
+				...cloudflare_config.worker,
+				assets: { ...cloudflare_config.worker.assets, notFoundHandling: not_found_handling }
+			};
 
-				// we need to add the source paths found in the `_redirects` file to the
-				// `_routes.json` file so that Cloudflare knows it shouldn't invoke the
-				// Worker but instead let the rules in the `_redirects` file take over.
-				/** @type {string[]} */
-				let redirects = [];
-				if (fs.existsSync(redirects_dest)) {
-					const redirect_rules = fs.readFileSync(redirects_dest, 'utf8');
-					redirects = parse_redirects(redirect_rules);
-				}
+			// write the deployment config picked up by cf deploy
+			// see https://github.com/cloudflare/workers-sdk/blob/main/packages/vite-plugin-cloudflare/src/plugins/build-output.ts
+			await writeWorkerConfig({
+				root: vite_config.root,
+				config: output_config,
+				manifest: options.worker
+					? {
+							type: 'partial',
+							mainModule: 'index.js',
+							modules: get_wasm_modules(getWorkerBundleDir(vite_config.root))
+						}
+					: undefined
+			});
 
-				fs.writeFileSync(
-					`${dest}/_routes.json`,
-					JSON.stringify(
-						get_routes_json(builder, client_assets, redirects, options.routes ?? {}),
-						null,
-						'\t'
-					)
-				);
-			} else {
-				fs.writeFileSync(`${dest}/.assetsignore`, generate_assetsignore(), { flag: 'a' });
-			}
+			/** @type {{ name: string, version: string }} */
+			const { name, version } = JSON.parse(
+				fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+			);
+			await writeRootConfig({
+				root: vite_config.root,
+				settings: {
+					accountId: cloudflare_config.accountId,
+					complianceRegion: cloudflare_config.complianceRegion
+				},
+				buildContext: {
+					isPreview: process.env.CLOUDFLARE_PREVIEW_BUILD === 'true',
+					mode: vite_config.mode
+				},
+				producer: { name, version }
+			});
 		},
 		supports: {
 			read: () => true,
 			instrumentation: () => true
 		},
-		vite: {
-			getRequest(options) {
-				const request = getRequest(options);
-				/** @type {import('@cloudflare/workers-types').Request} */ (
-					/** @type {unknown} */ (request)
-				).cf = globalThis.__sveltekit_cloudflare_platform?.cf;
-				return request;
-			},
-			plugins: [
-				virtual_workers_module(
-					{
-						configPath: options.config,
-						...options.platformProxy
-					},
-					stub_import
-				)
-			]
-		}
-	};
-}
-
-/**
- * @param {GetPlatformProxyOptions} options
- * @param {string} stub_import
- * @returns {Plugin}
- */
-function virtual_workers_module(options, stub_import) {
-	const setup = async () => {
-		if (globalThis.__sveltekit_cloudflare_platform) return;
-		const proxy = await getPlatformProxy(options);
-		// We store the platform proxy on globalThis so that our virtual workers module
-		// can access the same instance that we use here to populate `caches` and `cf` (above).
-		globalThis.__sveltekit_cloudflare_platform = proxy;
-		/** @type {any} */ (globalThis).caches = proxy.caches;
-	};
-	const dispose = async () => {
-		const proxy = globalThis.__sveltekit_cloudflare_platform;
-		globalThis.__sveltekit_cloudflare_platform = undefined;
-		await proxy?.dispose();
-	};
-	return {
-		name: 'vite-plugin-sveltekit-adapter-cloudflare-virtual-workers-module',
-		configureServer: setup,
-		configurePreviewServer: setup,
-		closeServer({ reason }) {
-			// a restarting server is created before the old one closes, so it inherits the proxy
-			if (reason === 'close') return dispose();
-		},
-		closePreviewServer: dispose,
-		resolveId: {
-			filter: { id: exactRegex('cloudflare:workers') },
-			handler() {
-				return {
-					id: stub_import,
-					external: true
-				};
+		vite: ({ config }) => {
+			if (config.paths.assets) {
+				throw new Error(
+					'@sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.'
+				);
 			}
+
+			return {
+				customPreview: true,
+				getRequest(options) {
+					const request = getRequest(options);
+					/** @type {import('@cloudflare/workers-types').Request} */ (
+						/** @type {unknown} */ (request)
+					).cf = globalThis.__sveltekit_cloudflare_platform?.cf;
+					return request;
+				},
+				plugins: [
+					{
+						name: 'vite-plugin-sveltekit-adapter-cloudflare-resolved-config',
+						configResolved(config) {
+							vite_config = config;
+						}
+					},
+					...plugin_config(
+						(config) => (cloudflare_config = config),
+						[
+							config.files.hooks.server,
+							config.files.hooks.universal,
+							`${config.files.src}/instrumentation.server`
+						].map(posixify),
+						options
+					),
+					...plugin_wasm(),
+					{
+						name: 'vite-plugin-sveltekit-adapter-cloudflare-env',
+						apply: is_dev_or_build,
+						config: {
+							// runs after `cloudflare.config.ts` is resolved but before sveltekit reads `process.env`
+							order: 'post',
+							handler() {
+								sync_process_env(cloudflare_config.worker);
+							}
+						}
+					},
+					plugin_platform({
+						get_config: () => cloudflare_config,
+						adapter_options: options,
+						out_dir: config.outDir,
+						stub_import
+					})
+				]
+			};
 		}
 	};
 }
@@ -278,57 +273,20 @@ function generate_headers(app_dir, content = '') {
 }
 
 /**
- * @param {Map<string, { status: number; location: string }>} redirects
- * @returns {string}
+ * Finds the `.wasm` files in the Worker's bundle, which the build output has to list
+ * because only JavaScript modules and source maps are found automatically
+ * @param {string} directory
+ * @returns {Record<string, { type: 'wasm' }>}
  */
-function generate_redirects(redirects) {
-	const rules = Array.from(
-		redirects.entries(),
-		([path, redirect]) => `${path} ${redirect.location} ${redirect.status}`
-	).join('\n');
+function get_wasm_modules(directory) {
+	/** @type {Record<string, { type: 'wasm' }>} */
+	const modules = {};
 
-	return `
-# === START AUTOGENERATED SVELTE PRERENDERED REDIRECTS ===
-${rules}
-# === END AUTOGENERATED SVELTE PRERENDERED REDIRECTS ===
-`.trimEnd();
-}
-
-/**
- * @returns {string}
- */
-function generate_assetsignore() {
-	// this comes from https://github.com/cloudflare/workers-sdk/blob/main/packages/create-cloudflare/templates-experimental/svelte/templates/static/.assetsignore
-	return `
-_worker.js
-_routes.json
-_headers
-_redirects
-`.trimEnd();
-}
-
-/**
- * @param {string | undefined} config_file
- * @returns {{
- * 	wrangler_config: import('wrangler').Unstable_Config,
- * 	building_for_cloudflare_pages: boolean
- * }}
- */
-function validate_wrangler_config(config_file = undefined) {
-	const wrangler_config = unstable_readConfig({ config: config_file });
-
-	const building_for_cloudflare_pages = is_building_for_cloudflare_pages(wrangler_config);
-
-	// we don't need to validate the config if we're building for Cloudflare Pages
-	// because the `main` and `assets` values cannot be changed there
-	if (!building_for_cloudflare_pages) {
-		validate_worker_settings(wrangler_config);
+	for (const file of fs.readdirSync(directory, { recursive: true, encoding: 'utf8' })) {
+		if (file.endsWith('.wasm')) modules[posixify(file)] = { type: 'wasm' };
 	}
 
-	return {
-		wrangler_config,
-		building_for_cloudflare_pages
-	};
+	return modules;
 }
 
 /** @param {string} str */
@@ -337,21 +295,28 @@ function posixify(str) {
 }
 
 /**
- *
  * @param {string} directory
  * @param {string} stub_import
  */
 function replace_stub(directory, stub_import) {
+	// Pad outside the string literal so that existing source-map columns stay valid.
+	const padding = ' '.repeat(stub_import.length - 'cloudflare:workers'.length);
 	// recurse, find stub_import, replace with "cloudflare:workers"
 	const files = fs.readdirSync(directory);
 	for (const file of files) {
 		const file_path = path.join(directory, file);
 		if (fs.statSync(file_path).isDirectory()) {
 			replace_stub(file_path, stub_import);
-		} else {
-			const contents = fs.readFileSync(file_path, 'utf8');
+		} else if (file.endsWith('.js')) {
+			let contents = fs.readFileSync(file_path, 'utf8');
 			if (contents.includes(stub_import)) {
-				fs.writeFileSync(file_path, contents.replaceAll(stub_import, 'cloudflare:workers'));
+				for (const quote of ['"', "'"]) {
+					contents = contents.replaceAll(
+						`${quote}${stub_import}${quote}`,
+						`${quote}cloudflare:workers${quote}${padding}`
+					);
+				}
+				fs.writeFileSync(file_path, contents);
 			}
 		}
 	}
