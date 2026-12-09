@@ -1,12 +1,9 @@
 /** @import { RemoteChunk } from 'types' */
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validate_server_exports } from '../../utils/exports.js';
-import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { forked } from '../../utils/fork.js';
 import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS } from '../../constants.js';
 import { has_server_load, resolve_route } from '../../utils/routing.js';
-import { check_feature } from '../features.js';
 import { createReadableStream } from '@sveltejs/kit/node';
 import { PageNodes } from '../../utils/page_nodes.js';
 import { enable_verbose_errors } from '../../messages/internal/shared.js';
@@ -25,7 +22,7 @@ export default forked(import.meta.url, analyse);
  *   tracked_features: Record<string, string[]>;
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
- *   vite_config_file: string | undefined;
+ *   out: string;
  * }} opts
  */
 async function analyse({
@@ -36,7 +33,7 @@ async function analyse({
 	tracked_features,
 	env,
 	remotes,
-	vite_config_file
+	out
 }) {
 	// this worker validates exports and resolves `entries` with Kit's own modules, rather than the
 	// bundled server's copies that `configure` affects, so its shared errors need the full text too
@@ -45,18 +42,14 @@ async function analyse({
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const vite_config = await load_vite_config(vite_config_file);
-	const config = extract_svelte_config(vite_config);
-	const server_root = join(config.outDir, 'output');
-
 	/** @type {import('types').ServerModule} */
-	const { configure } = await import(pathToFileURL(`${server_root}/server/index.js`).href);
+	const { configure } = await import(pathToFileURL(`${out}/server/index.js`).href);
 
 	await configure({
 		building: true,
 		manifest,
 		env,
-		read: (file) => createReadableStream(`${server_root}/server/${file}`)
+		read: (file) => createReadableStream(`${out}/server/${file}`)
 	});
 
 	/** @type {import('types').ServerMetadata} */
@@ -69,7 +62,7 @@ async function analyse({
 
 	if (manifest_data.hooks.universal) {
 		const file = server_manifest[manifest_data.hooks.universal].file;
-		const hooks = await import(pathToFileURL(`${server_root}/server/${file}`).href);
+		const hooks = await import(pathToFileURL(`${out}/server/${file}`).href);
 		metadata.has_reroute = 'reroute' in hooks;
 	}
 
@@ -92,6 +85,9 @@ async function analyse({
 			has_universal_load: node.universal?.load !== undefined
 		};
 	}
+
+	/** @type {Map<string, string[]>} */
+	const features = new Map();
 
 	// analyse routes
 	for (const route of manifest.routes) {
@@ -125,14 +121,10 @@ async function analyse({
 		const prerender = page?.prerender ?? endpoint?.prerender;
 
 		if (prerender !== true) {
-			for (const feature of list_features(
-				route,
-				manifest_data,
-				server_manifest,
-				tracked_features
-			)) {
-				check_feature(route.id, route_config, feature, config.adapter);
-			}
+			features.set(
+				route.id,
+				list_features(route, manifest_data, server_manifest, tracked_features)
+			);
 		}
 
 		const page_methods = page?.methods ?? [];
@@ -174,7 +166,7 @@ async function analyse({
 		metadata.remotes.set(remote.hash, exports);
 	}
 
-	return { metadata };
+	return { metadata, features };
 }
 
 /**

@@ -1,10 +1,16 @@
 import process from 'node:process';
+import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
 import { test, variant } from '../../../utils.js';
 
 test.describe.configure({ mode: 'parallel' });
 
 test.skip(variant === 'paths-assets' || variant === 'paths-absolute');
+
+test('postbuild workers do not reload Vite config', async () => {
+	test.skip(!!process.env.DEV);
+	expect(readFileSync('.custom-out-dir/config-hooks', 'utf8')).toBe('');
+});
 
 test.describe('CSP', () => {
 	test('blocks script from external site', async ({ page, start_server }) => {

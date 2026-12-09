@@ -8,7 +8,7 @@ import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
-import { extract_svelte_config, load_vite_config } from '../config/index.js';
+import { load_config, serialise_config } from './config.js';
 import { get_route_segments } from '../../utils/routing.js';
 import { queue } from './queue.js';
 import { crawl } from './crawl.js';
@@ -24,7 +24,38 @@ import * as w from '../../messages/build-warnings.js';
 import { capture_message } from '../../messages/internal/build.js';
 import { bullet_list } from '../../utils/format.js';
 
-export default forked(import.meta.url, prerender);
+const run_prerender = forked(import.meta.url, prerender);
+
+/**
+ * @param {Omit<Parameters<typeof prerender>[0], 'config'> & { config: import('types').ValidatedConfig }} options
+ */
+export default async function (options) {
+	const { hash, metadata, config } = options;
+
+	/** @type {import('types').PrerenderMap} */
+	const prerender_map = new Map();
+	let has_work = hash;
+
+	for (const [id, route] of metadata.routes) {
+		if (route.prerender !== undefined) prerender_map.set(id, route.prerender);
+		if (route.prerender || route.entries?.length) has_work = true;
+	}
+
+	for (const functions of metadata.remotes.values()) {
+		for (const fn of functions.values()) {
+			if (fn.type === 'prerender') has_work = true;
+		}
+	}
+
+	if (!has_work) {
+		return {
+			prerendered: { pages: new Map(), assets: new Map(), redirects: new Map(), paths: [] },
+			prerender_map
+		};
+	}
+
+	return run_prerender({ ...options, config: serialise_config(config) });
+}
 
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#scrolling-to-a-fragment
 // "If fragment is the empty string, then return the special value top of the document."
@@ -40,7 +71,10 @@ const SPECIAL_HASHLINKS = new Set(['', 'top']);
  *   metadata: import('types').ServerMetadata;
  *   verbose: boolean;
  *   env: Record<string, string>;
+ *   config: import('./config.js').PrerenderConfig | null;
  *   vite_config_file: string | undefined;
+ *   root: string;
+ *   mode: string;
  *   is_tty: boolean | undefined;
  * }} opts
  */
@@ -51,7 +85,10 @@ async function prerender({
 	metadata,
 	verbose,
 	env,
+	config: serialised_config,
 	vite_config_file,
+	root,
+	mode,
 	is_tty
 }) {
 	/** @type {import('types').SSRManifest} */
@@ -148,9 +185,7 @@ async function prerender({
 	/** @type {Set<string>} */
 	const prerendered_routes = new Set();
 
-	const vite_config = await load_vite_config(vite_config_file);
-
-	const config = extract_svelte_config(vite_config);
+	const config = serialised_config ?? (await load_config(vite_config_file, root, mode));
 
 	const prerender_origin = config.paths.origin || 'http://sveltekit-prerender';
 

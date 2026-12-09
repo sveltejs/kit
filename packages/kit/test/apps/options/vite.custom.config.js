@@ -1,6 +1,13 @@
 import process from 'node:process';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { isMainThread, threadId } from 'node:worker_threads';
 import * as path from 'node:path';
 import { sveltekit } from '@sveltejs/kit/vite';
+
+if (!isMainThread) {
+	mkdirSync('.custom-out-dir', { recursive: true });
+	appendFileSync('.custom-out-dir/config-hooks', 'config loaded\n');
+}
 
 /** @type {import('vitest/config').ViteUserConfig} */
 const config = {
@@ -10,6 +17,18 @@ const config = {
 	},
 	clearScreen: false,
 	plugins: [
+		{
+			name: 'record-config-hooks',
+			config(_, { command }) {
+				if (command !== 'build') return;
+				mkdirSync('.custom-out-dir', { recursive: true });
+				if (isMainThread) {
+					writeFileSync('.custom-out-dir/config-hooks', '');
+				} else {
+					appendFileSync('.custom-out-dir/config-hooks', `${threadId}\n`);
+				}
+			}
+		},
 		sveltekit({
 			compilerOptions: {
 				experimental: {
