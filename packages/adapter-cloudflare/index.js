@@ -218,7 +218,7 @@ export default function (options = {}) {
 							vite_config = config;
 						}
 					},
-					plugin_config(
+					...plugin_config(
 						(config) => (cloudflare_config = config),
 						[
 							config.files.hooks.server,

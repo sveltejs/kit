@@ -1,4 +1,4 @@
-/** @import { PluginOption } from 'vite' */
+/** @import { Plugin } from 'vite' */
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 import { expect, test } from 'vitest';
@@ -10,7 +10,7 @@ import adapter from './index.js';
  */
 function get_vite_config(instance = adapter(), assets = '') {
 	if (typeof instance.vite !== 'function') throw new Error('Expected an adapter config function');
-	return /** @type {{ plugins: PluginOption[] }} */ (
+	return /** @type {{ plugins: Plugin[] }} */ (
 		instance.vite({
 			config: /** @type {Parameters<typeof instance.vite>[0]['config']} */ ({
 				paths: { assets },

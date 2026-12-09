@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cloudflare } from '@cloudflare/vite-plugin';
 import MagicString from 'magic-string';
 import { is_dev_or_build, needs_nodejs_als, validate_entrypoint } from './utils.js';
 
@@ -31,11 +32,9 @@ const is_preview = (_config, env) => env.isPreview === true;
  * @param {string[]} server_entries paths, without the file extension, to the hooks and
  * instrumentation files. Vite scans them for dependencies along with the route files
  * @param {AdapterOptions} adapter_options
- * @returns {Promise<Plugin[]>}
+ * @returns {Plugin[]}
  */
-export async function plugin_config(set_config, server_entries, adapter_options) {
-	// This also imports Wrangler, so defer it until the adapter's Vite plugins are needed.
-	const { cloudflare } = await import('@cloudflare/vite-plugin');
+export function plugin_config(set_config, server_entries, adapter_options) {
 	const cloudflare_plugins = cloudflare({
 		persistState: adapter_options.persistState,
 		remoteBindings: adapter_options.remoteBindings,

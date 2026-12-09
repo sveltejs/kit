@@ -86,9 +86,10 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 					}
 				);
 		},
-		configureServer: setup,
+		// without a Worker every route is prerendered, which has no access to the platform
+		configureServer: adapter_options.worker ? setup : undefined,
 		// a restarting server is set up before the old one closes, so the proxy survives
-		closeServer: dispose,
+		closeServer: adapter_options.worker ? dispose : undefined,
 		resolveId: {
 			filter: { id: exactRegex('cloudflare:workers') },
 			handler() {

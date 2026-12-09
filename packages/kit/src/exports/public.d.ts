@@ -13,7 +13,7 @@ import {
 	RouteSegment
 } from '../types/private.js';
 import { ValidatedConfig } from 'types';
-import { PluginOption } from 'vite';
+import { Plugin } from 'vite';
 import { RouteId as AppRouteId, LayoutParams as AppLayoutParams } from '$app/types';
 import { StandardSchemaV1 } from '@standard-schema/spec';
 import { getRequest, setResponse } from '@sveltejs/kit/node';
@@ -95,18 +95,18 @@ export interface AdapterViteConfig {
 	 * @since 3.0.0
 	 */
 	plugins?:
-		| PluginOption[]
+		| Plugin[]
 		| {
 				/**
 				 * Vite plugins placed before any of SvelteKit's own plugins.
 				 * @since 3.0.0
 				 */
-				pre?: PluginOption[];
+				pre?: Plugin[];
 				/**
 				 * Vite plugins placed after any of SvelteKit's own plugins.
 				 * @since 3.0.0
 				 */
-				post?: PluginOption[];
+				post?: Plugin[];
 		  };
 }
 
