@@ -3350,7 +3350,9 @@ function _start_router() {
 			current_navigation_index = navigation_index;
 			current_reset_index = reset_index;
 
-			// The entry may come from an earlier document that never persisted its history info.
+			// fix an entry whose `history_info` was not persisted, which could happen on
+			// iOS Safari, which doesn't fire `beforeunload`, or when cookies are disabled,
+			// which prevents restoring it from from `sessionStorage`
 			set_history_options(current_history_index, history_metadata);
 
 			const token = navigation_token;
