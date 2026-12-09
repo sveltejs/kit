@@ -17,7 +17,7 @@ test('reads the prefixed variable, and an absent one is undefined', async () => 
 	set_env('HOST', 'localhost');
 	const { env } = await load_env('APP_');
 
-	expect(env('PORT')).toBe('4000');
+	expect(env('PORT')).toBe(4000);
 	expect(env('HOST')).toBeUndefined();
 });
 
@@ -43,6 +43,7 @@ const valid: Partial<Record<Name, Record<string, string | number | boolean>>> = 
 		off: false,
 		OFF: false
 	},
+	PORT: { '0': 0, '65535': 65535 },
 	SHUTDOWN_TIMEOUT: { '0': 0, '42': 42, '9007199254740991': Number.MAX_SAFE_INTEGER },
 	BODY_SIZE_LIMIT: {
 		'0': 0,
@@ -69,6 +70,7 @@ const invalid: Partial<Record<Name, Record<string, string[]>>> = {
 		'a non-negative integer': ['-1', '+1', '1.5', '1e2', ' 1', ''],
 		'an integer at least 0': ['9007199254740992']
 	},
+	PORT: { 'a non-negative integer': [''], 'an integer between 0 and 65535': ['65536'] },
 	XFF_DEPTH: { 'an integer at least 1': ['0'] },
 	CONNECTION_IDLE_TIMEOUT: { 'an integer between 0 and 255': ['256'] },
 	BODY_SIZE_LIMIT: {

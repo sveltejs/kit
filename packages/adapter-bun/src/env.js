@@ -55,7 +55,7 @@ const header = (value) => value.toLowerCase();
 const variables = {
 	SOCKET_PATH: String,
 	HOST: String,
-	PORT: String,
+	PORT: integer(0, 65535),
 	ORIGIN: origin,
 	REUSE_PORT: boolean,
 	IPV6_ONLY: boolean,
