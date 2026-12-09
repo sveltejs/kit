@@ -20,10 +20,10 @@ test.describe('embed', () => {
 	});
 });
 
-test.describe('build.cssCodeSplit: false', () => {
+test.describe('build', () => {
 	test.skip(() => !!process.env.DEV);
 
-	test('loads the styles of every node from a single stylesheet', async ({ page }) => {
+	test('loads a single stylesheet when build.cssCodeSplit is false', async ({ page }) => {
 		await page.goto('/css-code-split');
 
 		await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
