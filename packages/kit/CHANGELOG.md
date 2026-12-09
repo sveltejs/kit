@@ -1,5 +1,17 @@
 # @sveltejs/kit
 
+## 3.5.2
+
+### Patch Changes
+
+- fix: handle early rejections of streamed data during hydration, client navigation and preloading ([#17833](https://github.com/sveltejs/kit/pull/17833))
+
+## 3.5.1
+
+### Patch Changes
+
+- fix: send the correct `Content-Type` for assets read with `read` in dev, and none when the type is unknown ([#17957](https://github.com/sveltejs/kit/pull/17957))
+
 ## 3.5.0
 
 ### Minor Changes

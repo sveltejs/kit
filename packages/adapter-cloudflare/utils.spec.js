@@ -1,66 +1,14 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+/** @import { Json } from '@cloudflare/config' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 import process from 'node:process';
 import { describe, test, vi, expect } from 'vitest';
 import {
 	needs_nodejs_als,
 	resolve_not_found_handling,
-	validate_worker_settings,
 	generate_redirects,
 	append_headers,
 	sync_process_env
 } from './utils.js';
-
-describe('validates Wrangler config', () => {
-	test('rejects Cloudflare Pages configuration', () => {
-		expect(() =>
-			validate_worker_settings(
-				/** @type {import('wrangler').Unstable_Config} */ ({
-					configPath: 'wrangler.jsonc',
-					pages_build_output_dir: 'dist'
-				})
-			)
-		).toThrow('Cloudflare Pages is no longer supported');
-	});
-
-	test('Worker and static assets', () => {
-		expect(() =>
-			validate_worker_settings(
-				/** @type {import('wrangler').Unstable_Config} */ ({
-					configPath: 'wrangler.jsonc',
-					main: 'dist/index.js',
-					assets: {
-						directory: 'dist/assets',
-						binding: 'ASSETS'
-					}
-				})
-			)
-		).not.toThrow();
-	});
-
-	test.each([{}, { assets: { binding: 'CUSTOM_ASSETS', not_found_handling: '404-page' } }])(
-		'accepts managed Worker settings %j',
-		(config) => {
-			expect(() =>
-				validate_worker_settings(/** @type {import('wrangler').Unstable_Config} */ (config))
-			).not.toThrow();
-		}
-	);
-
-	test('allows an explicit assets binding without a directory', () => {
-		expect(() =>
-			validate_worker_settings(
-				/** @type {import('wrangler').Unstable_Config} */ ({
-					configPath: 'wrangler.jsonc',
-					assets: {
-						binding: 'ASSETS'
-					}
-				})
-			)
-		).not.toThrow();
-	});
-});
 
 describe('_headers', () => {
 	test('adds URL and its headers', () => {
@@ -107,7 +55,7 @@ describe('_redirects', () => {
 				['/old', { status: 308, location: '/new' }],
 				['/café', { status: 302, location: 'https://example.com/a#b' }]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -134,7 +82,7 @@ describe('_redirects', () => {
 				['/a?b#c', { status: 303, location: '/login' }],
 				['/a"<>`{}^b', { status: 303, location: '/login' }]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -160,7 +108,7 @@ describe('_redirects', () => {
 					{ status: 303, location: '/login' }
 				]
 			]),
-			// @ts-ignore
+			// @ts-expect-error
 			{ warn }
 		);
 
@@ -169,73 +117,38 @@ describe('_redirects', () => {
 	});
 });
 
+/** @param {Record<string, string | Json>} vars */
+function mock_vars(vars) {
+	return /** @type {CloudflareConfig['worker']} */ ({
+		env: Object.fromEntries(
+			Object.entries(vars).map(([key, value]) => [
+				key,
+				typeof value === 'string' ? { type: 'text', value } : { type: 'json', value }
+			])
+		)
+	});
+}
+
 describe('sync_process_env', () => {
-	// an empty directory so that Wrangler doesn't pick up any `.env` or `.dev.vars` files
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
-
-	/**
-	 * @param {Record<string, unknown>} vars
-	 */
-	const config = (vars) =>
-		/** @type {import('@cloudflare/vite-plugin').WorkerConfig} */ (
-			/** @type {unknown} */ ({ configPath: path.join(dir, 'wrangler.jsonc'), vars })
-		);
-
-	test('adds variables and removes the ones that are gone', async () => {
-		await sync_process_env(config({ SYNC_A: 'a', SYNC_B: { json: true } }));
+	test('adds variables and removes the ones that are gone', () => {
+		sync_process_env(mock_vars({ SYNC_A: 'a', SYNC_B: { json: true } }));
 		expect(process.env.SYNC_A).toBe('a');
 		expect(process.env.SYNC_B).toBe('{"json":true}');
 
-		await sync_process_env(config({ SYNC_A: 'changed' }));
+		sync_process_env(mock_vars({ SYNC_A: 'changed' }));
 		expect(process.env.SYNC_A).toBe('changed');
 		expect('SYNC_B' in process.env).toBe(false);
 
-		await sync_process_env(config({}));
+		sync_process_env(mock_vars({}));
 		expect('SYNC_A' in process.env).toBe(false);
 	});
 
-	test('does not overwrite variables set elsewhere', async () => {
+	test('does not overwrite variables set elsewhere', () => {
 		process.env.SYNC_A = 'shell';
-		await sync_process_env(config({ SYNC_A: 'wrangler' }));
+		sync_process_env(mock_vars({ SYNC_A: 'config' }));
 		expect(process.env.SYNC_A).toBe('shell');
 
-		await sync_process_env(config({}));
-		expect(process.env.SYNC_A).toBe('shell');
-		delete process.env.SYNC_A;
-	});
-});
-
-describe('sync_process_env', () => {
-	// an empty directory so that Wrangler doesn't pick up any `.env` or `.dev.vars` files
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
-
-	/**
-	 * @param {Record<string, unknown>} vars
-	 */
-	const config = (vars) =>
-		/** @type {import('@cloudflare/vite-plugin').WorkerConfig} */ (
-			/** @type {unknown} */ ({ configPath: path.join(dir, 'wrangler.jsonc'), vars })
-		);
-
-	test('adds variables and removes the ones that are gone', async () => {
-		await sync_process_env(config({ SYNC_A: 'a', SYNC_B: { json: true } }));
-		expect(process.env.SYNC_A).toBe('a');
-		expect(process.env.SYNC_B).toBe('{"json":true}');
-
-		await sync_process_env(config({ SYNC_A: 'changed' }));
-		expect(process.env.SYNC_A).toBe('changed');
-		expect('SYNC_B' in process.env).toBe(false);
-
-		await sync_process_env(config({}));
-		expect('SYNC_A' in process.env).toBe(false);
-	});
-
-	test('does not overwrite variables set elsewhere', async () => {
-		process.env.SYNC_A = 'shell';
-		await sync_process_env(config({ SYNC_A: 'wrangler' }));
-		expect(process.env.SYNC_A).toBe('shell');
-
-		await sync_process_env(config({}));
+		sync_process_env(mock_vars({}));
 		expect(process.env.SYNC_A).toBe('shell');
 		delete process.env.SYNC_A;
 	});
@@ -262,7 +175,9 @@ describe('not_found_handling', () => {
 			expected: '404-page'
 		}
 	])('$name', ({ worker, configured, expected }) => {
-		const config = /** @type {any} */ ({ assets: { not_found_handling: configured } });
+		const config = /** @type {CloudflareConfig['worker']} */ ({
+			assets: { notFoundHandling: configured }
+		});
 		expect(resolve_not_found_handling(config, worker)).toBe(expected);
 	});
 });
