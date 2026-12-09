@@ -1,6 +1,5 @@
 /** @import { RemoteChunk } from 'types' */
 import { join } from 'node:path';
-import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { validate_server_exports } from '../../utils/exports.js';
 import { extract_svelte_config, load_vite_config } from '../config/index.js';
@@ -65,7 +64,6 @@ async function analyse({
 	await load_and_validate_params({
 		routes: manifest_data.routes,
 		params_path: manifest_data.params,
-		root: vite_config.root ?? process.cwd(),
 		load: async () => ({ params: await manifest.matchers() })
 	});
 

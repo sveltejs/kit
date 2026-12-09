@@ -110,8 +110,8 @@ export async function dev(
 			await load_and_validate_params({
 				routes: manifest_data.routes,
 				params_path: manifest_data.params,
-				root,
-				load: (file) => loud_ssr_load_module(vite, vite_dev_server, runner, file)
+				load: (file) =>
+					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
 			});
 
 			if (manifest_error) {

@@ -1,5 +1,4 @@
 /** @import { ParamMatcher } from '@sveltejs/kit/params' */
-import path from 'node:path';
 import * as e from '../messages/build-errors.js';
 
 /**
@@ -36,12 +35,11 @@ export function validate_param_matchers(params, names, file) {
  * @param {{
  *   routes: import('types').RouteData[];
  *   params_path: string | null;
- *   root: string;
  *   load: (file: string) => Promise<Record<string, unknown>>;
  * }} opts
  * @returns {Promise<Record<string, ParamMatcher> | null>}
  */
-export async function load_and_validate_params({ routes, params_path, root, load }) {
+export async function load_and_validate_params({ routes, params_path, load }) {
 	const names = collect_matcher_names(routes);
 
 	if (names.size === 0) return null;
@@ -50,8 +48,7 @@ export async function load_and_validate_params({ routes, params_path, root, load
 		e.param_matcher_missing({ name: /** @type {string} */ (names.values().next().value) });
 	}
 
-	const file = path.resolve(root, params_path);
-	const module = await load(file);
+	const module = await load(params_path);
 
 	if (!module.params || typeof module.params !== 'object') {
 		e.params_export_missing({ file: params_path });
