@@ -133,7 +133,7 @@ test('starts one platform proxy for dev servers created concurrently', async () 
 	expect(globalThis.__sveltekit_cloudflare_platform).toBeUndefined();
 });
 
-test('does not start the platform proxy without a Worker', async () => {
+test('does not start the platform proxy if the worker is disabled', async () => {
 	const server = await create_server(adapter({ worker: false }));
 	expect(getPlatformProxy).not.toHaveBeenCalled();
 	expect(globalThis.__sveltekit_cloudflare_platform).toBeUndefined();
