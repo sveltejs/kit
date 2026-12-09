@@ -3349,6 +3349,11 @@ function _start_router() {
 			current_navigation_index = navigation_index;
 			current_reset_index = reset_index;
 
+			// fix an entry whose `history_info` was not persisted, which could happen on
+			// iOS Safari, which doesn't fire `beforeunload`, or when cookies are disabled,
+			// which prevents restoring it from from `sessionStorage`
+			set_history_options(current_history_index, history_metadata);
+
 			const token = navigation_token;
 			const shallow_intent = shallow_url
 				? await get_navigation_intent(shallow_url, false)
