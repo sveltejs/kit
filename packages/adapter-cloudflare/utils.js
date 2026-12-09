@@ -1,28 +1,15 @@
-/** @import { WorkerConfig } from '@cloudflare/vite-plugin' */
+/** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
+/** @import { Plugin } from 'vite' */
 import process from 'node:process';
-import { unstable_getVarsForDev } from 'wrangler';
+
+/** @type {Plugin['apply']} */
+export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
+
+/** @type {Plugin['apply']} */
+export const is_dev_or_build = (_config, env) => !env.isPreview;
 
 /**
- * @param {WorkerConfig} wrangler_config
- */
-export function validate_worker_settings(wrangler_config) {
-	if (process.env.CF_PAGES) {
-		throw new Error(
-			`Cloudflare Pages is no longer supported. Deploy with Cloudflare Workers instead. Consult https://svelte.dev/docs/kit/adapter-cloudflare#Migrating-from-Cloudflare-Pages`
-		);
-	}
-
-	const config_path = wrangler_config.configPath || 'your wrangler.jsonc file';
-
-	if (wrangler_config.pages_build_output_dir) {
-		throw new Error(
-			`Cloudflare Pages is no longer supported. Remove \`pages_build_output_dir\` from ${config_path} and configure Cloudflare Workers instead. Consult https://svelte.dev/docs/kit/adapter-cloudflare#Migrating-from-Cloudflare-Pages`
-		);
-	}
-}
-
-/**
- * Checks if we need an explicit `nodejs_alt` flag.
+ * Checks if we need an explicit `nodejs_als` flag.
  * `nodejs_compat` already provides `node:async_hooks` and is enabled by its flag
  * or by a compatibility date from 2026-08-04 onwards
  * https://developers.cloudflare.com/workers/configuration/compatibility-flags/#nodejs-compatibility-flag
@@ -38,12 +25,12 @@ export function needs_nodejs_als(compatibility_date, compatibility_flags) {
 }
 
 /**
- * @param {WorkerConfig} wrangler_config
+ * @param {CloudflareConfig['worker']} worker_config
  * @param {boolean} worker whether a Worker should be deployed
- * @returns {NonNullable<WorkerConfig['assets']>['not_found_handling']}
+ * @returns {NonNullable<CloudflareConfig['worker']['assets']>['notFoundHandling']}
  */
-export function resolve_not_found_handling(wrangler_config, worker) {
-	const configured = wrangler_config.assets?.not_found_handling;
+export function resolve_not_found_handling(worker_config, worker) {
+	const configured = worker_config.assets?.notFoundHandling;
 	if (configured || worker) {
 		return configured;
 	}
@@ -53,29 +40,28 @@ export function resolve_not_found_handling(wrangler_config, worker) {
 }
 
 /**
- * @param {string | undefined} main
- * @param {string | undefined} config_path
+ * The adapter generates the Worker entrypoint, so an `entrypoint` set in `cloudflare.config.ts`
+ * is ignored. The old generated entry is an error because it no longer exists.
+ * @param {string | undefined} entrypoint
  * @param {boolean} worker whether a Worker should be deployed
  */
-export function validate_main(main, config_path, worker) {
-	if (!main) return;
-
-	const file = config_path || 'your wrangler.jsonc file';
+export function validate_entrypoint(entrypoint, worker) {
+	if (!entrypoint) return;
 
 	if (!worker) {
 		throw new Error(
-			`Remove \`main\` from ${file} or set the adapter's \`worker\` option to \`true\`. No Worker is deployed when \`worker\` is \`false\``
+			"Remove the Worker `entrypoint` from cloudflare.config.ts or set the adapter's `worker` option to `true`. No Worker is deployed when `worker` is `false`"
 		);
 	}
 
-	if (main.replaceAll('\\', '/').includes('.svelte-kit/cloudflare')) {
+	if (entrypoint.replaceAll('\\', '/').includes('.svelte-kit/cloudflare')) {
 		throw new Error(
-			`Remove \`main\` from ${file}. The adapter now sets the Worker entry automatically, so your configuration no longer needs to point at \`.svelte-kit/cloudflare/_worker.js\``
+			'Remove the Worker `entrypoint` from cloudflare.config.ts. The adapter now sets the Worker entrypoint automatically, so your configuration no longer needs to point at `.svelte-kit/cloudflare/_worker.js`'
 		);
 	}
 
 	console.warn(
-		`Ignoring \`main\` in ${file}. The adapter sets the Worker entry automatically. Remove \`main\` to silence this warning`
+		'Ignoring the Worker `entrypoint` in cloudflare.config.ts. The adapter sets the Worker entrypoint automatically. Remove `entrypoint` to silence this warning'
 	);
 }
 
@@ -152,34 +138,44 @@ ${formatted_headers}
 }
 
 /** @type {Map<string, string>} */
-const wrangler_config_vars = new Map();
+const cloudflare_config_vars = new Map();
 
 /**
- * Copies Wrangler variables into `process.env` so that SvelteKit can read them while it runs in Node,
- * without overwriting variables set elsewhere and removing the ones we set previously
- * @param {WorkerConfig} wrangler_config
+ * Copies the values of the Worker's text and JSON bindings into `process.env` so that
+ * SvelteKit can read them while it runs in Node
+ * @param {CloudflareConfig['worker']} worker_config
  */
-export function sync_process_env(wrangler_config) {
-	for (const [key, value] of wrangler_config_vars) {
+export function sync_process_env(worker_config) {
+	for (const [key, value] of cloudflare_config_vars) {
 		if (process.env[key] === value) delete process.env[key];
 	}
-	wrangler_config_vars.clear();
+	cloudflare_config_vars.clear();
 
-	const vars = unstable_getVarsForDev(
-		wrangler_config.configPath,
-		undefined,
-		wrangler_config.vars,
-		wrangler_config.targetEnvironment,
-		true,
-		wrangler_config.secrets
-	);
+	/** @type {Record<string, string>} */
+	const vars = {};
 
-	for (const [key, { value }] of Object.entries(vars)) {
-		if (key in process.env) continue;
-
-		// matches how workerd exposes JSON vars on `process.env`
-		const stringified_value = typeof value === 'string' ? value : JSON.stringify(value);
-		process.env[key] = stringified_value;
-		wrangler_config_vars.set(key, stringified_value);
+	for (const [key, binding] of Object.entries(worker_config.env ?? {})) {
+		if (binding.type === 'text') {
+			vars[key] = binding.value;
+		} else if (binding.type === 'json') {
+			vars[key] = JSON.stringify(binding.value);
+		}
 	}
+
+	for (const [key, value] of Object.entries(vars)) {
+		if (key in process.env) continue;
+		process.env[key] = value;
+		cloudflare_config_vars.set(key, value);
+	}
+}
+
+/**
+ * @param {CloudflareConfig['worker']} worker_config
+ * @returns {string}
+ */
+export function get_assets_binding(worker_config) {
+	const binding = Object.entries(worker_config.env ?? {}).find(
+		([, value]) => value.type === 'assets'
+	);
+	return binding?.[0] ?? 'ASSETS';
 }

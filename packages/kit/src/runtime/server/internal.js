@@ -62,6 +62,20 @@ export function set_manifest(value) {
 }
 
 /**
+ * The headers of a response for a server asset. Its type is left out when unknown
+ * @param {string} file
+ */
+export function server_asset_headers(file) {
+	/** @type {Record<string, string>} */
+	const headers = { 'Content-Length': '' + manifest.server_assets[file] };
+
+	const type = manifest.mime_types[file.slice(file.lastIndexOf('.'))];
+	if (type) headers['Content-Type'] = type;
+
+	return headers;
+}
+
+/**
  * @param {ServerHooks} value
  */
 export function set_hooks(value) {
