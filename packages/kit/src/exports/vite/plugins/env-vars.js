@@ -75,6 +75,14 @@ export function plugin_env_vars(config, callback) {
 			);
 		},
 
+		configureServer: {
+			// another plugin's `configureServer` can start a dependency scan before `buildStart` runs
+			order: 'pre',
+			async handler() {
+				await (generated ??= generate());
+			}
+		},
+
 		async buildStart() {
 			// runs once via the memo — per-process, whichever environment starts first
 			// (environment names vary by adapter), and never in the postbuild forks,

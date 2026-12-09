@@ -25,6 +25,39 @@ test('ignores all outDir files except generated files', async () => {
 	expect(is_ignored(`${out_dir}/generated/client/app.js`)).toBe(false);
 });
 
+test('generates the files a dependency scan reads before other plugins configure the dev server', async () => {
+	const generated = path.join(cwd, '.custom-out-dir/generated/dev');
+	const files = [
+		path.join(cwd, 'node_modules/$app/tsconfig.json'),
+		`${generated}/app-manifest.js`,
+		`${generated}/server.js`,
+		`${generated}/env/private/server.js`
+	];
+
+	fs.rmSync(generated, { recursive: true, force: true });
+	fs.rmSync(files[0], { force: true });
+
+	let missing = files;
+
+	const server = await createServer({
+		root: cwd,
+		configFile: path.join(cwd, 'vite.custom.config.js'),
+		logLevel: 'silent',
+		plugins: [
+			{
+				name: 'scan-dependencies',
+				enforce: 'pre',
+				configureServer() {
+					missing = files.filter((file) => !fs.existsSync(file));
+				}
+			}
+		]
+	});
+	await server.close();
+
+	expect(missing).toEqual([]);
+});
+
 test('no overridden options warning', { timeout }, () => {
 	const result = spawnSync(
 		'pnpm',
