@@ -49,8 +49,9 @@ function get_vite_config(instance = adapter(), assets = '') {
 	);
 }
 
-function create_server() {
-	const { plugins } = get_vite_config();
+/** @param {import('@sveltejs/kit').Adapter} [instance] */
+function create_server(instance) {
+	const { plugins } = get_vite_config(instance);
 	return createServer({
 		root,
 		configFile: false,
@@ -130,6 +131,14 @@ test('starts one platform proxy for dev servers created concurrently', async () 
 	await servers[1].close();
 	expect(dispose).toHaveBeenCalledOnce();
 	expect(globalThis.__sveltekit_cloudflare_platform).toBeUndefined();
+});
+
+test('does not start the platform proxy if the worker is disabled', async () => {
+	const server = await create_server(adapter({ worker: false }));
+	expect(getPlatformProxy).not.toHaveBeenCalled();
+	expect(globalThis.__sveltekit_cloudflare_platform).toBeUndefined();
+
+	await server.close();
 });
 
 test('retries the platform proxy after it fails to start', async () => {
