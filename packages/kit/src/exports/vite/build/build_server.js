@@ -220,6 +220,10 @@ export function build_server_nodes(
 					stylesheets.push(...entry.stylesheets);
 					fonts.push(...entry.fonts);
 				}
+
+				// without css code splitting the stylesheet is its own manifest entry
+				const style = server_manifest['style.css']?.file;
+				if (style) stylesheets.push(style);
 			}
 		}
 
