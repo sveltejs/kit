@@ -68,6 +68,18 @@ describe('normalizeUrl', () => {
 		assert.equal(denormalize('/baz.html').href, 'http://example.com/baz.html__route.js');
 		assert.equal(denormalize('/baz').href, 'http://example.com/baz/__route.js');
 	});
+
+	it('should normalize root data and route requests to `/`', () => {
+		for (const suffix of ['__data.json', '__route.js']) {
+			for (const input of [`/${suffix}`, `http://example.com/${suffix}`]) {
+				const { url, wasNormalized, denormalize } = normalizeUrl(input);
+
+				assert.equal(wasNormalized, true);
+				assert.equal(url.pathname, '/');
+				assert.equal(denormalize().pathname, `/${suffix}`);
+			}
+		}
+	});
 });
 
 describe('redirect', () => {
