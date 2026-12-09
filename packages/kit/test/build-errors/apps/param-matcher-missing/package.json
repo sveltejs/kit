@@ -5,7 +5,9 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"check": "svelte-kit sync && node node_modules/@typescript/native/bin/tsc && svelte-check --tsgo --incremental",
+		"check:watch": "svelte-check --watch --tsgo --incremental"
 	},
 	"devDependencies": {
 		"@sveltejs/kit": "workspace:^",
