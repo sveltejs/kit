@@ -235,7 +235,7 @@ export function plugin_compile(
 					base: relative ? './' : base,
 					build: {
 						// the inline strategy needs a single stylesheet to inline
-						...(inline && { cssCodeSplit: false }),
+						cssCodeSplit: inline ? false : initial_config.build?.cssCodeSplit,
 						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
