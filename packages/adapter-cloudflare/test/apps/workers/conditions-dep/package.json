@@ -6,6 +6,10 @@
 		".": {
 			"workerd": "./workerd.js",
 			"default": "./default.js"
+		},
+		"./sockets": {
+			"workerd": "./sockets.js",
+			"default": "./default.js"
 		}
 	}
 }

@@ -1,12 +1,19 @@
+import { connect } from 'cloudflare:sockets';
 import { env } from 'cloudflare:workers';
 
 export function GET() {
+	const errors = [];
 	try {
 		env.FOO;
-		return new Response('no error');
 	} catch (e) {
-		return new Response(String(e));
+		errors.push(String(e));
 	}
+	try {
+		connect('localhost:5432');
+	} catch (e) {
+		errors.push(String(e));
+	}
+	return new Response(errors.join('\n'));
 }
 
 export const prerender = true;

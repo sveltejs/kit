@@ -1,4 +1,6 @@
+import { once } from 'node:events';
 import fs from 'node:fs';
+import { createServer } from 'node:net';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { location } from '../../../../../../test-utils/deploy.js';
@@ -54,7 +56,9 @@ test('static and prerendered assets', async ({ request }) => {
 test('prerendering throws', async ({ request }) => {
 	test.skip(!!process.env.DEV);
 	const res = await request.get('/prerender');
-	expect(await res.text()).toContain('Cannot access cloudflare:workers in a prerenderable route');
+	const body = await res.text();
+	expect(body).toContain('Cannot access cloudflare:workers in a prerenderable route');
+	expect(body).toContain('Cannot use cloudflare:sockets during build');
 });
 
 test('CommonJS dependencies can require Node builtins', async ({ request }) => {
@@ -65,6 +69,35 @@ test('CommonJS dependencies can require Node builtins', async ({ request }) => {
 test('dependencies resolve the workerd export condition', async ({ request }) => {
 	const res = await request.get('/conditions');
 	expect(await res.text()).toBe('workerd');
+});
+
+test('dependencies can statically import cloudflare:sockets during build', async ({ request }) => {
+	// Node dev emulation is tracked separately in https://github.com/sveltejs/kit/issues/17528.
+	test.skip(!!process.env.DEV);
+	const server = createServer((socket) => socket.end('connected via cloudflare:sockets'));
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	try {
+		const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+		const res = await request.get(`/sockets?address=127.0.0.1:${port}`);
+		expect(res.headers()['x-runtime']).toBe('workerd');
+		expect(await res.text()).toBe('connected via cloudflare:sockets');
+	} finally {
+		await new Promise((resolve) => server.close(resolve));
+	}
+});
+
+test('restores native Cloudflare builtins in the Worker', async ({ request }) => {
+	test.skip(!!process.env.DEV);
+	const res = await request.get('/builtins');
+	expect(await res.json()).toEqual({
+		durable: 'function',
+		email: 'from@example.com',
+		node: 'function',
+		pipeline: 'function',
+		sockets: 'function',
+		workflow: 'NonRetryableError'
+	});
 });
 
 test('imports WebAssembly modules', async ({ request }) => {
