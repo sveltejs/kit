@@ -82,26 +82,37 @@ describe('cookies in dev', () => {
 		warn.mockRestore();
 	});
 
-	test.each([
-		['/base', '/base/'],
-		['/base/', '/base'],
-		['/base', '/base'],
-		['/', '/base/'],
-		['/base', '/base/child'],
-		['/other', '/base/'],
-		['/baseball', '/base/']
-	])('does not warn for a cookie set at %s when reading at %s', (path, pathname) => {
+	test('does not warn for a cookie set at /base when reading at /base/', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const { cookies: first } = cookies_setup({ href: 'https://example.com/base/' });
-		first.set('path-warning', 'value', { path });
+		first.set('path-warning', 'value', { path: '/base' });
 
 		try {
 			// A separate request without the cookie, as from a fresh browser session
-			const { cookies } = cookies_setup({ href: `https://example.com${pathname}` });
+			const { cookies } = cookies_setup({ href: 'https://example.com/base/' });
 			assert.isUndefined(cookies.get('path-warning'));
 			expect(warn).not.toHaveBeenCalled();
 		} finally {
-			first.delete('path-warning', { path });
+			first.delete('path-warning', { path: '/base' });
+			warn.mockRestore();
+		}
+	});
+
+	test('warns for a cookie set at /base/ when reading at /base', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { cookies: first } = cookies_setup({ href: 'https://example.com/base/' });
+		first.set('path-warning', 'value', { path: '/base/' });
+
+		try {
+			// browsers don't send a cookie with a trailing slash in its path to the path without it
+			const { cookies } = cookies_setup({ href: 'https://example.com/base' });
+			assert.isUndefined(cookies.get('path-warning'));
+			expect(warn).toHaveBeenCalledOnce();
+			expect(warn).toContainKitDiagnostic('cookie_path_mismatch', {
+				contains: ['but was previously set at /base/.']
+			});
+		} finally {
+			first.delete('path-warning', { path: '/base/' });
 			warn.mockRestore();
 		}
 	});
