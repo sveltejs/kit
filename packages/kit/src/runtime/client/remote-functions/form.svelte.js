@@ -583,7 +583,9 @@ export function form(id) {
 
 			form.addEventListener('submit', handle_submit);
 			form.addEventListener('input', handle_input);
-			// Chromium fires `focusout` when a focused field is removed, which can happen inside an effect
+			// We need to use `on` to run the handler outside the current effect because
+			// Chromium fires `focusout` when an effect removes a focused field, and
+			// writing to `touched` inside that effect throws.
 			const off_focusout = on(form, 'focusout', handle_focusout, { capture: true });
 			form.addEventListener('reset', handle_reset);
 
