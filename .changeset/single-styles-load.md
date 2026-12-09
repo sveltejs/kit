@@ -1,5 +1,5 @@
 ---
-'@sveltejs/kit': minor
+'@sveltejs/kit': patch
 ---
 
-feat: allow setting `build.cssCodeSplit` to `false` in the Vite config to emit a single stylesheet
+fix: allow setting `build.cssCodeSplit` to `false` in the Vite config to emit a single stylesheet
