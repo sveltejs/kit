@@ -7,7 +7,6 @@ import path from 'node:path';
 import process from 'node:process';
 import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
-import { getPlatformProxy } from 'wrangler';
 import { get_local_secrets, is_dev_or_build } from './utils.js';
 
 /**
@@ -90,9 +89,9 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 					config.command === 'serve' ? (message) => config.logger.warn(message) : undefined
 				);
 		},
-		configureServer: setup,
+		configureServer: adapter_options.worker ? setup : undefined,
 		// a restarting server is set up before the old one closes, so the proxy survives
-		closeServer: dispose,
+		closeServer: adapter_options.worker ? dispose : undefined,
 		resolveId: {
 			filter: { id: exactRegex('cloudflare:workers') },
 			handler() {
@@ -117,6 +116,8 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
  * @returns {Promise<PlatformProxy>}
  */
 async function start_platform_proxy(config, config_path, options, env_dir, mode, warn) {
+	const { getPlatformProxy } = await import('wrangler');
+
 	const wrangler_config = convertToWranglerConfig(config);
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
