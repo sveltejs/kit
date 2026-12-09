@@ -1,6 +1,14 @@
-import process from 'node:process';
 import { assert, expect, test, describe, beforeAll, vi } from 'vitest';
 import { domain_matches, path_matches, get_cookies } from './cookie.js';
+
+const env = vi.hoisted(() => ({ DEV: false }));
+
+vi.mock('esm-env', async (original) => ({
+	...(await original()),
+	get DEV() {
+		return env.DEV;
+	}
+}));
 
 vi.stubGlobal('__SVELTEKIT_DEV__', undefined);
 
@@ -37,8 +45,9 @@ const cookies_setup = ({ href, headers } = {}) => {
 	return result;
 };
 
-describe.skipIf(!process.env.DEV)('cookies in dev', () => {
+describe('cookies in dev', () => {
 	beforeAll(() => {
+		env.DEV = true;
 		vi.stubGlobal('__SVELTEKIT_DEV__', true);
 	});
 
@@ -73,6 +82,63 @@ describe.skipIf(!process.env.DEV)('cookies in dev', () => {
 		warn.mockRestore();
 	});
 
+	test('does not warn for a cookie set at /base when reading at /base/', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { cookies: first } = cookies_setup({ href: 'https://example.com/base/' });
+		first.set('path-warning', 'value', { path: '/base' });
+
+		try {
+			// A separate request without the cookie, as from a fresh browser session
+			const { cookies } = cookies_setup({ href: 'https://example.com/base/' });
+			assert.isUndefined(cookies.get('path-warning'));
+			expect(warn).not.toHaveBeenCalled();
+		} finally {
+			first.delete('path-warning', { path: '/base' });
+			warn.mockRestore();
+		}
+	});
+
+	test('warns for a cookie set at /base/ when reading at /base', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { cookies: first } = cookies_setup({ href: 'https://example.com/base/' });
+		first.set('path-warning', 'value', { path: '/base/' });
+
+		try {
+			// browsers don't send a cookie with a trailing slash in its path to the path without it
+			const { cookies } = cookies_setup({ href: 'https://example.com/base' });
+			assert.isUndefined(cookies.get('path-warning'));
+			expect(warn).toHaveBeenCalledOnce();
+			expect(warn).toContainKitDiagnostic('cookie_path_mismatch', {
+				contains: ['but was previously set at /base/.']
+			});
+		} finally {
+			first.delete('path-warning', { path: '/base/' });
+			warn.mockRestore();
+		}
+	});
+
+	test('only warns about the more specific paths when matching paths were also recorded', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { cookies: first } = cookies_setup({ href: 'https://example.com/base/' });
+		for (const path of ['/base', '/base/child', '/other']) {
+			first.set('mixed-paths', 'value', { path });
+		}
+
+		try {
+			const { cookies } = cookies_setup({ href: 'https://example.com/base/' });
+			assert.isUndefined(cookies.get('mixed-paths'));
+			expect(warn).toHaveBeenCalledOnce();
+			expect(warn).toContainKitDiagnostic('cookie_path_mismatch', {
+				contains: ['but was previously set at /base/child.']
+			});
+		} finally {
+			for (const path of ['/base', '/base/child', '/other']) {
+				first.delete('mixed-paths', { path });
+			}
+			warn.mockRestore();
+		}
+	});
+
 	test('can only serialize cookies for the current hostname once the route is determined', () => {
 		const url = new URL('https://example.com');
 		const { cookies } = get_cookies(new Request(url), url);
@@ -96,8 +162,9 @@ describe.skipIf(!process.env.DEV)('cookies in dev', () => {
 	});
 });
 
-describe.skipIf(!!process.env.DEV)('cookies in prod', () => {
+describe('cookies in prod', () => {
 	beforeAll(() => {
+		env.DEV = false;
 		vi.stubGlobal('__SVELTEKIT_DEV__', false);
 	});
 

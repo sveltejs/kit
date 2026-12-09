@@ -2,6 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
+import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-server/runtime';
+
+// how much of a file a stream reads at a time
+const CHUNK_SIZE = 64 * 1024;
 
 /**
  * @typedef {(req: IncomingMessage, res: ServerResponse, next: () => void | Promise<void>) => void | Promise<void>} Middleware
@@ -35,54 +39,6 @@ function split_url(req) {
 	}
 
 	return { pathname, search };
-}
-
-/**
- * Relative reference from `from` to `to`, which must differ only by a trailing slash.
- * Keep in sync with the copy in `packages/kit/src/utils/url.js`
- * @param {string} from
- * @param {string} to
- * @returns {string}
- */
-function relative_pathname(from, to) {
-	const segment = to.replace(/\/$/, '').split('/').at(-1);
-
-	// The prefix prevents a colon in the segment from being interpreted as a URL scheme.
-	return from.endsWith('/') ? `../${segment}` : `./${segment}/`;
-}
-
-/**
- * Parses `Accept-Encoding` and picks the preferred variant that exists
- * @param {string | undefined} header
- * @param {Asset} asset
- * @returns {'br' | 'gz' | undefined}
- */
-function negotiate(header, asset) {
-	if (!header || !(asset.br || asset.gz)) return;
-
-	/** @type {Map<string, number>} */
-	const weights = new Map();
-
-	for (const part of header.toLowerCase().split(',')) {
-		const [coding, ...params] = part.split(';');
-		let weight = 1;
-
-		for (const param of params) {
-			const [name, value] = param.split('=');
-			if (name.trim() === 'q') weight = parseFloat(value) || 0;
-		}
-
-		weights.set(coding.trim(), weight);
-	}
-
-	/** @param {string} coding */
-	const weight = (coding) => weights.get(coding) ?? weights.get('*') ?? 0;
-
-	const br = asset.br ? weight('br') : 0;
-	const gzip = asset.gz ? weight('gzip') : 0;
-
-	if (gzip > br) return 'gz';
-	if (br > 0) return 'br';
 }
 
 /**
@@ -154,7 +110,7 @@ export function create_file_map({ dir, base, app_path, mime_types, assets, prere
 	for (const key of prerendered.keys()) {
 		const inverted = key.at(-1) === '/' ? key.slice(0, -1) : key + '/';
 		if (inverted && !files.has(inverted)) {
-			files.set(inverted, { location: relative_pathname(inverted, key) });
+			files.set(inverted, { location: trailingSlashLocation(inverted) });
 		}
 	}
 
@@ -189,7 +145,7 @@ export function serve_static(files) {
 		let size = asset.size;
 		let etag = `"${asset.etag}"`;
 
-		const variant = negotiate(req.headers['accept-encoding'], asset);
+		const variant = negotiateEncoding(req.headers['accept-encoding'], asset);
 		if (variant) {
 			size = /** @type {number} */ (asset[variant]);
 			file += `.${variant}`;
@@ -206,24 +162,24 @@ export function serve_static(files) {
 			res.writeHead(304, headers).end();
 			return;
 		}
-		headers['content-length'] = size;
 		headers['accept-ranges'] = 'bytes';
 		if (asset.type) headers['content-type'] = asset.type;
 		if (variant) headers['content-encoding'] = variant === 'gz' ? 'gzip' : 'br';
 
-		/** @type {{ start?: number, end?: number }} */
-		const range = {};
+		// the bytes to send: all of them, unless a range asks for fewer
+		let start = 0;
+		let end = size - 1;
 		let status = 200;
 
 		// a stale `If-Range` validator means the client's partial copy is of an older
 		// representation, so it gets the whole current one
 		const if_range = req.headers['if-range'];
-		if (req.headers.range && (!if_range || if_range === etag)) {
+		if (req.method === 'GET' && req.headers.range && (!if_range || if_range === etag)) {
 			const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
 
 			if (match && (match[1] || match[2])) {
-				let start = match[1] ? parseInt(match[1], 10) : NaN;
-				let end = match[2] ? parseInt(match[2], 10) : size - 1;
+				start = match[1] ? parseInt(match[1], 10) : NaN;
+				if (match[2]) end = parseInt(match[2], 10);
 
 				if (isNaN(start)) {
 					// suffix range: the last `match[2]` bytes
@@ -240,12 +196,10 @@ export function serve_static(files) {
 
 				status = 206;
 				headers['content-range'] = `bytes ${start}-${end}/${size}`;
-				headers['content-length'] = end - start + 1;
-				range.start = start;
-				range.end = end;
 			}
 		}
 
+		headers['content-length'] = end - start + 1;
 		res.writeHead(status, headers);
 
 		if (req.method === 'HEAD') {
@@ -253,8 +207,17 @@ export function serve_static(files) {
 			return;
 		}
 
-		// the headers are already sent, so a failed read can only drop the connection.
-		// `pipeline` also closes the file when the client goes away mid-transfer
-		pipeline(fs.createReadStream(file, range), res, () => {});
+		// the headers are already sent, so a failed read can only drop the connection
+		if (size <= CHUNK_SIZE) {
+			// a stream would hand over a file this small in one piece too, and costs more to set up than the read
+			fs.readFile(file, (error, data) =>
+				error ? res.destroy() : res.end(data.subarray(start, end + 1))
+			);
+			return;
+		}
+
+		// told where to stop, the stream allocates no more than it sends and does not read again to
+		// find the end. `pipeline` also closes the file when the client goes away mid-transfer
+		pipeline(fs.createReadStream(file, { start, end }), res, () => {});
 	};
 }
