@@ -111,12 +111,13 @@ export function load_error_page(config) {
 
 /**
  * @param {string} [config]
+ * @param {string} [mode] The Vite mode
  * @param {typeof import('vite')} [vite]
  */
-export async function load_vite_config(config, vite) {
+export async function load_vite_config(config, mode = 'production', vite) {
 	vite ??= /** @type {typeof import('vite')} */ (await import_peer('vite', process.cwd()));
 
-	return vite.resolveConfig({ configFile: config }, 'build', process.env.MODE ?? 'production');
+	return vite.resolveConfig({ configFile: config }, 'build', mode);
 }
 
 /**
