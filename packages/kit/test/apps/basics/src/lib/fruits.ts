@@ -1,1 +1,1 @@
-export { fruits } from './fruit-values.js';
+export const fruits: string[] = ['apple', 'orange'];

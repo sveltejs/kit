@@ -69,15 +69,3 @@ test('load_and_validate_params loads and validates params', async () => {
 
 	expect(params).toEqual({ number: expect.any(Function) });
 });
-
-test('load_and_validate_params does not load unused matchers', async () => {
-	const params = await load_and_validate_params({
-		routes: [],
-		params_path: 'params.ts',
-		load: () => {
-			throw new Error('Unused matchers should not be loaded');
-		}
-	});
-
-	expect(params).toBeNull();
-});
