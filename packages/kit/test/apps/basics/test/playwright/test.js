@@ -1097,7 +1097,7 @@ test.describe('Matchers', () => {
 		page
 	}) => {
 		await page.goto('/routing/matched/fruits/apple');
-		expect(await page.textContent('h1')).toBe('fruit: apple');
+		await expect(page.locator('h1')).toHaveText('fruit: apple');
 	});
 
 	test('Matches parameters', async ({ page, clicknav }) => {
