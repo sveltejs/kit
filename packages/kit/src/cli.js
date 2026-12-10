@@ -34,8 +34,7 @@ const help = `
 
   Sync Options:
     --config, -c <config>  Specify a custom Vite config file
-    --mode <mode>          Specify the mode for the Vite config (default: production)
-                           and for loading environment variables (default: development)
+    --mode <mode>          Specify the Vite mode (default: development)
 `;
 
 let parsed;
@@ -44,7 +43,7 @@ try {
 		options: {
 			version: { type: 'boolean', short: 'v' },
 			help: { type: 'boolean', short: 'h' },
-			mode: { type: 'string', default: undefined },
+			mode: { type: 'string', default: 'development' },
 			config: { type: 'string', short: 'c', default: undefined }
 		},
 		allowPositionals: true,
@@ -107,7 +106,7 @@ if (command === 'sync') {
 		sync.all_types(sveltekit_config, vite_config.root);
 
 		const entry = resolve_env_entry(sveltekit_config, vite_config.root);
-		await sync.env(sveltekit_config, entry, vite_config.root, values.mode ?? 'development');
+		await sync.env(sveltekit_config, entry, vite_config.root, values.mode);
 	} catch (error) {
 		handle_error(error);
 	} finally {
