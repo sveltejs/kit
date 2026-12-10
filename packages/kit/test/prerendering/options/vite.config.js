@@ -2,8 +2,8 @@ import * as path from 'node:path';
 import { sveltekit } from '@sveltejs/kit/vite';
 import adapter from '../../../../adapter-static/index.js';
 
-/** @type {import('vitest/config').ViteUserConfig} */
-const config = {
+/** @type {import('vitest/config').ViteUserConfigFnObject} */
+const config = ({ mode }) => ({
 	build: {
 		minify: false
 	},
@@ -37,6 +37,11 @@ const config = {
 			paths: {
 				base: '/path-base',
 				assets: 'https://cdn.example.com/stuff'
+			},
+
+			prerender: {
+				// nothing links to this route
+				entries: ['*', `/mode/${mode}`]
 			}
 		})
 	],
@@ -49,6 +54,6 @@ const config = {
 	test: {
 		name: 'kit-prerendering-options'
 	}
-};
+});
 
 export default config;

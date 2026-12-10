@@ -27,6 +27,7 @@ export default forked(import.meta.url, analyse);
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
  *   vite_config_file: string | undefined;
+ *   vite_mode: string | undefined;
  * }} opts
  */
 async function analyse({
@@ -37,7 +38,8 @@ async function analyse({
 	tracked_features,
 	env,
 	remotes,
-	vite_config_file
+	vite_config_file,
+	vite_mode
 }) {
 	// this worker validates exports and resolves `entries` with Kit's own modules, rather than the
 	// bundled server's copies that `configure` affects, so its shared errors need the full text too
@@ -46,7 +48,7 @@ async function analyse({
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const vite_config = await load_vite_config(vite_config_file);
+	const vite_config = await load_vite_config(vite_config_file, vite_mode);
 	const config = extract_svelte_config(vite_config);
 	const server_root = join(config.outDir, 'output');
 
