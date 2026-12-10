@@ -110,8 +110,8 @@ export function load_error_page(config) {
 }
 
 /**
- * @param {string} [config]
- * @param {string} [mode] The Vite mode
+ * @param {string | undefined} config
+ * @param {string | undefined} mode The Vite mode. Vite uses `production` if `undefined`
  * @param {typeof import('vite')} [vite]
  */
 export async function load_vite_config(config, mode, vite) {
