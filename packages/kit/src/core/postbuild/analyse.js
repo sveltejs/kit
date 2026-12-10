@@ -26,7 +26,7 @@ export default forked(import.meta.url, analyse);
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
  *   vite_config_file: string | undefined;
- *   vite_mode: string;
+ *   vite_mode: string | undefined;
  * }} opts
  */
 async function analyse({

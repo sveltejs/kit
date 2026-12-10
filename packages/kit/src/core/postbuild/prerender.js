@@ -41,7 +41,7 @@ const SPECIAL_HASHLINKS = new Set(['', 'top']);
  *   verbose: boolean;
  *   env: Record<string, string>;
  *   vite_config_file: string | undefined;
- *   vite_mode: string;
+ *   vite_mode: string | undefined;
  *   is_tty: boolean | undefined;
  * }} opts
  */
