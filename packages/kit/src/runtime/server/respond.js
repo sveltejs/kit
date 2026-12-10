@@ -579,7 +579,7 @@ export async function internal_respond(request, state) {
 
 			// If-None-Match uses weak comparison, which ignores a W/ prefix on either tag
 			// https://www.rfc-editor.org/rfc/rfc9110#section-13.1.2
-			if (if_none_match?.replace(/^W\//, '') === etag.replace(/^W\//, '')) {
+			if (if_none_match !== null && weak_match(if_none_match, etag)) {
 				const headers = new Headers({ etag });
 
 				// https://datatracker.ietf.org/doc/html/rfc7232#section-4.1
@@ -862,4 +862,15 @@ function denormalise_url({
 			? add_resolution_suffix(resolved_path)
 			: resolved_path;
 	return url;
+}
+
+/**
+ * @param {string} if_none_match
+ * @param {string} etag
+ */
+function weak_match(if_none_match, etag) {
+	const tag = if_none_match.startsWith('W/') ? if_none_match.slice(2) : if_none_match;
+	return etag.startsWith('W/')
+		? etag.length === tag.length + 2 && etag.endsWith(tag)
+		: etag === tag;
 }
