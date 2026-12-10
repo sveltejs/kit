@@ -517,7 +517,8 @@ export function plugin_compile(
 					env,
 					remotes,
 					vite_config_file: vite_config.configFile,
-					vite_mode: vite_config.inlineConfig.mode
+					vite_mode: vite_config.inlineConfig.mode,
+					vite_root: vite_config.inlineConfig.root
 				});
 				set_build_metadata(metadata);
 
@@ -806,6 +807,7 @@ export function plugin_compile(
 						env,
 						vite_config_file: vite_config.configFile,
 						vite_mode: vite_config.inlineConfig.mode,
+						vite_root: vite_config.inlineConfig.root,
 						is_tty: process.stdout.isTTY
 					});
 
