@@ -2672,6 +2672,8 @@ export async function goto(url, opts = {}) {
  * If the argument is given as a `string` or `URL`, it must resolve to the same URL that was passed to `fetch` or `depends` (including query parameters).
  * To create a custom identifier, use a string beginning with `[a-z]+:` (e.g. `custom:state`) — this is a valid URL.
  *
+ * `fetch` calls in server `load` functions are not tracked, so a server `load` function only depends on a URL if it calls `depends` with it.
+ *
  * The `function` argument can be used define a custom predicate. It receives the full `URL` and causes `load` to rerun if `true` is returned.
  * This can be useful if you want to invalidate based on a pattern instead of a exact match.
  *

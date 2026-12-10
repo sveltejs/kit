@@ -104,7 +104,7 @@ export async function load_server_data({ event, state, node, parent }) {
 							});
 						}
 
-						// Note: server fetches are not added to uses.depends due to security concerns
+						// Note: server fetches are not added to uses.dependencies because those are sent to the client, which could leak secrets (e.g. API keys in fetched URLs)
 						return event.fetch(info, init);
 					},
 					/** @param {string[]} deps */

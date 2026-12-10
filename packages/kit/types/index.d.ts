@@ -461,6 +461,8 @@ declare module '@sveltejs/kit' {
 		 * - During hydration, the response will be read from the HTML, guaranteeing consistency and preventing an additional network request.
 		 *
 		 * You can learn more about making credentialed requests with cookies [here](https://svelte.dev/docs/kit/load#Cookies)
+		 *
+		 * Calling `fetch(url)` in a universal `load` function registers `url` as a dependency, so that [`invalidate(url)`](https://svelte.dev/docs/kit/$app-navigation#invalidate) causes `load` to rerun. This does not apply to `fetch` in server `load` functions, which never automatically depend on a fetched URL to avoid leaking secrets to the client — use [`depends`](https://svelte.dev/docs/kit/@sveltejs-kit#ServerLoadEvent) instead.
 		 */
 		fetch: typeof fetch;
 		/**
@@ -772,7 +774,7 @@ declare module '@sveltejs/kit' {
 		/**
 		 * This function declares that the `load` function has a _dependency_ on one or more URLs or custom identifiers, which can subsequently be used with [`invalidate()`](https://svelte.dev/docs/kit/$app-navigation#invalidate) to cause `load` to rerun.
 		 *
-		 * Most of the time you won't need this, as `fetch` calls `depends` on your behalf — it's only necessary if you're using a custom API client that bypasses `fetch`.
+		 * Unlike in universal `load` functions, `fetch` calls in a server `load` function do _not_ call `depends` on your behalf, to avoid leaking secrets to the client. If you want [`invalidate(url)`](https://svelte.dev/docs/kit/$app-navigation#invalidate) to rerun a server `load` function that fetches `url`, you need to call `depends(url)` yourself.
 		 *
 		 * URLs can be absolute or relative to the page being loaded, and must be [encoded](https://developer.mozilla.org/en-US/docs/Glossary/percent-encoding).
 		 *
@@ -2848,6 +2850,8 @@ declare module '$app/navigation' {
 	 *
 	 * If the argument is given as a `string` or `URL`, it must resolve to the same URL that was passed to `fetch` or `depends` (including query parameters).
 	 * To create a custom identifier, use a string beginning with `[a-z]+:` (e.g. `custom:state`) — this is a valid URL.
+	 *
+	 * `fetch` calls in server `load` functions are not tracked, so a server `load` function only depends on a URL if it calls `depends` with it.
 	 *
 	 * The `function` argument can be used define a custom predicate. It receives the full `URL` and causes `load` to rerun if `true` is returned.
 	 * This can be useful if you want to invalidate based on a pattern instead of a exact match.
