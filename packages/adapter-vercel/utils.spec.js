@@ -6,6 +6,7 @@ import { afterEach, assert, beforeEach, test, describe } from 'vitest';
 import {
 	create_optional_peer_dependency_checker,
 	escape_src,
+	is_directory_index,
 	parse_isr_expiration,
 	pattern_to_src,
 	resolve_runtime
@@ -356,5 +357,32 @@ describe('optional peer dependency warnings', () => {
 			create_optional_peer_dependency_checker()('absent-optional-peer', importer),
 			false
 		);
+	});
+});
+
+describe('is_directory_index', () => {
+	test('matches files Vercel also serves at their directory', () => {
+		for (const pathname of [
+			'index',
+			'index.html',
+			'blog/index',
+			'blog/index.html',
+			'a/index.b.c'
+		]) {
+			assert.ok(is_directory_index(pathname), pathname);
+		}
+	});
+
+	test('does not match other files', () => {
+		for (const pathname of [
+			'blog',
+			'blog/a',
+			'indexes',
+			'blog/reindex',
+			'blog/index/a',
+			'index.css'
+		]) {
+			assert.ok(!is_directory_index(pathname), pathname);
+		}
 	});
 });
