@@ -56,6 +56,13 @@ export function resolve_ts_endings(content) {
 }
 
 /**
+ * Matches `import('...')`, including template literals without substitutions,
+ * leading block comments and a second argument. Captures the quote and the path
+ */
+export const dynamic_import_pattern =
+	/\bimport\s*\(\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*[,)]/g;
+
+/**
  * Adjust import paths
  *
  * @param {string} content
@@ -71,20 +78,21 @@ export function adjust_imports(content, adjust) {
 	const replace_import_path = (match, quote, import_path) => {
 		const adjusted = adjust(import_path);
 		if (adjusted !== import_path) {
-			return match.replace(quote + import_path + quote, quote + adjusted + quote);
+			// a replacer function, so `$` in the path isn't read as a replacement pattern
+			return match.replace(quote + import_path + quote, () => quote + adjusted + quote);
 		}
 		return match;
 	};
 
 	// import/export (type) (xxx | xxx,) { ... } from ...
 	content = content.replace(
-		/\b(?:import|export)(?:\s+type)?(?:(?:\s+\p{L}[\p{L}0-9]*\s+)|(?:(?:\s+\p{L}[\p{L}0-9]*\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1/gmu,
+		/\b(?:import|export)(?:\s+type)?(?:(?:\s+[$\p{ID_Continue}]+\s+)|(?:(?:\s+[$\p{ID_Continue}]+\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1/gmu,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
-	// import/export (type) * as xxx from ...
+	// import/export (type) (xxx,) * as xxx from ...
 	content = content.replace(
-		/\b(?:import|export)(?:\s+type)?\s*\*\s*as\s+\p{L}[\p{L}0-9]*\s+from\s*(['"])([^'";]+)\1/gmu,
+		/\b(?:import|export)(?:\s+type)?(?:\s+[$\p{ID_Continue}]+\s*,)?\s*\*\s*as\s+[$\p{ID_Continue}]+\s+from\s*(['"])([^'";]+)\1/gmu,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
@@ -95,9 +103,8 @@ export function adjust_imports(content, adjust) {
 	);
 
 	// import(...)
-	content = content.replace(
-		/\bimport\s*\(\s*(['"])([^'";]+)\1\s*\)/g,
-		(match, quote, import_path) => replace_import_path(match, quote, import_path)
+	content = content.replace(dynamic_import_pattern, (match, quote, import_path) =>
+		replace_import_path(match, quote, import_path)
 	);
 
 	// import '...'

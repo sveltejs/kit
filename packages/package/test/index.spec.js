@@ -449,6 +449,7 @@ test('does not warn about server files that import $app/server', () => {
 		types: true
 	});
 	analyse_code('utils.server.js', `import '$app/server';`);
+	analyse_code('dynamic.server.js', 'await import(`$app/server`);');
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
@@ -596,6 +597,10 @@ import { named } from '$lib/utils.js';
 import { named1, named2 } from '$lib/utils.js';
 import defaultExport, { named } from '$lib/utils.js';
 import * as All from '$lib/utils.js';
+import $default_export from '$lib/utils.js';
+import $default_export, { named } from '$lib/utils.js';
+import $default_export, * as $all_exports from '$lib/utils.js';
+import dollars from '$lib/$$dollars.js';
 import { foo } from '@/foo.js';
 
 // Import types
@@ -620,6 +625,10 @@ import '$lib/polyfill.js';
 const dynamicImport = import('$lib/dynamic.js');
 const dynamicWithAwait = await import('$lib/async.js');
 const dynamicInFunction = () => import('$lib/function.js');
+const dynamicTemplates = [import(\`$lib/template1.js\`), import(\`$lib/template2.js\`)];
+const dynamicQuoted = import('$lib/\${literal}-\`literal\`.js');
+const dynamicCommented = import(/* webpackChunkName: "chunk" */ /* @vite-ignore */ '$lib/commented.js');
+const dynamicWithOptions = import('$lib/data.json', { with: { type: 'json' } });
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
@@ -627,6 +636,8 @@ const inString = 'The path $lib/fake.js should not be changed';
 const invalidSyntax = 'import $lib/invalid without quotes';
 const partialMatch = '$library/notmatching.js';
 import * as AllWithDefault, { named } from '$lib/utils.js';
+const dynamicInterpolated = import(\`$lib/\${name}.js\`);
+const dynamicVariable = import(/* @vite-ignore */ name); log(/* not an import */ '$lib/fake.js');
 
 // Edge cases with whitespace and formatting
 import  Button2  from  '$lib/Button2.svelte';
@@ -641,6 +652,10 @@ import { named } from './utils.js';
 import { named1, named2 } from './utils.js';
 import defaultExport, { named } from './utils.js';
 import * as All from './utils.js';
+import $default_export from './utils.js';
+import $default_export, { named } from './utils.js';
+import $default_export, * as $all_exports from './utils.js';
+import dollars from './$$dollars.js';
 import { foo } from '../../foo.js';
 
 // Import types
@@ -665,6 +680,10 @@ import './polyfill.js';
 const dynamicImport = import('./dynamic.js');
 const dynamicWithAwait = await import('./async.js');
 const dynamicInFunction = () => import('./function.js');
+const dynamicTemplates = [import(\`./template1.js\`), import(\`./template2.js\`)];
+const dynamicQuoted = import('./\${literal}-\`literal\`.js');
+const dynamicCommented = import(/* webpackChunkName: "chunk" */ /* @vite-ignore */ './commented.js');
+const dynamicWithOptions = import('./data.json', { with: { type: 'json' } });
 
 // False positives that should NOT be replaced
 const notAnImport = "This string contains $lib/fake.js but is not an import";
@@ -672,6 +691,8 @@ const inString = 'The path $lib/fake.js should not be changed';
 const invalidSyntax = 'import $lib/invalid without quotes';
 const partialMatch = '$library/notmatching.js';
 import * as AllWithDefault, { named } from '$lib/utils.js';
+const dynamicInterpolated = import(\`$lib/\${name}.js\`);
+const dynamicVariable = import(/* @vite-ignore */ name); log(/* not an import */ '$lib/fake.js');
 
 // Edge cases with whitespace and formatting
 import  Button2  from  './Button2.svelte';
