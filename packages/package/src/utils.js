@@ -56,6 +56,13 @@ export function resolve_ts_endings(content) {
 }
 
 /**
+ * Matches `import('...')`, including template literals without substitutions,
+ * leading block comments and a second argument. Captures the quote and the path
+ */
+export const dynamic_import_pattern =
+	/\bimport\s*\(\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*[,)]/g;
+
+/**
  * Adjust import paths
  *
  * @param {string} content
@@ -63,9 +70,6 @@ export function resolve_ts_endings(content) {
  * @returns {string}
  */
 export function adjust_imports(content, adjust) {
-	// a JS identifier, e.g. `my_util` or `$store`
-	const ident = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`;
-
 	/**
 	 * @param {string} match
 	 * @param {string} quote
@@ -82,19 +86,13 @@ export function adjust_imports(content, adjust) {
 
 	// import/export (type) (xxx | xxx,) { ... } from ...
 	content = content.replace(
-		new RegExp(
-			String.raw`\b(?:import|export)(?:\s+type)?(?:(?:\s+${ident}\s+)|(?:(?:\s+${ident}\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1`,
-			'gmu'
-		),
+		/\b(?:import|export)(?:\s+type)?(?:(?:\s+[$\p{ID_Continue}]+\s+)|(?:(?:\s+[$\p{ID_Continue}]+\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1/gmu,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
 	// import/export (type) (xxx,) * as xxx from ...
 	content = content.replace(
-		new RegExp(
-			String.raw`\b(?:import|export)(?:\s+type)?(?:\s+${ident}\s*,)?\s*\*\s*as\s+${ident}\s+from\s*(['"])([^'";]+)\1`,
-			'gmu'
-		),
+		/\b(?:import|export)(?:\s+type)?(?:\s+[$\p{ID_Continue}]+\s*,)?\s*\*\s*as\s+[$\p{ID_Continue}]+\s+from\s*(['"])([^'";]+)\1/gmu,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
@@ -104,10 +102,9 @@ export function adjust_imports(content, adjust) {
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
-	// import(...), including template literals without substitutions, magic comments and options
-	content = content.replace(
-		/\bimport\s*\(\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*(['"]|`(?![^`]*\$\{))((?:(?!\1)[^'";])+)\1\s*[,)]/g,
-		(match, quote, import_path) => replace_import_path(match, quote, import_path)
+	// import(...)
+	content = content.replace(dynamic_import_pattern, (match, quote, import_path) =>
+		replace_import_path(match, quote, import_path)
 	);
 
 	// import '...'

@@ -1,6 +1,7 @@
 import { styleText } from 'node:util';
 import * as path from 'node:path';
 import { load_pkg_json } from './config.js';
+import { dynamic_import_pattern } from './utils.js';
 
 /**
  * @param {import("./types.js").Options} options
@@ -68,9 +69,7 @@ export function _create_validator(options) {
 
 		const file_imports = [
 			...content.matchAll(/from\s+('|")([^"';,]+?)\1/g),
-			...content.matchAll(
-				/import\s*\(\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*)*('|"|`(?![^`]*\$\{))((?:(?!\1)[^"';,])+?)\1\s*[,)]/g
-			),
+			...content.matchAll(dynamic_import_pattern),
 			...content.matchAll(/import\s+('|")([^"';,]+?)\1/g)
 		];
 		let has_guard_import = false;
