@@ -32,6 +32,7 @@
 		"index.js",
 		"index.d.ts",
 		"config.js",
+		"builtins.js",
 		"platform.js",
 		"utils.js",
 		"wasm.js"

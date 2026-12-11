@@ -32,9 +32,10 @@ const is_preview = (_config, env) => env.isPreview === true;
  * @param {string[]} server_entries paths, without the file extension, to the hooks and
  * instrumentation files. Vite scans them for dependencies along with the route files
  * @param {AdapterOptions} adapter_options
+ * @param {Map<string, string>} stubs
  * @returns {Plugin[]}
  */
-export function plugin_config(set_config, server_entries, adapter_options) {
+export function plugin_config(set_config, server_entries, adapter_options, stubs) {
 	const cloudflare_plugins = cloudflare({
 		persistState: adapter_options.persistState,
 		remoteBindings: adapter_options.remoteBindings,
@@ -203,9 +204,12 @@ export function plugin_config(set_config, server_entries, adapter_options) {
 								conditions: cloudflare_ssr.resolve?.conditions?.filter(
 									(condition) => condition !== 'browser'
 								),
-								// we resolve `cloudflare:workers` to a stub that runs in Node
+								// Let our resolver substitute Node-compatible stand-ins during the build.
+								// Only cloudflare:workers is emulated in dev.
 								builtins: cloudflare_ssr.resolve?.builtins?.filter(
-									(id) => id !== 'cloudflare:workers'
+									(id) =>
+										id !== 'cloudflare:workers' &&
+										(env.command !== 'build' || typeof id !== 'string' || !stubs.has(id))
 								)
 							},
 							optimizeDeps: {

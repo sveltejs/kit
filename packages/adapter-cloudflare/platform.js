@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { convertToWranglerConfig } from '@cloudflare/config';
-import { exactRegex } from '@rolldown/pluginutils';
 import { is_dev_or_build } from './utils.js';
 
 /**
@@ -14,10 +13,9 @@ import { is_dev_or_build } from './utils.js';
  * @param {() => CloudflareConfig} options.get_config the config the Cloudflare Vite plugin resolved
  * @param {AdapterOptions} options.adapter_options
  * @param {string} options.out_dir SvelteKit's `outDir`
- * @param {string} options.stub_import
  * @returns {Plugin}
  */
-export function plugin_platform({ get_config, adapter_options, out_dir, stub_import }) {
+export function plugin_platform({ get_config, adapter_options, out_dir }) {
 	/** @type {() => Promise<PlatformProxy>} */
 	let start;
 
@@ -88,16 +86,7 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 		},
 		configureServer: adapter_options.worker ? setup : undefined,
 		// a restarting server is set up before the old one closes, so the proxy survives
-		closeServer: adapter_options.worker ? dispose : undefined,
-		resolveId: {
-			filter: { id: exactRegex('cloudflare:workers') },
-			handler() {
-				return {
-					id: stub_import,
-					external: true
-				};
-			}
-		}
+		closeServer: adapter_options.worker ? dispose : undefined
 	};
 }
 
