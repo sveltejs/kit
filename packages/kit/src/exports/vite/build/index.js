@@ -233,7 +233,7 @@ export function plugin_compile(
 					// to the current chunk rather than the root.
 					base: relative ? './' : base,
 					build: {
-						cssCodeSplit: !inline,
+						cssCodeSplit: inline ? false : initial_config.build?.cssCodeSplit,
 						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
@@ -591,6 +591,10 @@ export function plugin_compile(
 							.flat()
 					);
 
+					// without css code splitting the stylesheet is its own manifest entry
+					const ssr_style = vite_server_manifest['style.css']?.file;
+					if (ssr_style) ssr_stylesheets.add(ssr_style);
+
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
 							const src = `${server_assets}/${file}`;
@@ -765,6 +769,15 @@ export function plugin_compile(
 							fs.rmSync(`${out}/client/${start.file}.map`, { force: true });
 							if (inline_style) fs.unlinkSync(`${out}/client/${inline_style.fileName}`);
 						}
+					}
+
+					// no chunk references the stylesheet when css code splitting is off
+					if (
+						kit.output.bundleStrategy !== 'inline' &&
+						builder.environments.client.config.build.cssCodeSplit === false
+					) {
+						const style = vite_client_manifest['style.css']?.file;
+						if (style) build_data.client.stylesheets.push(style);
 					}
 
 					// regenerate manifest now that we have client entry...

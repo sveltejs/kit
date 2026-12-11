@@ -38,4 +38,9 @@ test.describe('Skipped client build', () => {
 		const worker_response = await request.get(worker_url);
 		expect(worker_response.status()).toBe(200);
 	});
+
+	test('loads styles when build.cssCodeSplit is false', async ({ page }) => {
+		await page.goto('/assets');
+		await expect(page.locator('footer')).toHaveCSS('color', 'rgb(128, 0, 128)');
+	});
 });
