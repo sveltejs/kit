@@ -27,6 +27,7 @@
 	},
 	"types": "index.d.ts",
 	"files": [
+		"src/messages",
 		"src/virtual-cloudflare-workers.js",
 		"files/worker.js",
 		"index.js",

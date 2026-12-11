@@ -2832,5 +2832,14 @@
 			}
 		],
 		"details": "Firefox treats `moz-icon:`, `view-source:` and `jar:` as special URI schemes. For a custom dependency passed to [`depends`](https://svelte.dev/docs/kit/load#Rerunning-load-functions-Manual-invalidation), choose a different application-specific scheme, such as `app:posts`, and use the same identifier when invalidating it."
+	},
+	"cloudflare_paths_assets_unsupported": {
+		"variants": [
+			{
+				"text": "@sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.",
+				"variables": []
+			}
+		],
+		"details": "Assets served from a separate [`paths.assets`](https://svelte.dev/docs/kit/configuration#paths) location can't be served when the app is previewed in workerd, so the adapter rejects the option."
 	}
 }

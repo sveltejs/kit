@@ -15,6 +15,7 @@ import {
 import { getRequest } from '@sveltejs/kit/node';
 import { plugin_config } from './config.js';
 import { plugin_platform } from './platform.js';
+import * as e from './src/messages/build-errors.js';
 import { plugin_wasm, restore_wasm_imports } from './wasm.js';
 import {
 	get_assets_binding,
@@ -197,9 +198,7 @@ export default function (options = {}) {
 		},
 		vite: ({ config }) => {
 			if (config.paths.assets) {
-				throw new Error(
-					'@sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.'
-				);
+				e.cloudflare_paths_assets_unsupported();
 			}
 
 			return {
