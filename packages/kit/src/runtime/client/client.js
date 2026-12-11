@@ -692,6 +692,10 @@ function persist_state() {
  * @returns {Promise<void>}
  */
 export async function _goto(url, options = {}, redirect_count = 0, nav_token = {}, intent) {
+	const target = resolve_url(url);
+	// A cross-origin navigation unloads the page, so refreshing its queries can race the unload.
+	const refresh_all = options.refreshAll && target.origin === origin;
+
 	/** @type {Set<string>} */
 	let query_keys;
 	/** @type {Set<string>} */
@@ -699,13 +703,13 @@ export async function _goto(url, options = {}, redirect_count = 0, nav_token = {
 
 	// Clear preload cache when refreshAll is true to ensure fresh data
 	// after form submissions or explicit invalidations
-	if (options.refreshAll) {
+	if (refresh_all) {
 		discard_load_cache();
 	}
 
 	await navigate({
 		type: options.type ?? 'goto',
-		url: resolve_url(url),
+		url: target,
 		reset: options.reset,
 		replace_state: options.replace,
 		state: options.state,
@@ -716,7 +720,7 @@ export async function _goto(url, options = {}, redirect_count = 0, nav_token = {
 		nav_token,
 		intent,
 		accept: () => {
-			if (options.refreshAll) {
+			if (refresh_all) {
 				force_invalidation = true;
 				query_keys = new Set();
 				for (const [key, entry] of cache_entries(query_map)) {
@@ -738,7 +742,7 @@ export async function _goto(url, options = {}, redirect_count = 0, nav_token = {
 		}
 	});
 
-	if (options.refreshAll) {
+	if (refresh_all) {
 		// TODO the ticks shouldn't be necessary, something inside Svelte itself is buggy
 		// when a query in a layout that still exists after page change is refreshed earlier than this
 		void tick()
