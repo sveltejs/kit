@@ -17,6 +17,7 @@ import { blur_active_element, reset_focus } from './focus.js';
 import { disable_scroll_handling, restore_scroll } from './scroll.js';
 import {
 	find_anchor,
+	fix_relative_asset_urls,
 	resolve_url,
 	get_link_info,
 	get_router_options,
@@ -2124,6 +2125,10 @@ async function navigate({
 			})
 		};
 
+		if (url.pathname !== location.pathname) {
+			fix_relative_asset_urls();
+		}
+
 		const fn = replace_state ? history.replaceState : history.pushState;
 		fn.call(history, entry, '', url);
 		set_history_options(current_history_index, entry[HISTORY_METADATA_KEY]);
@@ -2940,6 +2945,10 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 		})
 	};
 
+	if (resolve_url(url).pathname !== location.pathname) {
+		fix_relative_asset_urls();
+	}
+
 	const fn = replace ? history.replaceState : history.pushState;
 	fn.call(history, entry, '', url);
 	set_history_options(current_history_index, entry[HISTORY_METADATA_KEY]);
@@ -3307,6 +3316,17 @@ function _start_router() {
 		});
 	});
 
+	/**
+	 * Stabilize page-relative asset URLs against the outgoing page URL during popstate because
+	 * the browser has already updated `location.href` / `document.baseURI` before `popstate` fires.
+	 */
+	function stabilize_popped_asset_urls() {
+		const outgoing_url = page.shallow?.url ?? current.url;
+		if (outgoing_url && location.pathname !== outgoing_url.pathname) {
+			fix_relative_asset_urls(outgoing_url.href);
+		}
+	}
+
 	addEventListener('popstate', async (event) => {
 		const history_metadata = get_history_metadata(event.state);
 
@@ -3317,6 +3337,8 @@ function _start_router() {
 			// if a popstate-driven navigation is cancelled, we need to counteract it
 			// with history.go, which means we end up back here, hence this check
 			if (history_index === current_history_index) return;
+
+			stabilize_popped_asset_urls();
 
 			navigation_token = invalidation_token = {};
 
@@ -3417,6 +3439,7 @@ function _start_router() {
 			// the navigation. otherwise we would be updating the page store twice.
 			if (!hash_navigating) {
 				const url = new URL(location.href);
+				stabilize_popped_asset_urls();
 				update_url(url);
 
 				// if the user edits the hash via the browser URL bar, trigger a full-page
