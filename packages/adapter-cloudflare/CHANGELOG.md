@@ -1,5 +1,15 @@
 # @sveltejs/adapter-cloudflare
 
+## 10.0.1
+
+### Patch Changes
+
+- fix: don't start the platform proxy during development when `worker` is `false` ([#17954](https://github.com/sveltejs/kit/pull/17954))
+
+- fix: defer Wrangler imports until adapter functionality needs them ([#17954](https://github.com/sveltejs/kit/pull/17954))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.3
+
 ## 10.0.0
 
 ### Major Changes
