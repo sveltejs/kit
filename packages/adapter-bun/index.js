@@ -56,14 +56,11 @@ async function asset_meta(file, precompress = false) {
 
 /** @type {import('./index.js').default} */
 export default function (opts = {}) {
-	const {
-		out = 'build',
-		envPrefix = '',
-		precompress = false,
-		serverOptions = {},
-		buildOptions = {}
-	} = opts;
+	const { envPrefix = '', precompress = false, serverOptions = {}, buildOptions = {} } = opts;
 	const embed = !!buildOptions.compile;
+
+	/** @type {string} */
+	let root;
 
 	return {
 		name: '@sveltejs/adapter-bun',
@@ -73,6 +70,8 @@ export default function (opts = {}) {
 					'adapter-bun requires running the SvelteKit build with Bun. Use `bun run --bun build`.'
 				);
 			}
+
+			const out = path.resolve(root, opts.out ?? 'build');
 
 			fs.rmSync(out, { recursive: true, force: true });
 
@@ -163,7 +162,13 @@ export default function (opts = {}) {
 						name: '@sveltejs/adapter-bun',
 						src: new URL('./src', import.meta.url),
 						input: { 'adapter-index': 'index.js' }
-					})
+					}),
+					{
+						name: 'vite-plugin-sveltekit-adapter-bun-root',
+						configResolved(config) {
+							root = config.root;
+						}
+					}
 				]
 			}
 		}
