@@ -37,7 +37,7 @@ test('load_and_validate_params requires a params file for matchers', async () =>
 				})
 			],
 			params_path: null,
-			root: import.meta.dirname
+			load: () => Promise.resolve({})
 		})
 	).rejects.toThrowKitError('param_matcher_missing', { contains: ['`number`'] });
 });
@@ -51,7 +51,6 @@ test('load_and_validate_params requires a params export', async () => {
 				})
 			],
 			params_path: 'params.js',
-			root: import.meta.dirname,
 			load: () => Promise.resolve({})
 		})
 	).rejects.toThrowKitError('params_export_missing', { contains: ['params.js'] });
@@ -65,7 +64,6 @@ test('load_and_validate_params loads and validates params', async () => {
 			})
 		],
 		params_path: 'params.js',
-		root: import.meta.dirname,
 		load: () => Promise.resolve({ params: { number: () => true } })
 	});
 

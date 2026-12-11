@@ -34,7 +34,7 @@ const help = `
 
   Sync Options:
     --config, -c <config>  Specify a custom Vite config file
-    --mode <mode>          Specify a mode for loading environment variables (default: development)
+    --mode <mode>          Specify the Vite mode (default: development)
 `;
 
 let parsed;
@@ -99,7 +99,7 @@ if (command === 'sync') {
 	try {
 		const vite = /** @type {typeof import('vite')} */ (await import_peer('vite', process.cwd()));
 
-		const vite_config = await load_vite_config(values.config, vite);
+		const vite_config = await load_vite_config(values.config, values.mode, vite);
 		const sveltekit_config = extract_svelte_config(vite_config);
 
 		const sync = await import('./core/sync/sync.js');

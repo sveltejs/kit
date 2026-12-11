@@ -41,6 +41,7 @@ const SPECIAL_HASHLINKS = new Set(['', 'top']);
  *   verbose: boolean;
  *   env: Record<string, string>;
  *   vite_config_file: string | undefined;
+ *   vite_mode: string | undefined;
  *   is_tty: boolean | undefined;
  * }} opts
  */
@@ -52,6 +53,7 @@ async function prerender({
 	verbose,
 	env,
 	vite_config_file,
+	vite_mode,
 	is_tty
 }) {
 	/** @type {import('types').SSRManifest} */
@@ -148,7 +150,7 @@ async function prerender({
 	/** @type {Set<string>} */
 	const prerendered_routes = new Set();
 
-	const vite_config = await load_vite_config(vite_config_file);
+	const vite_config = await load_vite_config(vite_config_file, vite_mode);
 
 	const config = extract_svelte_config(vite_config);
 

@@ -8,7 +8,7 @@ The core of SvelteKit provides a highly configurable rendering engine. This sect
 
 Client-side rendering (CSR) is the generation of the page contents in the web browser using JavaScript.
 
-In SvelteKit, client-side rendering will be used by default, but you can turn off JavaScript with [the `csr = false` page option](page-options#csr).
+In SvelteKit, client-side rendering will be used by default after the initial document has loaded, but you can turn off JavaScript with [the `csr = false` page option](page-options#csr).
 
 ## Edge
 
@@ -69,4 +69,4 @@ In SvelteKit, you can do static site generation by using [`adapter-static`](adap
 
 Server-side rendering (SSR) is the generation of the page contents on the server. Returning the page contents from the server via SSR or prerendering is highly preferred for performance and SEO. It significantly improves performance by avoiding the introduction of extra round trips necessary in a SPA, and makes your app accessible to users if JavaScript fails or is disabled (which happens [more often than you probably think](https://kryogenix.org/code/browser/everyonehasjs.html)). While some search engines can index content that is dynamically generated on the client-side, it is likely to take longer even in these cases.
 
-In SvelteKit, pages are server-side rendered by default. You can disable SSR with [the `ssr` page option](page-options#ssr).
+In SvelteKit, the initial page request is server-side rendered by default. You can disable SSR with [the `ssr` page option](page-options#ssr).
