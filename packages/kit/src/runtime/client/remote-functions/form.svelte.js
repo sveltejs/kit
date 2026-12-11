@@ -469,6 +469,26 @@ export function form(id) {
 					// the in-progress state during async preflight validation
 					pending_count++;
 
+					// a control can change without an `input` event, so the fields may be out of date
+					const names = new Set();
+
+					for (const control of /** @type {HTMLCollectionOf<HTMLInputElement>} */ (form.elements)) {
+						const { type, name } = control;
+
+						if (
+							names.has(name) ||
+							!/^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName) ||
+							['submit', 'image', 'reset', 'button'].includes(type) ||
+							(type === 'radio' && !control.checked) ||
+							control.matches(':disabled')
+						) {
+							continue;
+						}
+
+						names.add(name);
+						read_control(control);
+					}
+
 					const valid = await preflight(form_data);
 					if (!valid) return;
 
@@ -485,12 +505,13 @@ export function form(id) {
 				}
 			};
 
-			/** @param {Event} event */
-			const handle_input = (event) => {
-				// strictly speaking it can be an HTMLTextAreaElement or HTMLSelectElement
-				// but that makes the types unnecessarily awkward
-				const element = /** @type {HTMLInputElement} */ (event.target);
-
+			/**
+			 * Copies the current value of a control into the field it belongs to
+			 * @param {HTMLInputElement} element strictly speaking it can be an HTMLTextAreaElement
+			 * or HTMLSelectElement but that makes the types unnecessarily awkward
+			 * @returns {string | undefined} the name of the field
+			 */
+			const read_control = (element) => {
 				const name = element.name;
 				if (!name) return;
 
@@ -551,7 +572,13 @@ export function form(id) {
 					);
 				}
 
-				dirty[field.name] = true;
+				return field.name;
+			};
+
+			/** @param {Event} event */
+			const handle_input = (event) => {
+				const name = read_control(/** @type {HTMLInputElement} */ (event.target));
+				if (name) dirty[name] = true;
 			};
 
 			const handle_reset = async () => {
