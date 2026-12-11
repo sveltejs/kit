@@ -1017,6 +1017,7 @@ async function get_navigation_result_from_branch({
 	const error_chain =
 		errors && load_error_chain(branch, errors, (loader) => loader().then((node) => node.component));
 
+	// wait for the error pages to load only if we need to render it now
 	// eslint-disable-next-line @typescript-eslint/await-thenable
 	const error_components = error && error_chain && (await Promise.all(error_chain));
 
