@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from 'bun:test';
-import adapter from '../index.js';
+import create_adapter from '../index.js';
 
 const package_dir = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const src_dir = `${package_dir}/src`;
@@ -8,6 +8,14 @@ const server_dir = '.svelte-kit/output/server';
 const handoff_file = `${process.cwd()}/.svelte-kit/output/adapter-bun.js`;
 const entrypoint = `${server_dir}/adapter-index.js`;
 const handoff = '#@sveltejs/adapter-bun';
+const root = '/app';
+
+// `adapt` writes relative to the root that Vite resolves
+function adapter(options?: Parameters<typeof create_adapter>[0]) {
+	const instance = create_adapter(options);
+	(instance as any).vite.plugins.post[1].configResolved({ root });
+	return instance;
+}
 
 let bun_build: Mock<(options: any) => Promise<any>>;
 let read_file: Mock<typeof fs.readFileSync>;
@@ -77,10 +85,10 @@ describe('Vite build configuration', () => {
 	test('bundles the server source with the app and keeps production dependencies external', () => {
 		read_file.mockReturnValue(JSON.stringify({ dependencies: { jsdom: '1.0.0' } }));
 
-		const config = vite_config();
+		const config = vite_config({ root });
 		const options = config.environments.ssr.build.rolldownOptions;
 
-		expect(read_file).toHaveBeenCalledWith('package.json', 'utf8');
+		expect(read_file).toHaveBeenCalledWith(`${root}/package.json`, 'utf8');
 		expect(config.ssr).toEqual({ external: ['jsdom'], noExternal: true });
 		expect(options.input).toEqual({ 'adapter-index': `${src_dir}/index.js` });
 		expect(options.external).toEqual([handoff]);
@@ -116,13 +124,13 @@ describe('build output', () => {
 		const builder = create_builder();
 		await adapter().adapt(builder);
 
-		expect(fs.rmSync).toHaveBeenCalledWith('build', { recursive: true, force: true });
+		expect(fs.rmSync).toHaveBeenCalledWith(`${root}/build`, { recursive: true, force: true });
 		expect(builder.log.minor).toHaveBeenCalledWith('Building server');
 		expect(builder.generateServerInstance).toHaveBeenCalledWith(`${server_dir}/server.js`);
-		expect(builder.copy).toHaveBeenCalledWith(server_dir, 'build/server');
-		expect(builder.copy).toHaveBeenCalledWith(handoff_file, 'build/adapter-bun.js');
+		expect(builder.copy).toHaveBeenCalledWith(server_dir, `${root}/build/server`);
+		expect(builder.copy).toHaveBeenCalledWith(handoff_file, `${root}/build/adapter-bun.js`);
 		expect(write_file).toHaveBeenCalledWith(
-			'build/index.js',
+			`${root}/build/index.js`,
 			"import './server/adapter-index.js';\n"
 		);
 		expect(bun_build).not.toHaveBeenCalled();
@@ -187,10 +195,10 @@ describe('build output', () => {
 		await adapter({ buildOptions: { compile: true } }).adapt(builder);
 
 		expect(builder.copy).not.toHaveBeenCalled();
-		expect(write_file).not.toHaveBeenCalledWith('build/index.js', expect.anything());
+		expect(write_file).not.toHaveBeenCalledWith(`${root}/build/index.js`, expect.anything());
 		expect(bun_build.mock.calls[0][0]).toEqual({
 			entrypoints: [entrypoint],
-			outdir: 'build',
+			outdir: `${root}/build`,
 			target: 'bun',
 			format: 'esm',
 			sourcemap: 'external',
@@ -216,7 +224,7 @@ describe('build output', () => {
 
 		expect(bun_build.mock.calls[0][0]).toMatchObject({
 			entrypoints: [entrypoint],
-			outdir: 'dist',
+			outdir: `${root}/dist`,
 			target: 'bun',
 			format: 'esm',
 			minify: true,
@@ -280,8 +288,8 @@ describe('generated routes', () => {
 
 		await adapter().adapt(builder);
 
-		expect(builder.writeClient).toHaveBeenCalledWith('build/client');
-		expect(builder.writePrerendered).toHaveBeenCalledWith('build/prerendered');
+		expect(builder.writeClient).toHaveBeenCalledWith(`${root}/build/client`);
+		expect(builder.writePrerendered).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(builder.findServerAssets).toHaveBeenCalledWith([dynamic]);
 		const source = handoff_source();
 		expect(source).toContain(
@@ -356,8 +364,8 @@ describe('generated routes', () => {
 
 		await adapter({ precompress: true }).adapt(builder);
 
-		expect(builder.compress).toHaveBeenCalledWith('build/client');
-		expect(builder.compress).toHaveBeenCalledWith('build/prerendered');
+		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/client`);
+		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(handoff_source()).toContain(
 			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true}]'
 		);
