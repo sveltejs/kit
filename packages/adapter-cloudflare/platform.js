@@ -7,7 +7,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
-import { is_dev_or_build } from './utils.js';
+import { get_local_secrets, is_dev_or_build } from './utils.js';
 
 /**
  * @param {object} options
@@ -83,7 +83,10 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 							process.env.CLOUDFLARE_VITE_FORCE_LOCAL === 'true'
 								? false
 								: adapter_options.remoteBindings
-					}
+					},
+					config.envDir,
+					config.mode,
+					config.command === 'serve' ? (message) => config.logger.warn(message) : undefined
 				);
 		},
 		configureServer: adapter_options.worker ? setup : undefined,
@@ -107,18 +110,43 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
  * @param {CloudflareConfig} config
  * @param {string} config_path where to write the Wrangler configuration file
  * @param {GetPlatformProxyOptions} options
+ * @param {string | false} env_dir
+ * @param {string} mode
+ * @param {(message: string) => void} [warn] called when secret bindings have no local value
  * @returns {Promise<PlatformProxy>}
  */
-async function start_platform_proxy(config, config_path, options) {
+async function start_platform_proxy(config, config_path, options, env_dir, mode, warn) {
 	const { getPlatformProxy } = await import('wrangler');
 
 	const wrangler_config = convertToWranglerConfig(config);
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
 	delete wrangler_config.assets;
+	// we use secrets from cloudflare.config.ts instead
+	delete wrangler_config.secrets;
 
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });
 	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
 
-	return getPlatformProxy({ ...options, configPath: config_path });
+	const proxy = await getPlatformProxy({ ...options, configPath: config_path });
+
+	const secrets = get_local_secrets(config.worker, env_dir, mode);
+
+	const missing = Object.entries(config.worker.env ?? {})
+		.filter(([key, binding]) => binding.type === 'secret' && !(key in secrets))
+		.map(([key]) => key);
+
+	if (missing.length > 0) {
+		warn?.(
+			`Missing required secrets: ${missing.join(', ')}. Add them to a \`.dev.vars\` file, or to a \`.env\` file or the environment if there is no \`.dev.vars\` file`
+		);
+	}
+
+	// ensure `getPlatformProxy` doesn't add additional environment variables when
+	// `CLOUDFLARE_INCLUDE_PROCESS_ENV` is enabled
+	const env = Object.fromEntries(
+		Object.entries({ ...proxy.env, ...secrets }).filter(([key]) => key in (config.worker.env ?? {}))
+	);
+
+	return { ...proxy, env };
 }

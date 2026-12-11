@@ -28,6 +28,7 @@
 	"types": "index.d.ts",
 	"files": [
 		"src/virtual-cloudflare-workers.js",
+		"files/env.js",
 		"files/worker.js",
 		"index.js",
 		"index.d.ts",
@@ -50,6 +51,8 @@
 		"@cloudflare/config": "^1.0.0-rc.7",
 		"@cloudflare/vite-plugin": "^2.0.0-rc.9",
 		"@rolldown/pluginutils": "^1.0.1",
+		"dotenv": "^16.6.1",
+		"dotenv-expand": "12.0.1",
 		"magic-string": "^1.4.1",
 		"wrangler": "^4.169.0"
 	},

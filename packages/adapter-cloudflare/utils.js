@@ -1,6 +1,10 @@
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
 /** @import { Plugin } from 'vite' */
+import fs from 'node:fs';
+import path from 'node:path';
 import process from 'node:process';
+import { parse } from 'dotenv';
+import { expand } from 'dotenv-expand';
 
 /** @type {Plugin['apply']} */
 export const is_dev = (_config, env) => env.command === 'serve' && !env.isPreview;
@@ -137,20 +141,43 @@ ${formatted_headers}
 `.trim();
 }
 
-/** @type {Map<string, string>} */
+/** @type {Map<string, { value: string, previous: string | undefined }>} */
 const cloudflare_config_vars = new Map();
 
 /**
- * Copies the values of the Worker's text and JSON bindings into `process.env` so that
- * SvelteKit can read them while it runs in Node
+ * Copies the values of the Worker's text, JSON and secret bindings into `process.env` so that
+ * SvelteKit reads the same values as the Worker while it runs in Node. The values they replace
+ * are put back the next time this runs
  * @param {CloudflareConfig['worker']} worker_config
+ * @param {string | false} env_dir where to find local secrets, or `false` to not read files
+ * @param {string} mode
  */
-export function sync_process_env(worker_config) {
-	for (const [key, value] of cloudflare_config_vars) {
-		if (process.env[key] === value) delete process.env[key];
+export function sync_process_env(worker_config, env_dir, mode) {
+	for (const [key, { value, previous }] of cloudflare_config_vars) {
+		if (process.env[key] !== value) continue;
+		if (previous === undefined) {
+			delete process.env[key];
+		} else {
+			process.env[key] = previous;
+		}
 	}
 	cloudflare_config_vars.clear();
 
+	for (const [key, value] of Object.entries(get_worker_vars(worker_config, env_dir, mode))) {
+		if (process.env[key] === value) continue;
+		cloudflare_config_vars.set(key, { value, previous: process.env[key] });
+		process.env[key] = value;
+	}
+}
+
+/**
+ * The variables the Worker receives during development, as they appear on its `process.env`
+ * @param {CloudflareConfig['worker']} worker_config
+ * @param {string | false} env_dir where to find local secrets, or `false` to not read files
+ * @param {string} mode
+ * @returns {Record<string, string>}
+ */
+function get_worker_vars(worker_config, env_dir, mode) {
 	/** @type {Record<string, string>} */
 	const vars = {};
 
@@ -162,11 +189,54 @@ export function sync_process_env(worker_config) {
 		}
 	}
 
-	for (const [key, value] of Object.entries(vars)) {
-		if (key in process.env) continue;
-		process.env[key] = value;
-		cloudflare_config_vars.set(key, value);
+	return { ...vars, ...get_local_secrets(worker_config, env_dir, mode) };
+}
+
+/**
+ * Finds the values of the Worker's secret bindings like the Cloudflare Vite plugin does during
+ * development: in `.dev.vars.<mode>` or `.dev.vars`, and otherwise in `.env` files and `process.env`
+ * @param {CloudflareConfig['worker']} worker_config
+ * @param {string | false} env_dir where to find the files, or `false` to not read them
+ * @param {string} mode
+ * @returns {Record<string, string>}
+ */
+export function get_local_secrets(worker_config, env_dir, mode) {
+	/** @type {Record<string, string | undefined>} */
+	let values = process.env;
+
+	if (env_dir !== false) {
+		/** @param {string} file */
+		const read = (file) => {
+			const file_path = path.join(env_dir, file);
+			if (fs.existsSync(file_path)) return parse(fs.readFileSync(file_path, 'utf8'));
+		};
+
+		// a `.dev.vars` file is used instead of `.env` files and `process.env`, not merged with them
+		const dev_vars = read(`.dev.vars.${mode}`) ?? read('.dev.vars');
+
+		if (dev_vars) {
+			values = dev_vars;
+		} else {
+			/** @type {Record<string, string>} */
+			const parsed = {};
+			for (const file of ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]) {
+				Object.assign(parsed, read(file));
+			}
+			// a copy, because `expand` writes the values it expands to `processEnv`
+			expand({ parsed, processEnv: /** @type {Record<string, string>} */ ({ ...process.env }) });
+			values = { ...parsed, ...process.env };
+		}
 	}
+
+	/** @type {Record<string, string>} */
+	const secrets = {};
+
+	for (const [key, binding] of Object.entries(worker_config.env ?? {})) {
+		const value = values[key];
+		if (binding.type === 'secret' && value !== undefined) secrets[key] = value;
+	}
+
+	return secrets;
 }
 
 /**

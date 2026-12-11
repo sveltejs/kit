@@ -1,5 +1,8 @@
 /** @import { Json } from '@cloudflare/config' */
 /** @import { CloudflareConfig } from '@cloudflare/vite-plugin' */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import process from 'node:process';
 import { describe, test, vi, expect } from 'vitest';
 import {
@@ -7,7 +10,8 @@ import {
 	resolve_not_found_handling,
 	generate_redirects,
 	append_headers,
-	sync_process_env
+	sync_process_env,
+	get_local_secrets
 } from './utils.js';
 
 describe('_headers', () => {
@@ -130,27 +134,68 @@ function mock_vars(vars) {
 }
 
 describe('sync_process_env', () => {
+	// an empty directory so that no `.dev.vars` files are picked up
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+
 	test('adds variables and removes the ones that are gone', () => {
-		sync_process_env(mock_vars({ SYNC_A: 'a', SYNC_B: { json: true } }));
+		sync_process_env(mock_vars({ SYNC_A: 'a', SYNC_B: { json: true } }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('a');
 		expect(process.env.SYNC_B).toBe('{"json":true}');
 
-		sync_process_env(mock_vars({ SYNC_A: 'changed' }));
+		sync_process_env(mock_vars({ SYNC_A: 'changed' }), dir, 'development');
 		expect(process.env.SYNC_A).toBe('changed');
 		expect('SYNC_B' in process.env).toBe(false);
 
-		sync_process_env(mock_vars({}));
+		sync_process_env(mock_vars({}), dir, 'development');
 		expect('SYNC_A' in process.env).toBe(false);
 	});
 
-	test('does not overwrite variables set elsewhere', () => {
+	test('replaces variables set elsewhere until the binding is gone', () => {
 		process.env.SYNC_A = 'shell';
-		sync_process_env(mock_vars({ SYNC_A: 'config' }));
-		expect(process.env.SYNC_A).toBe('shell');
+		sync_process_env(mock_vars({ SYNC_A: 'config' }), dir, 'development');
+		expect(process.env.SYNC_A).toBe('config');
 
-		sync_process_env(mock_vars({}));
+		sync_process_env(mock_vars({}), dir, 'development');
 		expect(process.env.SYNC_A).toBe('shell');
 		delete process.env.SYNC_A;
+	});
+
+	test('reads secrets from the `.dev.vars` file for the mode before the default one', () => {
+		const env_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+		const with_secret = /** @type {CloudflareConfig['worker']} */ ({
+			...mock_vars({}),
+			env: { SYNC_SECRET: { type: 'secret' } }
+		});
+		try {
+			fs.writeFileSync(path.join(env_dir, '.dev.vars'), 'SYNC_SECRET=default');
+			fs.writeFileSync(path.join(env_dir, '.dev.vars.staging'), 'SYNC_SECRET=staging');
+
+			sync_process_env(with_secret, env_dir, 'staging');
+			expect(process.env.SYNC_SECRET).toBe('staging');
+
+			sync_process_env(with_secret, env_dir, 'production');
+			expect(process.env.SYNC_SECRET).toBe('default');
+
+			sync_process_env(with_secret, false, 'production');
+			expect('SYNC_SECRET' in process.env).toBe(false);
+		} finally {
+			fs.rmSync(env_dir, { recursive: true, force: true });
+		}
+	});
+
+	test('leaves out `.dev.vars` keys that are not secret bindings, like the Worker', () => {
+		const env_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+		try {
+			fs.writeFileSync(path.join(env_dir, '.dev.vars'), 'SYNC_TEXT=dev-vars\nSYNC_OTHER=dev-vars');
+
+			sync_process_env(mock_vars({ SYNC_TEXT: 'config' }), env_dir, 'development');
+			expect(process.env.SYNC_TEXT).toBe('config');
+			expect('SYNC_OTHER' in process.env).toBe(false);
+
+			sync_process_env(mock_vars({}), env_dir, 'development');
+		} finally {
+			fs.rmSync(env_dir, { recursive: true, force: true });
+		}
 	});
 });
 
@@ -162,6 +207,61 @@ test.each([
 	{ date: '2026-08-04', flags: ['no_nodejs_compat'], expected: true }
 ])('adds nodejs_als only when $date with $flags lacks it', ({ date, flags, expected }) => {
 	expect(needs_nodejs_als(date, flags)).toBe(expected);
+});
+
+describe('get_local_secrets', () => {
+	/** @type {import('@cloudflare/vite-plugin').CloudflareConfig['worker']} */
+	const worker = {
+		name: 'app',
+		compatibilityDate: '2026-08-01',
+		env: { SECRET: { type: 'secret' }, OTHER: { type: 'secret' } }
+	};
+
+	test('reads `.env` files and `process.env` when there is no `.dev.vars` file', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
+		vi.stubEnv('OTHER', 'from process.env');
+		try {
+			fs.writeFileSync(path.join(dir, '.env'), 'SECRET=from .env\nUNDECLARED=value');
+			fs.writeFileSync(path.join(dir, '.env.staging'), 'SECRET=from .env.staging');
+			expect(get_local_secrets(worker, dir, 'staging')).toEqual({
+				SECRET: 'from .env.staging',
+				OTHER: 'from process.env'
+			});
+
+			fs.writeFileSync(path.join(dir, '.dev.vars'), 'SECRET=from .dev.vars');
+			expect(get_local_secrets(worker, dir, 'staging')).toEqual({ SECRET: 'from .dev.vars' });
+		} finally {
+			vi.unstubAllEnvs();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test('parses quoted values like the Cloudflare Vite plugin', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
+		try {
+			fs.writeFileSync(path.join(dir, '.dev.vars'), String.raw`SECRET="before\"after"`);
+			expect(get_local_secrets(worker, dir, 'development')).toEqual({
+				SECRET: String.raw`before\"after`
+			});
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test('expands references to other variables in `.env` files', () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-secrets-'));
+		vi.stubEnv('OTHER', 'from process.env');
+		try {
+			fs.writeFileSync(path.join(dir, '.env'), 'HOST=localhost\nSECRET=${HOST}/${OTHER}');
+			expect(get_local_secrets(worker, dir, 'development')).toEqual({
+				SECRET: 'localhost/from process.env',
+				OTHER: 'from process.env'
+			});
+		} finally {
+			vi.unstubAllEnvs();
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });
 
 describe('not_found_handling', () => {

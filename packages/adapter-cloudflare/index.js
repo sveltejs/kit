@@ -104,6 +104,7 @@ export default function (options = {}) {
 				restore_wasm_imports(server_dir);
 
 				builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
+				builder.copy(`${files}/env.js`, `${worker_dir}/env.js`);
 				builder.copy(`${files}/worker.js`, worker_dest, {
 					replace: {
 						SERVER: './server.js',
@@ -119,7 +120,7 @@ export default function (options = {}) {
 					const initializer = builder.createInstrumentationInitializer({
 						outputDirectory: worker_dir,
 						serverDirectory: server_dir,
-						environment: `import { env } from 'cloudflare:workers';\nexport default env;\n`
+						environment: `export { environment_variables as default } from './env.js';\n`
 					});
 					builder.instrument({
 						entrypoint: worker_dest,
@@ -234,8 +235,13 @@ export default function (options = {}) {
 						config: {
 							// runs after `cloudflare.config.ts` is resolved but before sveltekit reads `process.env`
 							order: 'post',
-							handler() {
-								sync_process_env(cloudflare_config.worker);
+							handler(user_config, env) {
+								const root = path.resolve(user_config.root ?? process.cwd());
+								const env_dir =
+									env.command === 'build' || user_config.envDir === false
+										? false
+										: path.resolve(root, user_config.envDir ?? '.');
+								sync_process_env(cloudflare_config.worker, env_dir, env.mode);
 							}
 						}
 					},
