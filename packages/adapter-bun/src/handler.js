@@ -4,6 +4,9 @@ import { env_prefix, origin, server } from '#@sveltejs/adapter-bun';
 import { serve_static, server_assets } from './assets.js';
 import { env, number_env, origin_env } from './env.js';
 
+// `build/handler.js` re-exports this module for custom servers
+export { routes } from './assets.js';
+
 if (origin && env('ORIGIN') !== undefined) {
 	console.warn(
 		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
@@ -24,7 +27,7 @@ await server.init({
 });
 
 /**
- * The Bun-native SvelteKit request handler used by the generated server.
+ * The Bun-native SvelteKit request handler used by the generated server and by custom servers.
  * @param {Request} request
  * @param {BunServer<undefined>} bun_server
  * @returns {Promise<Response>}
