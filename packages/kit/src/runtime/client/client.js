@@ -1013,6 +1013,7 @@ async function get_navigation_result_from_branch({
 	let data = {};
 	let data_changed = !page;
 
+	// start loading the error pages but don't wait for them
 	const error_chain =
 		errors && load_error_chain(branch, errors, (loader) => loader().then((node) => node.component));
 
