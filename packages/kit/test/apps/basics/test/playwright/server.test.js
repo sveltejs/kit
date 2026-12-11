@@ -92,6 +92,30 @@ test.describe('Static files', () => {
 		expect(response.headers()['content-type']).toBe('image/x-icon');
 	});
 
+	test('answers a range request and revalidates a static file', async ({ request }) => {
+		// the query string is not part of the file's path
+		const partial = await request.get('/static.json?query', { headers: { range: 'bytes=1-6' } });
+		expect(partial.status()).toBe(206);
+		expect(await partial.text()).toBe('static');
+
+		const { etag } = (await request.get('/static.json')).headers();
+		const cached = await request.get('/static.json', { headers: { 'if-none-match': etag } });
+		expect(cached.status()).toBe(304);
+		if (process.env.DEV) expect(cached.headers()['cache-control']).toBe('no-cache');
+	});
+
+	test('serves a static file of an unknown type without a content-type', async ({ request }) => {
+		const response = await request.get('/unknown-mime.unknownext');
+		expect(response.status()).toBe(200);
+		expect(response.headers()).not.toHaveProperty('content-type');
+	});
+
+	test('serves a static file with a `%` in its name', async ({ request }) => {
+		const response = await request.get('/100%25.txt');
+		expect(response.status()).toBe(200);
+		expect(await response.text()).toBe('percent\n');
+	});
+
 	test('does not use Vite to serve contents of static directory', async ({ request }) => {
 		const response = await request.get('/static/static.json');
 		expect(response.status()).toBe(process.env.DEV ? 403 : 404);
