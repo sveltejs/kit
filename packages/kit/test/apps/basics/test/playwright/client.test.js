@@ -1158,6 +1158,67 @@ test.describe('data-sveltekit attributes', () => {
 		expect(requests.length).toBe(3);
 	});
 
+	for (const preload of [true, false]) {
+		test(`does not preload the pending onNavigate destination (${preload ? 'preloaded' : 'not preloaded'})`, async ({
+			page
+		}) => {
+			/** @type {string[]} */
+			const requests = [];
+			page.on('request', (request) => {
+				const url = new URL(request.url());
+				if (url.pathname === '/navigation-lifecycle/on-navigate-preload/count') {
+					requests.push(url.searchParams.get('id') ?? '');
+				}
+			});
+
+			await page.goto('/navigation-lifecycle/on-navigate-preload/a');
+			const link = page.getByRole('link', { name: 'b', exact: true });
+			if (preload) {
+				await link.hover();
+				await expect.poll(() => requests.filter((id) => id === 'b').length).toBe(1);
+				await page.mouse.down();
+				await page.mouse.up();
+			} else {
+				// Navigate without a preceding hover or tap preload.
+				await link.dispatchEvent('click');
+			}
+
+			await expect(page.getByRole('button', { name: 'Finish navigation' })).toBeVisible();
+			await expect(page.locator('h1')).toHaveText('a');
+			await link.hover();
+			await link.dispatchEvent('mousemove');
+			// Give the hover debounce time to fire while the navigation is held.
+			await page.waitForTimeout(100);
+
+			// Other destinations should still be preloaded during the pending navigation.
+			await page.getByRole('link', { name: 'c', exact: true }).hover();
+			await expect.poll(() => requests.filter((id) => id === 'c').length).toBe(1);
+			await page.getByRole('button', { name: 'Finish navigation' }).click();
+			await expect(page.locator('h1')).toHaveText('b');
+			expect(requests.filter((id) => id === 'b')).toHaveLength(1);
+		});
+	}
+
+	test('preloads the destination of a pending shallow navigation', async ({ page, app }) => {
+		/** @type {string[]} */
+		const requests = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (url.pathname === '/navigation-lifecycle/on-navigate-preload/count') {
+				requests.push(url.searchParams.get('id') ?? '');
+			}
+		});
+
+		await page.goto('/navigation-lifecycle/on-navigate-preload/a');
+		const navigation = app.goto('/navigation-lifecycle/on-navigate-preload/b', { shallow: true });
+		await expect(page.getByRole('button', { name: 'Finish navigation' })).toBeVisible();
+		await page.getByRole('link', { name: 'b', exact: true }).hover();
+		await expect.poll(() => requests.filter((id) => id === 'b').length).toBe(1);
+		await page.getByRole('button', { name: 'Finish navigation' }).click();
+		await navigation;
+		await expect(page.locator('h1')).toHaveText('a');
+	});
+
 	test('data-sveltekit-preload-data failure does not trigger an unhandled rejection', async ({
 		page
 	}) => {

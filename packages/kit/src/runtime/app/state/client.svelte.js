@@ -95,6 +95,11 @@ export const page = {
 /** @type {Navigation | null} */
 let navigation = $state.raw(null);
 
+/** Used internally to access the full navigation, including whether it is shallow. */
+export function get_navigation() {
+	return navigation;
+}
+
 /**
  * @param {Navigation | null} value
  */

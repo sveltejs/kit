@@ -53,7 +53,14 @@ import {
 	fetch_cache_url
 } from '../shared.js';
 
-import { page, updated, notify_version, update_page, set_navigation } from '#app/state/client';
+import {
+	page,
+	get_navigation,
+	updated,
+	notify_version,
+	update_page,
+	set_navigation
+} from '#app/state/client';
 import { payload } from './payload.js';
 import {
 	add_data_suffix,
@@ -2443,6 +2450,14 @@ function setup_preload() {
 
 			const intent = await get_navigation_intent(url, false);
 			if (!intent) return;
+
+			// The destination is already being loaded. In particular, `current` still refers
+			// to the outgoing page while `onNavigate` callbacks are pending. Shallow
+			// navigations don't load the destination, so it should still be preloaded.
+			const navigation = get_navigation();
+			if (navigation?.to && !navigation.shallow && get_page_key(navigation.to.url) === intent.id) {
+				return;
+			}
 
 			if (DEV) {
 				void _preload_data(intent).catch((error) => {
