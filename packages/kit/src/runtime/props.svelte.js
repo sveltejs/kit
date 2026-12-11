@@ -51,17 +51,10 @@ export class RenderNode {
 	/** @type {Component} */
 	component;
 
-	/**
-	 * The `+error.svelte` that guards this node. On the client it can arrive after the node renders
-	 * @type {Component | undefined}
-	 */
+	/** @type {Component | undefined} */
 	error = $state.raw();
 
-	/**
-	 * Whether an error boundary wraps this node. True while `error` is loading, so that an
-	 * error thrown in the meantime is caught instead of leaving the page broken
-	 * @type {boolean}
-	 */
+	/** @type {boolean} */
 	guarded = $state.raw(false);
 
 	/** @type {Record<string, any>} */
@@ -74,7 +67,7 @@ export class RenderNode {
 	 *
 	 * @param {Component} component
 	 * @param {Component | undefined} error
-	 * @param {Promise<Component | undefined>} [pending] resolves to `error` once it has loaded
+	 * @param {Promise<Component | undefined>} [pending]
 	 */
 	constructor(component, error, pending) {
 		this.component = component;

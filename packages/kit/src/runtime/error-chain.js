@@ -18,8 +18,6 @@ export function build_error_chain(branch, errors, load) {
 }
 
 /**
- * Like `build_error_chain`, but returns the pending components without waiting for them,
- * so that a caller can render first and attach each `+error.svelte` as it arrives.
  * @template T
  * @param {Array<unknown>} branch
  * @param {Array<T | undefined | null>} errors the error page declared at each depth, if any

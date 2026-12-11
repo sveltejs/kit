@@ -116,7 +116,6 @@ test.describe('Errors', () => {
 			}
 		);
 
-		// this times out if hydration waits for the root error page
 		await page.goto('/errors/render-error');
 		await page.click('button');
 

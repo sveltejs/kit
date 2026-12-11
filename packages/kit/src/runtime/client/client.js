@@ -1016,8 +1016,6 @@ async function get_navigation_result_from_branch({
 	const error_chain =
 		errors && load_error_chain(branch, errors, (loader) => loader().then((node) => node.component));
 
-	// a server-rendered error page would fail to hydrate without its `+error.svelte`, so wait
-	// for them when rendering an error. Otherwise they are attached to the tree as they arrive
 	// eslint-disable-next-line @typescript-eslint/await-thenable
 	const error_components = error && error_chain && (await Promise.all(error_chain));
 

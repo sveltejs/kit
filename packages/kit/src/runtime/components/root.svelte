@@ -24,10 +24,7 @@
 	{const data = $derived(n.data)}
 
 	{#snippet failed(error: unknown)}
-		<!-- on the client, the error component may still be loading -->
-		{#if Error}
-			<Error {error} />
-		{/if}
+		<Error {error} />
 	{/snippet}
 
 	<svelte:boundary
