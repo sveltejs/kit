@@ -24,10 +24,16 @@
 	{const data = $derived(n.data)}
 
 	{#snippet failed(error: unknown)}
-		<Error {error} />
+		<!-- on the client, the error component may still be loading -->
+		{#if Error}
+			<Error {error} />
+		{/if}
 	{/snippet}
 
-	<svelte:boundary failed={Error ? failed : undefined} onerror={Error ? onerror : undefined}>
+	<svelte:boundary
+		failed={n.guarded ? failed : undefined}
+		onerror={n.guarded ? onerror : undefined}
+	>
 		{#if n.child}
 			<!-- svelte-ignore binding_property_non_reactive -->
 			<Component bind:this={components[depth]} {data} {form} params={page.params}>
