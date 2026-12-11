@@ -17,7 +17,8 @@ import { prevent_conflicts } from './conflict.js';
 import { sort_routes } from './sort.js';
 import {
 	create_node_analyser,
-	get_page_options
+	get_page_options,
+	has_server_exports
 } from '../../../exports/vite/static_analysis/index.js';
 
 const component_name_pattern = /^\+(?:(page(?:@(.*))?)|(layout(?:@(.*))?)|(error))$/;
@@ -292,7 +293,10 @@ function create_routes_and_nodes(cwd, config, fallback) {
 						: module_name_pattern;
 
 					// check if it is a valid route filename but missing the + prefix
-					if (pattern.test(`+${name}`)) {
+					if (
+						pattern.test(`+${name}`) &&
+						(name !== 'server' || has_server_exports(path.join(dir, file.name)))
+					) {
 						w.route_file_prefix_missing({
 							corrected: `+${file.name}`,
 							file: path.join(dir, file.name)
