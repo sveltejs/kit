@@ -35,6 +35,9 @@
 <button data-id="pushState" onclick={() => pushState('?state=pushed', { active: false })}
 	>push state</button
 >
+<button data-id="gotoShallow" onclick={() => goto('?state=shallow', { shallow: true, state: {} })}
+	>shallow goto</button
+>
 <button data-id="replaceState" onclick={() => replaceState('?state=replaced', {})}
 	>replace state</button
 >

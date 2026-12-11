@@ -2690,7 +2690,7 @@ test.describe('Shallow routing', () => {
 	});
 
 	for (const refresh of ['refreshAll', 'invalidateKeepState']) {
-		for (const method of ['pushState', 'replaceState']) {
+		for (const method of ['pushState', 'replaceState', 'gotoShallow', 'popstate']) {
 			test(`${refresh} preserves ${method} updates made while loading`, async ({ page }) => {
 				await page.goto('/shallow-routing/refresh');
 				await page.locator('[data-id="activate"]').click();
@@ -2701,7 +2701,11 @@ test.describe('Shallow routing', () => {
 				await page.route('**/shallow-routing/refresh/__data.json*', async (route) => {
 					const response = await route.fetch();
 					// Change state while the refresh is waiting for the load result.
-					await page.locator(`[data-id="${method}"]`).click();
+					if (method === 'popstate') {
+						await page.evaluate(() => history.back());
+					} else {
+						await page.locator(`[data-id="${method}"]`).click();
+					}
 					await expect(page.locator('p')).toHaveText('active: false');
 					await route.fulfill({ response });
 				});
@@ -2710,7 +2714,9 @@ test.describe('Shallow routing', () => {
 				await page.evaluate(() => window.promise);
 				await expect(page.locator('span')).not.toHaveText(now);
 				await expect(page.locator('p')).toHaveText('active: false');
-				await expect(page.locator('output')).toHaveText(page.url());
+				if (method !== 'popstate') {
+					await expect(page.locator('output')).toHaveText(page.url());
+				}
 			});
 		}
 	}

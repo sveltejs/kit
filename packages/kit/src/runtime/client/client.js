@@ -371,7 +371,7 @@ let navigation_token;
 
 /**
  * @type {{}}
- * The latest invalidate(All) token. Superseded by both later invalidate(All)s and navigations.
+ * The latest invalidate(All) token. Superseded by later invalidations or full navigations.
  * This is separate to navigation_token because an invalidate(All) might be triggered while a navigation
  * is in progress, and we want to be able to finish this navigation (unless the invalidation finishes before
  * it and redirects, in which case we will do the redirect triggered by the invalidation).
@@ -570,7 +570,6 @@ async function _invalidate(reset_page_state = true) {
 	pending_invalidate = null;
 
 	const token = (invalidation_token = {});
-	const nav_token = navigation_token;
 	const prev_current = current;
 	const intent = await get_navigation_intent(current.url, true);
 
@@ -596,7 +595,7 @@ async function _invalidate(reset_page_state = true) {
 	}
 
 	const navigation_result = intent && (await load_route(intent));
-	if (!navigation_result || token !== invalidation_token || nav_token !== navigation_token) {
+	if (!navigation_result || token !== invalidation_token) {
 		return;
 	}
 
@@ -2911,7 +2910,7 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 	const nav_token = {};
 
 	if (nav) {
-		navigation_token = invalidation_token = nav_token;
+		navigation_token = nav_token;
 		is_navigating = true;
 		set_navigation(nav.navigation);
 		updating = true;
@@ -3318,8 +3317,6 @@ function _start_router() {
 			// with history.go, which means we end up back here, hence this check
 			if (history_index === current_history_index) return;
 
-			navigation_token = invalidation_token = {};
-
 			const delta = history_index - current_history_index;
 			const reset_index = history_metadata.resetIndex;
 			const reset = reset_index !== (source_info?.resetIndex ?? current_reset_index);
@@ -3336,6 +3333,11 @@ function _start_router() {
 				((has_navigated &&
 					(history_metadata.pageUrl === undefined || history_metadata.pageUrl === location.href)) ||
 					is_hash_change);
+			// Every traversal supersedes an in-flight navigation, but only a full
+			// traversal changes which page an in-flight invalidation belongs to.
+			const token = (navigation_token = {});
+			if (!shallow) invalidation_token = token;
+
 			const shallow_url = history_metadata.pageUrl ? new URL(location.href) : null;
 
 			// the browser has already traversed, so record the source entry and move the
@@ -3356,7 +3358,6 @@ function _start_router() {
 			// which prevents restoring it from from `sessionStorage`
 			set_history_options(current_history_index, history_metadata);
 
-			const token = navigation_token;
 			const shallow_intent = shallow_url
 				? await get_navigation_intent(shallow_url, false)
 				: undefined;
