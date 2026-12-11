@@ -371,7 +371,7 @@ let navigation_token;
 
 /**
  * @type {{}}
- * The latest invalidate(All) token. Superseded by both later invalidate(All)s and navigations.
+ * The latest invalidate(All) token. Superseded by later invalidate(All)s and non-shallow navigations.
  * This is separate to navigation_token because an invalidate(All) might be triggered while a navigation
  * is in progress, and we want to be able to finish this navigation (unless the invalidation finishes before
  * it and redirects, in which case we will do the redirect triggered by the invalidation).
@@ -570,7 +570,6 @@ async function _invalidate(reset_page_state = true) {
 	pending_invalidate = null;
 
 	const token = (invalidation_token = {});
-	const nav_token = navigation_token;
 	const prev_current = current;
 	const intent = await get_navigation_intent(current.url, true);
 
@@ -596,7 +595,7 @@ async function _invalidate(reset_page_state = true) {
 	}
 
 	const navigation_result = intent && (await load_route(intent));
-	if (!navigation_result || token !== invalidation_token || nav_token !== navigation_token) {
+	if (!navigation_result || token !== invalidation_token) {
 		return;
 	}
 
@@ -615,11 +614,14 @@ async function _invalidate(reset_page_state = true) {
 		return;
 	}
 
-	// `pushState`/`replaceState` can change these mid-load without cancelling the invalidation
+	// Shallow navigations can change these mid-load without cancelling the invalidation
 	if (!reset_page_state) {
 		navigation_result.props.page.state = page.state;
 	}
 	navigation_result.props.page.shallow = page.shallow;
+	// Hash-only history traversal can also update the rendered page's URL.
+	navigation_result.props.page.url = new URL(current.url);
+	navigation_result.state.url = current.url;
 
 	apply_navigation_result(navigation_result);
 	current = { ...navigation_result.state, nav: current.nav };
@@ -2918,7 +2920,8 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 	const nav_token = {};
 
 	if (nav) {
-		navigation_token = invalidation_token = nav_token;
+		// Supersede pending navigations, but keep invalidations of the rendered page.
+		navigation_token = nav_token;
 		is_navigating = true;
 		set_navigation(nav.navigation);
 		updating = true;
@@ -3325,7 +3328,7 @@ function _start_router() {
 			// with history.go, which means we end up back here, hence this check
 			if (history_index === current_history_index) return;
 
-			navigation_token = invalidation_token = {};
+			navigation_token = {};
 
 			const delta = history_index - current_history_index;
 			const reset_index = history_metadata.resetIndex;
@@ -3344,6 +3347,9 @@ function _start_router() {
 					(history_metadata.pageUrl === undefined || history_metadata.pageUrl === location.href)) ||
 					is_hash_change);
 			const shallow_url = history_metadata.pageUrl ? new URL(location.href) : null;
+
+			// Only leaving the rendered page makes in-flight invalidations obsolete.
+			if (!shallow) invalidation_token = navigation_token;
 
 			// the browser has already traversed, so record the source entry and move the
 			// indices before anything async: a navigation that starts while this one
