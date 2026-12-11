@@ -667,6 +667,19 @@ test('warns about deprecated options and still validates them', () => {
 	}
 });
 
+test('calls adapter `dev` and `vite` functions as methods with the validated config', () => {
+	const dev = vi.fn(() => ({}));
+	const vite = vi.fn(() => ({}));
+	const adapter = { name: 'test', adapt: () => {}, dev, vite };
+
+	const validated = validate_config({ adapter });
+
+	for (const option of [dev, vite]) {
+		expect(option).toHaveBeenCalledExactlyOnceWith({ config: validated });
+		expect(option.mock.contexts[0]).toBe(adapter);
+	}
+});
+
 test('split_config keeps SvelteKit options under the `kit` namespace', () => {
 	const adapter = { name: 'test', adapt: () => {} };
 	const { svelte_config, vite_plugin_svelte_config } = split_config({
