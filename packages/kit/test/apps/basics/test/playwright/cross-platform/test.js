@@ -542,6 +542,45 @@ test.describe('Errors', () => {
 			error: { status: 400, message: 'oops' }
 		});
 	});
+
+	test('renders the fallback error page when the root layout fails to import', async ({
+		page,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/0\.js/ : /\/_app\/immutable\/nodes\/0\./,
+			(route) => route.abort()
+		);
+
+		await page.goto('/', { wait_for_started: false });
+		await expect(page.locator('h1')).toHaveText('Error - 500');
+		// the message comes from hooks.client.handleError
+		await expect(page.locator('p')).toContainText('(500 Internal Error)');
+	});
+
+	test('hydrates when the root error page fails to import', async ({
+		page,
+		app,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/1\.js/ : /\/_app\/immutable\/nodes\/1\./,
+			(route) => route.abort()
+		);
+
+		await page.goto('/');
+		await expect(page.locator('h1')).toHaveText('the answer is 42');
+		await app.goto('/no-ssr/other');
+		await expect(page.locator('h1')).toHaveText('other');
+		expect(errors).toEqual([]);
+	});
 });
 
 test.describe('Headers', () => {
