@@ -57,7 +57,7 @@ test('environment variables override TCP server defaults', async () => {
 	expect(loaded.serve).toHaveBeenCalledWith(
 		expect.objectContaining({
 			hostname: '127.0.0.1',
-			port: '4000',
+			port: 4000,
 			reusePort: true,
 			ipv6Only: true,
 			idleTimeout: 30,
@@ -97,6 +97,7 @@ test('removes a stale socket file before listening', async () => {
 });
 
 test.each([
+	[{ PORT: '' }, 'expected a non-negative integer'],
 	[{ CONNECTION_IDLE_TIMEOUT: '256' }, 'between 0 and 255'],
 	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole bytes'],
 	[{ DEVELOPMENT: 'sometimes' }, 'expected a boolean']
