@@ -27,7 +27,10 @@
 		<Error {error} />
 	{/snippet}
 
-	<svelte:boundary failed={Error ? failed : undefined} onerror={Error ? onerror : undefined}>
+	<svelte:boundary
+		failed={n.guarded ? failed : undefined}
+		onerror={n.guarded ? onerror : undefined}
+	>
 		{#if n.child}
 			<!-- svelte-ignore binding_property_non_reactive -->
 			<Component bind:this={components[depth]} {data} {form} params={page.params}>

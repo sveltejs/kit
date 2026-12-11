@@ -12,6 +12,19 @@
  * @returns {Promise<Array<Component | undefined>>}
  */
 export function build_error_chain(branch, errors, load) {
+	// depths with no error page contribute `undefined` rather than a promise
+	// eslint-disable-next-line @typescript-eslint/await-thenable
+	return Promise.all(load_error_chain(branch, errors, load));
+}
+
+/**
+ * @template T
+ * @param {Array<unknown>} branch
+ * @param {Array<T | undefined | null>} errors the error page declared at each depth, if any
+ * @param {(error: T) => Promise<Component | undefined> | undefined} load
+ * @returns {Array<Promise<Component | undefined> | undefined>}
+ */
+export function load_error_chain(branch, errors, load) {
 	/** @type {Array<Promise<Component | undefined> | undefined>} */
 	const chain = [undefined];
 	let last_idx = -1;
@@ -27,9 +40,7 @@ export function build_error_chain(branch, errors, load) {
 		chain.push(error == null ? undefined : load(error)?.catch(() => undefined));
 	}
 
-	// depths with no error page contribute `undefined` rather than a promise
-	// eslint-disable-next-line @typescript-eslint/await-thenable
-	return Promise.all(chain);
+	return chain;
 }
 
 /**

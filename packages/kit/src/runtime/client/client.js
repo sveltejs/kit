@@ -65,7 +65,7 @@ import { read_ndjson } from './ndjson.js';
 import Root from '../components/root.svelte';
 import { Props, RenderNode } from '../props.svelte.js';
 import { init_transport, parse, stringify } from '#app/internal/transport';
-import { build_error_chain, nearest_error_pages } from '../error-chain.js';
+import { load_error_chain, nearest_error_pages } from '../error-chain.js';
 import * as e from '../../messages/client-errors.js';
 import * as w from '../../messages/client-warnings.js';
 import * as shared_errors from '../../messages/shared-errors.js';
@@ -1013,9 +1013,13 @@ async function get_navigation_result_from_branch({
 	let data = {};
 	let data_changed = !page;
 
-	const error_components =
-		errors &&
-		(await build_error_chain(branch, errors, (loader) => loader().then((e) => e.component)));
+	// start loading the error pages but don't wait for them
+	const error_chain =
+		errors && load_error_chain(branch, errors, (loader) => loader().then((node) => node.component));
+
+	// wait for the error pages to load only if we need to render it now
+	// eslint-disable-next-line @typescript-eslint/await-thenable
+	const error_components = error && error_chain && (await Promise.all(error_chain));
 
 	let current_node = result.props.tree;
 	let current_depth = 1;
@@ -1054,9 +1058,12 @@ async function get_navigation_result_from_branch({
 			const next = branch[next_index];
 
 			if (next) {
+				const depth = current_depth++;
+
 				current_node = current_node.child = new RenderNode(
 					next.node.component,
-					error_components?.[current_depth++]
+					error_components?.[depth],
+					error_components ? undefined : error_chain?.[depth]
 				);
 
 				previous_node = previous_node?.child;

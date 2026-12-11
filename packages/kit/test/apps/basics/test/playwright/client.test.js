@@ -102,6 +102,26 @@ test.describe('Errors', () => {
 		await expect(page.locator('h1')).toHaveText('other');
 		expect(errors).toEqual([]);
 	});
+
+	test('hydrates without waiting for +error.svelte', async ({ page }) => {
+		/** @type {() => void} */
+		let release = () => {};
+		const released = new Promise((fulfil) => (release = () => fulfil(undefined)));
+
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/1\.js/ : /\/_app\/immutable\/nodes\/1\./,
+			async (route) => {
+				await released;
+				await route.continue();
+			}
+		);
+
+		await page.goto('/errors/render-error');
+		await page.click('button');
+
+		release();
+		await expect(page.locator('h1')).toHaveText('500');
+	});
 });
 
 test.describe('Load', () => {
