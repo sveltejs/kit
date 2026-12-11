@@ -7,6 +7,7 @@ import { forked } from '../../utils/fork.js';
 import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS } from '../../constants.js';
 import { has_server_load, resolve_route } from '../../utils/routing.js';
 import { check_feature } from '../features.js';
+import { load_and_validate_params } from '../params.js';
 import { createReadableStream } from '@sveltejs/kit/node';
 import { PageNodes } from '../../utils/page_nodes.js';
 import { enable_verbose_errors } from '../../messages/internal/shared.js';
@@ -26,6 +27,7 @@ export default forked(import.meta.url, analyse);
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
  *   vite_config_file: string | undefined;
+ *   vite_mode: string | undefined;
  * }} opts
  */
 async function analyse({
@@ -36,7 +38,8 @@ async function analyse({
 	tracked_features,
 	env,
 	remotes,
-	vite_config_file
+	vite_config_file,
+	vite_mode
 }) {
 	// this worker validates exports and resolves `entries` with Kit's own modules, rather than the
 	// bundled server's copies that `configure` affects, so its shared errors need the full text too
@@ -45,7 +48,7 @@ async function analyse({
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const vite_config = await load_vite_config(vite_config_file);
+	const vite_config = await load_vite_config(vite_config_file, vite_mode);
 	const config = extract_svelte_config(vite_config);
 	const server_root = join(config.outDir, 'output');
 
@@ -59,12 +62,26 @@ async function analyse({
 		read: (file) => createReadableStream(`${server_root}/server/${file}`)
 	});
 
+	// Validate the compiled matchers after initialising their build-time state.
+	await load_and_validate_params({
+		routes: manifest_data.routes,
+		params_path: manifest_data.params,
+		load: async () => ({ params: await manifest.matchers() })
+	});
+
 	/** @type {import('types').ServerMetadata} */
 	const metadata = {
 		nodes: [],
 		routes: new Map(),
-		remotes: new Map()
+		remotes: new Map(),
+		has_reroute: false
 	};
+
+	if (manifest_data.hooks.universal) {
+		const file = server_manifest[manifest_data.hooks.universal].file;
+		const hooks = await import(pathToFileURL(`${server_root}/server/${file}`).href);
+		metadata.has_reroute = 'reroute' in hooks;
+	}
 
 	const nodes = await Promise.all(manifest.nodes.map((loader) => loader()));
 

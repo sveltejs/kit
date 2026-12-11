@@ -1,6 +1,7 @@
 /** @import { Transport } from '@sveltejs/kit/hooks' */
+/** @import { UnevalReplacer } from 'devalue' */
 import * as devalue from 'devalue';
-import { DEV } from 'esm-env';
+import { BROWSER, DEV } from 'esm-env';
 
 /** @type {(thing: any) => string} */
 export let uneval = () => {
@@ -26,6 +27,44 @@ export let decoders = {};
 export let has_custom_transporters = false;
 
 /**
+ * Whether we're running with `devalue` 5, which passes `uneval` replacers a nested
+ * `uneval` and expects a string back, rather than the `js` tag `devalue` 6 passes.
+ *
+ * A server build can load the app's copy of `devalue` instead of ours, and
+ * that copy is `devalue` 5 when the app has a version of Svelte older than 5.59.2.
+ *
+ * TODO remove once https://github.com/vitejs/vite/issues/24218 is fixed
+ */
+export let is_devalue_5 = false;
+
+/**
+ * Turns a value with a custom transporter into an `app.decode(...)` call
+ * @type {UnevalReplacer}
+ */
+export let replacer = (thing, js) => {
+	for (const key of Object.keys(encoders)) {
+		const encoded = encoders[key](thing);
+		if (encoded) {
+			return js`app.decode(${key}, ${encoded})`;
+		}
+	}
+};
+
+/**
+ * The `devalue` 5 equivalent of `replacer`
+ * @param {unknown} thing
+ * @param {(value: any) => string} uneval
+ */
+function devalue_5_replacer(thing, uneval) {
+	for (const key of Object.keys(encoders)) {
+		const encoded = encoders[key](thing);
+		if (encoded) {
+			return `app.decode(${uneval(key)}, ${uneval(encoded)})`;
+		}
+	}
+}
+
+/**
  *
  * @param {Transport} transport
  */
@@ -34,18 +73,23 @@ export function init_transport(transport) {
 
 	has_custom_transporters = transporters.length > 0;
 
-	/** @param {unknown} thing */
-	const replacer = (thing) => {
-		for (const key of Object.keys(transport)) {
-			const encoded = transport[key].encode(thing);
-			if (encoded) {
-				return `app.decode('${key}', ${devalue.uneval(encoded, replacer)})`;
-			}
-		}
-	};
-
 	encoders = Object.fromEntries(transporters.map(([k, v]) => [k, v.encode]));
 	decoders = Object.fromEntries(transporters.map(([k, v]) => [k, v.decode]));
+
+	if (!BROWSER) {
+		devalue.uneval({}, (_, js) => {
+			try {
+				// the `js` tag throws unless it's used as a tagged template
+				is_devalue_5 = typeof (/** @type {any} */ (js)(0)) === 'string';
+			} catch {
+				is_devalue_5 = false;
+			}
+		});
+
+		if (is_devalue_5) {
+			replacer = /** @type {any} */ (devalue_5_replacer);
+		}
+	}
 
 	uneval = (data) => devalue.uneval(data, replacer);
 	stringify = (data) => devalue.stringify(data, encoders);

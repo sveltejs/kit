@@ -1,5 +1,81 @@
 # @sveltejs/adapter-cloudflare
 
+## 10.0.0
+
+### Major Changes
+
+- breaking: configure Cloudflare Workers deployments with `cloudflare.config.ts` instead of a Wrangler configuration file ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
+- breaking: require `@sveltejs/kit` 3.4.0 or later ([#17899](https://github.com/sveltejs/kit/pull/17899))
+
+- breaking: replace the `platformProxy` option with `persistState` and `remoteBindings` ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
+- breaking: remove the `config` option. The adapter reads `cloudflare.config.ts` from the root of your Vite project ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
+- breaking: store the data of local bindings in `<path>/v3` during `vite dev`, same as `vite preview` ([#17900](https://github.com/sveltejs/kit/pull/17900))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.2
+
+## 9.1.0
+
+### Minor Changes
+
+- feat: run `vite preview` in workerd with the Cloudflare Vite plugin ([#17521](https://github.com/sveltejs/kit/pull/17521))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.1
+
+## 9.0.1
+
+### Patch Changes
+
+- fix: prevent text in server code from causing files on the build machine to be published ([#17863](https://github.com/sveltejs/kit/pull/17863))
+
+- fix: build apps that import a `.txt` file ([#17823](https://github.com/sveltejs/kit/pull/17823))
+
+- fix: support `.wasm` imports during dev and build ([#17823](https://github.com/sveltejs/kit/pull/17823))
+- Updated dependencies:
+  - @sveltejs/kit@3.4.1
+
+## 9.0.0
+
+### Major Changes
+
+- breaking: use the adapter `worker` option to control if a Worker is built ([#17520](https://github.com/sveltejs/kit/pull/17520))
+
+- breaking: set the Wrangler config `main` setting automatically ([#17520](https://github.com/sveltejs/kit/pull/17520))
+
+- breaking: reject `paths.assets`, which can't be served when previewing in workerd ([#17751](https://github.com/sveltejs/kit/pull/17751))
+
+- breaking: remove Cloudflare Pages support ([#17479](https://github.com/sveltejs/kit/pull/17479))
+
+- breaking: remove the adapter `fallback` option in favour of Wrangler's `assets.not_found_handling` setting ([#17520](https://github.com/sveltejs/kit/pull/17520))
+
+### Minor Changes
+
+- feat: support unbundled deployments ([#17520](https://github.com/sveltejs/kit/pull/17520))
+
+### Patch Changes
+
+- fix: use the Wrangler environment resolved from `CLOUDFLARE_ENV` in `.env` files for platform bindings during development ([#17520](https://github.com/sveltejs/kit/pull/17520))
+- Updated dependencies:
+  - @sveltejs/kit@3.4.0
+
+## 8.0.3
+
+### Patch Changes
+
+- fix: apply the environment config from `@cloudflare/vite-plugin` during dev and build so that dependencies resolve the same way as in workerd and CommonJS `require` calls of Node builtins work ([#17503](https://github.com/sveltejs/kit/pull/17503))
+
+- fix: populate `process.env` with Wrangler `vars` and local `.dev.vars` secrets during `vite dev` and `vite build` ([#17559](https://github.com/sveltejs/kit/pull/17559))
+- Updated dependencies:
+  - @sveltejs/kit@3.3.1
+
 ## 8.0.2
 
 ### Patch Changes

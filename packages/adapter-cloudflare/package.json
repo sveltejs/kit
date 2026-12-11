@@ -1,10 +1,10 @@
 {
 	"name": "@sveltejs/adapter-cloudflare",
-	"version": "8.0.2",
-	"description": "Adapts SvelteKit applications for Cloudflare Workers or Cloudflare Pages",
+	"version": "10.0.0",
+	"description": "Adapts SvelteKit applications for Cloudflare Workers",
 	"keywords": [
 		"adapter",
-		"cloudflare pages",
+		"cloudflare workers",
 		"deploy",
 		"hosting",
 		"svelte",
@@ -30,8 +30,11 @@
 		"src/virtual-cloudflare-workers.js",
 		"files/worker.js",
 		"index.js",
+		"index.d.ts",
+		"config.js",
+		"platform.js",
 		"utils.js",
-		"index.d.ts"
+		"wasm.js"
 	],
 	"scripts": {
 		"lint": "oxfmt --check .",
@@ -43,10 +46,15 @@
 		"tsc-native": "node node_modules/@typescript/native/bin/tsc"
 	},
 	"dependencies": {
-		"@cloudflare/workers-types": "^5.20260925.1",
-		"@rolldown/pluginutils": "^1.0.1"
+		"@cloudflare/build-output-utils": "^1.0.0-rc.8",
+		"@cloudflare/config": "^1.0.0-rc.7",
+		"@cloudflare/vite-plugin": "^2.0.0-rc.9",
+		"@rolldown/pluginutils": "^1.0.1",
+		"magic-string": "^1.4.1",
+		"wrangler": "^4.169.0"
 	},
 	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261127.1",
 		"@playwright/test": "catalog:",
 		"@sveltejs/kit": "workspace:^",
 		"@types/node": "catalog:",
@@ -55,7 +63,6 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^3.0.0-next.0",
-		"wrangler": "^4.118.0"
+		"@sveltejs/kit": "^3.4.0"
 	}
 }

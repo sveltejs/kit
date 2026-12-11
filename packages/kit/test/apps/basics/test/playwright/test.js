@@ -1093,6 +1093,13 @@ test.describe('searchParams', () => {
 });
 
 test.describe('Matchers', () => {
+	test('Matches with a TypeScript params file that imports a TypeScript module', async ({
+		page
+	}) => {
+		await page.goto('/routing/matched/fruits/apple');
+		await expect(page.locator('h1')).toHaveText('fruit: apple');
+	});
+
 	test('Matches parameters', async ({ page, clicknav }) => {
 		await page.goto('/routing/matched');
 

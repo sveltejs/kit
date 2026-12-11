@@ -102,6 +102,36 @@ test.describe('Endpoints', () => {
 	});
 });
 
+test.describe('Errors', () => {
+	test('renders the fallback error page when the root layout fails to import', async ({ page }) => {
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/0\.js/ : /\/_app\/immutable\/nodes\/0\./,
+			(route) => route.abort()
+		);
+
+		await page.goto('/', { wait_for_started: false });
+		await expect(page.locator('h1')).toHaveText('Error - 500');
+		// the message comes from hooks.client.handleError
+		await expect(page.locator('p')).toContainText('(500 Internal Error)');
+	});
+
+	test('hydrates when the root error page fails to import', async ({ page, app }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/1\.js/ : /\/_app\/immutable\/nodes\/1\./,
+			(route) => route.abort()
+		);
+
+		await page.goto('/');
+		await expect(page.locator('h1')).toHaveText('the answer is 42');
+		await app.goto('/no-ssr/other');
+		await expect(page.locator('h1')).toHaveText('other');
+		expect(errors).toEqual([]);
+	});
+});
+
 test.describe('Load', () => {
 	test('does not refetch cross-origin urls in non-canonical form during hydration', async ({
 		page,
@@ -1628,6 +1658,43 @@ test.describe('Streaming', () => {
 		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
 	});
 
+	test('Handles preloaded streamed rejections before navigation', async ({ page, app }) => {
+		const path = '/streaming/server/delayed-rejection';
+		/** @type {Error[]} */
+		const errors = [];
+		let data_requests = 0;
+
+		page.on('pageerror', (error) => errors.push(error));
+		page.on('request', (request) => {
+			if (new URL(request.url()).pathname === `${path}/__data.json`) data_requests += 1;
+		});
+
+		await page.goto('/streaming');
+		await app.preloadData(path);
+
+		// Let rejection events be dispatched while the destination's await block is not mounted.
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		);
+		await expect(page).toHaveURL(/\/streaming$/);
+		expect(errors).toEqual([]);
+
+		await app.goto(path);
+		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
+		expect(data_requests).toBe(1);
+		expect(errors).toEqual([]);
+	});
+
+	test('Handles streamed rejections before hydration', async ({ page }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.goto('/streaming/server/delayed-rejection');
+		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
+		expect(errors).toEqual([]);
+	});
+
 	// TODO `vite preview` buffers responses, causing these tests to fail
 	if (process.env.DEV) {
 		test('Works for universal load functions (direct hit)', async ({ page }) => {
@@ -2438,59 +2505,62 @@ test.describe('Shallow routing', () => {
 		page
 	}) => {
 		for (const shallow of [true, false]) {
-			const prefix = shallow ? 'shallow' : 'regular';
-			const input = page.locator('[data-id="options-focus"]');
-			const state = () =>
-				page.evaluate(() => ({
-					focus: document.activeElement?.getAttribute('data-id') ?? document.activeElement?.tagName,
-					y: scrollY
-				}));
+			await test.step(shallow ? 'shallow' : 'non-shallow', async () => {
+				const prefix = shallow ? 'shallow' : 'regular';
+				const input = page.locator('[data-id="options-focus"]');
+				const state = () =>
+					page.evaluate(() => ({
+						focus:
+							document.activeElement?.getAttribute('data-id') ?? document.activeElement?.tagName,
+						y: scrollY
+					}));
 
-			await page.goto('/shallow-routing/push-state');
-			await input.focus();
-			await page.evaluate(() => scrollTo(0, 500));
+				await page.goto('/shallow-routing/push-state');
+				await input.focus();
+				await page.evaluate(() => scrollTo(0, 500));
 
-			await app.goto(`?${prefix}=a`, { shallow, reset: false });
-			await expect.poll(state).toEqual({ focus: 'options-focus', y: 500 });
+				await app.goto(`?${prefix}=a`, { shallow, reset: false });
+				await expect.poll(state).toEqual({ focus: 'options-focus', y: 500 });
 
-			await page.evaluate(() => scrollTo(0, 700));
-			await page.goBack();
-			await expect(page).not.toHaveURL(new RegExp(`${prefix}=a`));
-			await expect.poll(state).toEqual({ focus: 'options-focus', y: 700 });
+				await page.evaluate(() => scrollTo(0, 700));
+				await page.goBack();
+				await expect(page).not.toHaveURL(new RegExp(`${prefix}=a`));
+				await expect.poll(state).toEqual({ focus: 'options-focus', y: 700 });
 
-			await page.evaluate(() => scrollTo(0, 300));
-			await page.goForward();
-			await expect(page).toHaveURL(new RegExp(`${prefix}=a`));
-			await expect.poll(state).toEqual({ focus: 'options-focus', y: 300 });
+				await page.evaluate(() => scrollTo(0, 300));
+				await page.goForward();
+				await expect(page).toHaveURL(new RegExp(`${prefix}=a`));
+				await expect.poll(state).toEqual({ focus: 'options-focus', y: 300 });
 
-			await page.reload();
-			await input.focus();
-			await page.evaluate(() => scrollTo(0, 350));
-			await page.goBack();
-			await expect(page).not.toHaveURL(new RegExp(`${prefix}=a`));
-			await expect.poll(state).toEqual({ focus: 'options-focus', y: 350 });
+				await page.reload();
+				await input.focus();
+				await page.evaluate(() => scrollTo(0, 350));
+				await page.goBack();
+				await expect(page).not.toHaveURL(new RegExp(`${prefix}=a`));
+				await expect.poll(state).toEqual({ focus: 'options-focus', y: 350 });
 
-			await page.evaluate(() => scrollTo(0, 400));
-			await page.goForward();
-			await expect(page).toHaveURL(new RegExp(`${prefix}=a`));
-			await expect.poll(state).toEqual({ focus: 'options-focus', y: 400 });
+				await page.evaluate(() => scrollTo(0, 400));
+				await page.goForward();
+				await expect(page).toHaveURL(new RegExp(`${prefix}=a`));
+				await expect.poll(state).toEqual({ focus: 'options-focus', y: 400 });
 
-			await app.goto(`?${prefix}=b`, { shallow, reset: true });
-			await input.focus();
-			await page.evaluate(() => scrollTo(0, 700));
-			await app.goto(`?${prefix}=c`, { shallow, reset: false });
-			await expect.poll(state).toEqual({ focus: 'options-focus', y: 700 });
+				await app.goto(`?${prefix}=b`, { shallow, reset: true });
+				await input.focus();
+				await page.evaluate(() => scrollTo(0, 700));
+				await app.goto(`?${prefix}=c`, { shallow, reset: false });
+				await expect.poll(state).toEqual({ focus: 'options-focus', y: 700 });
 
-			await page.evaluate(() => scrollTo(0, 900));
-			await page.evaluate(() => history.go(-2));
-			await expect(page).toHaveURL(new RegExp(`${prefix}=a`));
-			await expect.poll(state).toEqual({ focus: 'BODY', y: 400 });
+				await page.evaluate(() => scrollTo(0, 900));
+				await page.evaluate(() => history.go(-2));
+				await expect(page).toHaveURL(new RegExp(`${prefix}=a`));
+				await expect.poll(state).toEqual({ focus: 'BODY', y: 400 });
 
-			await input.focus();
-			await page.evaluate(() => scrollTo(0, 400));
-			await page.evaluate(() => history.go(2));
-			await expect(page).toHaveURL(new RegExp(`${prefix}=c`));
-			await expect.poll(state).toEqual({ focus: 'BODY', y: 900 });
+				await input.focus();
+				await page.evaluate(() => scrollTo(0, 400));
+				await page.evaluate(() => history.go(2));
+				await expect(page).toHaveURL(new RegExp(`${prefix}=c`));
+				await expect.poll(state).toEqual({ focus: 'BODY', y: 900 });
+			});
 		}
 	});
 
@@ -2646,6 +2716,32 @@ test.describe('Shallow routing', () => {
 		await expect(page.locator('p')).toHaveText('active: true');
 		await expect(page.locator('span')).not.toHaveText(now);
 	});
+
+	for (const refresh of ['refreshAll', 'invalidateKeepState']) {
+		for (const method of ['pushState', 'replaceState']) {
+			test(`${refresh} preserves ${method} updates made while loading`, async ({ page }) => {
+				await page.goto('/shallow-routing/refresh');
+				await page.locator('[data-id="activate"]').click();
+				await expect(page.locator('p')).toHaveText('active: true');
+
+				const now = /** @type {string} */ (await page.locator('span').textContent());
+
+				await page.route('**/shallow-routing/refresh/__data.json*', async (route) => {
+					const response = await route.fetch();
+					// Change state while the refresh is waiting for the load result.
+					await page.locator(`[data-id="${method}"]`).click();
+					await expect(page.locator('p')).toHaveText('active: false');
+					await route.fulfill({ response });
+				});
+
+				await page.locator(`[data-id="${refresh}"]`).click();
+				await page.evaluate(() => window.promise);
+				await expect(page.locator('span')).not.toHaveText(now);
+				await expect(page.locator('p')).toHaveText('active: false');
+				await expect(page.locator('output')).toHaveText(page.url());
+			});
+		}
+	}
 
 	test('invalidate resets page.state', async ({ page }) => {
 		await page.goto('/shallow-routing/refresh');
