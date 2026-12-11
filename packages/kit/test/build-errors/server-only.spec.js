@@ -48,8 +48,9 @@ test('#lib/**/server/* is not importable from param matchers', { timeout }, () =
 	});
 });
 
-test('#lib/*.server.* is not importable from the client with a query containing a slash', { timeout }, () => {
-	expect(build('server-only-module-query', env)).toContainKitDiagnostic('server_only_import', {
-		contains: ['#lib/test.server.js']
-	});
+test('#lib/*.server.* is not importable from the client with a query or fragment containing a slash', { timeout }, () => {
+	const output = build('server-only-module-query', env);
+	expect(output).toContainKitDiagnostic('server_only_import', { contains: ['#lib/test.server.js'] });
+	expect(output).toContain('`#lib/test.server.js`');
+	expect(output).toContain('`#lib/test.server.js#x/y`');
 });
