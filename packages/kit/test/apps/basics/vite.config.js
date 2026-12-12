@@ -119,6 +119,6 @@ export default defineConfig({
 			],
 			headless: true
 		},
-		include: ['test/vitest/client.spec.js']
+		include: ['test/vitest/client.spec.js', 'test/vitest/env.spec.js']
 	}
 });
