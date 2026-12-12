@@ -462,8 +462,8 @@ importers:
         version: 1.2.18
     devDependencies:
       '@netlify/edge-functions':
-        specifier: ^4.0.0
-        version: 4.0.2
+        specifier: ^5.0.0
+        version: 5.0.0
       '@sveltejs/kit':
         specifier: workspace:^
         version: link:../kit
@@ -2938,12 +2938,16 @@ packages:
     resolution: {integrity: sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==}
     engines: {node: '>=20'}
 
-  '@netlify/edge-functions@4.0.2':
-    resolution: {integrity: sha512-DQflkwaC3greGAAZ9v2wE5PU0qkXMeC7xhRnF/8DEGCjWaVLt/uf48nqDkyCxLG84GYMSQSmlMs+O4wPf+FqPw==}
+  '@netlify/edge-functions@5.0.0':
+    resolution: {integrity: sha512-Wy+Au3f8lCA3z9GmTmJAKOLwgyw4uMzLAO2dt4JQ2MkIJwR0LZEGMUfePmS1FYicGk8SFqNRLT0n6gKXpBj3+A==}
     engines: {node: '>=22.12.0'}
 
   '@netlify/types@3.2.0':
     resolution: {integrity: sha512-PVvY1EEN9i2Er0LQoiyNG7i/BnwnttLuZqIkBnhL2Jrcj3P5N/NcGkv1i20MJ2ngNGSPQcT7tagDmF3V6BsdWg==}
+    engines: {node: '>=22.12.0'}
+
+  '@netlify/types@4.0.0':
+    resolution: {integrity: sha512-3bGJwWDkGCoPCO1n2o6cwVc9v6YDBXF+2u3VFyWjuWz3oayheeLvWCWjHcq+pURm3QoXwyv7crYO6veRbCPdQw==}
     engines: {node: '>=22.12.0'}
 
   '@opentelemetry/api@1.10.0':
@@ -6006,11 +6010,13 @@ snapshots:
       '@modelcontextprotocol/core': 2.4.0
       zod: 4.6.7
 
-  '@netlify/edge-functions@4.0.2':
+  '@netlify/edge-functions@5.0.0':
     dependencies:
-      '@netlify/types': 3.2.0
+      '@netlify/types': 4.0.0
 
   '@netlify/types@3.2.0': {}
+
+  '@netlify/types@4.0.0': {}
 
   '@opentelemetry/api@1.10.0': {}
 
