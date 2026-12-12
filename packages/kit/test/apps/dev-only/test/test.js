@@ -227,6 +227,11 @@ test.describe('Vite', () => {
 		const response = await request.get('/.svelte-kit/generated/dev/env/config.js?raw');
 		expect(response.status()).toBe(403);
 	});
+
+	test('does not serve files that Vite denies by default', async ({ request }) => {
+		const response = await request.get('/src/lib/test.pem');
+		expect(response.status()).toBe(403);
+	});
 });
 
 test.describe('request abort', () => {

@@ -218,6 +218,16 @@ const browser_modules = [
 	'env/service-worker.js'
 ];
 
+/** Vite's default `server.fs.deny`, which setting the option replaces */
+const vite_default_deny = [
+	'.env',
+	'.env.*',
+	'*.{crt,pem,key,p12,pfx,cer,der}',
+	'.npmrc',
+	'.yarnrc.yml',
+	'**/.git/**'
+];
+
 /**
  * Escapes the characters in a path that have a special meaning in a glob
  * @param {string} str
@@ -362,8 +372,8 @@ function kit({ svelte_config }) {
 				const allow = new Set([
 					kit.files.routes,
 					kit.files.src,
-					// the browser entry, vite allows every other generated module once it is imported
-					path.resolve(root, kit.outDir, 'generated/dev/client/app.js'),
+					// with server-side route resolution the browser loads client nodes that nothing imports
+					path.resolve(root, kit.outDir, 'generated/dev/client'),
 					path.resolve(root, kit.files.src),
 					path.resolve(root, 'node_modules'),
 					// ensures that the client entry is served even if it's located outside
@@ -427,6 +437,7 @@ function kit({ svelte_config }) {
 							allow: [...allow],
 							// vite serves any imported module, including the private env modules the server imports
 							deny: [
+								...(config.server?.fs?.deny ? [] : vite_default_deny),
 								`${escape_glob(posixify(path.resolve(root, kit.outDir)))}/generated/dev/!(${browser_modules.join('|')})`
 							]
 						},
