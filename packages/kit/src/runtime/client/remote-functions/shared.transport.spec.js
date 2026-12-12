@@ -24,7 +24,7 @@ vi.mock('#app/state/client', () => ({
 const { fail_unhandled_refreshes, remote_request, categorize_updates, QUERY_OVERRIDE_KEY } =
 	await import('./shared.svelte.js');
 const { HttpError, HandledHttpError } = await import('@sveltejs/kit/internal');
-const { query_map, live_query_map } = await import('../client.js');
+const { query_map, live_query_map, query_responses } = await import('../client.js');
 const devalue = await import('devalue');
 const { command } = await import('./command.svelte.js');
 
@@ -170,7 +170,7 @@ describe('remote_request transport error handling', () => {
 			})
 		);
 
-		await remote_request('/x', undefined, new Set(['hash/query/[-1]']));
+		await remote_request('/x', undefined, { refreshes: new Set(['hash/query/[-1]']) });
 		fail_unhandled_refreshes(new Set(['hash/query/[-1]']));
 
 		expect(fail).toHaveBeenCalledWith(
@@ -196,7 +196,7 @@ describe('remote_request transport error handling', () => {
 			})
 		);
 
-		await remote_request('/x', undefined, new Set(['hash/query/[-1]']));
+		await remote_request('/x', undefined, { refreshes: new Set(['hash/query/[-1]']) });
 
 		expect(fail).not.toHaveBeenCalled();
 	});
@@ -215,7 +215,7 @@ describe('remote_request transport error handling', () => {
 		);
 
 		const refreshes = new Set(['hash/query/[-1]']);
-		await remote_request('/x', undefined, refreshes);
+		await remote_request('/x', undefined, { refreshes });
 		fail_unhandled_refreshes(refreshes);
 
 		expect(resource.set).toHaveBeenCalledWith(42);
@@ -236,9 +236,75 @@ describe('remote_request transport error handling', () => {
 		);
 
 		const refreshes = new Set(['hash/query/[-1]']);
-		await remote_request('/x', undefined, refreshes);
+		await remote_request('/x', undefined, { refreshes });
 		fail_unhandled_refreshes(refreshes);
 
 		expect(fail).not.toHaveBeenCalled();
 	});
+});
+
+test.each(['q', 'l'])(
+	'a mutation response can seed an inactive %s resource, but not an error',
+	async (channel) => {
+		const key = 'hash/inactive/[-1]';
+		const failed_key = 'hash/failed/[-1]';
+		const node = { v: undefined };
+		const refreshes = new Set([key, failed_key]);
+		vi.stubGlobal('fetch', () =>
+			mock_response({
+				json: () =>
+					Promise.resolve({
+						type: 'result',
+						data: devalue.stringify({
+							[channel]: { [key]: node, [failed_key]: { e: { status: 418, message: 'teapot' } } }
+						})
+					})
+			})
+		);
+		try {
+			await remote_request('/x', undefined, { refreshes, allow_unmatched: true });
+			expect(Object.hasOwn(query_responses, key)).toBe(true);
+			expect(query_responses[key]).toEqual(node);
+			expect(Object.hasOwn(query_responses, failed_key)).toBe(false);
+			expect(refreshes.size).toBe(0);
+		} finally {
+			delete query_responses[key];
+			delete query_responses[failed_key];
+			vi.unstubAllGlobals();
+		}
+	}
+);
+
+test.each(['q', 'l'])('a read response cannot seed an evicted %s resource', async (channel) => {
+	const cache_map = channel === 'q' ? query_map : live_query_map;
+	const key = 'hash/query/[-1]';
+	cache_map.set('hash/query', /** @type {any} */ (new Map([['[-1]', { resource: {} }]])));
+	let release = () => {};
+	vi.stubGlobal(
+		'fetch',
+		() =>
+			new Promise((resolve) => {
+				release = () =>
+					resolve(
+						mock_response({
+							json: () =>
+								Promise.resolve({
+									type: 'result',
+									data: devalue.stringify({ r: true, [channel]: { [key]: { v: 'old' } } })
+								})
+						})
+					);
+			})
+	);
+	try {
+		const pending = remote_request('/x');
+		// The proxy was collected while its refresh was in flight.
+		cache_map.clear();
+		release();
+		await pending;
+		expect(Object.hasOwn(query_responses, key)).toBe(false);
+	} finally {
+		delete query_responses[key];
+		vi.unstubAllGlobals();
+	}
 });
