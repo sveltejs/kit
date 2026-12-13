@@ -1,4 +1,3 @@
-/** @import { RemoteFunctionResponse } from 'types' */
 import { app_dir, base } from '#app/paths';
 import { app } from '../../client.js';
 import { dev_fetch } from '../../fetcher.js';
@@ -35,12 +34,14 @@ export async function* create_live_iterator(
 	notify_version(response.headers.get('x-sveltekit-version'));
 
 	if (!response.ok) {
-		/** @type {RemoteFunctionResponse | undefined} */
 		const result = await response.json().catch(() => undefined);
 
 		throw result?.type === 'error'
 			? new HandledHttpError(result.error)
-			: new HttpError({ status: response.status, message: response.statusText });
+			: new HttpError({
+					status: response.status,
+					message: typeof result?.message === 'string' ? result.message : response.statusText
+				});
 	}
 
 	if (response.headers.get('content-type')?.includes('application/json')) {
