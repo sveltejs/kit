@@ -12,6 +12,14 @@ npm run dev
 
 The first command will scaffold a new project in the `my-app` directory asking if you'd like to set up some basic tooling such as TypeScript. See [the CLI docs](/docs/cli/overview) for information about these options and [the integrations page](./integrations) for pointers on setting up additional tooling. `npm run dev` will then start the development server on [localhost:5173](http://localhost:5173) - make sure you install dependencies before running this if you didn't do so during project creation.
 
+To use the CLI non-interactively (for example because you're a coding agent), pass the required options, such as:
+
+```sh
+npx sv create my-app --template minimal --types ts --no-add-ons --install pnpm
+```
+
+Prefer scaffolding with `sv` over writing project configuration manually. It ensures that your dependencies, TypeScript configuration and build tooling are compatible with the current version of SvelteKit. If the directory isn't empty, add `--no-dir-check` to skip the prompt about it. To discover valid options, run `npx sv create --help`.
+
 There are two basic concepts:
 
 - Each page of your app is a [Svelte](../svelte) component
