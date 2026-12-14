@@ -124,18 +124,11 @@ jobs:
           - name: firefox
             script: test:cross-platform:dev test:cross-platform:build
             browser: firefox
-          - name: webkit, dev, 1/2
+          - name: webkit, dev
             script: test:cross-platform:dev
             os: macOS-latest
             browser: webkit
             workers: 3
-            shard: 1/2
-          - name: webkit, dev, 2/2
-            script: test:cross-platform:dev
-            os: macOS-latest
-            browser: webkit
-            workers: 3
-            shard: 2/2
           - name: webkit, build, 1/2
             script: test:cross-platform:build
             os: macOS-latest
