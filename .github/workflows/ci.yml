@@ -124,21 +124,36 @@ jobs:
           - name: firefox
             script: test:cross-platform:dev test:cross-platform:build
             browser: firefox
-          - name: webkit, dev
+          - name: webkit, dev, 1/2
             script: test:cross-platform:dev
             os: macOS-latest
             browser: webkit
             workers: 3
-          - name: webkit, build
+            shard: 1/2
+          - name: webkit, dev, 2/2
+            script: test:cross-platform:dev
+            os: macOS-latest
+            browser: webkit
+            workers: 3
+            shard: 2/2
+          - name: webkit, build, 1/2
             script: test:cross-platform:build
             os: macOS-latest
             browser: webkit
             workers: 3
+            shard: 1/2
+          - name: webkit, build, 2/2
+            script: test:cross-platform:build
+            os: macOS-latest
+            browser: webkit
+            workers: 3
+            shard: 2/2
           # `vite` swaps in a pnpm-workspace.yaml catalog, e.g. to test a beta
           # - { app: basics, script: pw:dev, vite: 'beta' }
     env:
       KIT_E2E_BROWSER: ${{ matrix.browser || 'chromium' }}
       KIT_E2E_WORKERS: ${{ matrix.workers || 4 }}
+      KIT_E2E_SHARD: ${{ matrix.shard }}
       KIT_E2E_PROJECT: ${{ matrix.project }}
       KIT_E2E_VARIANT: ${{ matrix.variant }}
     steps:
