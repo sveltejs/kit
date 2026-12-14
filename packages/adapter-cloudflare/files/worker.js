@@ -1,5 +1,6 @@
 import { server } from 'SERVER';
 import { env } from 'cloudflare:workers';
+import { environment_variables } from './env.js';
 
 const base_path = BASE_PATH;
 const assets = MANIFEST_ASSETS;
@@ -16,7 +17,7 @@ const version_file = `/${APP_PATH}/version.json`;
 let origin;
 
 const initialized = server.init({
-	env,
+	env: environment_variables,
 	read: async (file) => {
 		const url = `${origin}/${file}`;
 		const response = await env.ASSETS_BINDING.fetch(url);

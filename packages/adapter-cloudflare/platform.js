@@ -8,7 +8,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
-import { is_dev_or_build } from './utils.js';
+import { get_local_secrets, is_dev_or_build } from './utils.js';
 
 /**
  * @param {object} options
@@ -19,8 +19,11 @@ import { is_dev_or_build } from './utils.js';
  * @returns {Plugin}
  */
 export function plugin_platform({ get_config, adapter_options, out_dir, stub_import }) {
-	/** @type {(wrangler_config: ReturnType<typeof to_wrangler_config>) => Promise<PlatformProxy>} */
+	/** @type {(config: CloudflareConfig, wrangler_config: ReturnType<typeof to_wrangler_config>, secrets: Record<string, string>) => Promise<PlatformProxy>} */
 	let start;
+
+	/** @type {(config: CloudflareConfig) => Record<string, string>} */
+	let get_secrets;
 
 	/**
 	 * The shared setups this plugin instance's servers are using, oldest first
@@ -32,12 +35,14 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 	// A server whose config differs (for example after `cloudflare.config.ts` or an env file
 	// changed and the server restarted) starts a new proxy, so the platform reflects it
 	const setup = async () => {
-		const wrangler_config = to_wrangler_config(get_config());
-		const key = platform_key(wrangler_config);
+		const config = get_config();
+		const wrangler_config = to_wrangler_config(config);
+		const secrets = get_secrets(config);
+		const key = platform_key(wrangler_config, secrets);
 
 		let shared = globalThis.__sveltekit_cloudflare_platform_setup;
 		if (!shared || shared.key !== key) {
-			shared = { servers: 0, key, proxy: start(wrangler_config) };
+			shared = { servers: 0, key, proxy: start(config, wrangler_config, secrets) };
 			globalThis.__sveltekit_cloudflare_platform_setup = shared;
 		}
 		shared.servers += 1;
@@ -81,9 +86,14 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 		configResolved(config) {
 			const { persistState = true } = adapter_options;
 
-			start = (wrangler_config) =>
+			get_secrets = (cloudflare_config) =>
+				get_local_secrets(cloudflare_config.worker, config.envDir, config.mode);
+
+			start = (cloudflare_config, wrangler_config, secrets) =>
 				start_platform_proxy(
+					cloudflare_config.worker,
 					wrangler_config,
+					secrets,
 					path.resolve(config.root, out_dir, 'cloudflare/wrangler.json'),
 					{
 						persist: persistState && {
@@ -100,7 +110,8 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 							process.env.CLOUDFLARE_VITE_FORCE_LOCAL === 'true'
 								? false
 								: adapter_options.remoteBindings
-					}
+					},
+					config.command === 'serve' ? (message) => config.logger.warn(message) : undefined
 				);
 		},
 		configureServer: adapter_options.worker ? setup : undefined,
@@ -137,27 +148,57 @@ function to_wrangler_config(config) {
  * secrets it declares, which are read from the environment rather than the config. Hashed so
  * the secret values aren't kept around in memory
  * @param {ReturnType<typeof to_wrangler_config>} wrangler_config
+ * @param {Record<string, string>} secrets
  */
-function platform_key(wrangler_config) {
-	const required = /** @type {{ secrets?: { required?: string[] } }} */ (wrangler_config).secrets
-		?.required;
-	const secrets = (required ?? []).map((name) => [name, process.env[name] ?? null]);
+function platform_key(wrangler_config, secrets) {
 	return createHash('sha256')
-		.update(JSON.stringify([wrangler_config, secrets]))
+		.update(JSON.stringify([wrangler_config, Object.entries(secrets)]))
 		.digest('hex');
 }
 
 /**
+ * @param {CloudflareConfig['worker']} worker_config
  * @param {ReturnType<typeof to_wrangler_config>} wrangler_config
+ * @param {Record<string, string>} secrets the local values of the secret bindings
  * @param {string} config_path where to write the Wrangler configuration file
  * @param {GetPlatformProxyOptions} options
+ * @param {(message: string) => void} [warn] called when secret bindings have no local value
  * @returns {Promise<PlatformProxy>}
  */
-async function start_platform_proxy(wrangler_config, config_path, options) {
+async function start_platform_proxy(
+	worker_config,
+	wrangler_config,
+	secrets,
+	config_path,
+	options,
+	warn
+) {
 	const { getPlatformProxy } = await import('wrangler');
 
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });
-	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
+	fs.writeFileSync(
+		config_path,
+		// we use secrets from cloudflare.config.ts instead
+		JSON.stringify({ ...wrangler_config, secrets: undefined }, null, '\t')
+	);
 
-	return getPlatformProxy({ ...options, configPath: config_path });
+	const proxy = await getPlatformProxy({ ...options, configPath: config_path });
+
+	const missing = Object.entries(worker_config.env ?? {})
+		.filter(([key, binding]) => binding.type === 'secret' && !(key in secrets))
+		.map(([key]) => key);
+
+	if (missing.length > 0) {
+		warn?.(
+			`Missing required secrets: ${missing.join(', ')}. Add them to a \`.dev.vars\` file, or to a \`.env\` file or the environment if there is no \`.dev.vars\` file`
+		);
+	}
+
+	// ensure `getPlatformProxy` doesn't add additional environment variables when
+	// `CLOUDFLARE_INCLUDE_PROCESS_ENV` is enabled
+	const env = Object.fromEntries(
+		Object.entries({ ...proxy.env, ...secrets }).filter(([key]) => key in (worker_config.env ?? {}))
+	);
+
+	return { ...proxy, env };
 }
