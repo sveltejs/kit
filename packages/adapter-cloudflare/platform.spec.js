@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { createServer } from 'vite';
 import { getPlatformProxy } from 'wrangler';
@@ -228,6 +229,62 @@ test('starts the platform proxy with the bindings from cloudflare.config.ts', as
 
 		await server.close();
 	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('starts a new platform proxy on restart when the config or a secret changed', async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-'));
+	const write_config = (/** @type {string} */ value) =>
+		fs.writeFileSync(
+			path.join(root, 'cloudflare.config.ts'),
+			`export default {
+				worker: {
+					name: 'app',
+					compatibilityDate: '2026-08-01',
+					env: {
+						PUBLIC: { type: 'text', value: '${value}' },
+						SECRET: { type: 'secret' }
+					}
+				}
+			};`
+		);
+	write_config('one');
+	process.env.SECRET = 'first';
+
+	try {
+		const { plugins } = get_vite_config();
+		const server = await createServer({
+			root,
+			configFile: false,
+			logLevel: 'silent',
+			plugins,
+			server: { middlewareMode: true }
+		});
+		expect(getPlatformProxy).toHaveBeenCalledOnce();
+
+		// a secret's value comes from the environment, not the config
+		process.env.SECRET = 'second';
+		await server.restart();
+		expect(getPlatformProxy).toHaveBeenCalledTimes(2);
+		expect(dispose).toHaveBeenCalledOnce();
+		expect(globalThis.__sveltekit_cloudflare_platform).toBe(
+			await vi.mocked(getPlatformProxy).mock.results[1].value
+		);
+
+		write_config('two');
+		await server.restart();
+		expect(getPlatformProxy).toHaveBeenCalledTimes(3);
+		expect(dispose).toHaveBeenCalledTimes(2);
+		const [options] = vi.mocked(getPlatformProxy).mock.lastCall ?? [];
+		expect(
+			JSON.parse(fs.readFileSync(/** @type {string} */ (options?.configPath), 'utf8'))
+		).toEqual(expect.objectContaining({ vars: { PUBLIC: 'two' } }));
+
+		await server.close();
+		expect(dispose).toHaveBeenCalledTimes(3);
+	} finally {
+		delete process.env.SECRET;
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
