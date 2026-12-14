@@ -49,22 +49,22 @@ jobs:
       - run: pnpm run check
   test:
     # unit tests for kit and every other package; `script` is a root package.json script
-    name: test (${{ matrix.name }})
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: 'kit, node 22', script: 'test:kit:unit', node-version: 22 }
-          - { name: 'kit, node 24', script: 'test:kit:unit', node-version: 24 }
-          - name: kit, node 24, windows
+          - { name: 'kit unit (node 22)', script: 'test:kit:unit', node-version: 22 }
+          - { name: 'kit unit (node 24)', script: 'test:kit:unit', node-version: 24 }
+          - name: kit unit (node 24, windows)
             script: 'test:kit:unit'
             node-version: 24
             os: windows-latest
-          - { name: 'others, node 22', script: 'test:others', node-version: 22 }
-          - { name: 'others, node 24', script: 'test:others', node-version: 24 }
-          - name: others, node 24, windows, unit only
+          - { name: 'others (node 22)', script: 'test:others', node-version: 22 }
+          - { name: 'others (node 24)', script: 'test:others', node-version: 24 }
+          - name: others (node 24, windows, unit only)
             script: 'test:others:unit'
             node-version: 24
             os: windows-latest
