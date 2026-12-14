@@ -123,30 +123,39 @@ jobs:
           - name: firefox
             script: test:cross-platform:dev test:cross-platform:build
             browser: firefox
-          - name: webkit, dev
+          - name: webkit, dev, client tests
+            app: basics
             script: test:cross-platform:dev
             os: macOS-latest
             browser: webkit
             workers: 2
-          - name: webkit, build, 1/2
-            script: test:cross-platform:build
+            grep: client\.test
+          - name: webkit, dev, other tests
+            script: test:cross-platform:dev
             os: macOS-latest
             browser: webkit
             workers: 2
-            shard: 1/2
-          - name: webkit, build, 2/2
+            grep-invert: client\.test
+          - name: webkit, build, client tests
             app: basics
             script: test:cross-platform:build
             os: macOS-latest
             browser: webkit
             workers: 2
-            shard: 2/2
+            grep: client\.test
+          - name: webkit, build, other tests
+            script: test:cross-platform:build
+            os: macOS-latest
+            browser: webkit
+            workers: 2
+            grep-invert: client\.test
           # `vite` swaps in a pnpm-workspace.yaml catalog, e.g. to test a beta
           # - { app: basics, script: pw:dev, vite: 'beta' }
     env:
       KIT_E2E_BROWSER: ${{ matrix.browser || 'chromium' }}
       KIT_E2E_WORKERS: ${{ matrix.workers || 4 }}
-      KIT_E2E_SHARD: ${{ matrix.shard }}
+      KIT_E2E_GREP: ${{ matrix.grep }}
+      KIT_E2E_GREP_INVERT: ${{ matrix.grep-invert }}
       KIT_E2E_PROJECT: ${{ matrix.project }}
       KIT_E2E_VARIANT: ${{ matrix.variant }}
     steps:

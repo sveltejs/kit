@@ -304,6 +304,15 @@ if (!port) {
 }
 
 /**
+ * @param {string} name of process.env value to read
+ * @returns {RegExp | undefined} undefined if process.env[name] isn't set
+ */
+function regex_from_env(name) {
+	const value = process.env[name];
+	return value ? new RegExp(value) : undefined;
+}
+
+/**
  * read process.env[name] as a one-based `current/total` shard, e.g. `1/3`
  *
  * @param {string} name of process.env value to read
@@ -374,6 +383,8 @@ export function configure(variants = {}) {
 		},
 		workers: number_from_env('KIT_E2E_WORKERS', process.env.CI ? 2 : undefined),
 		shard: shard_from_env('KIT_E2E_SHARD'),
+		grep: regex_from_env('KIT_E2E_GREP'),
+		grepInvert: regex_from_env('KIT_E2E_GREP_INVERT'),
 		reporter: process.env.CI
 			? [
 					['dot'],
