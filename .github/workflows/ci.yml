@@ -56,9 +56,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: 'kit unit (node 22)', script: 'test:kit:unit', node-version: 22 }
-          - { name: 'kit unit (node 24)', script: 'test:kit:unit', node-version: 24 }
-          - name: kit unit (node 24, windows)
+          - { name: 'unit (node 22)', script: 'test:kit:unit', node-version: 22 }
+          - { name: 'unit (node 24)', script: 'test:kit:unit', node-version: 24 }
+          - name: unit (node 24, windows)
             script: 'test:kit:unit'
             node-version: 24
             os: windows-latest
