@@ -113,8 +113,12 @@ jobs:
             variant: resolution
             project: js
           # the cross-platform subset of basics on the other browsers and operating systems
-          - name: windows
-            script: test:cross-platform:dev test:cross-platform:build
+          - name: windows, dev
+            script: test:cross-platform:dev
+            os: windows-latest
+            workers: 2
+          - name: windows, build
+            script: test:cross-platform:build
             os: windows-latest
             workers: 2
           - name: firefox
