@@ -34,3 +34,14 @@ test('does not set X-Accel-Buffering header on other responses', async ({ reques
 	const response = await request.get('/');
 	expect(response.headers()['x-accel-buffering']).toBeUndefined();
 });
+
+test('reads plugin-emitted server-only assets via read() without serving them publicly', async ({
+	request
+}) => {
+	const response = await request.get('/server-only-asset');
+	expect(response.status()).toBe(200);
+	expect(await response.text()).toBe('secret server data');
+
+	const direct = await request.get('/server-only/data.txt');
+	expect(direct.status()).toBe(404);
+});
