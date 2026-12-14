@@ -1,7 +1,22 @@
 import { Adapter } from '@sveltejs/kit';
 import { RuntimeKey } from './utils.js';
 
-export default function plugin(config?: Config): Adapter;
+export default function plugin(config?: AdapterConfig): Adapter;
+
+export type AdapterConfig = Config & {
+	experimental?: {
+		/**
+		 * Redirect prerendered pages to their canonical trailing slash form with the Build Output API's
+		 * per-file `trailingSlash` option, rather than with routes. This avoids Vercel's limit on the
+		 * number of routes in apps with many prerendered pages.
+		 *
+		 * This is only available to Vercel teams that have been granted access. For other teams,
+		 * deployments that use it fail to build.
+		 * @default false
+		 */
+		trailingSlashOverrides?: boolean;
+	};
+};
 
 export interface ServerlessConfig {
 	/**

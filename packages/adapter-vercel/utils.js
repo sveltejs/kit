@@ -38,6 +38,14 @@ export function escape_src(pathname) {
 const integer = /^\d+$/;
 
 /**
+ * whether vercel also serves the file at its directory path, like `foo/index.html` at `foo`, so it rejects a `trailingSlash` override for it
+ * @param {string} pathname relative to the static output directory
+ */
+export function is_directory_index(pathname) {
+	return !pathname.endsWith('.css') && /(?:\/|^)index(?:(?:\.[^.]+)+$|$)/.test(pathname);
+}
+
+/**
  * @param {false | string | number} value
  * @param {string} route_id
  * @returns {number | false}

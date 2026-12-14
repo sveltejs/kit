@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, assert, beforeAll, test } from 'vitest';
-import { deploy, location } from '../../../../../test-utils/deploy.js';
+import { afterAll, assert, beforeAll, describe, test } from 'vitest';
+import { build, deploy, location } from '../../../../../test-utils/deploy.js';
 
 const app = location(import.meta.dirname);
 const output = path.join(app, '.vercel/output');
 const functions = `${output}/functions/api/json`;
 
-/** @type {{ routes: Array<{ src?: string, dest?: string, handle?: string }> }} */
+/** @type {{ routes: Array<{ src?: string, dest?: string, handle?: string, status?: number, headers?: Record<string, string> }>, overrides: Record<string, { path: string, trailingSlash?: boolean }> }} */
 let config;
 /** @type {string} */
 let build_log;
@@ -185,4 +185,40 @@ test('dynamic ISR routes are matched after the filesystem', () => {
 test('process.cwd() is traced from the project directory', () => {
 	const function_dir = fs.realpathSync(`${output}/functions/process-cwd.func`);
 	assert.ok(fs.existsSync(`${function_dir}/asset.txt`));
+});
+
+describe('with experimental.trailingSlashOverrides', () => {
+	beforeAll(() => {
+		build(app, { TRAILING_SLASH_OVERRIDES: 'true' });
+		config = JSON.parse(fs.readFileSync(`${output}/config.json`, 'utf8'));
+	}, 60_000);
+
+	test('prerendered pages declare their canonical trailing slash', () => {
+		assert.deepEqual(config.overrides['prerendered.html'], {
+			path: 'prerendered',
+			trailingSlash: false
+		});
+		assert.deepEqual(config.overrides['prerendered-trailing-slash/index.html'], {
+			path: 'prerendered-trailing-slash',
+			trailingSlash: true
+		});
+	});
+
+	test('prerendered pages of routes with trailingSlash ignore are served with and without one', () => {
+		assert.deepEqual(config.overrides['prerendered-ignore/a.html'], {
+			path: 'prerendered-ignore/a'
+		});
+	});
+
+	test('prerendered pages that Vercel also serves at their directory are redirected with routes', () => {
+		assert.deepEqual(config.overrides['prerendered-index/index.html'], {
+			path: 'prerendered-index/index'
+		});
+
+		const redirects = config.routes.filter((route) => route.status === 308);
+		assert.deepEqual(
+			redirects.map((route) => route.headers?.Location),
+			['/prerendered-index/index']
+		);
+	});
 });
