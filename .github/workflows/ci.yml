@@ -127,19 +127,19 @@ jobs:
             script: test:cross-platform:dev
             os: macOS-latest
             browser: webkit
-            workers: 3
+            workers: 2
           - name: webkit, build, 1/2
             script: test:cross-platform:build
             os: macOS-latest
             browser: webkit
-            workers: 3
+            workers: 2
             shard: 1/2
           - name: webkit, build, 2/2
             app: basics
             script: test:cross-platform:build
             os: macOS-latest
             browser: webkit
-            workers: 3
+            workers: 2
             shard: 2/2
           # `vite` swaps in a pnpm-workspace.yaml catalog, e.g. to test a beta
           # - { app: basics, script: pw:dev, vite: 'beta' }
