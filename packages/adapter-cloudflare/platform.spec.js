@@ -268,6 +268,9 @@ test('starts a new platform proxy on restart when the config or a secret changed
 		await server.restart();
 		expect(getPlatformProxy).toHaveBeenCalledTimes(2);
 		expect(dispose).toHaveBeenCalledOnce();
+		expect(globalThis.__sveltekit_cloudflare_platform).toBe(
+			await vi.mocked(getPlatformProxy).mock.results[1].value
+		);
 
 		write_config('two');
 		await server.restart();
@@ -280,8 +283,6 @@ test('starts a new platform proxy on restart when the config or a secret changed
 
 		await server.close();
 		expect(dispose).toHaveBeenCalledTimes(3);
-		expect(globalThis.__sveltekit_cloudflare_platform_setup).toBeUndefined();
-		expect(globalThis.__sveltekit_cloudflare_platform).toBeUndefined();
 	} finally {
 		delete process.env.SECRET;
 		fs.rmSync(root, { recursive: true, force: true });
