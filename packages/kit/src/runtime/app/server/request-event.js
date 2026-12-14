@@ -34,7 +34,7 @@ import { noop_span } from '../../../telemetry.js';
  * }} init `url` sets `event.url` (relative URLs are resolved against `http://localhost`). `cookies` are the cookies the request was sent with. They go on the `cookie` header, which browsers drop from a `Request`, so `cookies` (and a `cookie` header on a given `request`) only work outside browsers. `signal` is placed on the request, so aborting it stops a `query.live` generator. Without `url`, a `request` with the `x-sveltekit-pathname` and `x-sveltekit-search` headers of a remote call gets `event.url` from them, as on the server.
  * @param {(event: RequestEvent) => T} fn
  * @returns {T}
- * @since 3.3.0
+ * @since 3.6.0
  */
 export function withRequestEvent(init, fn) {
 	const url = new URL(init.url ?? init.request?.url ?? '/', 'http://localhost');
