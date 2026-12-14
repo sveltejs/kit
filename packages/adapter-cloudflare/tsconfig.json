@@ -20,6 +20,7 @@
 		"*.js",
 		// don't include index.d.ts or else eslint will complain about index.js not being in the project
 		"globals.d.ts",
-		"test/utils.js"
+		"test/utils.js",
+		"test/fixtures/vitest/*.js"
 	]
 }

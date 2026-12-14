@@ -1,7 +1,9 @@
 /** @import { Plugin } from 'vite' */
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import process from 'node:process';
-import { expect, test } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { expect, test, vi } from 'vitest';
 import adapter from './index.js';
 
 /**
@@ -53,3 +55,41 @@ test.each(['https://cdn.example.com', '/assets'])(
 		);
 	}
 );
+
+test('runs Vitest with the worker disabled in a shared Vite config', async () => {
+	const { stdout } = await promisify(execFile)(
+		process.execPath,
+		[fileURLToPath(new URL('./vitest.mjs', import.meta.resolve('vitest/package.json'))), 'run'],
+		{
+			cwd: new URL('./test/fixtures/vitest', import.meta.url),
+			encoding: 'utf8',
+			timeout: 20_000
+		}
+	);
+	expect(stdout).toContain('1 passed');
+}, 30_000);
+
+test.each([undefined, 'false'])(
+	'keeps Cloudflare Vite integration for static-only use with VITEST=%s',
+	(vitest) => {
+		vi.stubEnv('VITEST', vitest);
+		try {
+			const config = get_vite_config(adapter({ worker: false }));
+			expect(config).toHaveProperty('customPreview', true);
+			expect(config.plugins).toContainEqual(
+				expect.objectContaining({ name: 'vite-plugin-sveltekit-adapter-cloudflare-config' })
+			);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	}
+);
+
+test('does not register Cloudflare Vite integration when the worker is disabled during Vitest', () => {
+	vi.stubEnv('VITEST', 'true');
+	try {
+		expect(get_vite_config(adapter({ worker: false }))).toEqual({});
+	} finally {
+		vi.unstubAllEnvs();
+	}
+});

@@ -196,6 +196,10 @@ export default function (options = {}) {
 			instrumentation: () => true
 		},
 		vite: ({ config }) => {
+			// Ordinary tests need neither platform emulation nor Cloudflare's Vite environment.
+			// Keep the integration for static-only builds, which still prerender and emit config.
+			if (process.env.VITEST === 'true' && !options.worker) return {};
+
 			if (config.paths.assets) {
 				throw new Error(
 					'@sveltejs/adapter-cloudflare does not support `paths.assets`. Remove it from your SvelteKit configuration.'

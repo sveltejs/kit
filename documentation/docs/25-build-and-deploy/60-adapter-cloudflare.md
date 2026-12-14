@@ -88,6 +88,26 @@ Cloudflare specific values are emulated during development. Local [bindings](htt
 
 Once you have built your site, run `vite preview` to test the built Worker in Cloudflare's local `workerd` runtime.
 
+For ordinary Vitest Node or browser-mode tests that do not need Cloudflare bindings, set [`worker`](#Options-worker) to `false` during tests. This disables the adapter's Vite integration as well as platform emulation, so you can share your Vite config without disabling the entire adapter:
+
+```js
+// @errors: 2307
+/// file: vite.config.js
+import adapter from '@sveltejs/adapter-cloudflare';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			adapter: adapter({ worker: process.env.VITEST !== 'true' })
+		})
+	]
+});
+```
+
+Outside Vitest, `worker: false` continues to configure static-only Cloudflare deployment, including prerendering and preview.
+
 > [!NOTE] [Durable Objects](https://developers.cloudflare.com/durable-objects/) and [Workflows](https://developers.cloudflare.com/workflows/), which require custom classes to be exported from your worker, are not currently supported. 
 
 > [!LEGACY] If you were previously using `wrangler dev`, you may want to take a look at the [migration guide](https://developers.cloudflare.com/workers/vite-plugin/reference/migrating-from-wrangler-dev/).

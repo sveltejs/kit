@@ -26,6 +26,9 @@ export interface AdapterOptions {
 	 * [`assets.notFoundHandling`](https://developers.cloudflare.com/workers/static-assets/#routing-behavior)
 	 * to `"404-page"`, if not already set.
 	 *
+	 * During Vitest runs, setting this to `false` also disables the adapter's Vite
+	 * integration, allowing ordinary Node and browser tests without Cloudflare emulation.
+	 *
 	 * @default true
 	 * @since 9.0.0
 	 */
