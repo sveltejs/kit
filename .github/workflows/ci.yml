@@ -97,7 +97,7 @@ jobs:
           # basics is the biggest app so it runs alone, the other apps share the rest legs
           - { name: 'basics, dev', app: basics, script: test:dev }
           - { name: 'basics, build', app: basics, script: test:build }
-          - { name: 'other apps', script: 'test:dev:rest test:build:rest', workers: 2 }
+          - { name: 'all except basics', script: 'test:dev:rest test:build:rest', workers: 2 }
           # the server config variants each app declares in its playwright.config.js. nothing
           # requests `__route.js` without JS, so resolution has no no-js legs
           - { name: 'basics, async, build', app: basics, script: pw:build, variant: async }
