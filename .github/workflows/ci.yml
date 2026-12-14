@@ -136,6 +136,7 @@ jobs:
             workers: 3
             shard: 1/2
           - name: webkit, build, 2/2
+            app: basics
             script: test:cross-platform:build
             os: macOS-latest
             browser: webkit
