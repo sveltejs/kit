@@ -62,9 +62,9 @@ jobs:
             script: 'test:kit:unit'
             node-version: 24
             os: windows-latest
-          - { name: 'other packages, node 22', script: 'test:others', node-version: 22 }
-          - { name: 'other packages, node 24', script: 'test:others', node-version: 24 }
-          - name: other packages, node 24, windows, unit only
+          - { name: 'others, node 22', script: 'test:others', node-version: 22 }
+          - { name: 'others, node 24', script: 'test:others', node-version: 24 }
+          - name: others, node 24, windows, unit only
             script: 'test:others:unit'
             node-version: 24
             os: windows-latest
