@@ -168,12 +168,30 @@ jobs:
           os: ${{ matrix.os || 'ubuntu-latest' }}
           e2e-browser: ${{ matrix.browser }}
       - run: pnpm run sync-all
+      - name: macos diagnostics before
+        if: ${{ always() && runner.os == 'macOS' }}
+        run: |
+          sysctl -n hw.model hw.ncpu hw.memsize machdep.cpu.brand_string
+          sysctl vm.swapusage
+          uptime
+          vm_stat | head -12
+          memory_pressure | tail -2
+          ps -Ao %cpu,%mem,rss,comm -r | head -12
       - shell: bash
         run: |
           for app in ${{ matrix.app }}; do filter="$filter --filter=test-$app"; done
           for script in ${{ matrix.script }}; do
             pnpm --dir packages/kit --workspace-concurrency=1 $filter $script
           done
+      - name: macos diagnostics after
+        if: ${{ always() && runner.os == 'macOS' }}
+        run: |
+          sysctl -n hw.model hw.ncpu hw.memsize machdep.cpu.brand_string
+          sysctl vm.swapusage
+          uptime
+          vm_stat | head -12
+          memory_pressure | tail -2
+          ps -Ao %cpu,%mem,rss,comm -r | head -12
       - name: Print flaky test report
         run: node scripts/print-flaky-test-report.js
       - name: Archive test results
