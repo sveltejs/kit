@@ -1157,6 +1157,30 @@ test.describe('Prefetching', () => {
 });
 
 test.describe('Routing', () => {
+	test('navigates after reloading and going back when sessionStorage is unavailable', async ({
+		page,
+		clicknav
+	}) => {
+		// e.g. Firefox with cookies disabled
+		await page.addInitScript(() => {
+			Object.defineProperty(window, 'sessionStorage', {
+				get() {
+					throw new DOMException('The operation is insecure.', 'SecurityError');
+				}
+			});
+		});
+
+		await page.goto('/routing');
+		await clicknav('a[href="/routing/a"]');
+		await page.reload();
+
+		await page.goBack();
+		await expect(page.locator('h1')).toHaveText('Great success!');
+
+		await page.click('a[href="/routing/a"]');
+		await expect(page.locator('h1')).toHaveText('a');
+	});
+
 	test('navigates to a new page without reloading', async ({ app, page, clicknav }) => {
 		await page.goto('/routing');
 
@@ -1487,6 +1511,22 @@ test.describe('Load', () => {
 			});
 
 			await page.goto('/load/window-fetch/outside-load');
+			expect(await page.textContent('h1')).toBe('42');
+
+			expect(warnings.join('\n')).not.toContainKitDiagnostic('window_fetch_in_load');
+		});
+
+		test('awaiting a remote query in load does not cause a warning', async ({ page, app }) => {
+			/** @type {string[]} */
+			const warnings = [];
+			page.on('console', (msg) => {
+				if (msg.type() === 'warning') {
+					warnings.push(msg.text());
+				}
+			});
+
+			await page.goto('/load/window-fetch/correct');
+			await app.goto('/load/window-fetch/remote-query');
 			expect(await page.textContent('h1')).toBe('42');
 
 			expect(warnings.join('\n')).not.toContainKitDiagnostic('window_fetch_in_load');

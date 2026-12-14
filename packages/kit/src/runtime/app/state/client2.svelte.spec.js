@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { tick } from 'svelte';
-import { run } from './test/compiled-await.js';
+import { mount, settled, unmount } from 'svelte';
+import TrackReactivityLoss from './test/TrackReactivityLoss.svelte';
+import RestoredReaction from './test/RestoredReaction.svelte';
 import { reset_updated, updated } from './client.svelte.js';
 
 // Separate file from client.svelte.spec.js because that one mocks `DEV: false`
@@ -20,31 +21,32 @@ describe('notify_version', () => {
 
 	test('does not emit await_reactivity_loss after an await', async () => {
 		const warn = vi.spyOn(console, 'warn');
+		const target = document.createElement('div');
+		const component = mount(TrackReactivityLoss, { target });
 
-		const { cleanup, ready } = run('track_reactivity_loss');
+		try {
+			await settled();
 
-		await tick();
-		await ready;
-
-		cleanup();
-
-		const loss_warnings = warn.mock.calls.filter((args) =>
-			String(args[0]).includes('await_reactivity_loss')
-		);
-		expect(loss_warnings).toEqual([]);
-		expect(updated.current).toBe(true);
-
-		warn.mockRestore();
+			const loss_warnings = warn.mock.calls.filter((args) =>
+				String(args[0]).includes('await_reactivity_loss')
+			);
+			expect(loss_warnings).toEqual([]);
+			expect(updated.current).toBe(true);
+		} finally {
+			await unmount(component);
+			warn.mockRestore();
+		}
 	});
 
 	test('does not throw in a restored reaction context', async () => {
-		const { cleanup, ready } = run('save');
+		const target = document.createElement('div');
+		const component = mount(RestoredReaction, { target });
 
-		await tick();
-		await ready;
-
-		cleanup();
-
-		expect(updated.current).toBe(true);
+		try {
+			await settled();
+			expect(updated.current).toBe(true);
+		} finally {
+			await unmount(component);
+		}
 	});
 });

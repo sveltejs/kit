@@ -2,12 +2,11 @@
 /** @import { Builder, RouteDefinition } from '@sveltejs/kit' */
 import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtinModules } from 'node:module';
-import process from 'node:process';
 import { build } from 'rolldown';
-import { matches, s } from './utils.js';
+import { matches, resolve_runtime, s } from './utils.js';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'));
 const adapter_version = pkg.version;
@@ -15,20 +14,21 @@ const adapter_version = pkg.version;
 const name = '@sveltejs/adapter-netlify';
 const files = fileURLToPath(new URL('./files', import.meta.url).href);
 
-const edge_set_in_env_var =
-	process.env.NETLIFY_SVELTEKIT_USE_EDGE === 'true' ||
-	process.env.NETLIFY_SVELTEKIT_USE_EDGE === '1';
-
 const netlify_framework_config_path = '.netlify/v1/config.json';
 const netlify_framework_serverless_path = '.netlify/v1/functions';
 const netlify_framework_edge_path = '.netlify/v1/edge-functions';
+
+// https://github.com/netlify/cli/issues/12568
+const sveltekit_internal_path = '.netlify/v1/sveltekit';
 
 const FUNCTION_PREFIX = 'sveltekit-';
 
 // "build" is the default publish directory when Netlify detects SvelteKit
 
 /** @type {typeof import('./index.js').default} */
-export default function ({ split = false, edge = edge_set_in_env_var, publish = 'build' } = {}) {
+export default function ({ split = false, edge, nodeVersion, publish = 'build' } = {}) {
+	const { edge: use_edge, node_version } = resolve_runtime({ edge, nodeVersion });
+
 	return {
 		name,
 		async adapt(builder) {
@@ -89,10 +89,10 @@ export default function ({ split = false, edge = edge_set_in_env_var, publish = 
 			builder.log.minor('Writing Netlify config...');
 			write_frameworks_config({ builder });
 
-			if (edge) {
+			if (use_edge) {
 				await generate_edge_functions({ builder, split });
 			} else {
-				generate_serverless_functions(builder, split);
+				generate_serverless_functions(builder, split, node_version);
 			}
 		},
 
@@ -106,30 +106,36 @@ export default function ({ split = false, edge = edge_set_in_env_var, publish = 
 /**
  * @param {Builder} builder
  * @param {boolean} split
+ * @param {string} [node_version]
  */
-function generate_serverless_functions(builder, split) {
+function generate_serverless_functions(builder, split, node_version) {
 	// https://docs.netlify.com/build/frameworks/frameworks-api/#netlifyv1functions
 	mkdirSync(netlify_framework_serverless_path, { recursive: true });
 
-	builder.writeServer('.netlify/v1/server');
+	builder.writeServer(`${sveltekit_internal_path}/server`);
 
-	builder.copy(`${files}/serverless.js`, '.netlify/v1/serverless.js');
+	builder.copy(`${files}/serverless.js`, `${sveltekit_internal_path}/serverless.js`);
 
 	builder.log.minor('Generating serverless functions...');
 
 	if (split) {
 		const uuid = crypto.randomUUID();
 		for (const fn of get_split_functions(builder)) {
-			generate_serverless_function(builder, fn, uuid);
+			generate_serverless_function(builder, fn, uuid, node_version);
 		}
 	} else {
-		generate_serverless_function(builder, {
-			type: 'singular',
-			routes: undefined,
-			patterns: ['/*'],
-			name: `${FUNCTION_PREFIX}render`,
-			display_name: 'SvelteKit server'
-		});
+		generate_serverless_function(
+			builder,
+			{
+				type: 'singular',
+				routes: undefined,
+				patterns: ['/*'],
+				name: `${FUNCTION_PREFIX}render`,
+				display_name: 'SvelteKit server'
+			},
+			undefined,
+			node_version
+		);
 	}
 }
 
@@ -245,32 +251,34 @@ function get_split_functions(builder) {
  * @param {Builder} builder
  * @param {EntrypointMetadata} fn
  * @param {string} [uuid]
+ * @param {string} [node_version]
  */
-function generate_serverless_function(builder, fn, uuid) {
-	builder.generateServerInstance(`.netlify/v1/server-${fn.name}.js`, {
+function generate_serverless_function(builder, fn, uuid, node_version) {
+	builder.generateServerInstance(`${sveltekit_internal_path}/server-${fn.name}.js`, {
 		routes: fn.routes,
-		serverDirectory: '.netlify/v1/server'
+		serverDirectory: `${sveltekit_internal_path}/server`
 	});
 
 	const filename = `${netlify_framework_serverless_path}/${fn.name}.mjs`;
+	const internal = posix.relative(netlify_framework_serverless_path, sveltekit_internal_path);
 	const code = generate_function_module(
 		fn.type,
-		'../serverless.js',
-		`../server-${fn.name}.js`,
+		`${internal}/serverless.js`,
+		`${internal}/server-${fn.name}.js`,
 		uuid
 	);
-	const config = create_function_config('serverless', fn);
+	const config = create_function_config('serverless', fn, node_version);
 
 	if (builder.hasServerInstrumentationFile()) {
 		writeFileSync(filename, code);
 		const initializer = builder.createInstrumentationInitializer({
 			outputDirectory: netlify_framework_serverless_path,
-			serverDirectory: '.netlify/v1/server'
+			serverDirectory: `${sveltekit_internal_path}/server`
 		});
 		builder.instrument({
 			entrypoint: filename,
-			instrumentation: '.netlify/v1/server/instrumentation.server.js',
-			start: `.netlify/v1/server/${fn.name}.start.mjs`,
+			instrumentation: `${sveltekit_internal_path}/server/instrumentation.server.js`,
+			start: `${sveltekit_internal_path}/${fn.name}.start.mjs`,
 			initializer,
 			module: {
 				generateText: generate_traced_module(config)
@@ -361,10 +369,11 @@ const generator_string = `@sveltejs/adapter-netlify@${adapter_version}`;
 /**
  * @param {'serverless' | 'edge'} runtime
  * @param {EntrypointMetadata} fn
+ * @param {string} [node_version]
  * @returns {string}
  */
-function create_function_config(runtime, fn) {
-	/** @type {IntegrationsConfig & { preferStatic?: boolean }} */
+function create_function_config(runtime, fn, node_version) {
+	/** @type {IntegrationsConfig & { preferStatic?: boolean; nodeVersion?: string }} */
 	const config = {
 		name: fn.display_name,
 		generator: generator_string,
@@ -374,6 +383,9 @@ function create_function_config(runtime, fn) {
 
 	if (runtime === 'serverless') {
 		config.preferStatic = true;
+		if (node_version !== undefined) {
+			config.nodeVersion = node_version;
+		}
 	}
 
 	return `export const config = ${s(config)};\n`;

@@ -35,6 +35,11 @@ test('populates fallback 200.html file', () => {
 	assert.isNotEmpty(content);
 });
 
+test('respects --mode when prerendering', () => {
+	const content = replace_hydration_attrs(read('mode/custom/index.html'));
+	expect(content).toMatch('<h1>custom</h1>');
+});
+
 test('does not prerender linked +server.js route', () => {
 	assert.isFalse(fs.existsSync(`${build}/rss.xml`));
 });
