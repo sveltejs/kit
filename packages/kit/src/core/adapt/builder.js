@@ -21,7 +21,6 @@ import { handle_issues, validate } from '../../exports/internal/env.js';
 import * as e from '../../messages/build-errors.js';
 import * as w from '../../messages/build-warnings.js';
 import { get_mime_lookup } from '../utils.js';
-import { lookup as mime_lookup } from '../../utils/mime.js';
 
 const gzip = promisify(zlib.gzip);
 const brotli = promisify(zlib.brotliCompress);
@@ -119,18 +118,12 @@ export function create_builder({
 		routes,
 		manifest: app_manifest,
 		get mimeTypes() {
-			// TODO - make the `generate_manifest` function return data instead of a string, and retrieve mime types from there
-			const mime_types = get_mime_lookup(build_data.manifest_data);
-			const server_assets = find_server_assets(
+			const files = find_server_assets(
 				build_data,
 				route_data.filter((route) => prerender_map.get(route.id) !== true),
 				remotes,
 				vite_config.root
 			);
-			for (const file of server_assets) {
-				const ext = path.extname(file);
-				mime_types[ext] ??= mime_lookup(ext) || '';
-			}
 
 			// record extensions that only exist in prerendered or client output (e.g. a favicon.ico),
 			// so that adapters can serve those files without a mime database of their own
@@ -138,12 +131,10 @@ export function create_builder({
 				const dir = path.join(build_data.out_dir, directory);
 				if (!fs.existsSync(dir)) continue;
 
-				for (const file of walk(dir)) {
-					const ext = path.extname(file);
-					if (ext) mime_types[ext] ??= mime_lookup(ext) || '';
-				}
+				for (const file of walk(dir)) files.push(file);
 			}
-			return mime_types;
+
+			return get_mime_lookup(build_data.manifest_data, files);
 		},
 
 		async compress(directory) {

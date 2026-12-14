@@ -73,7 +73,7 @@ import { read_ndjson } from './ndjson.js';
 import Root from '../components/root.svelte';
 import { Props, RenderNode } from '../props.svelte.js';
 import { init_transport, parse, stringify } from '#app/internal/transport';
-import { build_error_chain, nearest_error_pages } from '../error-chain.js';
+import { load_error_chain, nearest_error_pages } from '../error-chain.js';
 import * as e from '../../messages/client-errors.js';
 import * as w from '../../messages/client-warnings.js';
 import * as shared_errors from '../../messages/shared-errors.js';
@@ -384,7 +384,7 @@ let navigation_token;
 
 /**
  * @type {{}}
- * The latest invalidate(All) token. Superseeded by both later invalidate(All)s and navigations.
+ * The latest invalidate(All) token. Superseded by both later invalidate(All)s and navigations.
  * This is separate to navigation_token because an invalidate(All) might be triggered while a navigation
  * is in progress, and we want to be able to finish this navigation (unless the invalidation finishes before
  * it and redirects, in which case we will do the redirect triggered by the invalidation).
@@ -500,6 +500,8 @@ async function _start(_app, _target, data) {
 	init_transport(app.hooks.transport ?? {});
 
 	set_remote_env({
+		// in dev, `dev_fetch` keeps remote requests from triggering the `fetch`-in-`load` warning
+		fetch: DEV ? dev_fetch : (input, init) => fetch(input, init),
 		decoders: app.decoders,
 		encoders: app.encoders,
 		page,
@@ -521,18 +523,9 @@ async function _start(_app, _target, data) {
 	default_layout_loader = _app.nodes[0];
 	default_error_loader = _app.nodes[1];
 
-	const [root_layout] = await Promise.all([default_layout_loader(), default_error_loader()]);
-
-	// the root boundary stays unarmed: the root +error.svelte renders at the node below it
-	const tree = new RenderNode(root_layout.component, undefined);
-
-	props = new Props({
-		page,
-		tree,
-		form: undefined,
-		error: undefined,
-		onerror: (_, reset) => resetters.add(reset)
-	});
+	// Failures are handled when loading the branch or the fallback error page.
+	void default_layout_loader().catch(noop);
+	void default_error_loader().catch(noop);
 
 	const history_metadata = get_history_metadata();
 	current_history_index = history_metadata?.historyIndex ?? 0;
@@ -628,8 +621,6 @@ async function _invalidate(reset_page_state = true) {
 		}
 	}
 
-	const prev_state = page.state;
-	const prev_shallow = page.shallow;
 	const navigation_result = intent && (await load_route(intent));
 	if (!navigation_result || token !== invalidation_token || nav_token !== navigation_token) {
 		return;
@@ -650,16 +641,13 @@ async function _invalidate(reset_page_state = true) {
 		return;
 	}
 
-	apply_navigation_result(navigation_result);
-
-	// Preserve `page.state` when invalidating without resetting it (e.g. `refresh`/`refreshAll`).
-	// Must run after `apply_navigation_result`, which overwrites `state`/`shallow` with the fresh
-	// page object's `{}`/`null` values when the page changed.
+	// `pushState`/`replaceState` can change these mid-load without cancelling the invalidation
 	if (!reset_page_state) {
-		update_page({ state: prev_state });
+		navigation_result.props.page.state = page.state;
 	}
+	navigation_result.props.page.shallow = page.shallow;
 
-	update_page({ shallow: prev_shallow });
+	apply_navigation_result(navigation_result);
 	current = { ...navigation_result.state, nav: current.nav };
 	reset_invalidation();
 
@@ -907,6 +895,14 @@ async function _preload_code(url) {
  * @param {boolean} should_hydrate
  */
 async function initialize(result, target, should_hydrate) {
+	props = new Props({
+		page,
+		tree: result.props.tree,
+		form: result.props.form,
+		error: result.props.error,
+		onerror: (_, reset) => resetters.add(reset)
+	});
+
 	if (__SVELTEKIT_DEV__ && result.state.error && document.querySelector('vite-error-overlay'))
 		return;
 
@@ -928,7 +924,7 @@ async function initialize(result, target, should_hydrate) {
 		if (style) style.remove();
 	}
 
-	apply_navigation_result(result);
+	update_page(result.props.page);
 
 	// TODO treeshake `hydrate` in csr mode
 	const render = should_hydrate ? hydrate : mount;
@@ -1013,6 +1009,8 @@ async function get_navigation_result_from_branch({
 	// eslint-disable-next-line no-self-assign
 	url.search = url.search; // turn `/?` into `/`
 
+	const root_layout = /** @type {import('./types.js').BranchNode} */ (branch[0]);
+
 	/** @type {import('./types.js').NavigationFinished} */
 	const result = {
 		type: 'loaded',
@@ -1025,7 +1023,8 @@ async function get_navigation_result_from_branch({
 		},
 		props: {
 			page: { ...page },
-			tree: /** @type {RenderNode} */ ({})
+			// The root boundary stays unarmed: the root +error.svelte renders at the node below it
+			tree: new RenderNode(root_layout.node.component, undefined)
 		}
 	};
 
@@ -1040,15 +1039,19 @@ async function get_navigation_result_from_branch({
 	let data = {};
 	let data_changed = !page;
 
-	const error_components =
-		errors &&
-		(await build_error_chain(branch, errors, (loader) => loader().then((e) => e.component)));
+	// start loading the error pages but don't wait for them
+	const error_chain =
+		errors && load_error_chain(branch, errors, (loader) => loader().then((node) => node.component));
+
+	// wait for the error pages to load only if we need to render it now
+	// eslint-disable-next-line @typescript-eslint/await-thenable
+	const error_components = error && error_chain && (await Promise.all(error_chain));
 
 	let current_node = result.props.tree;
 	let current_depth = 1;
 
 	/** @type {RenderNode | undefined} */
-	let previous_node = props.tree;
+	let previous_node = props?.tree;
 
 	for (let i = 0; i < branch.length; i += 1) {
 		const node = branch[i];
@@ -1081,9 +1084,12 @@ async function get_navigation_result_from_branch({
 			const next = branch[next_index];
 
 			if (next) {
+				const depth = current_depth++;
+
 				current_node = current_node.child = new RenderNode(
 					next.node.component,
-					error_components?.[current_depth++]
+					error_components?.[depth],
+					error_components ? undefined : error_chain?.[depth]
 				);
 
 				previous_node = previous_node?.child;
@@ -1773,6 +1779,8 @@ async function load_root_error_page({ error, url, route }) {
  * @returns {Promise<URL | undefined>}
  */
 async function get_rerouted_url(url) {
+	if (!__SVELTEKIT_HAS_REROUTE__) return url;
+
 	const href = url.href;
 
 	if (reroute_cache.has(href)) {
@@ -3376,6 +3384,11 @@ function _start_router() {
 			current_navigation_index = navigation_index;
 			current_reset_index = reset_index;
 
+			// fix an entry whose `history_info` was not persisted, which could happen on
+			// iOS Safari, which doesn't fire `beforeunload`, or when cookies are disabled,
+			// which prevents restoring it from from `sessionStorage`
+			set_history_options(current_history_index, history_metadata);
+
 			const token = navigation_token;
 			const shallow_intent = shallow_url
 				? await get_navigation_intent(shallow_url, false)
@@ -3692,9 +3705,12 @@ async function process_stream(resolve, res) {
 		return devalue.unflatten(data, {
 			...app.decoders,
 			Promise: (id) => {
-				return new Promise((fulfil, reject) => {
+				const promise = new Promise((fulfil, reject) => {
 					deferreds.set(id, { fulfil, reject });
 				});
+				// The page may not be mounted yet, or this data may only be preloaded.
+				promise.catch(noop);
+				return promise;
 			}
 		});
 	}
