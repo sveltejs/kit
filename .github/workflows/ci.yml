@@ -100,8 +100,8 @@ jobs:
           - { name: 'other apps', script: 'test:dev:rest test:build:rest', workers: 2 }
           # the server config variants each app declares in its playwright.config.js. nothing
           # requests `__route.js` without JS, so resolution has no no-js legs
-          - { name: 'basics async, build', app: basics, script: pw:build, variant: async }
-          - { name: 'basics async, dev', app: basics, script: pw:dev, variant: async }
+          - { name: 'basics, async, build', app: basics, script: pw:build, variant: async }
+          - { name: 'basics, async, dev', app: basics, script: pw:dev, variant: async }
           - name: server route resolution, dev
             app: basics options
             script: pw:dev
