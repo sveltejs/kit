@@ -102,12 +102,12 @@ jobs:
           # requests `__route.js` without JS, so resolution has no no-js legs
           - { name: 'basics async, build', app: basics, script: pw:build, variant: async }
           - { name: 'basics async, dev', app: basics, script: pw:dev, variant: async }
-          - name: route resolution, dev
+          - name: server route resolution, dev
             app: basics options
             script: pw:dev
             variant: resolution
             project: js
-          - name: route resolution, build
+          - name: server route resolution, build
             app: basics options
             script: pw:build
             variant: resolution
