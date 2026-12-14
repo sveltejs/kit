@@ -150,6 +150,9 @@ jobs:
       KIT_E2E_PROJECT: ${{ matrix.project }}
       KIT_E2E_VARIANT: ${{ matrix.variant }}
     steps:
+      - name: turn off spotlight indexing
+        if: ${{ runner.os == 'macOS' }}
+        run: sudo mdutil -a -i off
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,7 +179,7 @@ jobs:
           uptime
           vm_stat | head -12
           memory_pressure | tail -2
-          ps -Ao %cpu,%mem,rss,comm -r | head -12
+          top -l 2 -n 10 -o cpu -stats command,cpu | tail -12
       - shell: bash
         run: |
           for app in ${{ matrix.app }}; do filter="$filter --filter=test-$app"; done
@@ -191,7 +194,7 @@ jobs:
           uptime
           vm_stat | head -12
           memory_pressure | tail -2
-          ps -Ao %cpu,%mem,rss,comm -r | head -12
+          top -l 2 -n 10 -o cpu -stats command,cpu | tail -12
       - name: Print flaky test report
         run: node scripts/print-flaky-test-report.js
       - name: Archive test results
