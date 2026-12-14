@@ -48,16 +48,26 @@ jobs:
       - run: cd packages/kit && pnpm prepublishOnly && { [ "`git status --porcelain=v1`" == "" ] || (echo "Generated types or messages have changed — please run prepublishOnly locally and commit the changes after you have reviewed them"; git diff; exit 1); }
       - run: pnpm run check
   test:
-    # kit unit tests then every other package, others overrides the root script for those
+    # unit tests for kit and every other package; `script` is a root package.json script
+    name: test (${{ matrix.name }})
     runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { node-version: 22 }
-          - { node-version: 24 }
-          - { node-version: 24, os: windows-latest, others: 'test:others:unit' }
+          - { name: 'kit, node 22', script: 'test:kit:unit', node-version: 22 }
+          - { name: 'kit, node 24', script: 'test:kit:unit', node-version: 24 }
+          - name: kit, node 24, windows
+            script: 'test:kit:unit'
+            node-version: 24
+            os: windows-latest
+          - { name: 'other packages, node 22', script: 'test:others', node-version: 22 }
+          - { name: 'other packages, node 24', script: 'test:others', node-version: 24 }
+          - name: other packages, node 24, windows, unit only
+            script: 'test:others:unit'
+            node-version: 24
+            os: windows-latest
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,18 +78,16 @@ jobs:
           node-version: ${{ matrix.node-version }}
       # the adapter-bun unit tests run under `bun test`
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: ${{ !matrix.others }}
+        if: matrix.script == 'test:others'
         with:
           bun-version: 1.4.5
       - run: pnpm run sync-all
-        id: sync
-      - run: pnpm test:kit:unit
-      - run: pnpm ${{ matrix.others || 'test:others' }}
-        if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
+      - run: pnpm ${{ matrix.script }}
   e2e:
     # every Playwright leg, and the basics server spec. `script` runs in the `app`s named, or in
     # packages/kit without `app`; see test/utils.js for the env. pnpm skips a named app that lacks
     # `script` as long as another has it, so check each app defines the script
+    name: e2e (${{ matrix.name }})
     runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
@@ -87,23 +95,41 @@ jobs:
       matrix:
         include:
           # basics is the biggest app so it runs alone, the other apps share the rest legs
-          - { app: basics, script: test:dev }
-          - { script: test:dev:rest, workers: 2 }
-          - { app: basics, script: test:build }
-          - { script: test:build:rest, workers: 2 }
+          - { name: 'basics, dev', app: basics, script: test:dev }
+          - { name: 'basics, build', app: basics, script: test:build }
+          - { name: 'other apps', script: 'test:dev:rest test:build:rest', workers: 2 }
           # the server config variants each app declares in its playwright.config.js. nothing
           # requests `__route.js` without JS, so resolution has no no-js legs
-          - { app: basics, script: pw:build, variant: async }
-          - { app: basics, script: pw:dev, variant: async }
-          - { app: basics options, script: pw:dev, variant: resolution, project: js }
-          - { app: basics options, script: pw:build, variant: resolution, project: js }
+          - { name: 'basics async, build', app: basics, script: pw:build, variant: async }
+          - { name: 'basics async, dev', app: basics, script: pw:dev, variant: async }
+          - name: route resolution, dev
+            app: basics options
+            script: pw:dev
+            variant: resolution
+            project: js
+          - name: route resolution, build
+            app: basics options
+            script: pw:build
+            variant: resolution
+            project: js
           # the cross-platform subset of basics on the other browsers and operating systems
-          - { script: test:cross-platform:dev, os: windows-latest, workers: 2 }
-          - { script: test:cross-platform:build, os: windows-latest, workers: 2 }
-          - { script: test:cross-platform:dev, browser: firefox }
-          - { script: test:cross-platform:build, browser: firefox }
-          - { script: test:cross-platform:dev, os: macOS-latest, browser: webkit, workers: 3 }
-          - { script: test:cross-platform:build, os: macOS-latest, browser: webkit, workers: 3 }
+          - name: windows
+            script: test:cross-platform:dev test:cross-platform:build
+            os: windows-latest
+            workers: 2
+          - name: firefox
+            script: test:cross-platform:dev test:cross-platform:build
+            browser: firefox
+          - name: webkit, dev
+            script: test:cross-platform:dev
+            os: macOS-latest
+            browser: webkit
+            workers: 3
+          - name: webkit, build
+            script: test:cross-platform:build
+            os: macOS-latest
+            browser: webkit
+            workers: 3
           # `vite` swaps in a pnpm-workspace.yaml catalog, e.g. to test a beta
           # - { app: basics, script: pw:dev, vite: 'beta' }
     env:
@@ -133,7 +159,9 @@ jobs:
       - shell: bash
         run: |
           for app in ${{ matrix.app }}; do filter="$filter --filter=test-$app"; done
-          pnpm --dir packages/kit --workspace-concurrency=1 $filter ${{ matrix.script }}
+          for script in ${{ matrix.script }}; do
+            pnpm --dir packages/kit --workspace-concurrency=1 $filter $script
+          done
       - name: Print flaky test report
         run: node scripts/print-flaky-test-report.js
       - name: Archive test results
