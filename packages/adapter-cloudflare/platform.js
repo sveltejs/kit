@@ -23,8 +23,7 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 	let start;
 
 	/**
-	 * The shared setups this plugin instance's servers are using, oldest first. A restarting
-	 * server is set up before the old one closes, so each close releases the oldest one.
+	 * The shared setups this plugin instance's servers are using, oldest first
 	 * @type {NonNullable<typeof globalThis.__sveltekit_cloudflare_platform_setup>[]}
 	 */
 	const in_use = [];
@@ -58,7 +57,6 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 		} catch (error) {
 			// let the next server retry
 			in_use.splice(in_use.indexOf(shared), 1);
-			shared.servers -= 1;
 			if (globalThis.__sveltekit_cloudflare_platform_setup === shared) {
 				globalThis.__sveltekit_cloudflare_platform_setup = undefined;
 			}
@@ -106,7 +104,8 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 				);
 		},
 		configureServer: adapter_options.worker ? setup : undefined,
-		// a restarting server is set up before the old one closes, so an unchanged proxy survives
+		// a restarting server is set up before the old one closes, so each close releases the
+		// oldest setup and an unchanged proxy survives
 		closeServer: adapter_options.worker ? dispose : undefined,
 		resolveId: {
 			filter: { id: exactRegex('cloudflare:workers') },

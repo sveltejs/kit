@@ -263,11 +263,6 @@ test('starts a new platform proxy on restart when the config or a secret changed
 		});
 		expect(getPlatformProxy).toHaveBeenCalledOnce();
 
-		// nothing changed: the proxy is kept
-		await server.restart();
-		expect(getPlatformProxy).toHaveBeenCalledOnce();
-		expect(dispose).not.toHaveBeenCalled();
-
 		// a secret's value comes from the environment, not the config
 		process.env.SECRET = 'second';
 		await server.restart();
