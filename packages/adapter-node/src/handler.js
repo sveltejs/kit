@@ -32,10 +32,14 @@ if (isNaN(body_size_limit)) {
 }
 
 const asset_dir = `${dir}/client${BASE}`;
+const server_dir = `${dir}/server`;
 
 await server.init({
 	env: /** @type {Record<string, string>} */ (process.env),
-	read: (file) => createReadableStream(`${asset_dir}/${file}`)
+	read: (file) =>
+		createReadableStream(
+			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
+		)
 });
 
 /**

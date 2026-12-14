@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { rollup } from 'rollup';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
@@ -125,6 +125,13 @@ export default function (opts = {}) {
 					}
 				}
 			});
+
+			const client_dir = `${out}/client${builder.config.kit.paths.base}`;
+			for (const asset of builder.findServerAssets(builder.routes)) {
+				if (!existsSync(`${client_dir}/${asset}`)) {
+					builder.copy(`${server}/${asset}`, `${out}/server/${asset}`);
+				}
+			}
 
 			if (builder.hasServerInstrumentationFile?.()) {
 				builder.instrument?.({
