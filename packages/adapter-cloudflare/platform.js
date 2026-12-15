@@ -2,6 +2,7 @@
 /** @import { Plugin } from 'vite' */
 /** @import { GetPlatformProxyOptions, PlatformProxy } from 'wrangler' */
 /** @import { AdapterOptions } from './index.js' */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -18,16 +19,29 @@ import { is_dev_or_build } from './utils.js';
  * @returns {Plugin}
  */
 export function plugin_platform({ get_config, adapter_options, out_dir, stub_import }) {
-	/** @type {() => Promise<PlatformProxy>} */
+	/** @type {(wrangler_config: ReturnType<typeof to_wrangler_config>) => Promise<PlatformProxy>} */
 	let start;
 
-	// shared so that concurrent servers start one proxy and only the last close disposes it
+	/**
+	 * The shared setups this plugin instance's servers are using, oldest first
+	 * @type {NonNullable<typeof globalThis.__sveltekit_cloudflare_platform_setup>[]}
+	 */
+	const in_use = [];
+
+	// shared so that concurrent servers start one proxy and only the last close disposes it.
+	// A server whose config differs (for example after `cloudflare.config.ts` or an env file
+	// changed and the server restarted) starts a new proxy, so the platform reflects it
 	const setup = async () => {
-		const shared = (globalThis.__sveltekit_cloudflare_platform_setup ??= {
-			servers: 0,
-			proxy: start()
-		});
+		const wrangler_config = to_wrangler_config(get_config());
+		const key = platform_key(wrangler_config);
+
+		let shared = globalThis.__sveltekit_cloudflare_platform_setup;
+		if (!shared || shared.key !== key) {
+			shared = { servers: 0, key, proxy: start(wrangler_config) };
+			globalThis.__sveltekit_cloudflare_platform_setup = shared;
+		}
 		shared.servers += 1;
+		in_use.push(shared);
 		try {
 			const proxy = await shared.proxy;
 			// We store the platform proxy on globalThis so that our virtual workers module
@@ -42,6 +56,7 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 			});
 		} catch (error) {
 			// let the next server retry
+			in_use.splice(in_use.indexOf(shared), 1);
 			if (globalThis.__sveltekit_cloudflare_platform_setup === shared) {
 				globalThis.__sveltekit_cloudflare_platform_setup = undefined;
 			}
@@ -50,12 +65,14 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 	};
 
 	const dispose = async () => {
-		const shared = globalThis.__sveltekit_cloudflare_platform_setup;
+		const shared = in_use.shift();
 		if (!shared) return;
 		shared.servers -= 1;
 		if (shared.servers > 0) return;
-		globalThis.__sveltekit_cloudflare_platform_setup = undefined;
-		globalThis.__sveltekit_cloudflare_platform = undefined;
+		if (globalThis.__sveltekit_cloudflare_platform_setup === shared) {
+			globalThis.__sveltekit_cloudflare_platform_setup = undefined;
+			globalThis.__sveltekit_cloudflare_platform = undefined;
+		}
 		await (await shared.proxy).dispose();
 	};
 	return {
@@ -64,9 +81,9 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 		configResolved(config) {
 			const { persistState = true } = adapter_options;
 
-			start = () =>
+			start = (wrangler_config) =>
 				start_platform_proxy(
-					get_config(),
+					wrangler_config,
 					path.resolve(config.root, out_dir, 'cloudflare/wrangler.json'),
 					{
 						persist: persistState && {
@@ -87,7 +104,8 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 				);
 		},
 		configureServer: adapter_options.worker ? setup : undefined,
-		// a restarting server is set up before the old one closes, so the proxy survives
+		// a restarting server is set up before the old one closes, so each close releases the
+		// oldest setup and an unchanged proxy survives
 		closeServer: adapter_options.worker ? dispose : undefined,
 		resolveId: {
 			filter: { id: exactRegex('cloudflare:workers') },
@@ -105,17 +123,38 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
  * Wrangler's `getPlatformProxy` only reads Wrangler configuration files, so we give it one
  * converted from `cloudflare.config.ts`
  * @param {CloudflareConfig} config
- * @param {string} config_path where to write the Wrangler configuration file
- * @param {GetPlatformProxyOptions} options
- * @returns {Promise<PlatformProxy>}
  */
-async function start_platform_proxy(config, config_path, options) {
-	const { getPlatformProxy } = await import('wrangler');
-
+function to_wrangler_config(config) {
 	const wrangler_config = convertToWranglerConfig(config);
 	// the worker entry and the assets only exist after a build
 	delete wrangler_config.main;
 	delete wrangler_config.assets;
+	return wrangler_config;
+}
+
+/**
+ * Identifies what the platform proxy is started from: the config, and the values of the
+ * secrets it declares, which are read from the environment rather than the config. Hashed so
+ * the secret values aren't kept around in memory
+ * @param {ReturnType<typeof to_wrangler_config>} wrangler_config
+ */
+function platform_key(wrangler_config) {
+	const required = /** @type {{ secrets?: { required?: string[] } }} */ (wrangler_config).secrets
+		?.required;
+	const secrets = (required ?? []).map((name) => [name, process.env[name] ?? null]);
+	return createHash('sha256')
+		.update(JSON.stringify([wrangler_config, secrets]))
+		.digest('hex');
+}
+
+/**
+ * @param {ReturnType<typeof to_wrangler_config>} wrangler_config
+ * @param {string} config_path where to write the Wrangler configuration file
+ * @param {GetPlatformProxyOptions} options
+ * @returns {Promise<PlatformProxy>}
+ */
+async function start_platform_proxy(wrangler_config, config_path, options) {
+	const { getPlatformProxy } = await import('wrangler');
 
 	fs.mkdirSync(path.dirname(config_path), { recursive: true });
 	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
