@@ -2,4 +2,4 @@
 '@sveltejs/adapter-cloudflare': patch
 ---
 
-fix: allow static Cloudflare builtin imports during production route analysis
+fix: allow `cloudflare:sockets` and other Cloudflare builtins to be imported during dev and build

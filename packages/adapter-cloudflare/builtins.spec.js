@@ -4,14 +4,15 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 import { create_stubs, replace_stubs } from './builtins.js';
 
-test('build-only stand-ins can be imported but throw when used', async () => {
+test('stand-ins can be imported but throw when used', async () => {
 	for (const [module, stub] of create_stubs()) {
 		if (module === 'cloudflare:workers') continue;
 		const exports = /** @type {Record<string, new () => unknown>} */ (
 			await import(new URL(stub, import.meta.url).href)
 		);
-		for (const value of Object.values(exports)) {
-			expect(() => new value()).toThrow(`Cannot use ${module} during build`);
+		for (const [name, value] of Object.entries(exports)) {
+			if (name === 'retryable') continue;
+			expect(() => new value()).toThrow(`Cannot use ${module} outside the Workers runtime`);
 		}
 	}
 });

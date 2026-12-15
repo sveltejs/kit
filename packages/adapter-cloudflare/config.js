@@ -204,12 +204,9 @@ export function plugin_config(set_config, server_entries, adapter_options, stubs
 								conditions: cloudflare_ssr.resolve?.conditions?.filter(
 									(condition) => condition !== 'browser'
 								),
-								// Let our resolver substitute Node-compatible stand-ins during the build.
-								// Only cloudflare:workers is emulated in dev.
+								// we resolve these to stubs that run in Node
 								builtins: cloudflare_ssr.resolve?.builtins?.filter(
-									(id) =>
-										id !== 'cloudflare:workers' &&
-										(env.command !== 'build' || typeof id !== 'string' || !stubs.has(id))
+									(id) => typeof id !== 'string' || !stubs.has(id)
 								)
 							},
 							optimizeDeps: {

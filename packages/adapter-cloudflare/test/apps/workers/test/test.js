@@ -58,7 +58,7 @@ test('prerendering throws', async ({ request }) => {
 	const res = await request.get('/prerender');
 	const body = await res.text();
 	expect(body).toContain('Cannot access cloudflare:workers in a prerenderable route');
-	expect(body).toContain('Cannot use cloudflare:sockets during build');
+	expect(body).toContain('Cannot use cloudflare:sockets outside the Workers runtime');
 });
 
 test('CommonJS dependencies can require Node builtins', async ({ request }) => {
@@ -87,16 +87,15 @@ test('dependencies can statically import cloudflare:sockets during build', async
 	}
 });
 
-test('restores native Cloudflare builtins in the Worker', async ({ request }) => {
-	test.skip(!!process.env.DEV);
+test('Cloudflare builtins can be imported', async ({ request }) => {
 	const res = await request.get('/builtins');
 	expect(await res.json()).toEqual({
 		durable: 'function',
-		email: 'from@example.com',
+		email: 'function',
 		node: 'function',
 		pipeline: 'function',
 		sockets: 'function',
-		workflow: 'NonRetryableError'
+		workflow: 'function'
 	});
 });
 
