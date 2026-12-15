@@ -1,3 +1,10 @@
-export function NonRetryableError() {
-	throw new Error('Cannot use cloudflare:workflows outside the Workers runtime');
+export class NonRetryableError extends Error {
+	/**
+	 * @param {string} message
+	 * @param {string} [name]
+	 */
+	constructor(message, name = 'NonRetryableError') {
+		super(message);
+		this.name = name;
+	}
 }

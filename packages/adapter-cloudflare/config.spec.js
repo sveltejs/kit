@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { resolveConfig } from 'vite';
-import { create_stubs } from './builtins.js';
 import { plugin_config } from './config.js';
+import { create_stubs } from './platform.js';
 
 // loading `cloudflare.config.ts` takes several seconds on ci
 vi.setConfig({ testTimeout: 30_000 });

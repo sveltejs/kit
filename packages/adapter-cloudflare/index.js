@@ -13,9 +13,8 @@ import {
 	writeWorkerConfig
 } from '@cloudflare/build-output-utils';
 import { getRequest } from '@sveltejs/kit/node';
-import { create_stubs, plugin_builtins, replace_stubs } from './builtins.js';
 import { plugin_config } from './config.js';
-import { plugin_platform } from './platform.js';
+import { create_stubs, plugin_platform, replace_stubs } from './platform.js';
 import { plugin_wasm, restore_wasm_imports } from './wasm.js';
 import {
 	get_assets_binding,
@@ -227,7 +226,6 @@ export default function (options = {}) {
 						options,
 						stubs
 					),
-					plugin_builtins(stubs),
 					...plugin_wasm(),
 					{
 						name: 'vite-plugin-sveltekit-adapter-cloudflare-env',
@@ -243,7 +241,8 @@ export default function (options = {}) {
 					plugin_platform({
 						get_config: () => cloudflare_config,
 						adapter_options: options,
-						out_dir: config.outDir
+						out_dir: config.outDir,
+						stubs
 					})
 				]
 			};

@@ -7,6 +7,7 @@ import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { createServer } from 'vite';
 import { getPlatformProxy } from 'wrangler';
 import adapter from './index.js';
+import { create_stubs, replace_stubs } from './platform.js';
 
 // loading `cloudflare.config.ts` takes several seconds on ci
 vi.setConfig({ testTimeout: 30_000 });
@@ -286,5 +287,34 @@ test('starts a new platform proxy on restart when the config or a secret changed
 	} finally {
 		delete process.env.SECRET;
 		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test('covers every Cloudflare builtin', () => {
+	const types = fs.readFileSync(
+		new URL(import.meta.resolve('@cloudflare/workers-types/experimental/index.d.ts')),
+		'utf8'
+	);
+	const modules = [...types.matchAll(/^declare module ['"](cloudflare:[^'"]+)/gm)].map((m) => m[1]);
+	expect([...create_stubs().keys()].sort()).toEqual([...new Set(modules)].sort());
+});
+
+test('restores quoted builtin specifiers without shifting source-map columns', () => {
+	const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-cloudflare-stubs-'));
+	const file = path.join(directory, 'nested/chunk.js');
+	const stubs = create_stubs();
+	// minified dynamic imports use backticks
+	const source = [...stubs.values()].map((stub) => `import '${stub}';"${stub}";\`${stub}\`;end`);
+	try {
+		fs.mkdirSync(path.dirname(file));
+		fs.writeFileSync(file, source.join('\n'));
+		replace_stubs(directory, stubs);
+		const restored = fs.readFileSync(file, 'utf8').split('\n');
+		expect(restored.map((line) => line.replace(/ +;/g, ';'))).toEqual(
+			[...stubs.keys()].map((module) => `import '${module}';"${module}";\`${module}\`;end`)
+		);
+		expect(restored.map((line) => line.length)).toEqual(source.map((line) => line.length));
+	} finally {
+		fs.rmSync(directory, { recursive: true, force: true });
 	}
 });

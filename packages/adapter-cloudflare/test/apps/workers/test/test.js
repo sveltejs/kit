@@ -1,8 +1,7 @@
-import { once } from 'node:events';
 import fs from 'node:fs';
-import { createServer } from 'node:net';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { create_stubs } from '../../../../platform.js';
 import { location } from '../../../../../../test-utils/deploy.js';
 
 test('worker', async ({ page }) => {
@@ -71,32 +70,15 @@ test('dependencies resolve the workerd export condition', async ({ request }) =>
 	expect(await res.text()).toBe('workerd');
 });
 
-test('dependencies can statically import cloudflare:sockets during build', async ({ request }) => {
-	// Node dev emulation is tracked separately in https://github.com/sveltejs/kit/issues/17528.
-	test.skip(!!process.env.DEV);
-	const server = createServer((socket) => socket.end('connected via cloudflare:sockets'));
-	server.listen(0, '127.0.0.1');
-	await once(server, 'listening');
-	try {
-		const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
-		const res = await request.get(`/sockets?address=127.0.0.1:${port}`);
-		expect(res.headers()['x-runtime']).toBe('workerd');
-		expect(await res.text()).toBe('connected via cloudflare:sockets');
-	} finally {
-		await new Promise((resolve) => server.close(resolve));
+test('Cloudflare builtin stubs have the same exports as the real modules', async ({ request }) => {
+	test.skip(!!process.env.DEV, 'the stubs are used during dev');
+	// not public API
+	const internal = ['internalNewHttpClient'];
+	const real = await (await request.get('/exports')).json();
+	for (const [module, stub] of create_stubs()) {
+		const expected = real[module].filter((name) => !internal.includes(name));
+		expect(Object.keys(await import(stub)).sort(), module).toEqual(expected.sort());
 	}
-});
-
-test('Cloudflare builtins can be imported', async ({ request }) => {
-	const res = await request.get('/builtins');
-	expect(await res.json()).toEqual({
-		durable: 'function',
-		email: 'function',
-		node: 'function',
-		pipeline: 'function',
-		sockets: 'function',
-		workflow: 'function'
-	});
 });
 
 test('imports WebAssembly modules', async ({ request }) => {
