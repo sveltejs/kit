@@ -1297,6 +1297,18 @@ test.describe('client error boundaries', () => {
 		await expect(page.locator('#nested-layout')).toHaveCount(0);
 	});
 
+	test('client navigation away from a hydrated render error mounts the destination once', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/server-error-boundary');
+		await expect(page.locator('#message')).toContainText('render error');
+
+		await app.goto('/');
+		await expect(page.locator('#message')).toHaveCount(0);
+		await expect(page.locator('h3')).toHaveText('Tests');
+	});
+
 	test('client navigation away from a render error tears down the stale +error.svelte', async ({
 		page,
 		app
