@@ -62,6 +62,7 @@ import {
 } from '../pathname.js';
 import { noop_span } from '../../telemetry.js';
 import { read_ndjson } from './ndjson.js';
+// @ts-ignore
 import Root from '../components/root.svelte';
 import { Props, RenderNode } from '../props.svelte.js';
 import { init_transport, parse, stringify } from '#app/internal/transport';
