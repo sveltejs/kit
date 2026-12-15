@@ -189,6 +189,8 @@ By default, universal `load` functions run on the server during SSR when the use
 
 If a route contains both universal and server `load` functions, the server `load` runs first.
 
+If the browser can't reach the server to fetch data from `+page.server.js` during client-side navigation, SvelteKit doesn't retry the page data request or run the corresponding `+page.js` `load` function. It may make a separate request for the root layout's data to render the [root error page](routing#error).
+
 A `load` function is invoked at runtime, unless you [prerender](page-options#prerender) the page — in that case, it's invoked at build time.
 
 ### Input
