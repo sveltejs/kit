@@ -19,6 +19,7 @@ import {
 	find_anchor,
 	resolve_url,
 	get_link_info,
+	get_preload_priority,
 	get_router_options,
 	is_external_url,
 	origin,
@@ -2461,18 +2462,19 @@ function setup_preload() {
 	function after_navigate() {
 		observer.disconnect();
 
+		// Ancestor attributes can change between navigations, even if the links don't.
+		const cache = new Map();
 		for (const a of container.querySelectorAll('a')) {
+			const priority = get_preload_priority(a, cache);
+			if (priority !== PRELOAD_PRIORITIES.viewport && priority !== PRELOAD_PRIORITIES.eager)
+				continue;
+
 			const { url, external, download } = get_link_info(a, base, app.hash);
 			if (external || download) continue;
 
-			const options = get_router_options(a);
-			if (options.reload) continue;
-
-			if (options.preload_code === PRELOAD_PRIORITIES.viewport) {
+			if (priority === PRELOAD_PRIORITIES.viewport) {
 				observer.observe(a);
-			}
-
-			if (options.preload_code === PRELOAD_PRIORITIES.eager) {
+			} else {
 				void _preload_code(/** @type {URL} */ (url));
 			}
 		}

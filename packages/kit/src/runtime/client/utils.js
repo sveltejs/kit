@@ -152,6 +152,74 @@ export function get_link_info(a, base, uses_hash_router) {
 	return { url, external, target, download };
 }
 
+/** @param {Element} el */
+function check_replaced_options(el) {
+	for (const name of ['keepfocus', 'noscroll']) {
+		const value = el.getAttribute(`data-sveltekit-${name}`);
+		if (value !== null && !warned.has(el)) {
+			warned.add(el);
+			w.link_option_replaced({ name }, { element: el });
+		}
+	}
+}
+
+/** @param {string | null} value */
+function get_option_state(value) {
+	switch (value) {
+		case '':
+		case 'true':
+			return true;
+		case 'false':
+			return false;
+		default:
+			return undefined;
+	}
+}
+
+/** @typedef {{ code: ValidLinkOptions<'preload-code'>, reload: ValidLinkOptions<'reload'> }} PreloadOptions */
+
+/**
+ * Resolve automatic preloading for a batch of links. Walk up to the nearest cached
+ * ancestor, then apply overrides on the way back down so siblings can reuse them.
+ * @param {Element} element
+ * @param {Map<Element, PreloadOptions>} cache
+ */
+export function get_preload_priority(element, cache) {
+	const path = [];
+	/** @type {PreloadOptions | undefined} */
+	let options;
+
+	/** @type {Element | null} */
+	let current = element;
+	while (current && current !== document.documentElement) {
+		options = cache.get(current);
+		if (options) break;
+		path.push(current);
+		current = parent_element(current);
+	}
+
+	options ??= { code: 'false', reload: 'false' };
+	for (let i = path.length - 1; i >= 0; i--) {
+		const el = path[i];
+		if (DEV) {
+			// Still warn about unrelated link options before the user interacts with the link
+			check_replaced_options(el);
+			link_option(el, 'preload-data');
+			link_option(el, 'replacestate');
+			link_option(el, 'reset');
+		}
+
+		const code = link_option(el, 'preload-code');
+		const reload = link_option(el, 'reload');
+		if (code !== null || reload !== null) {
+			options = { code: code ?? options.code, reload: reload ?? options.reload };
+		}
+		cache.set(el, options);
+	}
+
+	return get_option_state(options.reload) ? levels.false : levels[options.code];
+}
+
 /**
  * @param {HTMLFormElement | HTMLAnchorElement | SVGAElement} element
  */
@@ -175,15 +243,7 @@ export function get_router_options(element) {
 	let el = element;
 
 	while (el && el !== document.documentElement) {
-		if (DEV) {
-			for (const name of ['keepfocus', 'noscroll']) {
-				const value = el.getAttribute(`data-sveltekit-${name}`);
-				if (value !== null && !warned.has(el)) {
-					warned.add(el);
-					w.link_option_replaced({ name }, { element: el });
-				}
-			}
-		}
+		if (DEV) check_replaced_options(el);
 
 		if (preload_code === null) preload_code = link_option(el, 'preload-code');
 		if (preload_data === null) preload_data = link_option(el, 'preload-data');
@@ -192,19 +252,6 @@ export function get_router_options(element) {
 		if (reset === null) reset = link_option(el, 'reset');
 
 		el = /** @type {Element} */ (parent_element(el));
-	}
-
-	/** @param {string | null} value */
-	function get_option_state(value) {
-		switch (value) {
-			case '':
-			case 'true':
-				return true;
-			case 'false':
-				return false;
-			default:
-				return undefined;
-		}
 	}
 
 	return {
