@@ -78,11 +78,13 @@ To invoke a named action, add a query parameter with the name prefixed by a `/` 
 ```svelte
 <!--- file: src/routes/login/+page.svelte --->
 <form method="POST" action="?/register">
+</form>
 ```
 
 ```svelte
 <!--- file: src/routes/+layout.svelte --->
 <form method="POST" action="/login?/register">
+</form>
 ```
 
 As well as the `action` attribute, we can use the `formaction` attribute on a button to `POST` the same form data to a different action than the parent `<form>`:
@@ -213,6 +215,12 @@ export const actions = {
 
 ```svelte
 /// file: src/routes/login/+page.svelte
+<script>
+	/** @type {{ form: { missing?: boolean; incorrect?: boolean; email?: string } | null }} */
+	let { form } = $props();
+	// ---cut---
+</script>
+
 <form method="POST" action="?/login">
 +++	{#if form?.missing}<p class="error">The email field is required</p>{/if}
 	{#if form?.incorrect}<p class="error">Invalid credentials!</p>{/if}+++
@@ -358,6 +366,7 @@ The easiest way to progressively enhance a form is to add the `use:enhance` acti
 </script>
 
 <form method="POST" +++use:enhance+++>
+</form>
 ```
 
 > [!NOTE] `use:enhance` can only be used with forms that have `method="POST"` and point to actions defined in a `+page.server.js` file. It will not work with `method="GET"`, which is the default for forms without a specified method. Attempting to use `use:enhance` on forms without `method="POST"` or posting to a `+server.js` endpoint will result in an error.
@@ -386,6 +395,11 @@ Without an argument, `use:enhance` will emulate the browser-native behaviour, ju
 If you don't want a cross-page submission to navigate — a common need for login or newsletter widgets that live in a layout and post to another page's action — pass `navigate: false` to `update`, which gives you the same behaviour as SvelteKit 2:
 
 ```svelte
+<script>
+	import { enhance } from '$app/forms';
+	// ---cut---
+</script>
+
 <form
 	method="POST"
 	action="/other/page?/subscribe"
@@ -393,6 +407,7 @@ If you don't want a cross-page submission to navigate — a common need for logi
 		await update({ navigate: false });
 	}}
 >
+</form>
 ```
 
 The result is applied to the page you're on: `form`, `page.form` and `page.status` are updated, and error results render the current route's nearest `+error` boundary.
@@ -402,6 +417,11 @@ The result is applied to the page you're on: `form`, `page.form` and `page.statu
 To customise the behaviour, you can provide a `SubmitFunction` that runs immediately before the form is submitted, and (optionally) returns a callback that runs with the `ActionResult`.
 
 ```svelte
+<script>
+	import { enhance } from '$app/forms';
+	// ---cut---
+</script>
+
 <form
 	method="POST"
 	use:enhance={({ formElement, formData, action, cancel, submitter }) => {
@@ -417,6 +437,7 @@ To customise the behaviour, you can provide a `SubmitFunction` that runs immedia
 		};
 	}}
 >
+</form>
 ```
 
 You can use these functions to show and hide loading UI, and so on.
@@ -426,6 +447,8 @@ If you return a callback, you override the default post-submission behavior. To 
 ```svelte
 /// file: src/routes/login/+page.svelte
 <script>
+	import { goto } from '$app/navigation';
+	// ---cut---
 	import { enhance, +++applyAction+++ } from '$app/forms';
 
 	/** @type {import('./$types').PageProps} */
@@ -445,6 +468,7 @@ If you return a callback, you override the default post-submission behavior. To 
 		};
 	}}
 >
+</form>
 ```
 
 > [!NOTE] `update` accepts these options:
