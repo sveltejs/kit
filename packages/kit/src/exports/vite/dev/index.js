@@ -479,8 +479,8 @@ export async function dev(
 					});
 				};
 
-				const rendered = svelte_config.adapter?.dev?.respond
-					? await svelte_config.adapter.dev.respond(request, { getClientAddress, resolve })
+				const rendered = svelte_config.adapter?.vite?.dev?.respond
+					? await svelte_config.adapter.vite.dev.respond(request, { getClientAddress, resolve })
 					: await resolve(request);
 
 				if (rendered.status === 404) {

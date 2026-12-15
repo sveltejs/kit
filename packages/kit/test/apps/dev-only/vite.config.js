@@ -18,13 +18,15 @@ const config = {
 			adapter: {
 				name: 'test-adapter',
 				adapt: () => {},
-				dev: {
-					respond: (request, { resolve }) => {
-						if (new URL(request.url).pathname === '/adapter-respond') {
-							return Promise.resolve(new Response('rendered by the adapter'));
-						}
+				vite: {
+					dev: {
+						respond: (request, { resolve }) => {
+							if (new URL(request.url).pathname === '/adapter-respond') {
+								return Promise.resolve(new Response('rendered by the adapter'));
+							}
 
-						return resolve(request);
+							return resolve(request);
+						}
 					}
 				}
 			},
