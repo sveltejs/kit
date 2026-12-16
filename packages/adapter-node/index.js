@@ -32,7 +32,7 @@ export default function (opts = {}) {
 			const prerendered_assets = create_prerendered_table(
 				base,
 				measure_files(prerendered_dir, prerendered_files, prerendered_compressed),
-				builder.prerendered.paths
+				builder.prerendered
 			);
 
 			const server = builder.getServerDirectory();
@@ -209,13 +209,13 @@ function create_asset_table(base, measured) {
  * pathname (including the non-canonical trailing-slash form) misses
  * @param {string} base
  * @param {AssetEntry[]} measured
- * @param {string[]} paths
+ * @param {import('@sveltejs/kit').Builder['prerendered']} prerendered
  * @returns {AssetTable}
  */
-function create_prerendered_table(base, measured, paths) {
+function create_prerendered_table(base, measured, { paths, redirects }) {
 	const by_file = new Map(measured.map((entry) => [entry.file, entry]));
 
-	/** @type {Array<[string, AssetEntry]>} */
+	/** @type {AssetTable['entries']} */
 	const entries = [];
 
 	for (const path of paths) {
@@ -223,7 +223,8 @@ function create_prerendered_table(base, measured, paths) {
 		const file = path.slice(base.length + 1) || 'index.html';
 		const entry =
 			by_file.get(file) ?? by_file.get(file + (file.endsWith('/') ? 'index.html' : '.html'));
-		if (entry) entries.push([path, entry]);
+		// Serve the redirect itself rather than the HTML fallback for static hosts.
+		if (entry) entries.push([path, redirects.get(path) ?? entry]);
 	}
 
 	entries.sort(([a], [b]) => (a < b ? -1 : 1));
