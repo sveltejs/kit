@@ -108,13 +108,17 @@ async function emit_dts(
 	try {
 		const { config, options } = await read_config(api, ts, config_filename);
 		const inputs = new Set();
+		let has_overrides = false;
 		for (const file of files) {
 			// Unlike project emit, getDeclarationEmit will even generate types for imported JSON.
 			if (is_declaration_file(file.name) || file.name.endsWith('.json')) continue;
 			const declaration = file.is_svelte
 				? file.dest.replace(/\.svelte$/, '.d.svelte.ts')
 				: file.name.replace(/\.([cm]?)[jt]sx?$/, '.d.$1ts');
-			if (handwritten.has(declaration)) continue;
+			if (handwritten.has(declaration)) {
+				has_overrides = true;
+				continue;
+			}
 			// With isolatedDeclarations, allowJs: false silently excludes ordinary JS.
 			if (options.isolatedDeclarations && /\.[cm]?jsx?$/.test(file.name)) {
 				throw new Error(
@@ -185,7 +189,7 @@ async function emit_dts(
 
 		// Keep overridden sources in the program for syntax checks and inference, but
 		// don't ask TypeScript to serialize declarations that will never be used.
-		const result = handwritten.size
+		const result = has_overrides
 			? await program.getDeclarationEmit(
 					(await program.getSourceFileNames()).filter((name) =>
 						inputs.has(posixify(path.relative(libRoot, name)))

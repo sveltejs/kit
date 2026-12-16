@@ -85,6 +85,8 @@ function expect_success(result) {
  *   stage: string;
  *   instances: number;
  *   closed: number;
+ *   project_emits: number;
+ *   selective_emits: number;
  *   outputs: Record<string, string>;
  * }} LifecycleReport
  */
@@ -1002,6 +1004,9 @@ export default Widget;
 		} else {
 			expect(result.stderr).not.toContain('should be named');
 		}
+		const [finished] = lifecycle_reports(result);
+		expect(finished.project_emits).toBe(0);
+		expect(finished.selective_emits).toBe(1);
 		expect(fs.readFileSync(path.join(cwd, 'dist', filename), 'utf8')).toBe(handwritten);
 		const other = filename === 'Widget.svelte.d.ts' ? 'Widget.d.svelte.ts' : 'Widget.svelte.d.ts';
 		expect(fs.existsSync(path.join(cwd, 'dist', other))).toBe(false);
@@ -1017,6 +1022,24 @@ const manual: ComponentProps<typeof Widget> = { manual: 'ok' };
 const generated: ComponentProps<typeof Widget> = { generated: 1 };
 `
 		);
+	}
+);
+
+test.each(['types.d.ts', 'types.d.mts', 'types.d.cts', 'styles.d.css.ts'])(
+	'uses project emit when %s does not override an implementation',
+	(filename) => {
+		const handwritten = 'export interface Manual { value: string }';
+		const cwd = project({
+			[`src/lib/${filename}`]: handwritten,
+			'src/lib/index.ts': 'export const answer = 42;'
+		});
+		const result = build(cwd);
+		expect_success(result);
+		const [finished] = lifecycle_reports(result);
+		expect(finished.project_emits).toBe(1);
+		expect(finished.selective_emits).toBe(0);
+		expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('answer = 42');
+		expect(fs.readFileSync(path.join(cwd, 'dist', filename), 'utf8')).toBe(handwritten);
 	}
 );
 
