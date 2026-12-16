@@ -10,15 +10,40 @@ import { convertToWranglerConfig } from '@cloudflare/config';
 import { exactRegex } from '@rolldown/pluginutils';
 import { is_dev_or_build } from './utils.js';
 
+const modules = [
+	'durable-objects',
+	'email',
+	'node',
+	'pipelines',
+	'sockets',
+	'workers',
+	'workflows'
+];
+
+/**
+ * Node must be able to import the server during dev, analysis and prerendering. Apart from
+ * `cloudflare:workers`, these are not emulations: importing them works but using them throws.
+ * @returns {Map<string, string>} builtin specifiers and their Node-compatible stand-ins
+ */
+export function create_stubs() {
+	return new Map(
+		modules.map((name) => [
+			`cloudflare:${name}`,
+			// Add a random query so that restoration only replaces our own imports
+			`${import.meta.resolve(`./src/virtual-cloudflare-${name}.js`)}?${crypto.randomUUID()}`
+		])
+	);
+}
+
 /**
  * @param {object} options
  * @param {() => CloudflareConfig} options.get_config the config the Cloudflare Vite plugin resolved
  * @param {AdapterOptions} options.adapter_options
  * @param {string} options.out_dir SvelteKit's `outDir`
- * @param {string} options.stub_import
+ * @param {Map<string, string>} options.stubs
  * @returns {Plugin}
  */
-export function plugin_platform({ get_config, adapter_options, out_dir, stub_import }) {
+export function plugin_platform({ get_config, adapter_options, out_dir, stubs }) {
 	/** @type {(wrangler_config: ReturnType<typeof to_wrangler_config>) => Promise<PlatformProxy>} */
 	let start;
 
@@ -108,10 +133,10 @@ export function plugin_platform({ get_config, adapter_options, out_dir, stub_imp
 		// oldest setup and an unchanged proxy survives
 		closeServer: adapter_options.worker ? dispose : undefined,
 		resolveId: {
-			filter: { id: exactRegex('cloudflare:workers') },
-			handler() {
+			filter: { id: [...stubs.keys()].map((id) => exactRegex(id)) },
+			handler(id) {
 				return {
-					id: stub_import,
+					id: /** @type {string} */ (stubs.get(id)),
 					external: true
 				};
 			}
@@ -160,4 +185,30 @@ async function start_platform_proxy(wrangler_config, config_path, options) {
 	fs.writeFileSync(config_path, JSON.stringify(wrangler_config, null, '\t'));
 
 	return getPlatformProxy({ ...options, configPath: config_path });
+}
+
+/**
+ * Restore native imports in the final Worker, leaving the Node-compatible server output intact.
+ * @param {string} directory
+ * @param {Map<string, string>} stubs
+ */
+export function replace_stubs(directory, stubs) {
+	for (const file of fs.readdirSync(directory, { recursive: true, encoding: 'utf8' })) {
+		if (!file.endsWith('.js')) continue;
+		const file_path = path.join(directory, file);
+		const original = fs.readFileSync(file_path, 'utf8');
+		let contents = original;
+		for (const [module, stub] of stubs) {
+			// Pad outside the string literal so that existing source-map columns stay valid.
+			const padding = ' '.repeat(stub.length - module.length);
+			// Minified dynamic imports can use template literals instead of quoted strings.
+			for (const quote of ['"', "'", '`']) {
+				contents = contents.replaceAll(
+					`${quote}${stub}${quote}`,
+					`${quote}${module}${quote}${padding}`
+				);
+			}
+		}
+		if (contents !== original) fs.writeFileSync(file_path, contents);
+	}
 }

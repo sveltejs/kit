@@ -180,6 +180,13 @@ test.describe('a11y', () => {
 	});
 });
 
+test('starts in a lazy-loaded iframe', async ({ page }) => {
+	// in WebKit `history.state` stays `null` after `replaceState` inside these iframes
+	await page.goto('/');
+	await page.setContent('<iframe loading="lazy" src="/accessibility/a"></iframe>');
+	await expect(page.frameLocator('iframe').locator('body.started')).toBeAttached();
+});
+
 test.describe('Navigation lifecycle functions', () => {
 	test('beforeNavigate prevents navigation triggered by link click', async ({ page, baseURL }) => {
 		await page.goto('/navigation-lifecycle/before-navigate/prevent-navigation');

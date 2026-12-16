@@ -14,7 +14,7 @@ import {
 } from '@cloudflare/build-output-utils';
 import { getRequest } from '@sveltejs/kit/node';
 import { plugin_config } from './config.js';
-import { plugin_platform } from './platform.js';
+import { create_stubs, plugin_platform, replace_stubs } from './platform.js';
 import { plugin_wasm, restore_wasm_imports } from './wasm.js';
 import {
 	get_assets_binding,
@@ -31,9 +31,7 @@ const files = fileURLToPath(new URL('./files', import.meta.url));
 export default function (options = {}) {
 	options.worker ??= true;
 
-	// Add a random query so we can reliably string-replace the stub
-	const stub_import =
-		import.meta.resolve('./src/virtual-cloudflare-workers.js') + '?' + crypto.randomUUID();
+	const stubs = create_stubs();
 
 	/** @type {ResolvedConfig} */
 	let vite_config;
@@ -100,7 +98,7 @@ export default function (options = {}) {
 				const worker_dest = `${worker_dir}/index.js`;
 				const server_dir = `${worker_dir}/server`;
 				builder.writeServer(server_dir);
-				replace_stub(server_dir, stub_import);
+				replace_stubs(server_dir, stubs);
 				restore_wasm_imports(server_dir);
 
 				builder.generateServerInstance(`${worker_dir}/server.js`, { serverDirectory: server_dir });
@@ -225,7 +223,8 @@ export default function (options = {}) {
 							config.files.hooks.universal,
 							`${config.files.src}/instrumentation.server`
 						].map(posixify),
-						options
+						options,
+						stubs
 					),
 					...plugin_wasm(),
 					{
@@ -243,7 +242,7 @@ export default function (options = {}) {
 						get_config: () => cloudflare_config,
 						adapter_options: options,
 						out_dir: config.outDir,
-						stub_import
+						stubs
 					})
 				]
 			};
@@ -292,32 +291,4 @@ function get_wasm_modules(directory) {
 /** @param {string} str */
 function posixify(str) {
 	return str.replace(/\\/g, '/');
-}
-
-/**
- * @param {string} directory
- * @param {string} stub_import
- */
-function replace_stub(directory, stub_import) {
-	// Pad outside the string literal so that existing source-map columns stay valid.
-	const padding = ' '.repeat(stub_import.length - 'cloudflare:workers'.length);
-	// recurse, find stub_import, replace with "cloudflare:workers"
-	const files = fs.readdirSync(directory);
-	for (const file of files) {
-		const file_path = path.join(directory, file);
-		if (fs.statSync(file_path).isDirectory()) {
-			replace_stub(file_path, stub_import);
-		} else if (file.endsWith('.js')) {
-			let contents = fs.readFileSync(file_path, 'utf8');
-			if (contents.includes(stub_import)) {
-				for (const quote of ['"', "'"]) {
-					contents = contents.replaceAll(
-						`${quote}${stub_import}${quote}`,
-						`${quote}cloudflare:workers${quote}${padding}`
-					);
-				}
-				fs.writeFileSync(file_path, contents);
-			}
-		}
-	}
 }

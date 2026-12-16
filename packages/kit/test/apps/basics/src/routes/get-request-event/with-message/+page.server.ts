@@ -1,3 +1,4 @@
+import type { Actions } from './$types';
 import { getRequestEvent } from '$app/server';
 
 export async function load() {
@@ -23,4 +24,4 @@ export const actions = {
 			message: `from form: ${data.get('message')}`
 		};
 	}
-};
+} satisfies Actions;

@@ -62,6 +62,7 @@ import {
 } from '../pathname.js';
 import { noop_span } from '../../telemetry.js';
 import { read_ndjson } from './ndjson.js';
+// @ts-ignore
 import Root from '../components/root.svelte';
 import { Props, RenderNode } from '../props.svelte.js';
 import { init_transport, parse, stringify } from '#app/internal/transport';
@@ -527,10 +528,10 @@ async function _start(_app, _target, data) {
 		);
 	}
 
-	set_history_options(
-		current_history_index,
-		/** @type {HistoryMetadata} */ (get_history_metadata())
-	);
+	// inside `loading="lazy"` iframes, Safari 27 doesn't follow the spec and leaves `history.state`
+	// as `null` after `replaceState`, so reading it back here would prevent the app from starting.
+	// See https://bugs.webkit.org/show_bug.cgi?id=320488
+	set_history_options(current_history_index, { resetIndex: current_reset_index });
 
 	// if we reload the page, or Cmd-Shift-T back to it,
 	// recover scroll position

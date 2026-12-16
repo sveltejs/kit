@@ -6,5 +6,11 @@
 		"vite.custom.config.js",
 		"playwright.config.js",
 		"../../vitest-matchers.d.ts"
+	],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["source/**/*"]
+		}
 	]
 }
