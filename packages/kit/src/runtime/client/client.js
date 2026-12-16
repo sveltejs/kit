@@ -536,8 +536,9 @@ async function _start(_app, _target, data) {
 		);
 	}
 
-	// don't read this from `history.state`, which reads as `null` inside
-	// `loading="lazy"` iframes in Safari and would prevent the app from starting
+	// inside `loading="lazy"` iframes, Safari doesn't follow the spec and leaves `history.state`
+	// as `null` after `replaceState`, so reading it back here would prevent the app from starting.
+	// See https://html.spec.whatwg.org/multipage/browsing-the-web.html#url-and-history-update-steps
 	set_history_options(current_history_index, { resetIndex: current_reset_index });
 
 	// if we reload the page, or Cmd-Shift-T back to it,
