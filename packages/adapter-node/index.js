@@ -35,6 +35,10 @@ export default function (opts = {}) {
 				builder.prerendered.paths
 			);
 
+			const server_assets = builder.findServerAssets(
+				builder.routes.filter((route) => route.prerender !== true)
+			);
+
 			const server = builder.getServerDirectory();
 
 			builder.generateServerInstance(`${server}/server.js`);
@@ -67,7 +71,8 @@ export default function (opts = {}) {
 					`export const mime_types = ${JSON.stringify(builder.mimeTypes)};`,
 					// JSON.parse of a string loads about twice as fast as an object literal of the same size
 					`export const assets = JSON.parse(${JSON.stringify(JSON.stringify(assets))});`,
-					`export const prerendered_assets = JSON.parse(${JSON.stringify(JSON.stringify(prerendered_assets))});`
+					`export const prerendered_assets = JSON.parse(${JSON.stringify(JSON.stringify(prerendered_assets))});`,
+					`export const server_assets = ${JSON.stringify(server_assets)};`
 				].join('\n')
 			);
 
