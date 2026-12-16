@@ -182,10 +182,11 @@ jobs:
           failed=0
           for app in ${{ matrix.app }}; do filter="$filter --filter=test-$app"; done
           for script in ${{ matrix.script }}; do
-            pnpm --dir packages/kit --workspace-concurrency=1 $filter $script || failed=1
+            pnpm --dir packages/kit --workspace-concurrency=1 --no-bail $filter $script || failed=1
           done
           exit $failed
       - name: Print flaky test report
+        if: ${{ !cancelled() }}
         run: node scripts/print-flaky-test-report.js
       - name: Archive test results
         if: failure()
