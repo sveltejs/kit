@@ -511,6 +511,25 @@ interface RemoteModule {
 	default: Record<string, ((...args: any[]) => any) & { __: RemoteInternals }>;
 }
 
+export interface DevManifestData extends Pick<
+	SSRManifest,
+	'app_dir' | 'app_path' | 'client' | 'mime_types'
+> {
+	assets: string[];
+	nodes: Array<Pick<PageNode, 'component' | 'universal' | 'server' | 'page_options'>>;
+	routes: Array<
+		Pick<RouteData, 'id' | 'pattern' | 'params' | 'page'> & { endpoint: { file: string } | null }
+	>;
+	params: string | null;
+}
+
+export interface DevManifestLoaders {
+	load(file: string): Promise<Record<string, any>>;
+	inline_styles(files: string[]): Promise<Record<string, string>>;
+	server_assets: SSRManifest['server_assets'];
+	load_remote: NonNullable<SSRManifest['load_remote']>;
+}
+
 export interface SSRNode {
 	/** index into the `nodes` array in the generated `client/app.js`. */
 	index: number;
