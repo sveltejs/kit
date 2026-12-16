@@ -177,12 +177,14 @@ export async function get_remote_function(id, manifest) {
 		additional_args = id.substring(second_slash + 1);
 	}
 
-	const remotes = manifest.remotes;
-	if (!Object.hasOwn(remotes, hash)) return;
+	const { remotes, load_remote } = manifest;
+	if (!load_remote && !Object.hasOwn(remotes, hash)) return;
 
 	// load the module outside the request store, so that the module doesn't retain the event
-	const module = await with_request_store(null, () => remotes[hash]());
-	if (!Object.hasOwn(module.default, name)) return;
+	const module = await with_request_store(null, () =>
+		load_remote ? load_remote(hash) : remotes[hash]()
+	);
+	if (!module?.default || !Object.hasOwn(module.default, name)) return;
 
 	return {
 		fn: module.default[name],

@@ -170,13 +170,10 @@ export function generate_manifest(
 			};
 		}),
 		prerendered_routes: new Set(),
-		get remotes() {
-			return Object.fromEntries(
-				Array.from(get_remotes().values(), (remote) => [
-					remote.hash,
-					() => runner.import(remote.file).then((module) => ({ default: module }))
-				])
-			);
+		remotes: {},
+		load_remote: async (hash) => {
+			const remote = get_remotes().get(hash);
+			if (remote) return { default: await runner.import(remote.file) };
 		},
 		routes: compact(
 			manifest_data.routes.map((route) => {

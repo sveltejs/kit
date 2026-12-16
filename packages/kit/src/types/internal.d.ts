@@ -495,10 +495,9 @@ export interface SSRManifest {
 	/**
 	 * hashed filename -> import to that file
 	 */
-	remotes: Record<
-		string,
-		() => Promise<{ default: Record<string, ((...args: any[]) => any) & { __: RemoteInternals }> }>
-	>;
+	remotes: Record<string, () => Promise<RemoteModule>>;
+	/** dev discovers remotes as modules are transformed */
+	load_remote?: (hash: string) => Promise<RemoteModule | undefined>;
 	routes: SSRRoute[];
 	prerendered_routes: Set<string>;
 	matchers: () => Promise<Record<string, ParamMatcher>>;
@@ -506,6 +505,10 @@ export interface SSRManifest {
 	 * A `[file]: size` map of all assets imported by server code.
 	 */
 	server_assets: Record<string, number>;
+}
+
+interface RemoteModule {
+	default: Record<string, ((...args: any[]) => any) & { __: RemoteInternals }>;
 }
 
 export interface SSRNode {
