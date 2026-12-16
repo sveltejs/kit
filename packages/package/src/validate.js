@@ -1,5 +1,6 @@
 import { styleText } from 'node:util';
 import * as path from 'node:path';
+import { posixify, walk } from './filesystem.js';
 import { load_pkg_json } from './config.js';
 
 /**
@@ -27,9 +28,7 @@ export function create_validator(options) {
 				);
 			}
 
-			// Just warnings, not errors, because
-			// - would be annoying in watch mode (would have to restart the server)
-			// - maybe there's a custom post-build script that fixes some of these
+			// Most issues can be fixed by a custom post-build script.
 			if (warnings.length) {
 				console.log(
 					styleText(
@@ -41,9 +40,55 @@ export function create_validator(options) {
 					console.log(styleText('yellow', `${warning}\n`));
 				}
 			}
+
+			if (options.types && pkg.exports) {
+				validate_declaration_exports(options, pkg.exports);
+			}
 		}
 	};
 }
+
+/**
+ * Check the finished output, including handwritten declarations and preserved files.
+ * Only flag a missing target when the other TS version's naming convention matches.
+ * @param {import('./types.js').Options} options
+ * @param {Record<string, any> | string} exports_map
+ * @returns {void}
+ */
+function validate_declaration_exports({ cwd, output }, exports_map) {
+	const { exports } = traverse_exports({ '.': exports_map });
+	const directory = path.resolve(cwd, output);
+	const errors = [];
+	const legacy = '.svelte.d.ts';
+	const native = '.d.svelte.ts';
+	/** @type {Set<string> | undefined} */
+	let files;
+	for (const target of exports) {
+		if (!target.endsWith(legacy) && !target.endsWith(native)) continue;
+		const [from, to] = target.endsWith(legacy) ? [legacy, native] : [native, legacy];
+		const replacement = target.slice(0, -from.length) + to;
+		files ??= new Set(
+			walk(directory).map((file) => './' + posixify(path.relative(cwd, path.join(directory, file))))
+		);
+		if (target.includes('*')) {
+			const matches = export_to_regex(replacement);
+			for (const file of files) {
+				if (matches.test(file) && !files.has(file.slice(0, -to.length) + from)) {
+					errors.push(`- ${target} -> ${replacement}`);
+					break;
+				}
+			}
+		} else if (!files.has(target) && files.has(replacement)) {
+			errors.push(`- ${target} -> ${replacement}`);
+		}
+	}
+	if (errors.length) {
+		throw new Error(
+			`The following package.json exports do not match the generated component declarations. Update the paths in package.json:\n${errors.join('\n')}`
+		);
+	}
+}
+
 /**
  * @param {import("./types.js").Options} options
  */

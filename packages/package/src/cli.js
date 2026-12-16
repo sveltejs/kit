@@ -10,7 +10,9 @@ function handle_error(error) {
 
 	console.error(styleText(['bold', 'red'], `> ${error.message}`));
 	if (error.stack) {
-		console.error(styleText('grey', error.stack.split('\n').slice(1).join('\n')));
+		// The stack starts with the error message, which may span multiple lines.
+		const frames = error.stack.split('\n').slice(error.message.split('\n').length);
+		console.error(styleText('grey', frames.join('\n')));
 	}
 
 	process.exit(1);

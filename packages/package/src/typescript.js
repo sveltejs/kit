@@ -3,7 +3,83 @@ import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { posixify, walk } from './filesystem.js';
 import { predates_svelte_4, resolve_aliases, write } from './utils.js';
-import { emitDts } from 'svelte2tsx';
+
+/** @typedef {{ libRoot: string, declarationDir: string, svelteShimsPath: string, tsconfig?: string, files: import('./types.js').File[] }} EmitOptions */
+/** @typedef {Awaited<ReturnType<typeof initialize>>} Session */
+
+/** @param {string} cwd */
+async function initialize(cwd) {
+	const ts = await try_load_ts();
+	const [major, minor] = ts.version.split('.').map(Number);
+	if (major < 7) {
+		const { create_session } = await import('./typescript6.js');
+		return create_session(ts);
+	}
+	if (major === 7 && minor < 1) {
+		throw new Error(
+			`TypeScript 7.1 or newer is required for native declaration emission (found ${ts.version})`
+		);
+	}
+	const { create_session } = await import('./typescript7.js');
+	return create_session(cwd);
+}
+
+/**
+ * Own compiler resources for one build, or for the entire lifetime of a watcher.
+ * Initialization is lazy, so copying assets with types disabled doesn't load TypeScript.
+ * @param {string} cwd
+ */
+export function create_compiler(cwd) {
+	cwd = path.resolve(cwd);
+	/** @type {Promise<Session> | undefined} */
+	let session;
+	/** @type {Promise<void> | undefined} */
+	let closing;
+	const get_session = () => {
+		if (closing) throw new Error('The TypeScript compiler session is closed');
+		return (session ??= initialize(cwd));
+	};
+
+	return {
+		/**
+		 * @param {string} input
+		 * @param {string} output
+		 * @param {string} final_output
+		 * @param {Record<string, string>} alias
+		 * @param {import('./types.js').File[]} files
+		 * @param {string | undefined} tsconfig
+		 */
+		async emit_dts(input, output, final_output, alias, files, tsconfig) {
+			return emit_dts(input, output, final_output, alias, files, tsconfig, await get_session());
+		},
+		/**
+		 * @param {string | undefined} tsconfig
+		 * @param {string} filename
+		 * @param {string} source
+		 */
+		async transpile_ts(tsconfig, filename, source) {
+			return (await get_session()).transpile_ts(tsconfig, filename, source);
+		},
+		/**
+		 * @param {string | undefined} tsconfig
+		 * @param {string} filename
+		 */
+		async load_tsconfig(tsconfig, filename) {
+			return (await get_session()).load_tsconfig(tsconfig, filename);
+		},
+		async clear_cache() {
+			(await session)?.load_tsconfig.clear();
+		},
+		close() {
+			// Initialization errors already reach the caller; there is no bridge to close then.
+			return (closing ??=
+				session?.then(
+					(compiler) => compiler.close(),
+					() => {}
+				) ?? Promise.resolve());
+		}
+	};
+}
 
 /**
  * Generates d.ts files by invoking TypeScript's "emit d.ts files from input files".
@@ -16,186 +92,82 @@ import { emitDts } from 'svelte2tsx';
  * @param {Record<string, string>} alias
  * @param {import('./types.js').File[]} files
  * @param {string | undefined} tsconfig
+ * @param {Session} compiler
  */
-export async function emit_dts(input, output, final_output, alias, files, tsconfig) {
+async function emit_dts(input, output, final_output, alias, files, tsconfig, compiler) {
 	const tmp = `${output}/__package_types_tmp__`;
 	fs.rmSync(tmp, { force: true, recursive: true });
 	fs.mkdirSync(tmp, { recursive: true });
 
-	const require = createRequire(import.meta.url);
-	await emitDts({
-		libRoot: input,
-		svelteShimsPath: require.resolve(
-			predates_svelte_4 ? 'svelte2tsx/svelte-shims.d.ts' : 'svelte2tsx/svelte-shims-v4.d.ts'
-		),
-		declarationDir: tmp,
-		tsconfig
-	});
+	try {
+		const require = createRequire(import.meta.url);
+		await compiler.emit_dts({
+			libRoot: input,
+			svelteShimsPath: require.resolve(
+				predates_svelte_4 ? 'svelte2tsx/svelte-shims.d.ts' : 'svelte2tsx/svelte-shims-v4.d.ts'
+			),
+			declarationDir: tmp,
+			files,
+			tsconfig
+		});
 
-	const handwritten = new Set();
-
-	// skip files that conflict with hand-written .d.ts
-	for (const file of files) {
-		if (file.name.endsWith('.d.ts')) {
-			handwritten.add(file.name);
-		}
-	}
-
-	// resolve $lib alias (TODO others), copy into package dir
-	for (const file of walk(tmp)) {
-		if (handwritten.has(file)) {
-			console.warn(`Using $lib/${file} instead of generated .d.ts file`);
-		}
-
-		let source = fs.readFileSync(path.join(tmp, file), 'utf8');
-		if (file.endsWith('.d.ts.map')) {
-			// Because we put the .d.ts files in a temporary directory, the relative path needs to be adjusted
-			const parsed = JSON.parse(source);
-			if (parsed.sources) {
-				parsed.sources = /** @type {string[]} */ (parsed.sources).map((source) =>
-					posixify(
-						path.join(
-							path.relative(
-								path.dirname(path.join(final_output, file)),
-								path.dirname(path.join(input, file))
-							),
-							path.basename(source)
-						)
-					)
+		const names = new Set(files.map((file) => file.name));
+		// Both naming conventions can describe a component. But Widget.svelte.d.ts
+		// belongs to Widget.svelte.js if there's also a module with that name.
+		const overrides = new Map();
+		for (const name of names) {
+			const extension = path.posix.extname(name);
+			if (!extension || names.has(`${name}.ts`) || names.has(`${name}.js`)) continue;
+			const legacy = `${name}.d.ts`;
+			const declaration = `${name.slice(0, -extension.length)}.d${extension}.ts`;
+			if (names.has(legacy)) {
+				console.warn(
+					`The declaration for ${name} should be named ${declaration} instead of ${legacy}.`
 				);
-				source = JSON.stringify(parsed);
+				overrides.set(declaration, legacy);
+			} else if (names.has(declaration)) {
+				overrides.set(legacy, declaration);
 			}
-		} else {
-			source = resolve_aliases(input, file, source, alias);
 		}
-		write(path.join(output, file), source);
-	}
 
-	fs.rmSync(tmp, { force: true, recursive: true });
-}
-
-/**
- * TS -> JS
- *
- * @param {string | undefined} tsconfig
- * @param {string} filename
- * @param {string} source
- * @param {Map<string, import('typescript').CompilerOptions>} cache
- */
-export async function transpile_ts(tsconfig, filename, source, cache) {
-	const ts = await try_load_ts();
-	const options = await load_tsconfig(tsconfig, filename, cache, ts);
-	const transformers = options.rewriteRelativeImportExtensions
-		? { before: [rewrite_import_meta_glob_extensions(ts)] }
-		: undefined;
-
-	// transpileModule treats NodeNext as CommonJS because it doesn't read the package.json. Therefore we need to override it.
-	// Also see https://github.com/microsoft/TypeScript/issues/53022 (the filename workaround doesn't work).
-	return ts.transpileModule(source, {
-		compilerOptions: {
-			...options,
-			module: ts.ModuleKind.ESNext,
-			moduleResolution: ts.ModuleResolutionKind.NodeNext
-		},
-		fileName: filename,
-		transformers
-	}).outputText;
-}
-
-/**
- * Rewrite relative TypeScript glob patterns because `svelte-package` emits
- * TypeScript modules as JavaScript.
- *
- * @param {typeof import('typescript')} ts
- * @returns {import('typescript').TransformerFactory<import('typescript').SourceFile>}
- */
-function rewrite_import_meta_glob_extensions(ts) {
-	return (context) => {
-		/** @param {import('typescript').Node} node */
-		const visit = (node) => {
-			if (!ts.isCallExpression(node) || !is_import_meta_glob(ts, node)) {
-				return ts.visitEachChild(node, visit, context);
+		for (const file of walk(tmp)) {
+			const declaration = file.replace(/\.map$/, '');
+			const handwritten = names.has(declaration) ? declaration : overrides.get(declaration);
+			if (handwritten) {
+				if (file === handwritten) {
+					console.warn(`Using $lib/${handwritten} instead of generated .d.ts file`);
+				}
+				// A handwritten declaration may have been added after an earlier watch emit.
+				if (!names.has(file)) fs.rmSync(path.join(output, file), { force: true });
+				continue;
 			}
 
-			const [patterns, ...rest] = node.arguments;
-			const rewritten = rewrite_glob_patterns(ts, patterns);
-
-			if (!rewritten || rewritten === patterns) {
-				return ts.visitEachChild(node, visit, context);
+			let source = fs.readFileSync(path.join(tmp, file), 'utf8');
+			if (file.endsWith('.map')) {
+				// Because we put the .d.ts files in a temporary directory, the relative path needs to be adjusted
+				const parsed = JSON.parse(source);
+				if (parsed.sources) {
+					parsed.sources = /** @type {string[]} */ (parsed.sources).map((source) =>
+						posixify(
+							path.join(
+								path.relative(
+									path.dirname(path.join(final_output, file)),
+									path.dirname(path.join(input, file))
+								),
+								path.basename(source)
+							)
+						)
+					);
+					source = JSON.stringify(parsed);
+				}
+			} else {
+				source = resolve_aliases(input, file, source, alias);
 			}
-
-			return ts.visitEachChild(
-				ts.factory.updateCallExpression(node, node.expression, node.typeArguments, [
-					rewritten,
-					...rest
-				]),
-				visit,
-				context
-			);
-		};
-
-		return (source_file) => ts.visitEachChild(source_file, visit, context);
-	};
-}
-
-/**
- * @param {typeof import('typescript')} ts
- * @param {import('typescript').CallExpression} call
- */
-function is_import_meta_glob(ts, call) {
-	const expression = call.expression;
-	return (
-		!call.questionDotToken &&
-		ts.isPropertyAccessExpression(expression) &&
-		!expression.questionDotToken &&
-		expression.name.text === 'glob' &&
-		ts.isMetaProperty(expression.expression) &&
-		expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
-		expression.expression.name.text === 'meta'
-	);
-}
-
-/**
- * @param {typeof import('typescript')} ts
- * @param {import('typescript').Expression | undefined} patterns
- * @returns {import('typescript').Expression | undefined}
- */
-function rewrite_glob_patterns(ts, patterns) {
-	if (!patterns) return patterns;
-
-	if (ts.isStringLiteralLike(patterns)) {
-		return rewrite_glob_pattern(ts, patterns);
+			write(path.join(output, file), source);
+		}
+	} finally {
+		fs.rmSync(tmp, { force: true, recursive: true });
 	}
-
-	if (!ts.isArrayLiteralExpression(patterns)) return patterns;
-	if (!patterns.elements.every((element) => ts.isStringLiteralLike(element))) return patterns;
-
-	const elements = patterns.elements.map((element) =>
-		rewrite_glob_pattern(ts, /** @type {import('typescript').StringLiteralLike} */ (element))
-	);
-
-	if (elements.every((element, index) => element === patterns.elements[index])) return patterns;
-
-	return ts.factory.updateArrayLiteralExpression(patterns, elements);
-}
-
-/**
- * @param {typeof import('typescript')} ts
- * @param {import('typescript').StringLiteralLike} pattern
- */
-function rewrite_glob_pattern(ts, pattern) {
-	const path = pattern.text.startsWith('!') ? pattern.text.slice(1) : pattern.text;
-
-	if (!(path.startsWith('./') || path.startsWith('../')) || !path.endsWith('.ts')) {
-		return pattern;
-	}
-
-	const rewritten = pattern.text.slice(0, -3) + '.js';
-	const literal = ts.isStringLiteral(pattern)
-		? ts.factory.createStringLiteral(rewritten, pattern.getText().startsWith("'"))
-		: ts.factory.createNoSubstitutionTemplateLiteral(rewritten);
-
-	return ts.setTextRange(literal, pattern);
 }
 
 async function try_load_ts() {
@@ -206,92 +178,4 @@ async function try_load_ts() {
 			'You need to install TypeScript if you want to transpile TypeScript files and/or generate type definitions'
 		);
 	}
-}
-
-/**
- * @param {string | undefined} tsconfig
- * @param {string} filename
- * @param {Map<string, import('typescript').CompilerOptions>} cache
- * @param {typeof import('typescript')} [ts]
- */
-export async function load_tsconfig(tsconfig, filename, cache, ts) {
-	if (!ts) {
-		ts = await try_load_ts();
-	}
-
-	let config_filename;
-	/** @type {string[]} */
-	const traversed_dirs = [];
-
-	if (tsconfig) {
-		if (fs.existsSync(tsconfig)) {
-			config_filename = tsconfig;
-
-			const cached = cache.get(config_filename);
-			if (cached) {
-				return cached;
-			} else {
-				// This isn't really a dir, but it simplifies the caching logic
-				traversed_dirs.push(config_filename);
-			}
-		} else {
-			throw new Error('Failed to locate provided tsconfig or jsconfig');
-		}
-	} else {
-		// ts.findConfigFile is broken (it will favour a distant tsconfig
-		// over a near jsconfig, and then only when you call it twice)
-		// so we implement it ourselves
-		let dir = filename;
-		while (dir !== (dir = path.dirname(dir))) {
-			const cached = cache.get(dir);
-			if (cached) {
-				for (const traversed of traversed_dirs) {
-					cache.set(traversed, cached);
-				}
-				return cached;
-			}
-
-			traversed_dirs.push(dir);
-
-			const tsconfig = path.join(dir, 'tsconfig.json');
-			const jsconfig = path.join(dir, 'jsconfig.json');
-
-			if (fs.existsSync(tsconfig)) {
-				config_filename = tsconfig;
-				break;
-			}
-
-			if (fs.existsSync(jsconfig)) {
-				config_filename = jsconfig;
-				break;
-			}
-		}
-	}
-
-	if (!config_filename) {
-		throw new Error('Failed to locate tsconfig or jsconfig');
-	}
-
-	const { error, config } = ts.readConfigFile(config_filename, ts.sys.readFile);
-
-	if (error) {
-		throw new Error('Malformed tsconfig\n' + JSON.stringify(error, null, 2));
-	}
-
-	// Do this so TS will not search for initial files which might take a while
-	config.include = [];
-	config.files = [];
-	const { options } = ts.parseJsonConfigFileContent(
-		config,
-		ts.sys,
-		path.dirname(config_filename),
-		{ sourceMap: false },
-		config_filename
-	);
-
-	for (const dir of traversed_dirs) {
-		cache.set(dir, options);
-	}
-
-	return options;
 }

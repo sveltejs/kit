@@ -12,7 +12,7 @@
 	},
 	"devDependencies": {
 		"@sveltejs/kit": "workspace:^",
-		"@sveltejs/ts-content-mapper": "^0.2.0",
+		"@sveltejs/ts-content-mapper": "catalog:",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"@vitejs/devtools": "^0.7.6",
 		"e2e-test-dep-error": "file:./_test_dependencies/cjs-only",
