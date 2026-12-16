@@ -78,7 +78,7 @@ catalog:
   typescript: 7.1.1-rc
   '@typescript/native': npm:typescript@7.1.1-rc
   valibot: ^1.4.2
-  vite: ^8.2.1
+  vite: ^8.3.7
   # unit test deps that should be upgraded together
   '@vitest/browser-playwright': ^5.0.1
   vitest: ^5.0.1

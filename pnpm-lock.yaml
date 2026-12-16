@@ -278,8 +278,8 @@ catalogs:
       specifier: ^1.4.2
       version: 1.5.0
     vite:
-      specifier: ^8.2.1
-      version: 8.3.3
+      specifier: ^8.3.7
+      version: 8.4.4
     vitest:
       specifier: ^5.0.1
       version: 5.0.1
@@ -311,10 +311,10 @@ importers:
         version: 0.79.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-auto:
     devDependencies:
@@ -332,7 +332,7 @@ importers:
         version: 7.1.1-rc
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-bun:
     dependencies:
@@ -373,13 +373,13 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-cloudflare:
     dependencies:
@@ -391,7 +391,7 @@ importers:
         version: 1.0.0-rc.7
       '@cloudflare/vite-plugin':
         specifier: ^2.0.0-rc.9
-        version: 2.0.0-rc.9(@types/node@22.20.4)(vite@8.3.3)(workerd@1.20261127.1)
+        version: 2.0.0-rc.9(@types/node@22.20.4)(vite@8.4.4)(workerd@1.20261127.1)
       '@rolldown/pluginutils':
         specifier: ^1.0.1
         version: 1.0.1
@@ -419,10 +419,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-cloudflare/test/apps/assets-only:
     devDependencies:
@@ -434,7 +434,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       cf:
         specifier: 'catalog:'
         version: 1.0.0-rc.7(@types/node@22.20.4)
@@ -443,7 +443,7 @@ importers:
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-cloudflare/test/apps/workers:
     devDependencies:
@@ -458,7 +458,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       cf:
         specifier: 'catalog:'
         version: 1.0.0-rc.7(@types/node@22.20.4)
@@ -476,7 +476,7 @@ importers:
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-netlify:
     dependencies:
@@ -504,7 +504,7 @@ importers:
         version: 7.1.1-rc
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-netlify/test/apps/basic:
     devDependencies:
@@ -516,16 +516,16 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-netlify/test/apps/edge:
     devDependencies:
@@ -537,7 +537,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       e2e-test-dep-wasm:
         specifier: file:./_test_dependencies/wasm-lib
         version: file:packages/adapter-netlify/test/apps/edge/_test_dependencies/wasm-lib
@@ -546,10 +546,10 @@ importers:
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-netlify/test/apps/instrumentation:
     devDependencies:
@@ -558,13 +558,13 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-netlify/test/apps/split:
     devDependencies:
@@ -576,16 +576,16 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-node:
     dependencies:
@@ -604,7 +604,7 @@ importers:
         version: 7.1.1-rc
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-node/test/apps/basic:
     dependencies:
@@ -626,16 +626,16 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-server:
     devDependencies:
@@ -647,10 +647,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-static:
     devDependencies:
@@ -671,7 +671,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-static/test/apps/prerendered:
     devDependencies:
@@ -683,7 +683,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       sirv-cli:
         specifier: 'catalog:'
         version: 3.0.1
@@ -692,7 +692,7 @@ importers:
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-static/test/apps/spa:
     devDependencies:
@@ -704,7 +704,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       sirv-cli:
         specifier: 'catalog:'
         version: 3.0.1
@@ -713,7 +713,7 @@ importers:
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/adapter-vercel:
     dependencies:
@@ -732,7 +732,7 @@ importers:
         version: 7.1.1-rc
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-vercel/test/apps/basic:
     devDependencies:
@@ -744,7 +744,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -753,10 +753,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-vercel/test/apps/paths-base:
     devDependencies:
@@ -768,7 +768,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -777,10 +777,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/adapter-vercel/test/apps/split:
     devDependencies:
@@ -789,7 +789,7 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -798,13 +798,13 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/enhanced-img:
     dependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.0.0
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       magic-string:
         specifier: ^1.2.3
         version: 1.4.1
@@ -813,7 +813,7 @@ importers:
         version: 0.35.5(@types/node@22.20.4)
       vite-imagetools:
         specifier: ^12.0.0
-        version: 12.0.1(@types/node@22.20.4)(vite@8.3.3)
+        version: 12.0.1(@types/node@22.20.4)(vite@8.4.4)
       zimmerframe:
         specifier: ^1.1.4
         version: 1.1.5
@@ -832,10 +832,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/enhanced-img/test/apps/basics:
     devDependencies:
@@ -847,13 +847,13 @@ importers:
         version: link:../../../../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit:
     dependencies:
@@ -896,7 +896,7 @@ importers:
         version: 1.1.3
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       '@types/connect':
         specifier: 'catalog:'
         version: 3.4.38
@@ -926,10 +926,10 @@ importers:
         version: 1.5.0(typescript@6.0.3)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/kit/src/core/sync/write_types/test/actions:
     devDependencies:
@@ -1037,7 +1037,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       e2e-test-dep-plain:
         specifier: file:./_test_dependencies/plain-lib
         version: file:packages/kit/test/apps/async/_test_dependencies/plain-lib
@@ -1058,7 +1058,7 @@ importers:
         version: 1.5.0(typescript@7.1.1-rc)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/basics:
     devDependencies:
@@ -1079,10 +1079,10 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       '@vitest/browser-playwright':
         specifier: 'catalog:'
-        version: 5.0.1(playwright@1.63.0)(vite@8.3.3)(vitest@5.0.1)
+        version: 5.0.1(playwright@1.63.0)(vite@8.4.4)(vitest@5.0.1)
       jsdom:
         specifier: 'catalog:'
         version: 30.1.0
@@ -1100,10 +1100,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/kit/test/apps/dev-only:
     devDependencies:
@@ -1115,10 +1115,10 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       '@vitejs/devtools':
         specifier: ^0.7.6
-        version: 0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.3.3)
+        version: 0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.4.4)
       e2e-test-dep-error:
         specifier: file:./_test_dependencies/cjs-only
         version: e2e-test-dep-cjs-only@file:packages/kit/test/apps/dev-only/_test_dependencies/cjs-only
@@ -1160,7 +1160,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/embed:
     devDependencies:
@@ -1172,7 +1172,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1184,7 +1184,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/hash-based-routing:
     devDependencies:
@@ -1196,7 +1196,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1208,7 +1208,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/no-csr:
     devDependencies:
@@ -1220,7 +1220,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1232,7 +1232,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/no-ssr:
     devDependencies:
@@ -1244,7 +1244,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1256,7 +1256,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/options:
     devDependencies:
@@ -1271,7 +1271,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1283,10 +1283,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/kit/test/apps/options-2:
     devDependencies:
@@ -1301,7 +1301,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1316,7 +1316,7 @@ importers:
         version: 1.5.0(typescript@7.1.1-rc)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/options-3:
     devDependencies:
@@ -1331,7 +1331,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1343,7 +1343,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/prerendered-app-error-pages:
     devDependencies:
@@ -1355,7 +1355,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1367,7 +1367,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/apps/writes:
     devDependencies:
@@ -1379,7 +1379,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1391,13 +1391,13 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors:
     devDependencies:
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/kit/test/build-errors/apps/env-private:
     devDependencies:
@@ -1409,7 +1409,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1421,7 +1421,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/env-private-dynamic:
     devDependencies:
@@ -1433,7 +1433,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1445,7 +1445,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/env-private-out-of-root-hooks:
     devDependencies:
@@ -1457,7 +1457,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1469,7 +1469,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/env-private-params-dynamic:
     devDependencies:
@@ -1481,7 +1481,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1493,7 +1493,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/env-private-service-worker:
     devDependencies:
@@ -1505,7 +1505,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1517,7 +1517,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/prerender-entry-generator-mismatch:
     devDependencies:
@@ -1532,7 +1532,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1544,7 +1544,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/prerender-remote-function-error:
     devDependencies:
@@ -1559,7 +1559,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1571,7 +1571,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/prerender-root-non-html-server:
     devDependencies:
@@ -1586,7 +1586,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1598,7 +1598,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/prerenderable-incorrect-fragment:
     devDependencies:
@@ -1613,7 +1613,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1625,7 +1625,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/prerenderable-not-prerendered:
     devDependencies:
@@ -1640,7 +1640,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1652,7 +1652,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/remote-function-without-flag:
     devDependencies:
@@ -1664,7 +1664,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1676,7 +1676,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/remote-server-directory:
     devDependencies:
@@ -1685,13 +1685,13 @@ importers:
         version: link:../../../..
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/removed-lib-import:
     devDependencies:
@@ -1703,7 +1703,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1715,7 +1715,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/removed-service-worker-import:
     devDependencies:
@@ -1727,7 +1727,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1739,7 +1739,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-folder:
     devDependencies:
@@ -1751,7 +1751,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1763,7 +1763,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-folder-dynamic-import:
     devDependencies:
@@ -1775,7 +1775,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1787,7 +1787,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-module:
     devDependencies:
@@ -1799,7 +1799,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1811,7 +1811,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-module-dynamic-import:
     devDependencies:
@@ -1823,7 +1823,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1835,7 +1835,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-module-query:
     devDependencies:
@@ -1847,7 +1847,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1859,7 +1859,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-params:
     devDependencies:
@@ -1871,7 +1871,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1883,7 +1883,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/server-only-shared:
     devDependencies:
@@ -1895,7 +1895,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1907,7 +1907,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/service-worker-invalid-app-imports:
     devDependencies:
@@ -1916,13 +1916,13 @@ importers:
         version: link:../../../..
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/build-errors/apps/syntax-error:
     devDependencies:
@@ -1934,7 +1934,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1946,7 +1946,7 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/kit/test/prerendering/basics:
     devDependencies:
@@ -1958,7 +1958,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1970,10 +1970,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/kit/test/prerendering/options:
     devDependencies:
@@ -1985,7 +1985,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -1997,10 +1997,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/kit/test/prerendering/paths-base:
     devDependencies:
@@ -2012,7 +2012,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -2024,10 +2024,10 @@ importers:
         version: 7.1.1-rc
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/package:
     dependencies:
@@ -2046,7 +2046,7 @@ importers:
         version: link:../kit
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.4
@@ -2070,10 +2070,10 @@ importers:
         version: 6.0.3
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+        version: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   packages/test-redirect-importer:
     dependencies:
@@ -2115,7 +2115,7 @@ importers:
         version: 0.2.0(svelte@5.59.2(@typescript-eslint/types@8.70.1))(typescript@7.1.1-rc)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
-        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)
+        version: 7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)
       svelte:
         specifier: 'catalog:'
         version: 5.59.2(@typescript-eslint/types@8.70.1)
@@ -2130,7 +2130,7 @@ importers:
         version: 1.5.0(typescript@7.1.1-rc)
       vite:
         specifier: 'catalog:'
-        version: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
 packages:
 
@@ -3127,6 +3127,9 @@ packages:
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
+  '@oxc-project/types@0.163.0':
+    resolution: {integrity: sha512-qhrnX/CaAe5hmDfzReWpZifJ7hJ7hfR4ChsDF355GjyoQAJjB2wXy5aFvJqpNCu1sEevUO45REl7JgtF1X+y8w==}
+
   '@oxfmt/binding-android-arm-eabi@0.79.0':
     resolution: {integrity: sha512-xOCQ/rvokUXs8SxOQY5Wy2ukPaZJZ0PmdJovN0ryB1c8DVEtbcvliLdYtINUYh8QOTpmBOctIisSJk9tvh+J6w==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -3303,8 +3306,20 @@ packages:
     cpu: [arm]
     os: [android]
 
+  '@rolldown/binding-android-arm-eabi@1.5.1':
+    resolution: {integrity: sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm]
+    os: [android]
+
   '@rolldown/binding-android-arm64@1.2.18':
     resolution: {integrity: sha512-2Xa1t/JeFGTZn5TbzgPppcCftF8sCVnTNvrIvoSdcZhoFzAuVy1L3xxQUQ4sfWDtwVzg1u6Yi1R3SlJugRNV2Q==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [android]
+
+  '@rolldown/binding-android-arm64@1.5.1':
+    resolution: {integrity: sha512-ZGDeOW5VTJjqNGBccaRLQ2xCU8FmeZ/7uKLGt8ud2CrhCtOf77ejZvVqifZPfKDtVd3DLC+zRYuRj3VDpFcGbw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [android]
@@ -3315,8 +3330,20 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@rolldown/binding-darwin-arm64@1.5.1':
+    resolution: {integrity: sha512-rLXMSLD/YiQp+rvjB8lQZXILCLvt1fXTUkHF72tkCo0YaKA4zHD/L3KltDIWybiiFCixlfFeZxcC/wNnTNRzuA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [darwin]
+
   '@rolldown/binding-darwin-x64@1.2.18':
     resolution: {integrity: sha512-XuDHFzbFEtZl0QGJi92+fmG67tfnp1iZ9VOeDkwasGyTq2VG3/5PnJnvAr+MTzFh/rNScJ3VhN+XpZyyGsN7Jw==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [darwin]
+
+  '@rolldown/binding-darwin-x64@1.5.1':
+    resolution: {integrity: sha512-0jj1HVC0M+ofl/6/URm/LtD3YvOhyUsVjBtVvJyaNE4OAY8xLTz7M0+25YxHTPV/ryiAyEvGOSv1HTnUNd2DXQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [darwin]
@@ -3327,14 +3354,33 @@ packages:
     cpu: [x64]
     os: [freebsd]
 
+  '@rolldown/binding-freebsd-x64@1.5.1':
+    resolution: {integrity: sha512-pkyga8EVQe6g6JlPm8Qsx1UQSPKKV56b3FsZi7Gwm6ojrZYgsuxiqLsFlFmTT3yy3IqIJKgG+NHfUwocCtODxg==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [freebsd]
+
   '@rolldown/binding-linux-arm-gnueabihf@1.2.18':
     resolution: {integrity: sha512-J6EoCWiy5RnFQzHrKyHXXevZ9lukQfGpnchX/zG/k/WC2nc9O9XyS1JgA8kI9VxMFggMbCPjpv7LcikriXfehw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm]
     os: [linux]
 
+  '@rolldown/binding-linux-arm-gnueabihf@1.5.1':
+    resolution: {integrity: sha512-rZmS50ekyXBRBIiVCIV1PJT/JBnaON/5wTHJprgz1vXGo8c+MsFviaR0BV9oveelE+uc1pg3cW/nPBrTAk7lgQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm]
+    os: [linux]
+
   '@rolldown/binding-linux-arm64-gnu@1.2.18':
     resolution: {integrity: sha512-HIkFuLF7CdDeki+1aCZLLbLq0hk/PHntb+z4/YCTo47JbksTD6jJEELIz92tYROmDmvMrNqUMqBi71BkJLDR+A==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rolldown/binding-linux-arm64-gnu@1.5.1':
+    resolution: {integrity: sha512-vvm+sVfYdnlvOS4dnwQcbb073UofKXT/zKkexXfOpo1JvYfLjQZypfQoKNLCmuft1+T4uvcNvmJKVAPox2gXbQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [linux]
@@ -3347,8 +3393,22 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@rolldown/binding-linux-arm64-musl@1.5.1':
+    resolution: {integrity: sha512-JSgb8j4QgWrgy7jAahyXi9rzDO7NBWVcUsuQXm+D7EDMii26mmUzPgHdEHkHuSioRPMr294zYw6lE7biBM70wQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@rolldown/binding-linux-ppc64-gnu@1.2.18':
     resolution: {integrity: sha512-+AkRly5SrCEgnPhGRfub7pucASYEC2fTsxZg7VCcnozpA2+Wn/gCYy1t7LuJS67/xyJu/7noYBJncDUkbwgw2A==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [ppc64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rolldown/binding-linux-ppc64-gnu@1.5.1':
+    resolution: {integrity: sha512-czYIoOm19bvWk25s7SANOyC7qVQsOXY53jB9qS2T78cR01JtuK4L0XITSatoc+/35HnigrKFIA/aIhzhm/TvTA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [ppc64]
     os: [linux]
@@ -3361,8 +3421,22 @@ packages:
     os: [linux]
     libc: [glibc]
 
+  '@rolldown/binding-linux-s390x-gnu@1.5.1':
+    resolution: {integrity: sha512-RIlcvgIY44YYm+BpfnMjA8q99+5mXB+ZCmD51hQgva4Hvly1sGxsMEvfYdW+dVlxlvw2xkW7u2LrxSK1MP/ofA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [s390x]
+    os: [linux]
+    libc: [glibc]
+
   '@rolldown/binding-linux-x64-gnu@1.2.18':
     resolution: {integrity: sha512-xX1Tt4o5jUMma0vJsXp5eRZA9nOuyigb2dKJMMzZRmzMxLYGE9PaKKSqHPzPvSQgM8ZOEacSTQwDQcwWfh0xmQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@rolldown/binding-linux-x64-gnu@1.5.1':
+    resolution: {integrity: sha512-yzBS3zezW2JNz2r7yaMNafe5A6bJ+Tno/ZaKPsNDF6Kocor7Km+Hom+OBOw00FwtwfFT7d0uIlT+7S8yT+D45Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [linux]
@@ -3375,11 +3449,29 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@rolldown/binding-linux-x64-musl@1.5.1':
+    resolution: {integrity: sha512-kdjVQjMca17YQINBABfgA8VTjD+T99DEtIqvRfb7RSOuzNu1L0X7SqPJ05uAVkMX9U3TddfWB4dGiBhNwZo1jg==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@rolldown/binding-openharmony-arm64@1.2.18':
     resolution: {integrity: sha512-PApTsgH1jLYuyy3tSCz9De82Gq5qXwi7vImVZhEzTgX1C4150Cp5M2ZfL3pLvbCvbEHL0oJeC6pd6podtv8Y5w==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [arm64]
     os: [openharmony]
+
+  '@rolldown/binding-openharmony-arm64@1.5.1':
+    resolution: {integrity: sha512-MuRe65OibGqW1SaXKIZHnnVqMYlbXeSWZyHs5eKjCDVtY/iQGNsK8Tuz2DphcZI9XXBKccpEPQXw2tFwoPmgHQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [openharmony]
+
+  '@rolldown/binding-wasm32-wasi@1.5.1':
+    resolution: {integrity: sha512-Uo9BtMJVVStHrMSkvo2Q2vzPt5lfpUyQe1QYP9qBQhJP2uYmJNrCY+uZjoc79qSJS3b7zDZKgXAWjS0nbqrQqg==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=23.5.0}
+    cpu: [wasm32]
 
   '@rolldown/binding-win32-arm64-msvc@1.2.18':
     resolution: {integrity: sha512-J2XjWjx/SP+4x0H4r6dz3Vzb5WVkg7re40Do9K7HJ3sK2/xcmZrWwakXlSwaMvOkvruLJCD4CL/3wqsIR/thgg==}
@@ -3387,8 +3479,20 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@rolldown/binding-win32-arm64-msvc@1.5.1':
+    resolution: {integrity: sha512-69FF2FOqQQRH/HOyqBmhYrjc9bm4nJC78xT4dd+CBtulJR7Srzo1wDAzonfR3aPR9F1BMINQPI4ktAZ9genu7A==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [arm64]
+    os: [win32]
+
   '@rolldown/binding-win32-x64-msvc@1.2.18':
     resolution: {integrity: sha512-XwRJxRQvkuEtS0hIIt29QrqPJ+JzMJSNYHJw4ae/mc6uEarfRG1ceyg4HmmWiBdL/YCb6g7N5BLbSvmRJRYZHw==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    cpu: [x64]
+    os: [win32]
+
+  '@rolldown/binding-win32-x64-msvc@1.5.1':
+    resolution: {integrity: sha512-I2xXFSIQL7tWyHfSSlDvzPH/wi9dF4vUNtMjKwQHQxCenDcRKeOjPNquunqPk6hbHDMkMp5nsz3laQ6WXU0Kig==}
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
@@ -4640,6 +4744,17 @@ packages:
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
     hasBin: true
 
+  nanoid@3.3.20:
+    resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
+    engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
+    hasBin: true
+
+  napi-windows-process-start-time@0.1.0:
+    resolution: {integrity: sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw==}
+    engines: {node: '>=20'}
+    cpu: [x64, arm64]
+    os: [win32]
+
   natural-compare@1.4.0:
     resolution: {integrity: sha512-OWND8ei3VtNC9h7V60qff3SVobHr996CTwgxubgyQYEpg290h9J0buyECNNJexkFm5sOajh5G116RYA1c8ZMSw==}
 
@@ -4792,6 +4907,10 @@ packages:
     resolution: {integrity: sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A==}
     engines: {node: ^10 || ^12 || >=14}
 
+  postcss@8.5.35:
+    resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
+    engines: {node: ^10 || ^12 || >=14}
+
   prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
     engines: {node: '>= 0.8.0'}
@@ -4852,6 +4971,11 @@ packages:
 
   rolldown@1.2.18:
     resolution: {integrity: sha512-C1uuT3UR60SShuCaPQFAAZyefJCWZlAKB02BV3BuPE2Rs4fevRQltEKoFO2tV5W9/eJhU5RieV6vJj3euulfNQ==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    hasBin: true
+
+  rolldown@1.5.1:
+    resolution: {integrity: sha512-KWyt0TfYKmhdnGQk1+fXT2KWrH6bwdBL3hbUk4or2hA5NO3pVaKSY4905CwzntZi1pXIp9tcKNazviqlm0JAwQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
@@ -4927,6 +5051,10 @@ packages:
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
+
+  source-map-js@1.3.0:
+    resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
+    engines: {node: '>=6.0.0'}
 
   srvx@1.0.8:
     resolution: {integrity: sha512-ngFS/J6St4PJfHRHGjr78xkPPtbyXtdMOLNE4x/XZunEK3OhV7aGUWMHf9WTUEy6wm1U0W4okkd82ZFFWRVQTw==}
@@ -5155,13 +5283,13 @@ packages:
     peerDependencies:
       vite: '>=8.0.0'
 
-  vite@8.3.3:
-    resolution: {integrity: sha512-cTAldKPImjg6c+gk48U19POPn3GCBzZwpdsN8ZMEEcbpes+6/wvfqUd0C2y3qYY4wsj8PwgFwrZ/1jBPVttMSg==}
+  vite@8.4.4:
+    resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
       '@types/node': ^20.19.0 || >=22.12.0
-      '@vitejs/devtools': ^0.7.1
+      '@vitejs/devtools': ^0.7.1 || ^0.8.0 || ^0.9.0
       esbuild: ^0.27.0 || ^0.28.0
       jiti: '>=1.21.0'
       less: ^4.0.0
@@ -5612,7 +5740,7 @@ snapshots:
     optionalDependencies:
       workerd: 1.20261127.1
 
-  '@cloudflare/vite-plugin@2.0.0-rc.9(@types/node@22.20.4)(vite@8.3.3)(workerd@1.20261127.1)':
+  '@cloudflare/vite-plugin@2.0.0-rc.9(@types/node@22.20.4)(vite@8.4.4)(workerd@1.20261127.1)':
     dependencies:
       '@cloudflare/build-output-utils': 1.0.0-rc.8
       '@cloudflare/config': 1.0.0-rc.7
@@ -5620,7 +5748,7 @@ snapshots:
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261127.1)
       miniflare: 5.20261201.0-beta(@types/node@22.20.4)
       unenv: 2.0.0-rc.24
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       ws: 8.23.1
     transitivePeerDependencies:
       - '@types/node'
@@ -5668,7 +5796,7 @@ snapshots:
       dotenv: 16.3.1
       undici: 7.30.2
     optionalDependencies:
-      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -5743,30 +5871,30 @@ snapshots:
     optionalDependencies:
       '@devframes/hub': 1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3)
 
-  '@devframes/plugin-inspect@1.3.3(devframe@1.3.3)(vite@8.3.3)':
+  '@devframes/plugin-inspect@1.3.3(devframe@1.3.3)(vite@8.4.4)':
     dependencies:
       cac: 7.1.0
       devframe: 1.3.3(@devframes/agentic@1.3.3)(cac@7.1.0)(srvx@1.0.8)
     optionalDependencies:
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
-  '@devframes/plugin-messages@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.3.3)':
+  '@devframes/plugin-messages@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.4.4)':
     dependencies:
       '@devframes/hub': 1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3)
       '@devframes/service-open': 1.3.3(devframe@1.3.3)
       cac: 7.1.0
       devframe: 1.3.3(@devframes/agentic@1.3.3)(cac@7.1.0)(srvx@1.0.8)
     optionalDependencies:
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
-  '@devframes/plugin-terminals@1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.3.3)':
+  '@devframes/plugin-terminals@1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.4.4)':
     dependencies:
-      '@devframes/vite': 1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.3.3)
+      '@devframes/vite': 1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.4.4)
       cac: 7.1.0
       devframe: 1.3.3(@devframes/agentic@1.3.3)(cac@7.1.0)(srvx@1.0.8)
       zigpty: 0.2.1
     optionalDependencies:
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@devframes/hub'
       - '@devframes/hub-ui'
@@ -5776,14 +5904,14 @@ snapshots:
       devframe: 1.3.3(@devframes/agentic@1.3.3)(cac@7.1.0)(srvx@1.0.8)
       pathe: 2.0.3
 
-  '@devframes/vite@1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.3.3)':
+  '@devframes/vite@1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.4.4)':
     dependencies:
       devframe: 1.3.3(@devframes/agentic@1.3.3)(cac@7.1.0)(srvx@1.0.8)
       pathe: 2.0.3
     optionalDependencies:
       '@devframes/hub': 1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3)
       '@devframes/hub-ui': 1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3)
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -6333,6 +6461,8 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
+  '@oxc-project/types@0.163.0': {}
+
   '@oxfmt/binding-android-arm-eabi@0.79.0':
     optional: true
 
@@ -6433,46 +6563,96 @@ snapshots:
   '@rolldown/binding-android-arm-eabi@1.2.18':
     optional: true
 
+  '@rolldown/binding-android-arm-eabi@1.5.1':
+    optional: true
+
   '@rolldown/binding-android-arm64@1.2.18':
+    optional: true
+
+  '@rolldown/binding-android-arm64@1.5.1':
     optional: true
 
   '@rolldown/binding-darwin-arm64@1.2.18':
     optional: true
 
+  '@rolldown/binding-darwin-arm64@1.5.1':
+    optional: true
+
   '@rolldown/binding-darwin-x64@1.2.18':
+    optional: true
+
+  '@rolldown/binding-darwin-x64@1.5.1':
     optional: true
 
   '@rolldown/binding-freebsd-x64@1.2.18':
     optional: true
 
+  '@rolldown/binding-freebsd-x64@1.5.1':
+    optional: true
+
   '@rolldown/binding-linux-arm-gnueabihf@1.2.18':
+    optional: true
+
+  '@rolldown/binding-linux-arm-gnueabihf@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-arm64-gnu@1.2.18':
     optional: true
 
+  '@rolldown/binding-linux-arm64-gnu@1.5.1':
+    optional: true
+
   '@rolldown/binding-linux-arm64-musl@1.2.18':
+    optional: true
+
+  '@rolldown/binding-linux-arm64-musl@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-ppc64-gnu@1.2.18':
     optional: true
 
+  '@rolldown/binding-linux-ppc64-gnu@1.5.1':
+    optional: true
+
   '@rolldown/binding-linux-s390x-gnu@1.2.18':
+    optional: true
+
+  '@rolldown/binding-linux-s390x-gnu@1.5.1':
     optional: true
 
   '@rolldown/binding-linux-x64-gnu@1.2.18':
     optional: true
 
+  '@rolldown/binding-linux-x64-gnu@1.5.1':
+    optional: true
+
   '@rolldown/binding-linux-x64-musl@1.2.18':
+    optional: true
+
+  '@rolldown/binding-linux-x64-musl@1.5.1':
     optional: true
 
   '@rolldown/binding-openharmony-arm64@1.2.18':
     optional: true
 
+  '@rolldown/binding-openharmony-arm64@1.5.1':
+    optional: true
+
+  '@rolldown/binding-wasm32-wasi@1.5.1':
+    dependencies:
+      '@oxc-project/types': 0.163.0
+    optional: true
+
   '@rolldown/binding-win32-arm64-msvc@1.2.18':
     optional: true
 
+  '@rolldown/binding-win32-arm64-msvc@1.5.1':
+    optional: true
+
   '@rolldown/binding-win32-x64-msvc@1.2.18':
+    optional: true
+
+  '@rolldown/binding-win32-x64-msvc@1.5.1':
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
@@ -6530,14 +6710,14 @@ snapshots:
       - svelte
       - typescript
 
-  '@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.3.3)':
+  '@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.59.2(@typescript-eslint/types@8.70.1))(vite@8.4.4)':
     dependencies:
       deepmerge: 4.3.1
       magic-string: 1.4.1
       obug: 2.2.1
       svelte: 5.59.2(@typescript-eslint/types@8.70.1)
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
-      vitefu: 1.1.3(vite@8.3.3)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vitefu: 1.1.3(vite@8.4.4)
 
   '@types/chai@5.2.3':
     dependencies:
@@ -6750,7 +6930,7 @@ snapshots:
       - rollup
       - supports-color
 
-  '@vitejs/devtools-kit@0.7.6(@devframes/agentic@1.3.3)(cac@7.1.0)(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.3.3)':
+  '@vitejs/devtools-kit@0.7.6(@devframes/agentic@1.3.3)(cac@7.1.0)(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.4.4)':
     dependencies:
       '@devframes/hub': 1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3)
       '@devframes/json-render': 1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)
@@ -6758,7 +6938,7 @@ snapshots:
       local-pkg: 1.2.1
       nostics: 1.3.0
       package-manager-detector: 1.9.0
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@devframes/agentic'
       - cac
@@ -6766,16 +6946,16 @@ snapshots:
       - ocache
       - srvx
 
-  '@vitejs/devtools@0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.3.3)':
+  '@vitejs/devtools@0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.4.4)':
     dependencies:
       '@devframes/agentic': 1.3.3(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3)
       '@devframes/hub': 1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3)
       '@devframes/hub-ui': 1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3)
       '@devframes/json-render-ui': 1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)
-      '@devframes/plugin-inspect': 1.3.3(devframe@1.3.3)(vite@8.3.3)
-      '@devframes/plugin-messages': 1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.3.3)
-      '@devframes/plugin-terminals': 1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.3.3)
-      '@vitejs/devtools-kit': 0.7.6(@devframes/agentic@1.3.3)(cac@7.1.0)(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.3.3)
+      '@devframes/plugin-inspect': 1.3.3(devframe@1.3.3)(vite@8.4.4)
+      '@devframes/plugin-messages': 1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.4.4)
+      '@devframes/plugin-terminals': 1.3.3(@devframes/hub-ui@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(devframe@1.3.3))(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3)(vite@8.4.4)
+      '@vitejs/devtools-kit': 0.7.6(@devframes/agentic@1.3.3)(cac@7.1.0)(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.4.4)
       cac: 7.1.0
       devframe: 1.3.3(@devframes/agentic@1.3.3)(cac@7.1.0)(srvx@1.0.8)
       h3: 2.0.8(crossws@0.4.17(srvx@1.0.8))
@@ -6783,7 +6963,7 @@ snapshots:
       nostics: 1.3.0
       obug: 3.0.0
       pathe: 2.0.3
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@devframes/json-render'
       - '@devframes/plugin-inspect--assets'
@@ -6793,30 +6973,30 @@ snapshots:
       - ocache
       - srvx
 
-  '@vitest/browser-playwright@5.0.1(playwright@1.63.0)(vite@8.3.3)(vitest@5.0.1)':
+  '@vitest/browser-playwright@5.0.1(playwright@1.63.0)(vite@8.4.4)(vitest@5.0.1)':
     dependencies:
-      '@vitest/browser': 5.0.1(vite@8.3.3)(vitest@5.0.1)
-      '@vitest/mocker': 5.0.1(vite@8.3.3)
+      '@vitest/browser': 5.0.1(vite@8.4.4)(vitest@5.0.1)
+      '@vitest/mocker': 5.0.1(vite@8.4.4)
       playwright: 1.63.0
       tinyrainbow: 3.1.1
-      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
     transitivePeerDependencies:
       - bufferutil
       - msw
       - utf-8-validate
       - vite
 
-  '@vitest/browser@5.0.1(vite@8.3.3)(vitest@5.0.1)':
+  '@vitest/browser@5.0.1(vite@8.4.4)(vitest@5.0.1)':
     dependencies:
       '@blazediff/core': 1.10.0
-      '@vitest/mocker': 5.0.1(vite@8.3.3)
+      '@vitest/mocker': 5.0.1(vite@8.4.4)
       '@vitest/ui': 5.0.1(vitest@5.0.1)
       '@vitest/utils': 5.0.1
       magic-string: 1.4.1
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.1.1
-      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
@@ -6824,14 +7004,14 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@vitest/mocker@5.0.1(vite@8.3.3)':
+  '@vitest/mocker@5.0.1(vite@8.4.4)':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.1
       estree-walker: 3.0.3
       magic-string: 1.4.1
     optionalDependencies:
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
   '@vitest/pretty-format@5.0.1':
     dependencies:
@@ -6847,7 +7027,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.1.1
-      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3)
+      vitest: 5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4)
 
   '@vitest/utils@5.0.1':
     dependencies:
@@ -7712,6 +7892,11 @@ snapshots:
 
   nanoid@3.3.19: {}
 
+  nanoid@3.3.20: {}
+
+  napi-windows-process-start-time@0.1.0:
+    optional: true
+
   natural-compare@1.4.0: {}
 
   node-domexception@1.0.0: {}
@@ -7845,6 +8030,12 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
+  postcss@8.5.35:
+    dependencies:
+      nanoid: 3.3.20
+      picocolors: 1.1.1
+      source-map-js: 1.3.0
+
   prelude-ls@1.2.1: {}
 
   prettier-plugin-svelte@4.1.1(prettier@3.9.8)(svelte@5.59.2(@typescript-eslint/types@8.70.1)):
@@ -7915,6 +8106,28 @@ snapshots:
       '@rolldown/binding-openharmony-arm64': 1.2.18
       '@rolldown/binding-win32-arm64-msvc': 1.2.18
       '@rolldown/binding-win32-x64-msvc': 1.2.18
+
+  rolldown@1.5.1:
+    dependencies:
+      '@oxc-project/types': 0.163.0
+      '@rolldown/pluginutils': 1.0.1
+    optionalDependencies:
+      '@rolldown/binding-android-arm-eabi': 1.5.1
+      '@rolldown/binding-android-arm64': 1.5.1
+      '@rolldown/binding-darwin-arm64': 1.5.1
+      '@rolldown/binding-darwin-x64': 1.5.1
+      '@rolldown/binding-freebsd-x64': 1.5.1
+      '@rolldown/binding-linux-arm-gnueabihf': 1.5.1
+      '@rolldown/binding-linux-arm64-gnu': 1.5.1
+      '@rolldown/binding-linux-arm64-musl': 1.5.1
+      '@rolldown/binding-linux-ppc64-gnu': 1.5.1
+      '@rolldown/binding-linux-s390x-gnu': 1.5.1
+      '@rolldown/binding-linux-x64-gnu': 1.5.1
+      '@rolldown/binding-linux-x64-musl': 1.5.1
+      '@rolldown/binding-openharmony-arm64': 1.5.1
+      '@rolldown/binding-wasm32-wasi': 1.5.1
+      '@rolldown/binding-win32-arm64-msvc': 1.5.1
+      '@rolldown/binding-win32-x64-msvc': 1.5.1
 
   rou3@1.0.0: {}
 
@@ -8001,6 +8214,8 @@ snapshots:
   sisteransi@1.0.5: {}
 
   source-map-js@1.2.2: {}
+
+  source-map-js@1.3.0: {}
 
   srvx@1.0.8: {}
 
@@ -8212,38 +8427,39 @@ snapshots:
     optionalDependencies:
       typescript: 7.1.1-rc
 
-  vite-imagetools@12.0.1(@types/node@22.20.4)(vite@8.3.3):
+  vite-imagetools@12.0.1(@types/node@22.20.4)(vite@8.4.4):
     dependencies:
       '@rollup/pluginutils': 5.4.0
       imagetools-core: 12.0.0
       sharp: 0.35.5(@types/node@22.20.4)
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@types/node'
       - rollup
 
-  vite@8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1):
+  vite@8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.28
-      rolldown: 1.2.18
+      postcss: 8.5.35
+      rolldown: 1.5.1
       tinyglobby: 0.2.17
     optionalDependencies:
       '@types/node': 22.20.4
-      '@vitejs/devtools': 0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.3.3)
+      '@vitejs/devtools': 0.7.6(@devframes/json-render@1.3.3(@devframes/hub@1.3.3(@devframes/agentic@1.3.3)(crossws@0.4.17(srvx@1.0.8))(devframe@1.3.3))(devframe@1.3.3))(crossws@0.4.17(srvx@1.0.8))(srvx@1.0.8)(vite@8.4.4)
       esbuild: 0.28.2
       fsevents: 2.3.3
+      napi-windows-process-start-time: 0.1.0
       yaml: 2.9.1
 
-  vitefu@1.1.3(vite@8.3.3):
+  vitefu@1.1.3(vite@8.4.4):
     optionalDependencies:
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
-  vitest@5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.3.3):
+  vitest@5.0.1(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.0.1)(@vitest/ui@5.0.1)(jsdom@30.1.0)(vite@8.4.4):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.0.1(vite@8.3.3)
+      '@vitest/mocker': 5.0.1(vite@8.4.4)
       chai: 6.2.2
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -8254,12 +8470,12 @@ snapshots:
       tinybench: 6.1.4
       tinyexec: 1.3.0
       tinyglobby: 0.2.17
-      vite: 8.3.3(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vite: 8.4.4(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 22.20.4
-      '@vitest/browser-playwright': 5.0.1(playwright@1.63.0)(vite@8.3.3)(vitest@5.0.1)
+      '@vitest/browser-playwright': 5.0.1(playwright@1.63.0)(vite@8.4.4)(vitest@5.0.1)
       '@vitest/ui': 5.0.1(vitest@5.0.1)
       jsdom: 30.1.0
     transitivePeerDependencies:
