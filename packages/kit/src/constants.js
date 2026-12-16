@@ -26,6 +26,13 @@ export const PAGE_METHODS = ['GET', 'POST', 'HEAD'];
 
 export const SRC_ROOT = import.meta.dirname;
 
+export const DEV_REMOTES_ID = '/@sveltejs/kit/dev/remotes/';
+
+export const DEV_INLINE_STYLES_ID = '/@sveltejs/kit/dev/inline-styles';
+
+export const DEV_REPORT_ERROR_EVENT = 'sveltekit:dev-error';
+export const DEV_RESPONSE_EVENT = 'sveltekit:response';
+
 // eslint-disable-next-line n/prefer-global/process
 export const IN_WEBCONTAINER = !!globalThis.process?.versions?.webcontainer;
 

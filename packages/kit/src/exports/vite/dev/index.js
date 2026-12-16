@@ -8,15 +8,27 @@ import { URL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { styleText } from 'node:util';
 import sirv from 'sirv';
-import { generate_manifest, loud_ssr_load_module } from './generate_manifest.js';
+import {
+	generate_manifest,
+	get_dev_manifest_data,
+	loud_ssr_load_module,
+	report_load_error
+} from './generate_manifest.js';
+import { write_dev_manifest } from '../../../core/sync/write_dev_manifest.js';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
 import { coalesce_to_error, set_error_stack } from '../../../utils/error.js';
 import { resolve_entry } from '../../../utils/filesystem.js';
 import { load_and_validate_params } from '../../../core/params.js';
+import { collect_matcher_names, validate_param_matchers } from '../../../utils/params.js';
 import { from_fs, to_fs } from '../../../utils/vite.js';
 import { posixify } from '../../../utils/os.js';
 import { load_error_page } from '../../../core/config/index.js';
-import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
+import {
+	DEV_REPORT_ERROR_EVENT,
+	DEV_RESPONSE_EVENT,
+	SRC_ROOT,
+	SVELTE_KIT_ASSETS
+} from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
 import { get_runtime_base } from '../../../core/utils.js';
 import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
@@ -30,7 +42,6 @@ import { SCHEME } from '../../../utils/url.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
-import { get_runner } from '../../../runner.js';
 import { write_server } from '../../../core/sync/write_server.js';
 import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
@@ -86,7 +97,8 @@ export async function dev(
 	/** @type {Error | null} */
 	let manifest_error = null;
 
-	const runner = get_runner(vite, vite_dev_server);
+	const ssr = vite_dev_server.environments.ssr;
+	const runner = vite.isRunnableDevEnvironment(ssr) ? ssr.runner : null;
 	const { hot } = vite_dev_server.environments.client;
 
 	/**
@@ -104,6 +116,21 @@ export async function dev(
 	}
 
 	const vite_devtools = adds_vite_devtools_dock(vite_dev_server.config);
+	const assets = svelte_config.paths.assets ? SVELTE_KIT_ASSETS : svelte_config.paths.base;
+
+	if (!runner) {
+		ssr.hot.on(DEV_RESPONSE_EVENT, ({ status, log }) => log_dev_response(status, log));
+		ssr.hot.on(DEV_REPORT_ERROR_EVENT, (error) => report_load_error(vite, vite_dev_server, error));
+	}
+
+	function write_manifest() {
+		if (runner || !manifest_data) return;
+		const data = get_dev_manifest_data(svelte_config, manifest_data, root);
+		const file = write_dev_manifest(svelte_config, data, root, assets, vite_devtools);
+		// a request can arrive before the watcher sees the new manifest
+		const node = ssr.moduleGraph.getModuleById(file);
+		if (node) ssr.moduleGraph.invalidateModule(node);
+	}
 
 	/** @param {boolean} [validate_params] */
 	async function update_manifest(validate_params = true) {
@@ -111,15 +138,20 @@ export async function dev(
 			manifest_data = create_manifest_data(svelte_config, root);
 			sync.create(svelte_config, root, manifest_data, false);
 			set_manifest_data(manifest_data);
+			write_manifest();
 
 			if (!validate_params) return;
 
-			await load_and_validate_params({
-				routes: manifest_data.routes,
-				params_path: manifest_data.params,
-				load: (file) =>
-					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
-			});
+			if (runner) {
+				await load_and_validate_params({
+					routes: manifest_data.routes,
+					params_path: manifest_data.params,
+					load: (file) =>
+						loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
+				});
+			} else if (!manifest_data.params) {
+				validate_param_matchers({}, collect_matcher_names(manifest_data.routes));
+			}
 
 			if (manifest_error) {
 				manifest_error = null;
@@ -140,6 +172,7 @@ export async function dev(
 			return;
 		}
 
+		if (!runner) return;
 		manifest = generate_manifest(
 			vite,
 			vite_dev_server,
@@ -243,6 +276,7 @@ export async function dev(
 		// Unless it's a file where the trailing slash page option might have changed
 		if (timeout || !/\+(page|layout|server).*$/.test(file)) return;
 		if (!sync.update(svelte_config, manifest_data, file, root)) debounce(update_manifest);
+		else write_manifest();
 	});
 
 	const { appTemplate, errorTemplate, serviceWorker, hooks } = svelte_config.files;
@@ -259,6 +293,9 @@ export async function dev(
 	}
 
 	vite_dev_server.watcher.on('all', (_, file) => {
+		if (!runner && file.startsWith(path.join(svelte_config.files.src, 'instrumentation.server'))) {
+			write_manifest();
+		}
 		if (
 			file === appTemplate ||
 			file === errorTemplate ||
@@ -269,7 +306,6 @@ export async function dev(
 		}
 	});
 
-	const assets = svelte_config.paths.assets ? SVELTE_KIT_ASSETS : svelte_config.paths.base;
 	const asset_server = sirv(svelte_config.files.assets, {
 		dev: true,
 		etag: true,
@@ -322,7 +358,13 @@ export async function dev(
 		// /package.json before our routes get a chance. See https://github.com/vitejs/vite/issues/7363
 		remove_static_middlewares(vite_dev_server.middlewares);
 
-		vite_dev_server.middlewares.use(async (req, res) => {
+		vite_dev_server.middlewares.use(async (req, res, next) => {
+			// the old manifest can still point at deleted modules during the debounce
+			if (!runner && timeout) {
+				clearTimeout(timeout);
+				timeout = null;
+				init_manifest = update_manifest();
+			}
 			// Vite throws a Cannot read properties of undefined (reading 'wrapDynamicImport')
 			// if you try to run ssr.runner.import before the server has started so
 			// we do it inside here to avoid that
@@ -384,6 +426,24 @@ export async function dev(
 					return;
 				}
 
+				if (manifest_error) {
+					console.error(styleText(['bold', 'red'], manifest_error.message));
+					const template = load_error_page(svelte_config);
+					res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+					res.end(
+						template
+							.replace(/%sveltekit\.status%/g, '500')
+							.replace(
+								/%sveltekit\.error\.message%/g,
+								escape_html(manifest_error.message ?? 'Invalid routes')
+							)
+					);
+					return;
+				}
+
+				// the adapter needs the original request in its middleware
+				if (!runner) return next();
+
 				// resolve the instrumentation file per request so that changes to it
 				// are picked up on new requests
 				const resolved_instrumentation = resolve_entry(
@@ -423,28 +483,6 @@ export async function dev(
 					request: req,
 					response: res
 				});
-
-				if (manifest_error) {
-					console.error(styleText(['bold', 'red'], manifest_error.message));
-
-					const error_page = load_error_page(svelte_config);
-
-					/** @param {{ status: number; message: string }} opts */
-					const error_template = ({ status, message }) => {
-						return error_page
-							.replace(/%sveltekit\.status%/g, String(status))
-							.replace(/%sveltekit\.error\.message%/g, escape_html(message));
-					};
-
-					res.writeHead(500, {
-						'Content-Type': 'text/html; charset=utf-8'
-					});
-					res.end(
-						error_template({ status: 500, message: manifest_error.message ?? 'Invalid routes' })
-					);
-
-					return;
-				}
 
 				const rendered = await respond(request, {
 					getClientAddress: () => {

@@ -2,12 +2,76 @@ import { test, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createFilter, createServer, resolveConfig } from 'vite';
+import {
+	createFilter,
+	createServer,
+	createServerHotChannel,
+	createServerModuleRunner,
+	DevEnvironment,
+	loadEnv,
+	resolveConfig
+} from 'vite';
 import { bullet_list } from '../../../../src/utils/format.js';
 
 const timeout = 60_000;
 
 const cwd = path.resolve(import.meta.dirname, '..');
+
+test('the SSR environment can render pages with its own module runner', { timeout }, async () => {
+	const env = loadEnv('development', path.join(cwd, 'env-dir'), '');
+	const vite = await createServer({
+		root: cwd,
+		configFile: path.join(cwd, 'vite.custom.config.js'),
+		logLevel: 'silent',
+		environments: {
+			ssr: {
+				dev: {
+					createEnvironment: (name, config) =>
+						new DevEnvironment(name, config, { hot: true, transport: createServerHotChannel() })
+				}
+			}
+		},
+		plugins: [
+			{
+				name: 'test-ssr-middleware',
+				configureServer: {
+					order: 'post',
+					handler(server) {
+						return () => {
+							server.middlewares.use(async (req, res, next) => {
+								try {
+									const { server: kit } = await runner.import('@sveltejs/kit/adapter/server');
+									await kit.init({ env });
+									const request = new Request(`http://${req.headers.host}${req.url}`);
+									const response = await kit.respond(request, {
+										getClientAddress: () => '127.0.0.1'
+									});
+									res.writeHead(response.status, { 'x-rendered-by': 'adapter' });
+									res.end(await response.text());
+								} catch (error) {
+									next(error);
+								}
+							});
+						};
+					}
+				}
+			}
+		]
+	});
+	const runner = createServerModuleRunner(vite.environments.ssr);
+	try {
+		await vite.listen();
+		const response = await fetch(`${vite.resolvedUrls?.local[0]}/base/`);
+		const html = await response.text();
+		expect(response.status).toBe(200);
+		expect(response.headers.get('x-rendered-by')).toBe('adapter');
+		expect(html).toContain('data-source="base"');
+		expect(html).toMatch(/<style data-sveltekit>[^<]*color:\s*red/);
+	} finally {
+		await runner.close();
+		await vite.close();
+	}
+});
 
 test('ignores all outDir files except generated files', async () => {
 	const config = await resolveConfig(
