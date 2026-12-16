@@ -153,8 +153,8 @@ async function emit_dts({ libRoot, declarationDir, svelteShimsPath, tsconfig, fi
 				incremental: false,
 				tsBuildInfoFile: null,
 				declaration: true,
+				// Declaration-only emit skips runtime maps, so keep sourceMap for options that require it.
 				emitDeclarationOnly: true,
-				sourceMap: false,
 				rootDir: libRoot,
 				outDir: declarationDir,
 				declarationDir
