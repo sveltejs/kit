@@ -2,9 +2,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import { posixify, walk } from './filesystem.js';
-import { predates_svelte_4, resolve_aliases, write } from './utils.js';
+import { is_declaration_file, predates_svelte_4, resolve_aliases, write } from './utils.js';
 
-/** @typedef {{ libRoot: string, declarationDir: string, svelteShimsPath: string, tsconfig?: string, files: import('./types.js').File[] }} EmitOptions */
+/** @typedef {{ libRoot: string, declarationDir: string, svelteShimsPath: string, tsconfig?: string, files: import('./types.js').File[], handwritten: Set<string> }} EmitOptions */
 /** @typedef {Awaited<ReturnType<typeof initialize>>} Session */
 
 /** @param {string} cwd */
@@ -100,21 +100,10 @@ async function emit_dts(input, output, final_output, alias, files, tsconfig, com
 	fs.mkdirSync(tmp, { recursive: true });
 
 	try {
-		const require = createRequire(import.meta.url);
-		await compiler.emit_dts({
-			libRoot: input,
-			svelteShimsPath: require.resolve(
-				predates_svelte_4 ? 'svelte2tsx/svelte-shims.d.ts' : 'svelte2tsx/svelte-shims-v4.d.ts'
-			),
-			declarationDir: tmp,
-			files,
-			tsconfig
-		});
-
 		const names = new Set(files.map((file) => file.name));
 		// Both naming conventions can describe a component. But Widget.svelte.d.ts
 		// belongs to Widget.svelte.js if there's also a module with that name.
-		const overrides = new Map();
+		const handwritten = new Set([...names].filter(is_declaration_file));
 		for (const name of names) {
 			const extension = path.posix.extname(name);
 			if (!extension || names.has(`${name}.ts`) || names.has(`${name}.js`)) continue;
@@ -124,21 +113,39 @@ async function emit_dts(input, output, final_output, alias, files, tsconfig, com
 				console.warn(
 					`The declaration for ${name} should be named ${declaration} instead of ${legacy}.`
 				);
-				overrides.set(declaration, legacy);
+				handwritten.add(declaration);
 			} else if (names.has(declaration)) {
-				overrides.set(legacy, declaration);
+				handwritten.add(legacy);
+			}
+		}
+
+		const require = createRequire(import.meta.url);
+		await compiler.emit_dts({
+			libRoot: input,
+			svelteShimsPath: require.resolve(
+				predates_svelte_4 ? 'svelte2tsx/svelte-shims.d.ts' : 'svelte2tsx/svelte-shims-v4.d.ts'
+			),
+			declarationDir: tmp,
+			files,
+			handwritten,
+			tsconfig
+		});
+
+		// A handwritten declaration may replace an earlier watch emit, even if the
+		// compiler no longer emits the overridden declaration or its map.
+		if (output === final_output) {
+			for (const declaration of handwritten) {
+				for (const file of [declaration, `${declaration}.map`]) {
+					if (!names.has(file)) fs.rmSync(path.join(output, file), { force: true });
+				}
 			}
 		}
 
 		for (const file of walk(tmp)) {
-			const declaration = file.replace(/\.map$/, '');
-			const handwritten = names.has(declaration) ? declaration : overrides.get(declaration);
-			if (handwritten) {
-				if (file === handwritten) {
-					console.warn(`Using $lib/${handwritten} instead of generated .d.ts file`);
+			if (handwritten.has(file.replace(/\.map$/, ''))) {
+				if (names.has(file) && !file.endsWith('.map')) {
+					console.warn(`Using $lib/${file} instead of generated .d.ts file`);
 				}
-				// A handwritten declaration may have been added after an earlier watch emit.
-				if (!names.has(file)) fs.rmSync(path.join(output, file), { force: true });
 				continue;
 			}
 

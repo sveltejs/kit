@@ -2,6 +2,7 @@ import { styleText } from 'node:util';
 import * as path from 'node:path';
 import { posixify, walk } from './filesystem.js';
 import { load_pkg_json } from './config.js';
+import { is_declaration_file } from './utils.js';
 
 /**
  * @param {import("./types.js").Options} options
@@ -56,37 +57,65 @@ export function create_validator(options) {
  * @returns {void}
  */
 function validate_declaration_exports({ cwd, output }, exports_map) {
-	const { exports } = traverse_exports({ '.': exports_map });
+	// Keep each subpath's type and runtime conditions together. A .svelte.d.ts
+	// wildcard may describe rune modules (.svelte.js), not components.
+	const entries = Object.keys(exports_map).some((key) => key.startsWith('.'))
+		? Object.values(exports_map)
+		: [exports_map];
 	const directory = path.resolve(cwd, output);
-	const errors = [];
+	const errors = new Set();
 	const legacy = '.svelte.d.ts';
 	const native = '.d.svelte.ts';
 	/** @type {Set<string> | undefined} */
 	let files;
-	for (const target of exports) {
-		if (!target.endsWith(legacy) && !target.endsWith(native)) continue;
-		const [from, to] = target.endsWith(legacy) ? [legacy, native] : [native, legacy];
-		const replacement = target.slice(0, -from.length) + to;
-		files ??= new Set(
-			walk(directory).map((file) => './' + posixify(path.relative(cwd, path.join(directory, file))))
-		);
-		if (target.includes('*')) {
-			const matches = export_to_regex(replacement);
-			for (const file of files) {
-				if (matches.test(file) && !files.has(file.slice(0, -to.length) + from)) {
-					errors.push(`- ${target} -> ${replacement}`);
-					break;
-				}
+	for (const entry of entries) {
+		const { exports } = traverse_exports({ '.': entry });
+		for (const target of exports) {
+			if (!target.endsWith(legacy) && !target.endsWith(native)) continue;
+			const [from, to] = target.endsWith(legacy) ? [legacy, native] : [native, legacy];
+			const replacement = target.slice(0, -from.length) + to;
+			files ??= new Set(
+				walk(directory).map(
+					(file) => './' + posixify(path.relative(cwd, path.join(directory, file)))
+				)
+			);
+			if (
+				target.includes('*')
+					? mismatched_wildcard(files, exports, replacement, from, to)
+					: !files.has(target) && files.has(replacement)
+			) {
+				errors.add(`- ${target} -> ${replacement}`);
 			}
-		} else if (!files.has(target) && files.has(replacement)) {
-			errors.push(`- ${target} -> ${replacement}`);
 		}
 	}
-	if (errors.length) {
+	if (errors.size) {
 		throw new Error(
-			`The following package.json exports do not match the generated component declarations. Update the paths in package.json:\n${errors.join('\n')}`
+			`The following package.json exports do not match the generated component declarations. Update the paths in package.json:\n${[...errors].join('\n')}`
 		);
 	}
+}
+
+/**
+ * @param {Set<string>} files
+ * @param {Set<string>} targets
+ * @param {string} replacement
+ * @param {string} from
+ * @param {string} to
+ */
+function mismatched_wildcard(files, targets, replacement, from, to) {
+	const runtimes = [...targets].filter((target) => !is_declaration_file(target));
+	// For types-only exports, look for the component next to its declaration.
+	if (!runtimes.length) runtimes.push(replacement.slice(0, -to.length) + '.svelte');
+	const matches = export_to_regex(replacement);
+	for (const file of files) {
+		const match = matches.exec(file);
+		if (!match || files.has(file.slice(0, -to.length) + from)) continue;
+		for (const runtime of runtimes) {
+			const component = runtime.replaceAll('*', () => match[1]);
+			if (component.endsWith('.svelte') && files.has(component)) return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -321,6 +350,6 @@ function traverse_exports(exports_map) {
 /** @param {string} _export */
 function export_to_regex(_export) {
 	// $& means the whole matched string
-	const regex_str = _export.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+	const regex_str = _export.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '(.*)');
 	return new RegExp(`^${regex_str}$`);
 }
