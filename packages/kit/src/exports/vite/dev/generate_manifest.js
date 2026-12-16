@@ -7,7 +7,7 @@ import { get_mime_lookup, get_runtime_base } from '../../../core/utils.js';
 import { from_fs, to_fs } from '../../../utils/vite.js';
 import { lookup } from '../../../utils/mime.js';
 import { compact } from '../../../utils/array.js';
-import * as e from '../../../messages/build-errors.js';
+import * as e from '../../../messages/server-errors.js';
 import { styleText } from 'node:util';
 
 // vite-specifc queries that we should skip handling for css urls
