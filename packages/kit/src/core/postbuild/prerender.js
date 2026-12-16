@@ -586,9 +586,12 @@ async function prerender({
 					written.add(file);
 
 					if (!prerendered.redirects.has(decoded)) {
+						// resolving `/.//example.com` leaves `//example.com`, which browsers treat as another site
+						const is_internal = resolved.startsWith('//') && !location.startsWith('//');
+
 						prerendered.redirects.set(decoded, {
 							status: response.status,
-							location: resolved
+							location: is_internal ? `/.${resolved}` : resolved
 						});
 
 						prerendered.paths.push(decoded);
