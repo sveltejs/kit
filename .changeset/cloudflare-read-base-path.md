@@ -2,4 +2,4 @@
 '@sveltejs/adapter-cloudflare': patch
 ---
 
-fix: support `read` from `$app/server` when `paths.base` is set
+fix: support reading and fetching imported assets on the server when `paths.base` is set
