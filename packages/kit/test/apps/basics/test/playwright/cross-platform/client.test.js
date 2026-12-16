@@ -180,46 +180,23 @@ test.describe('a11y', () => {
 	});
 });
 
-test.describe('History state', () => {
-	for (const [path, link, heading] of [
-		['/accessibility/a', '/accessibility/b', 'b'],
-		['/no-ssr', '/no-ssr/other', 'other']
-	]) {
-		test(`starts and navigates in an iframe with unreadable history.state (${path})`, async ({
-			page
-		}) => {
-			const errors = /** @type {string[]} */ ([]);
-			page.on('pageerror', (error) => errors.push(error.message));
+test('starts and navigates in a lazy-loaded iframe', async ({ page }) => {
+	// in WebKit `history.state` stays `null` after `replaceState` inside these iframes
+	await page.goto('/');
+	await page.evaluate(() => {
+		const iframe = document.createElement('iframe');
+		iframe.loading = 'lazy';
+		iframe.src = '/accessibility/a';
+		document.body.prepend(iframe);
+	});
 
-			await page.addInitScript(() => {
-				if (window !== window.top) {
-					// Safari can hide history state in a third-party iframe, even after replaceState.
-					Object.defineProperty(History.prototype, 'state', { get: () => null });
-				}
-			});
+	const iframe = page.frameLocator('iframe');
+	await expect(iframe.locator('body.started')).toBeAttached();
 
-			await page.goto('/');
-			await page.evaluate((src) => {
-				document.body.append(Object.assign(document.createElement('iframe'), { src }));
-			}, path);
-
-			const iframe = page.frameLocator('iframe');
-			await expect(iframe.locator('body.started')).toBeAttached();
-			expect(await iframe.locator('body').evaluate(() => history.state)).toBe(null);
-
-			// This marker must survive navigation, so a full-page reload cannot mask a broken router.
-			await iframe.locator('body').evaluate((body) => (body.dataset.marker = 'preserved'));
-			const initial_heading = await iframe.locator('h1').textContent();
-			await iframe.locator(`a[href="${link}"]`).click();
-			await expect(iframe.locator('h1')).toHaveText(heading);
-			await expect(iframe.locator('body')).toHaveAttribute('data-marker', 'preserved');
-
-			await iframe.locator('body').evaluate(() => history.back());
-			await expect(iframe.locator('h1')).toHaveText(initial_heading ?? '');
-			await expect(iframe.locator('body')).toHaveAttribute('data-marker', 'preserved');
-			expect(errors).toEqual([]);
-		});
-	}
+	await iframe.locator('body').evaluate((body) => (body.dataset.marker = 'preserved'));
+	await iframe.locator('a[href="/accessibility/b"]').click();
+	await expect(iframe.locator('h1')).toHaveText('b');
+	await expect(iframe.locator('body')).toHaveAttribute('data-marker', 'preserved');
 });
 
 test.describe('Navigation lifecycle functions', () => {

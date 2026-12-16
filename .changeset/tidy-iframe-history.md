@@ -2,4 +2,4 @@
 '@sveltejs/kit': patch
 ---
 
-fix: avoid reading back history state during client initialization in third-party iframes
+fix: start the client inside lazy-loaded iframes in Safari
