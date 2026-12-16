@@ -30,7 +30,7 @@ set_hooks({
 set_manifest(
 	/** @type {SSRManifest} */ (
 		/** @type {unknown} */ ({
-			assets: new Set(['asset.txt']),
+			assets: new Set(['asset.txt', 'index.js']),
 			server_assets: {},
 			mime_types: { '.txt': 'text/plain' },
 			prerendered_routes: new Set(['/prerendered', '/prerendered/nested/', '/prerendered.txt']),
@@ -94,6 +94,7 @@ describe('reading files through the adapter', () => {
 	/** @type {Record<string, string>} */
 	const files = {
 		'asset.txt': 'static file',
+		'index.js': 'server code',
 		'prerendered.txt': 'endpoint',
 		'prerendered.html': 'page',
 		'prerendered/nested/index.html': 'nested page'
@@ -152,6 +153,11 @@ describe('reading files through the adapter', () => {
 		for (const path of ['/asset.txt', '/prerendered']) {
 			expect(await (await server_fetch(path)).text()).toBe('network');
 		}
+	});
+
+	test('makes a request for a file that could be server code', async () => {
+		const response = await server_fetch('/index.js');
+		expect(await response.text()).toBe('network');
 	});
 
 	test('makes a request for a range', async () => {
