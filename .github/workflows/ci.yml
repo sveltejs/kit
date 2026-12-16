@@ -94,8 +94,8 @@ jobs:
       matrix:
         include:
           # basics is the biggest app so it runs alone, the other apps share the rest legs
-          - { name: 'basics, dev', app: basics, script: test:dev }
-          - { name: 'basics, build', app: basics, script: test:build }
+          - { name: 'basics, dev', app: basics, script: 'pw:dev server:dev' }
+          - { name: 'basics, build', app: basics, script: 'pw:build server:build' }
           - { name: rest, script: 'test:dev:rest test:build:rest', workers: 2 }
           # the server config variants each app declares in its playwright.config.js. nothing
           # requests `__route.js` without JS, so resolution has no no-js legs
@@ -125,11 +125,11 @@ jobs:
             browser: firefox
           - name: webkit, dev, client tests
             app: basics
-            script: test:cross-platform:dev
+            script: pw:dev
             os: macOS-latest
             browser: webkit
             workers: 2
-            grep: client\.test
+            grep: cross-platform/client\.test
           - name: webkit, dev, other tests
             script: test:cross-platform:dev
             os: macOS-latest
@@ -179,10 +179,12 @@ jobs:
       - run: pnpm run sync-all
       - shell: bash
         run: |
+          failed=0
           for app in ${{ matrix.app }}; do filter="$filter --filter=test-$app"; done
           for script in ${{ matrix.script }}; do
-            pnpm --dir packages/kit --workspace-concurrency=1 $filter $script
+            pnpm --dir packages/kit --workspace-concurrency=1 $filter $script || failed=1
           done
+          exit $failed
       - name: Print flaky test report
         run: node scripts/print-flaky-test-report.js
       - name: Archive test results

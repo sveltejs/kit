@@ -363,6 +363,8 @@ export function configure(variants = {}) {
 
 	return defineConfig({
 		forbidOnly: !!process.env.CI,
+		// a run empties its output directory, so a build run would delete the dev run's traces
+		outputDir: path.resolve('test-results', project_name),
 		// generous timeouts on CI
 		timeout: process.env.CI ? 45000 : 15000,
 		webServer: {
