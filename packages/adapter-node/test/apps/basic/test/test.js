@@ -135,3 +135,13 @@ test('reads plugin-emitted server-only assets via read() without serving them pu
 	const direct = await request.get('/server-only/data.txt');
 	expect(direct.status()).toBe(404);
 });
+
+test('fetches static and prerendered files during SSR', async ({ request }) => {
+	// the origin is https but the server is not, so requesting these files would fail
+	const file = await request.get('/server-fetch?path=/data.json');
+	expect(await file.json()).toEqual({ compressible: true });
+
+	const page = await request.get('/server-fetch?path=/prerendered-page');
+	expect(page.headers()['content-type']).toContain('text/html');
+	expect(await page.text()).toContain('<h1>');
+});

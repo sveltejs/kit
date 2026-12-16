@@ -2,7 +2,13 @@ import { parseSetCookie } from 'cookie';
 import { noop } from '../../utils/functions.js';
 import { respond } from './respond.js';
 import * as paths from '#app/paths';
-import { hooks, manifest, read_implementation, server_asset_headers } from './internal.js';
+import {
+	hooks,
+	manifest,
+	read_implementation,
+	server_asset_headers,
+	try_read
+} from './internal.js';
 import { has_prerendered_path } from './utils.js';
 import { fork_state_for_subrequest } from './state.js';
 
@@ -107,6 +113,9 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 						});
 					}
 
+					const response = await read_file(request, [file]);
+					if (response) return response;
+
 					// A spoofed request origin must not be able to redirect us to an internal resource.
 					return await fetch(request, { redirect: 'manual' });
 				}
@@ -116,7 +125,12 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 					// that is still in the manifest, leading to the wrong route being loaded.
 					// We therefore bail early here. The prerendered logic is different for
 					// each adapter, (except maybe for prerendered redirects)
-					// so we need to make an actual HTTP request.
+					// so we need to make an actual HTTP request if we can't read the file.
+					const file = decoded.slice(paths.base.length + 1);
+					const html = file + (!file || file.endsWith('/') ? 'index.html' : '.html');
+					const response = await read_file(request, file ? [file, html] : [html]);
+					if (response) return response;
+
 					return await fetch(request, { redirect: 'manual' });
 				}
 
@@ -170,6 +184,27 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 		response.catch(noop);
 		return response;
 	};
+}
+
+/**
+ * Responds with the first of `files` that the adapter can read
+ * @param {Request} request
+ * @param {string[]} files
+ * @returns {Promise<Response | undefined>}
+ */
+async function read_file(request, files) {
+	if (request.method !== 'GET' || request.headers.has('range')) return;
+
+	for (const file of files) {
+		const body = await try_read(file);
+
+		if (body) {
+			const type = file.endsWith('.html')
+				? 'text/html'
+				: manifest.mime_types[file.slice(file.lastIndexOf('.'))];
+			return new Response(body, { headers: type ? { 'content-type': type } : {} });
+		}
+	}
 }
 
 /**

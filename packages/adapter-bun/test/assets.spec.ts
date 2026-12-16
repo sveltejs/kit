@@ -292,3 +292,27 @@ async function load(handoff: Parameters<typeof mock_handoff>[0] = {}) {
 
 	return { module, file, get };
 }
+
+test.each(['/', '/base'])('static and prerendered files are readable under %s', async (base) => {
+	const prefix = base === '/' ? '' : base;
+	const { module } = await load({
+		base,
+		assets: [
+			['client_asset', 'data.json', 'data.json', meta],
+			['prerendered_page', `${prefix}/`, 'index.html', meta],
+			['prerendered_page', `${prefix}/page`, 'page.html', meta],
+			['prerendered_page', `${prefix}/nested/`, 'nested/index.html', meta],
+			['prerendered_asset', 'feed.xml', 'feed.xml', meta],
+			['prerendered_asset', 'old.html', 'old.html', meta]
+		],
+		redirects: [[`${prefix}/old`, 307, `${prefix}/page`]]
+	});
+
+	expect([...module.server_assets].map(([file, { name }]) => [file, name])).toEqual([
+		['data.json', `${dir}/client/data.json`],
+		['index.html', `${dir}/prerendered/index.html`],
+		['page.html', `${dir}/prerendered/page.html`],
+		['nested/index.html', `${dir}/prerendered/nested/index.html`],
+		['feed.xml', `${dir}/prerendered/feed.xml`]
+	]);
+});

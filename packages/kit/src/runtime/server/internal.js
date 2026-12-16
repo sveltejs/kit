@@ -1,6 +1,7 @@
 /** @import { ServerHooks, SSRManifest } from 'types'; */
 import { restore, save } from './dev.js';
 import { stream_from_iterable } from '../utils.js';
+import { noop } from '../../utils/functions.js';
 import {
 	has_data_suffix,
 	has_resolution_suffix,
@@ -50,6 +51,30 @@ export function set_read_implementation(read) {
 		);
 	};
 	if (__SVELTEKIT_DEV__) save(read_implementation_key, read_implementation);
+}
+
+/**
+ * Reads a file through the adapter, or returns `null` if the adapter cannot read it
+ * @param {string} file
+ * @returns {Promise<ReadableStream | null>}
+ */
+export async function try_read(file) {
+	if (!read_implementation) return null;
+	const reader = read_implementation(file).getReader();
+
+	// a file that does not exist only errors once its stream is read
+	const first = await reader.read().catch(noop);
+	if (!first || first.done) return null;
+
+	return new ReadableStream({
+		start: (controller) => controller.enqueue(first.value),
+		async pull(controller) {
+			const { done, value } = await reader.read();
+			if (done) controller.close();
+			else controller.enqueue(value);
+		},
+		cancel: (reason) => reader.cancel(reason)
+	});
 }
 
 /**

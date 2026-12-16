@@ -44,7 +44,7 @@ if (isNaN(body_size_limit)) {
 	);
 }
 
-const asset_dirs = [`${dir}/server`, `${dir}/client${base}`];
+const asset_dirs = [`${dir}/client${base}`, `${dir}/server`];
 const prerendered_dir = `${dir}/prerendered${base}`;
 
 await server.init({
