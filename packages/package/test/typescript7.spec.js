@@ -85,6 +85,8 @@ function expect_success(result) {
  *   stage: string;
  *   instances: number;
  *   closed: number;
+ *   project_emits: number;
+ *   selective_emits: number;
  *   outputs: Record<string, string>;
  * }} LifecycleReport
  */
@@ -490,6 +492,25 @@ const props: ComponentProps<typeof Widget> = { name: 'ok' };
 // @ts-expect-error name is required
 const missing: ComponentProps<typeof Widget> = {};`
 	);
+});
+
+test('validates component and rune module wildcards against their own runtime files', () => {
+	const cwd = project({
+		'package.json': JSON.stringify({
+			name: 'library',
+			type: 'module',
+			peerDependencies: { svelte: '*' },
+			exports: {
+				'./*.svelte': { types: './dist/*.d.svelte.ts', svelte: './dist/*.svelte' },
+				'./*.svelte.js': { types: './dist/*.svelte.d.ts', default: './dist/*.svelte.js' }
+			}
+		}),
+		'src/lib/Button.svelte': '<p>Hi</p>',
+		'src/lib/state.svelte.ts': 'export const state = $state({ count: 0 });'
+	});
+	expect_success(build(cwd));
+	expect(fs.existsSync(path.join(cwd, 'dist/Button.d.svelte.ts'))).toBe(true);
+	expect(fs.existsSync(path.join(cwd, 'dist/state.svelte.d.ts'))).toBe(true);
 });
 
 test.each(['js', 'ts'])(
@@ -983,6 +1004,9 @@ export default Widget;
 		} else {
 			expect(result.stderr).not.toContain('should be named');
 		}
+		const [finished] = lifecycle_reports(result);
+		expect(finished.project_emits).toBe(0);
+		expect(finished.selective_emits).toBe(1);
 		expect(fs.readFileSync(path.join(cwd, 'dist', filename), 'utf8')).toBe(handwritten);
 		const other = filename === 'Widget.svelte.d.ts' ? 'Widget.d.svelte.ts' : 'Widget.svelte.d.ts';
 		expect(fs.existsSync(path.join(cwd, 'dist', other))).toBe(false);
@@ -1000,6 +1024,73 @@ const generated: ComponentProps<typeof Widget> = { generated: 1 };
 		);
 	}
 );
+
+test.each(['types.d.ts', 'types.d.mts', 'types.d.cts', 'styles.d.css.ts'])(
+	'uses project emit when %s does not override an implementation',
+	(filename) => {
+		const handwritten = 'export interface Manual { value: string }';
+		const cwd = project({
+			[`src/lib/${filename}`]: handwritten,
+			'src/lib/index.ts': 'export const answer = 42;'
+		});
+		const result = build(cwd);
+		expect_success(result);
+		const [finished] = lifecycle_reports(result);
+		expect(finished.project_emits).toBe(1);
+		expect(finished.selective_emits).toBe(0);
+		expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('answer = 42');
+		expect(fs.readFileSync(path.join(cwd, 'dist', filename), 'utf8')).toBe(handwritten);
+	}
+);
+
+test('skips serialization only for implementations with handwritten declarations', () => {
+	const box = 'export const Box = class { #x = 1; get() { return this.#x; } };';
+	const declaration = 'export declare const Box: new () => { get(): number };';
+	const cwd = project({
+		'src/lib/box.js': box,
+		'src/lib/box.d.ts': declaration,
+		'src/lib/Widget.svelte': `<script module lang="ts">${box}</script>`,
+		'src/lib/Widget.svelte.d.ts': declaration,
+		'src/lib/index.ts': "export { Box } from './box.js';"
+	});
+	expect_success(build(cwd));
+	expect(fs.readFileSync(path.join(cwd, 'dist/box.js'), 'utf8')).toBe(box);
+	for (const name of ['box.d.ts', 'Widget.svelte.d.ts']) {
+		expect(fs.readFileSync(path.join(cwd, 'dist', name), 'utf8')).toBe(declaration);
+	}
+	expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('./box.js');
+
+	write(path.join(cwd, 'src/lib/Widget.svelte.ts'), 'export const state = 1;');
+	// The legacy declaration now belongs to the module, not the component.
+	const result = build(cwd);
+	expect(result.status).not.toBe(0);
+	expect(result.stderr).toMatch(/Widget\.svelte.*TS4094/);
+});
+
+test('selective declaration emit does not generate declarations for imported JSON', () => {
+	const config = JSON.parse(tsconfig);
+	config.compilerOptions.resolveJsonModule = true;
+	const cwd = project({
+		'tsconfig.json': JSON.stringify(config),
+		'src/lib/box.js': 'export const box = 1;',
+		'src/lib/box.d.ts': 'export declare const box: number;',
+		'src/lib/data.json': '{ "answer": 42 }',
+		'src/lib/index.ts': "import data from './data.json'; export const answer = data.answer;"
+	});
+	expect_success(build(cwd));
+	expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('answer: number');
+	expect(fs.existsSync(path.join(cwd, 'dist/data.d.json.ts'))).toBe(false);
+});
+
+test('still checks syntax in implementations with handwritten declarations', () => {
+	const cwd = project({
+		'src/lib/index.js': 'export const x = ;',
+		'src/lib/index.d.ts': 'export declare const x: number;'
+	});
+	const result = build(cwd);
+	expect(result.status).not.toBe(0);
+	expect(result.stderr).toContain('TS1109');
+});
 
 test('rejects invalid compiler options before publishing dist', () => {
 	const cwd = project({

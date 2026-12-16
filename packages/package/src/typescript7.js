@@ -92,7 +92,11 @@ async function read_config(api, ts, filename) {
  * @param {typeof import('@typescript/native/async')} ts
  * @returns {Promise<void>}
  */
-async function emit_dts({ libRoot, declarationDir, svelteShimsPath, tsconfig, files }, api, ts) {
+async function emit_dts(
+	{ libRoot, declarationDir, svelteShimsPath, tsconfig, files, handwritten },
+	api,
+	ts
+) {
 	const config_filename = find_config(tsconfig, libRoot);
 	const directory = path.dirname(config_filename);
 	const { createFileSystemLayer } = /** @type {typeof import('@typescript/native/fs')} */ (
@@ -103,17 +107,25 @@ async function emit_dts({ libRoot, declarationDir, svelteShimsPath, tsconfig, fi
 
 	try {
 		const { config, options } = await read_config(api, ts, config_filename);
-		// The mapper handles isolatedDeclarations for components, but allowJs: false
-		// silently excludes ordinary JS files from the program, even with JSDoc.
-		if (options.isolatedDeclarations) {
-			const names = new Set(files.map((file) => file.name));
-			for (const name of names) {
-				if (/\.[cm]?jsx?$/.test(name) && !names.has(name.replace(/\.([cm]?)jsx?$/, '.d.$1ts'))) {
-					throw new Error(
-						`Cannot generate declarations for ${name} with isolatedDeclarations enabled. Provide a handwritten declaration or disable isolatedDeclarations.`
-					);
-				}
+		const inputs = new Set();
+		let has_overrides = false;
+		for (const file of files) {
+			// Unlike project emit, getDeclarationEmit will even generate types for imported JSON.
+			if (is_declaration_file(file.name) || file.name.endsWith('.json')) continue;
+			const declaration = file.is_svelte
+				? file.dest.replace(/\.svelte$/, '.d.svelte.ts')
+				: file.name.replace(/\.([cm]?)[jt]sx?$/, '.d.$1ts');
+			if (handwritten.has(declaration)) {
+				has_overrides = true;
+				continue;
 			}
+			// With isolatedDeclarations, allowJs: false silently excludes ordinary JS.
+			if (options.isolatedDeclarations && /\.[cm]?jsx?$/.test(file.name)) {
+				throw new Error(
+					`Cannot generate declarations for ${file.name} with isolatedDeclarations enabled. Provide a handwritten declaration or disable isolatedDeclarations.`
+				);
+			}
+			inputs.add(file.name);
 		}
 		const relative_input = posixify(path.relative(directory, libRoot));
 		const mapper_directory = path.dirname(require.resolve(`${mapper_package}/package.json`));
@@ -175,8 +187,15 @@ async function emit_dts({ libRoot, declarationDir, svelteShimsPath, tsconfig, fi
 
 		check_diagnostics(api, ts, await get_syntactic_diagnostics(api, ts, program, mapper_directory));
 
-		// Type checking remains svelte-check's job. Declaration failures must still be fatal.
-		const result = await program.emitToString(ts.EmitOnly.OnlyDts);
+		// Keep overridden sources in the program for syntax checks and inference, but
+		// don't ask TypeScript to serialize declarations that will never be used.
+		const result = has_overrides
+			? await program.getDeclarationEmit(
+					(await program.getSourceFileNames()).filter((name) =>
+						inputs.has(posixify(path.relative(libRoot, name)))
+					)
+				)
+			: await program.emitToString(ts.EmitOnly.OnlyDts);
 		check_diagnostics(api, ts, result.diagnostics);
 		if (result.emitSkipped) throw new Error('TypeScript skipped declaration emission');
 		for (const [filename, output] of result.outputFiles) {
