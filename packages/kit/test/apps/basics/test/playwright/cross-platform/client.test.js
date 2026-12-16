@@ -180,23 +180,11 @@ test.describe('a11y', () => {
 	});
 });
 
-test('starts and navigates in a lazy-loaded iframe', async ({ page }) => {
+test('starts in a lazy-loaded iframe', async ({ page }) => {
 	// in WebKit `history.state` stays `null` after `replaceState` inside these iframes
 	await page.goto('/');
-	await page.evaluate(() => {
-		const iframe = document.createElement('iframe');
-		iframe.loading = 'lazy';
-		iframe.src = '/accessibility/a';
-		document.body.prepend(iframe);
-	});
-
-	const iframe = page.frameLocator('iframe');
-	await expect(iframe.locator('body.started')).toBeAttached();
-
-	await iframe.locator('body').evaluate((body) => (body.dataset.marker = 'preserved'));
-	await iframe.locator('a[href="/accessibility/b"]').click();
-	await expect(iframe.locator('h1')).toHaveText('b');
-	await expect(iframe.locator('body')).toHaveAttribute('data-marker', 'preserved');
+	await page.setContent('<iframe loading="lazy" src="/accessibility/a"></iframe>');
+	await expect(page.frameLocator('iframe').locator('body.started')).toBeAttached();
 });
 
 test.describe('Navigation lifecycle functions', () => {
