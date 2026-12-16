@@ -44,15 +44,15 @@ if (isNaN(body_size_limit)) {
 	);
 }
 
-const asset_dir = `${dir}/client${base}`;
-const server_dir = `${dir}/server`;
+const asset_dirs = [`${dir}/server`, `${dir}/client${base}`];
+const prerendered_dir = `${dir}/prerendered${base}`;
 
 await server.init({
 	env: process.env,
-	read: (file) =>
-		createReadableStream(
-			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
-		)
+	read: (file) => {
+		const read_dir = asset_dirs.find((asset_dir) => fs.existsSync(`${asset_dir}/${file}`));
+		return createReadableStream(`${read_dir ?? prerendered_dir}/${file}`);
+	}
 });
 
 /** @type {Middleware} */

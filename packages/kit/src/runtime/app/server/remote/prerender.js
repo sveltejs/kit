@@ -8,6 +8,7 @@ import { parse, stringify } from '#app/internal/transport';
 import { noop } from '../../../../utils/functions.js';
 import { app_dir, base } from '#app/paths';
 import { create_validator, get_response, run_remote_function } from './shared.js';
+import { manifest, read_implementation } from '../../../server/internal.js';
 
 /**
  * Creates a remote prerender function. When called from the browser, the function will be invoked on the server via a `fetch` call.
@@ -98,19 +99,28 @@ export function prerender(validate_or_fn, fn_or_options, maybe_options) {
 				/** @type {RemoteFunctionResponse | undefined} */
 				let prerendered;
 
-				try {
-					// TODO adapters can provide prerendered data more efficiently than
-					// fetching from the public internet
-					// `request.url` rather than `event.url`, which throws inside queries
-					const response = await fetch(new URL(url, event.request.url).href, {
-						// in the unlikely event that an attacker is able to spoof the origin,
-						// this protects us against SSRF (the attacker-controlled server cannot
-						// trick us into making a request to an internal resource)
-						redirect: 'manual'
-					});
+				if (read_implementation && manifest.prerendered_routes.has(url)) {
+					try {
+						const stream = read_implementation(url.slice(base.length + 1));
+						prerendered = await new Response(stream).json();
+					} catch {
+						// not deployed alongside the server, so it has to be fetched
+					}
+				}
 
-					if (response.ok) {
-						prerendered = /** @type {RemoteFunctionResponse} */ (await response.json());
+				try {
+					if (!prerendered) {
+						// `request.url` rather than `event.url`, which throws inside queries
+						const response = await fetch(new URL(url, event.request.url).href, {
+							// in the unlikely event that an attacker is able to spoof the origin,
+							// this protects us against SSRF (the attacker-controlled server cannot
+							// trick us into making a request to an internal resource)
+							redirect: 'manual'
+						});
+
+						if (response.ok) {
+							prerendered = /** @type {RemoteFunctionResponse} */ (await response.json());
+						}
 					}
 				} catch {
 					// not available prerendered, fallback to normal function
