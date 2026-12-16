@@ -14,3 +14,5 @@ runs:
       with:
         runtime: node@${{ inputs.node-version }}
         cache: true
+        # PR runs restore main's store via the prefix fallback but don't save their own copy
+        save-cache: ${{ github.event_name != 'pull_request' }}
