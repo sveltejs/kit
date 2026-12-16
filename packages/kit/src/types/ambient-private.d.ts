@@ -6,6 +6,17 @@ declare module '<sveltekit:generated>/server.js' {
 	export function get_hooks(): Promise<Partial<ServerHooks>>;
 }
 
+declare module '<sveltekit:generated>/manifest-data.js' {
+	const generated: {
+		root: string;
+		assets: string;
+		instrumentation: string | null;
+		data: import('types').DevManifestData;
+		vite_devtools: boolean;
+	};
+	export default generated;
+}
+
 declare module '<sveltekit:generated>/env/config.js' {
 	// exported environment variables are defined in env.d.ts
 
