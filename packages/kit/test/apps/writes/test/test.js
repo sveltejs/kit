@@ -153,6 +153,39 @@ test.describe('Filesystem updates', () => {
 		}
 	});
 
+	test('Adding a missing param matcher clears the route error', async ({
+		request,
+		javaScriptEnabled
+	}) => {
+		test.skip(!process.env.DEV || !javaScriptEnabled);
+
+		const dir = path.join(import.meta.dirname, '../src/routes/[id=integer]');
+		const file = path.join(import.meta.dirname, '../src/params.js');
+		const read = async () => (await request.get('/123')).text();
+
+		try {
+			fs.mkdirSync(dir);
+			fs.writeFileSync(
+				path.join(dir, '+server.js'),
+				'export const GET = () => new Response("matched");'
+			);
+			await expect.poll(read).toContain('param_matcher_missing');
+
+			fs.writeFileSync(file, 'export const params = {};');
+			await expect.poll(read).toContain('params.js');
+
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+export const params = defineParams({ integer: Number });`
+			);
+			await expect.poll(read).toBe('matched');
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+			fs.rmSync(file, { force: true });
+		}
+	});
+
 	test('Server hooks can be added and removed', async ({ request, javaScriptEnabled }) => {
 		test.skip(!process.env.DEV || !javaScriptEnabled);
 

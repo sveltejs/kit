@@ -80,6 +80,8 @@ export async function dev(
 
 	/** @type {ManifestData} */
 	let manifest_data;
+	/** @type {string | null} */
+	let params_file = null;
 	/** @type {SSRManifest} */
 	let manifest;
 
@@ -109,6 +111,7 @@ export async function dev(
 	async function update_manifest(validate_params = true) {
 		try {
 			manifest_data = create_manifest_data(svelte_config, root);
+			params_file = manifest_data.params && path.resolve(root, manifest_data.params);
 			sync.create(svelte_config, root, manifest_data, false);
 			set_manifest_data(manifest_data);
 
@@ -198,8 +201,6 @@ export async function dev(
 		return set_error_stack(error, prelude + lines.join('\n'));
 	}
 
-	const params_file = resolve_entry(svelte_config.files.params, svelte_config.moduleExtensions);
-
 	/**
 	 * @param {string} event
 	 * @param {(file: string) => void} cb
@@ -209,7 +210,10 @@ export async function dev(
 			if (
 				file.startsWith(svelte_config.files.routes + path.sep) ||
 				file.startsWith(svelte_config.files.assets + path.sep) ||
-				(params_file && file === params_file) ||
+				file === params_file ||
+				(event === 'add' &&
+					file.startsWith(svelte_config.files.params) &&
+					file === resolve_entry(svelte_config.files.params, svelte_config.moduleExtensions)) ||
 				is_remote_module(file) ||
 				// in contrast to server hooks, client hooks are written to the client manifest
 				// and therefore need rebuilding when they are added/removed
@@ -239,6 +243,7 @@ export async function dev(
 		// `manifest_data` may be undefined if initial manifest creation failed. In that case
 		// there's nothing to update — the manifest will be created from scratch on the first request.
 		if (!manifest_data) return;
+		if (file === params_file) return debounce(update_manifest);
 		// Don't run for a single file if the whole manifest is about to get updated
 		// Unless it's a file where the trailing slash page option might have changed
 		if (timeout || !/\+(page|layout|server).*$/.test(file)) return;
