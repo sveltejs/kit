@@ -651,6 +651,33 @@ test.each([
 	expect(fs.existsSync(path.join(cwd, 'dist'))).toBe(false);
 });
 
+test('accepts sourceMap-dependent options without emitting runtime source maps', () => {
+	const config = JSON.parse(tsconfig);
+	config.compilerOptions = {
+		...config.compilerOptions,
+		sourceMap: true,
+		inlineSources: true,
+		sourceRoot: './src',
+		mapRoot: './maps'
+	};
+	const cwd = project({
+		'tsconfig.json': JSON.stringify(config),
+		'src/lib/Widget.svelte': '<script lang="ts">export let name: string;</script>',
+		'src/lib/index.ts': "export { default as Widget } from './Widget.svelte';"
+	});
+	expect_success(build(cwd));
+	const dist = path.join(cwd, 'dist');
+	expect(fs.readdirSync(dist).sort()).toEqual([
+		'Widget.d.svelte.ts',
+		'Widget.svelte',
+		'index.d.ts',
+		'index.js'
+	]);
+	for (const file of ['Widget.svelte', 'index.js']) {
+		expect(fs.readFileSync(path.join(dist, file), 'utf8')).not.toContain('sourceMappingURL');
+	}
+});
+
 test('emits exact authored declaration maps when sourceMap is false', () => {
 	const config = JSON.parse(tsconfig);
 	config.compilerOptions.declarationMap = true;
