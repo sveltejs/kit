@@ -1,90 +1,80 @@
-import { respond } from './respond.js';
-import { set_private_env, set_public_env, set_safe_public_env } from '../shared-server.js';
-import { options, get_hooks } from '__SERVER__/internal.js';
-import { DEV } from 'esm-env';
-import { filter_private_env, filter_public_env } from '../../utils/env.js';
-import { building } from '../app/environment.js';
+import { set_building, set_prerendering } from '#app/env/server';
+import { enable_verbose_errors } from '../../messages/internal/shared.js';
+import { set_assets } from '../app/paths/internal/server.js';
+import { set_fix_stack_trace, set_manifest, set_read_implementation } from './internal.js';
 
-/** @type {ProxyHandler<{ type: 'public' | 'private' }>} */
-const prerender_env_handler = {
-	get({ type }, prop) {
-		throw new Error(
-			`Cannot read values from $env/dynamic/${type} while prerendering (attempted to read env.${prop.toString()}). Use $env/static/${type} instead`
-		);
+/**
+ * Sets the module-level state the runtime reads, then loads the runtime. Everything that
+ * evaluates user code, the env config included, sits behind this import
+ * @param {import('types').ServerConfigureOptions} opts
+ * @returns {Promise<import('types').ServerInstance>}
+ */
+export async function configure({
+	building,
+	prerendering,
+	manifest,
+	read,
+	assets,
+	fix_stack_trace,
+	env
+}) {
+	if (building) {
+		set_building();
+		enable_verbose_errors();
 	}
-};
+	if (prerendering) set_prerendering();
+	if (manifest) set_manifest(manifest);
+	if (read) set_read_implementation(read);
+	if (assets !== undefined) set_assets(assets);
+	if (fix_stack_trace) set_fix_stack_trace(fix_stack_trace);
 
+	const instance = await import('./instance.js');
+	if (env) instance.set_env(env);
+
+	return instance;
+}
+
+/**
+ * The `server` object adapters receive from `builder.generateServerInstance`
+ * @param {import('types').SSRManifest} manifest
+ * @returns {import('@sveltejs/kit').Server}
+ */
+export function create_server(manifest) {
+	/** @type {import('types').ServerInstance} */
+	let server;
+
+	return {
+		// adapters get to set `env` and `read`, nothing else
+		init: async ({ env, read }) => {
+			server = await configure({ manifest, env, read });
+			await server.init();
+		},
+		/** @type {import('types').ServerInstance['respond']} */
+		respond: (request, options) => server.respond(request, options)
+	};
+}
+
+/** @deprecated use the `server` written by `builder.generateServerInstance`, or `configure` */
 export class Server {
-	/** @type {import('types').SSROptions} */
-	#options;
+	#server;
 
-	/** @type {import('@sveltejs/kit').SSRManifest} */
-	#manifest;
-
-	/** @param {import('@sveltejs/kit').SSRManifest} manifest */
+	/** @param {import('types').SSRManifest} manifest */
 	constructor(manifest) {
-		/** @type {import('types').SSROptions} */
-		this.#options = options;
-		this.#manifest = manifest;
+		this.#server = create_server(manifest);
 	}
 
-	/**
-	 * @param {{
-	 *   env: Record<string, string>
-	 * }} opts
-	 */
-	async init({ env }) {
-		// Take care: Some adapters may have to call `Server.init` per-request to set env vars,
-		// so anything that shouldn't be rerun should be wrapped in an `if` block to make sure it hasn't
-		// been done already.
-
-		// set env, in case it's used in initialisation
-		const prefixes = {
-			public_prefix: this.#options.env_public_prefix,
-			private_prefix: this.#options.env_private_prefix
-		};
-
-		const private_env = filter_private_env(env, prefixes);
-		const public_env = filter_public_env(env, prefixes);
-
-		set_private_env(building ? new Proxy({ type: 'private' }, prerender_env_handler) : private_env);
-		set_public_env(building ? new Proxy({ type: 'public' }, prerender_env_handler) : public_env);
-		set_safe_public_env(public_env);
-
-		if (!this.#options.hooks) {
-			try {
-				const module = await get_hooks();
-
-				this.#options.hooks = {
-					handle: module.handle || (({ event, resolve }) => resolve(event)),
-					handleError: module.handleError || (({ error }) => console.error(error)),
-					handleFetch: module.handleFetch || (({ request, fetch }) => fetch(request))
-				};
-			} catch (error) {
-				if (DEV) {
-					this.#options.hooks = {
-						handle: () => {
-							throw error;
-						},
-						handleError: ({ error }) => console.error(error),
-						handleFetch: ({ request, fetch }) => fetch(request)
-					};
-				} else {
-					throw error;
-				}
-			}
-		}
+	/** @param {import('@sveltejs/kit').ServerInitOptions} opts */
+	init(opts) {
+		return this.#server.init(opts);
 	}
 
 	/**
 	 * @param {Request} request
-	 * @param {import('types').RequestOptions} options
+	 * @param {import('types').InternalRequestOptions} options
 	 */
-	async respond(request, options) {
-		return respond(request, this.#options, this.#manifest, {
-			...options,
-			error: false,
-			depth: 0
-		});
+	respond(request, options) {
+		return this.#server.respond(request, options);
 	}
 }
+
+export { format_response } from './internal.js';

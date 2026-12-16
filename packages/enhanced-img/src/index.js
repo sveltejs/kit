@@ -1,79 +1,41 @@
-import path from 'node:path';
-import { image } from './preprocessor.js';
+import process from 'node:process';
+import { imagetools } from 'vite-imagetools';
+import { image_plugin } from './vite-plugin.js';
 
 /**
- * @returns {Promise<import('vite').Plugin[]>}
+ * @returns {import('vite').Plugin[]}
  */
-export async function enhancedImages() {
-	const imagetools_plugin = await imagetools();
-	if (!imagetools_plugin) {
-		console.error(
-			'@sveltejs/enhanced-img: vite-imagetools is not installed. Skipping build-time optimizations'
-		);
-	}
-	return imagetools_plugin && !process.versions.webcontainer
-		? [image_plugin(imagetools_plugin), imagetools_plugin]
+export function enhancedImages() {
+	const imagetools_instance = imagetools_plugin();
+	return !process.versions.webcontainer
+		? [image_plugin(imagetools_instance), imagetools_instance]
 		: [];
 }
 
 /**
- * Creates the Svelte image plugin which provides the preprocessor.
- * @param {import('vite').Plugin} imagetools_plugin
- * @returns {import('vite').Plugin}
+ * @param {import('sharp').Metadata} meta
+ * @returns {string}
  */
-function image_plugin(imagetools_plugin) {
-	/**
-	 * @type {{
-	 *   plugin_context: import('vite').Rollup.PluginContext
-	 *   imagetools_plugin: import('vite').Plugin
-	 * }}
-	 */
-	const opts = {
-		// @ts-expect-error populated when build starts so we cheat on type
-		plugin_context: undefined,
-		imagetools_plugin
-	};
-	const preprocessor = image(opts);
-
-	return {
-		name: 'vite-plugin-enhanced-img',
-		api: {
-			sveltePreprocess: preprocessor
-		},
-		buildStart() {
-			opts.plugin_context = this;
-		}
-	};
+function fallback_format(meta) {
+	if (meta.pages && meta.pages > 1) {
+		return meta.format === 'tiff' ? 'tiff' : 'gif';
+	}
+	if (meta.hasAlpha) {
+		return 'png';
+	}
+	return 'jpg';
 }
 
-/** @type {Record<string,string>} */
-const fallback = {
-	'.avif': 'png',
-	'.gif': 'gif',
-	'.heif': 'jpg',
-	'.jpeg': 'jpg',
-	'.jpg': 'jpg',
-	'.png': 'png',
-	'.tiff': 'jpg',
-	'.webp': 'png'
-};
-
-async function imagetools() {
-	/** @type {typeof import('vite-imagetools').imagetools} */
-	let imagetools;
-	try {
-		({ imagetools } = await import('vite-imagetools'));
-	} catch (err) {
-		return;
-	}
-
+function imagetools_plugin() {
 	/** @type {Partial<import('vite-imagetools').VitePluginOptions>} */
 	const imagetools_opts = {
 		defaultDirectives: async ({ pathname, searchParams: qs }, metadata) => {
 			if (!qs.has('enhanced')) return new URLSearchParams();
 
+			const meta = await metadata();
 			const img_width = qs.get('imgWidth');
-			const width = img_width ? parseInt(img_width) : (await metadata()).width;
+			const width = img_width ? parseInt(img_width) : meta.width;
+
 			if (!width) {
 				console.warn(`Could not determine width of image ${pathname}`);
 				return new URLSearchParams();
@@ -82,7 +44,7 @@ async function imagetools() {
 			const { widths, kind } = get_widths(width, qs.get('imgSizes'));
 			return new URLSearchParams({
 				as: 'picture',
-				format: `avif;webp;${fallback[path.extname(pathname)] ?? 'png'}`,
+				format: `avif;webp;${fallback_format(meta)}`,
 				w: widths.join(';'),
 				...(kind === 'x' && !qs.has('w') && { basePixels: widths[0].toString() })
 			});

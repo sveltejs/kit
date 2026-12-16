@@ -1,12 +1,19 @@
 import { DEV } from 'esm-env';
+import { noop } from '../../../utils/functions.js';
 import { disable_search, make_trackable } from '../../../utils/url.js';
-import { validate_depends } from '../../shared.js';
+import { fetch_cache_url, validate_depends, validate_load_response } from '../../shared.js';
+import { with_request_store, merge_tracing, record_span } from '@sveltejs/kit/internal/server';
+import { base64_encode } from '../../utils.js';
+import { NULL_BODY_STATUS } from '../constants.js';
+import { get_node_type, is_prerendering } from '../utils.js';
+import * as e from '../../../messages/server-errors.js';
+import * as w from '../../../messages/server-warnings.js';
 
 /**
  * Calls the user's server `load` function.
  * @param {{
  *   event: import('@sveltejs/kit').RequestEvent;
- *   state: import('types').SSRState;
+ *   state: import('types').RequestState;
  *   node: import('types').SSRNode | undefined;
  *   parent: () => Promise<Record<string, any>>;
  * }} opts
@@ -15,7 +22,6 @@ import { validate_depends } from '../../shared.js';
 export async function load_server_data({ event, state, node, parent }) {
 	if (!node?.server) return null;
 
-	let done = false;
 	let is_tracking = true;
 
 	const uses = {
@@ -27,13 +33,23 @@ export async function load_server_data({ event, state, node, parent }) {
 		search_params: new Set()
 	};
 
+	const load = node.server.load;
+	// TODO: shouldn't this be calculated using PageNodes? there could be a trailingSlash option on a layout
+	const slash = node.server.trailingSlash;
+
+	if (!load) {
+		return { type: 'data', data: null, uses, slash };
+	}
+
 	const url = make_trackable(
 		event.url,
 		() => {
 			if (DEV && done && !uses.url) {
-				console.warn(
-					`${node.server_id}: Accessing URL properties in a promise handler after \`load(...)\` has returned will not cause the function to re-run when the URL changes`
-				);
+				w.load_tracking_after_return({
+					id: /** @type {string} */ (node.server_id),
+					usage: 'Accessing URL properties',
+					change: 'the URL changes'
+				});
 			}
 
 			if (is_tracking) {
@@ -42,9 +58,11 @@ export async function load_server_data({ event, state, node, parent }) {
 		},
 		(param) => {
 			if (DEV && done && !uses.search_params.has(param)) {
-				console.warn(
-					`${node.server_id}: Accessing URL properties in a promise handler after \`load(...)\` has returned will not cause the function to re-run when the URL changes`
-				);
+				w.load_tracking_after_return({
+					id: /** @type {string} */ (node.server_id),
+					usage: 'Accessing URL properties',
+					change: 'the URL changes'
+				});
 			}
 
 			if (is_tracking) {
@@ -53,99 +71,126 @@ export async function load_server_data({ event, state, node, parent }) {
 		}
 	);
 
-	if (state.prerendering) {
+	if (is_prerendering(state)) {
 		disable_search(url);
 	}
 
-	const result = await node.server.load?.call(null, {
-		...event,
-		fetch: (info, init) => {
-			const url = new URL(info instanceof Request ? info.url : info, event.url);
+	let done = false;
 
-			if (DEV && done && !uses.dependencies.has(url.href)) {
-				console.warn(
-					`${node.server_id}: Calling \`event.fetch(...)\` in a promise handler after \`load(...)\` has returned will not cause the function to re-run when the dependency is invalidated`
-				);
-			}
+	// remote functions awaited in a server load are not serialized into the page
+	const load_state = { ...state, is_in_server_load: true };
 
-			// Note: server fetches are not added to uses.depends due to security concerns
-			return event.fetch(info, init);
+	const result = await record_span({
+		name: 'sveltekit.load',
+		attributes: {
+			'sveltekit.load.node_id': node.server_id || 'unknown',
+			'sveltekit.load.node_type': get_node_type(node.server_id),
+			'sveltekit.load.environment': 'server',
+			'http.route': event.route.id || 'unknown'
 		},
-		/** @param {string[]} deps */
-		depends: (...deps) => {
-			for (const dep of deps) {
-				const { href } = new URL(dep, event.url);
+		fn: async (current) => {
+			const traced_event = merge_tracing(event, current);
+			const result = await with_request_store({ event: traced_event, state: load_state }, () =>
+				load.call(null, {
+					...traced_event,
+					fetch: (info, init) => {
+						const url = new URL(info instanceof Request ? info.url : info, event.url);
 
-				if (DEV) {
-					validate_depends(node.server_id, dep);
+						if (DEV && done && !uses.dependencies.has(url.href)) {
+							w.load_tracking_after_return({
+								id: /** @type {string} */ (node.server_id),
+								usage: 'Calling `event.fetch(...)`',
+								change: 'the dependency is invalidated'
+							});
+						}
 
-					if (done && !uses.dependencies.has(href)) {
-						console.warn(
-							`${node.server_id}: Calling \`depends(...)\` in a promise handler after \`load(...)\` has returned will not cause the function to re-run when the dependency is invalidated`
-						);
+						// Note: server fetches are not added to uses.depends due to security concerns
+						return event.fetch(info, init);
+					},
+					/** @param {string[]} deps */
+					depends: (...deps) => {
+						for (const dep of deps) {
+							const { href } = new URL(dep, event.url);
+
+							if (DEV) {
+								validate_depends(node.server_id || 'missing route ID', dep);
+
+								if (done && !uses.dependencies.has(href)) {
+									w.load_tracking_after_return({
+										id: /** @type {string} */ (node.server_id),
+										usage: 'Calling `depends(...)`',
+										change: 'the dependency is invalidated'
+									});
+								}
+							}
+
+							uses.dependencies.add(href);
+						}
+					},
+					params: new Proxy(event.params, {
+						get: (target, key) => {
+							if (DEV && done && typeof key === 'string' && !uses.params.has(key)) {
+								w.load_tracking_after_return({
+									id: /** @type {string} */ (node.server_id),
+									usage: `Accessing \`params.${key}\``,
+									change: 'the param changes'
+								});
+							}
+
+							if (is_tracking) {
+								uses.params.add(key);
+							}
+							return target[/** @type {string} */ (key)];
+						}
+					}),
+					parent: async () => {
+						if (DEV && done && !uses.parent) {
+							w.load_tracking_after_return({
+								id: /** @type {string} */ (node.server_id),
+								usage: 'Calling `parent(...)`',
+								change: 'parent data changes'
+							});
+						}
+
+						if (is_tracking) {
+							uses.parent = true;
+						}
+						return parent();
+					},
+					route: new Proxy(event.route, {
+						get: (target, key) => {
+							if (DEV && done && typeof key === 'string' && !uses.route) {
+								w.load_tracking_after_return({
+									id: /** @type {string} */ (node.server_id),
+									usage: `Accessing \`route.${key}\``,
+									change: 'the route changes'
+								});
+							}
+
+							if (is_tracking) {
+								uses.route = true;
+							}
+							return target[/** @type {'id'} */ (key)];
+						}
+					}),
+					url,
+					untrack(fn) {
+						is_tracking = false;
+						try {
+							return fn();
+						} finally {
+							is_tracking = true;
+						}
 					}
-				}
+				})
+			);
 
-				uses.dependencies.add(href);
-			}
-		},
-		params: new Proxy(event.params, {
-			get: (target, key) => {
-				if (DEV && done && typeof key === 'string' && !uses.params.has(key)) {
-					console.warn(
-						`${node.server_id}: Accessing \`params.${String(
-							key
-						)}\` in a promise handler after \`load(...)\` has returned will not cause the function to re-run when the param changes`
-					);
-				}
-
-				if (is_tracking) {
-					uses.params.add(key);
-				}
-				return target[/** @type {string} */ (key)];
-			}
-		}),
-		parent: async () => {
-			if (DEV && done && !uses.parent) {
-				console.warn(
-					`${node.server_id}: Calling \`parent(...)\` in a promise handler after \`load(...)\` has returned will not cause the function to re-run when parent data changes`
-				);
-			}
-
-			if (is_tracking) {
-				uses.parent = true;
-			}
-			return parent();
-		},
-		route: new Proxy(event.route, {
-			get: (target, key) => {
-				if (DEV && done && typeof key === 'string' && !uses.route) {
-					console.warn(
-						`${node.server_id}: Accessing \`route.${String(
-							key
-						)}\` in a promise handler after \`load(...)\` has returned will not cause the function to re-run when the route changes`
-					);
-				}
-
-				if (is_tracking) {
-					uses.route = true;
-				}
-				return target[/** @type {'id'} */ (key)];
-			}
-		}),
-		url,
-		untrack(fn) {
-			is_tracking = false;
-			try {
-				return fn();
-			} finally {
-				is_tracking = true;
-			}
+			return result;
 		}
 	});
 
-	if (__SVELTEKIT_DEV__) {
-		validate_load_response(result, node.server_id);
+	if (DEV) {
+		validate_load_response(result, `in ${node.server_id}`);
 	}
 
 	done = true;
@@ -154,7 +199,7 @@ export async function load_server_data({ event, state, node, parent }) {
 		type: 'data',
 		data: result ?? null,
 		uses,
-		slash: node.server.trailingSlash
+		slash
 	};
 }
 
@@ -162,79 +207,78 @@ export async function load_server_data({ event, state, node, parent }) {
  * Calls the user's `load` function.
  * @param {{
  *   event: import('@sveltejs/kit').RequestEvent;
+ *   state: import('types').RequestState;
  *   fetched: import('./types.js').Fetched[];
  *   node: import('types').SSRNode | undefined;
  *   parent: () => Promise<Record<string, any>>;
  *   resolve_opts: import('types').RequiredResolveOptions;
  *   server_data_promise: Promise<import('types').ServerDataNode | null>;
- *   state: import('types').SSRState;
  *   csr: boolean;
  * }} opts
  * @returns {Promise<Record<string, any | Promise<any>> | null>}
  */
 export async function load_data({
 	event,
+	state,
 	fetched,
 	node,
 	parent,
 	server_data_promise,
-	state,
 	resolve_opts,
 	csr
 }) {
 	const server_data_node = await server_data_promise;
 
-	if (!node?.universal?.load) {
+	const load = node?.universal?.load;
+
+	if (!load) {
 		return server_data_node?.data ?? null;
 	}
 
-	const result = await node.universal.load.call(null, {
-		url: event.url,
-		params: event.params,
-		data: server_data_node?.data ?? null,
-		route: event.route,
-		fetch: create_universal_fetch(event, state, fetched, csr, resolve_opts),
-		setHeaders: event.setHeaders,
-		depends: () => {},
-		parent,
-		untrack: (fn) => fn()
+	const result = await record_span({
+		name: 'sveltekit.load',
+		attributes: {
+			'sveltekit.load.node_id': node.universal_id || 'unknown',
+			'sveltekit.load.node_type': get_node_type(node.universal_id),
+			'sveltekit.load.environment': 'server',
+			'http.route': event.route.id || 'unknown'
+		},
+		fn: async (current) => {
+			const traced_event = merge_tracing(event, current);
+
+			return await with_request_store({ event: traced_event, state }, () =>
+				load.call(null, {
+					url: event.url,
+					params: event.params,
+					data: server_data_node?.data ?? null,
+					route: event.route,
+					fetch: create_universal_fetch(event, state.prerendering, fetched, csr, resolve_opts),
+					setHeaders: event.setHeaders,
+					depends: noop,
+					parent,
+					untrack: (fn) => fn(),
+					tracing: traced_event.tracing
+				})
+			);
+		}
 	});
 
-	if (__SVELTEKIT_DEV__) {
-		validate_load_response(result, node.universal_id);
+	if (DEV) {
+		validate_load_response(result, `in ${node.universal_id}`);
 	}
 
 	return result ?? null;
 }
 
 /**
- * @param {ArrayBuffer} buffer
- * @returns {string}
- */
-function b64_encode(buffer) {
-	if (globalThis.Buffer) {
-		return Buffer.from(buffer).toString('base64');
-	}
-
-	const little_endian = new Uint8Array(new Uint16Array([1]).buffer)[0] > 0;
-
-	// The Uint16Array(Uint8Array(...)) ensures the code points are padded with 0's
-	return btoa(
-		new TextDecoder(little_endian ? 'utf-16le' : 'utf-16be').decode(
-			new Uint16Array(new Uint8Array(buffer))
-		)
-	);
-}
-
-/**
  * @param {Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'request' | 'route'>} event
- * @param {import('types').SSRState} state
+ * @param {import('types').PrerenderOptions | undefined} prerendering
  * @param {import('./types.js').Fetched[]} fetched
  * @param {boolean} csr
- * @param {Pick<Required<import('@sveltejs/kit').ResolveOptions>, 'filterSerializedResponseHeaders'>} resolve_opts
+ * @param {Pick<Required<import('@sveltejs/kit/hooks').ResolveOptions>, 'filterSerializedResponseHeaders'>} resolve_opts
  * @returns {typeof fetch}
  */
-export function create_universal_fetch(event, state, fetched, csr, resolve_opts) {
+export function create_universal_fetch(event, prerendering, fetched, csr, resolve_opts) {
 	/**
 	 * @param {URL | RequestInfo} input
 	 * @param {RequestInit} [init]
@@ -256,13 +300,13 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 		let dependency;
 
 		if (same_origin) {
-			if (state.prerendering) {
+			if (prerendering) {
 				dependency = { response, body: null };
-				state.prerendering.dependencies.set(url.pathname, dependency);
+				prerendering.dependencies.set(url.pathname, dependency);
 			}
-		} else {
+		} else if (url.protocol === 'https:' || url.protocol === 'http:') {
 			// simulate CORS errors and "no access to body in no-cors mode" server-side for consistency with client-side behaviour
-			const mode = input instanceof Request ? input.mode : init?.mode ?? 'cors';
+			const mode = input instanceof Request ? input.mode : (init?.mode ?? 'cors');
 			if (mode === 'no-cors') {
 				response = new Response('', {
 					status: response.status,
@@ -272,19 +316,18 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 			} else {
 				const acao = response.headers.get('access-control-allow-origin');
 				if (!acao || (acao !== event.url.origin && acao !== '*')) {
-					throw new Error(
-						`CORS error: ${
-							acao ? 'Incorrect' : 'No'
-						} 'Access-Control-Allow-Origin' header is present on the requested resource`
-					);
+					e.load_fetch_cors({ reason: acao ? 'Incorrect' : 'No' });
 				}
 			}
 		}
 
+		/** @type {ReadableStream<Uint8Array>} */
+		let teed_body;
+
 		const proxy = new Proxy(response, {
-			get(response, key, _receiver) {
+			get(response, key, receiver) {
 				/**
-				 * @param {string} body
+				 * @param {string | undefined} body
 				 * @param {boolean} is_b64
 				 */
 				async function push_fetched(body, is_b64) {
@@ -297,14 +340,24 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 						);
 					}
 
+					const request_body =
+						input instanceof Request && cloned_body
+							? await new Response(cloned_body).text()
+							: init?.body;
+
+					if (
+						request_body &&
+						typeof request_body !== 'string' &&
+						!ArrayBuffer.isView(request_body)
+					) {
+						// requests whose body can't be hashed aren't serialized — the browser repeats the fetch
+						return;
+					}
+
 					fetched.push({
-						url: same_origin ? url.href.slice(event.url.origin.length) : url.href,
+						url: fetch_cache_url(url, event.url),
 						method: event.request.method,
-						request_body: /** @type {string | ArrayBufferView | undefined} */ (
-							input instanceof Request && cloned_body
-								? await stream_to_string(cloned_body)
-								: init?.body
-						),
+						request_body: /** @type {string | ArrayBufferView | null | undefined} */ (request_body),
 						request_headers: cloned_headers,
 						response_body: body,
 						response,
@@ -312,16 +365,42 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 					});
 				}
 
+				if (key === 'body') {
+					if (response.body === null) {
+						return null;
+					}
+
+					if (teed_body) {
+						return teed_body;
+					}
+
+					const [a, b] = response.body.tee();
+
+					void (async () => {
+						const result = new Uint8Array(await new Response(a).arrayBuffer());
+
+						if (dependency) {
+							dependency.body = new Uint8Array(result);
+						}
+
+						void push_fetched(base64_encode(result), true);
+					})().catch(noop); // prevent unhandled rejection potentially crashing the process
+
+					return (teed_body = b);
+				}
+
 				if (key === 'arrayBuffer') {
 					return async () => {
 						const buffer = await response.arrayBuffer();
 
+						const bytes = new Uint8Array(buffer);
+
 						if (dependency) {
-							dependency.body = new Uint8Array(buffer);
+							dependency.body = bytes;
 						}
 
 						if (buffer instanceof ArrayBuffer) {
-							await push_fetched(b64_encode(buffer), true);
+							await push_fetched(base64_encode(bytes), true);
 						}
 
 						return buffer;
@@ -330,6 +409,11 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 
 				async function text() {
 					const body = await response.text();
+
+					if (body === '' && NULL_BODY_STATUS.includes(response.status)) {
+						await push_fetched(undefined, false);
+						return undefined;
+					}
 
 					if (!body || typeof body === 'string') {
 						await push_fetched(body, false);
@@ -348,11 +432,33 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 
 				if (key === 'json') {
 					return async () => {
-						return JSON.parse(await text());
+						const body = await text();
+						return body ? JSON.parse(body) : undefined;
 					};
 				}
 
-				return Reflect.get(response, key, response);
+				const value = Reflect.get(response, key, response);
+
+				if (value instanceof Function) {
+					// On Node v24+, the Response object has a private element #state – we
+					// need to bind this function to the response in order to allow it to
+					// access this private element. Defining the name and length ensure it
+					// is identical to the original function when introspected.
+					return Object.defineProperties(
+						/**
+						 * @this {any}
+						 */
+						function () {
+							return Reflect.apply(value, this === receiver ? response : this, arguments);
+						},
+						{
+							name: { value: value.name },
+							length: { value: value.length }
+						}
+					);
+				}
+
+				return value;
 			}
 		});
 
@@ -365,13 +471,30 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 				if (value && !lower.startsWith('x-sveltekit-')) {
 					const included = resolve_opts.filterSerializedResponseHeaders(lower, value);
 					if (!included) {
-						throw new Error(
-							`Failed to get response header "${lower}" — it must be included by the \`filterSerializedResponseHeaders\` option: https://kit.svelte.dev/docs/hooks#server-hooks-handle (at ${event.route.id})`
-						);
+						e.load_response_header_not_serialized({
+							name: lower,
+							id: /** @type {string} */ (event.route.id)
+						});
 					}
 				}
 
 				return value;
+			};
+
+			const get_set_cookie = response.headers.getSetCookie;
+			response.headers.getSetCookie = () => {
+				const values = get_set_cookie.call(response.headers);
+				for (const value of values) {
+					const included = resolve_opts.filterSerializedResponseHeaders('set-cookie', value);
+					if (!included) {
+						e.load_response_header_not_serialized({
+							name: 'set-cookie',
+							id: /** @type {string} */ (event.route.id)
+						});
+					}
+				}
+
+				return values;
 			};
 		}
 
@@ -379,48 +502,11 @@ export function create_universal_fetch(event, state, fetched, csr, resolve_opts)
 	};
 
 	// Don't make this function `async`! Otherwise, the user has to `catch` promises they use for streaming responses or else
-	// it will be an unhandled rejection. Instead, we add a `.catch(() => {})` ourselves below to this from happening.
+	// it will be an unhandled rejection. Instead, we add a `.catch(noop)` ourselves below to this from happening.
 	return (input, init) => {
 		// See docs in fetch.js for why we need to do this
 		const response = universal_fetch(input, init);
-		response.catch(() => {});
+		response.catch(noop);
 		return response;
 	};
-}
-
-/**
- * @param {ReadableStream<Uint8Array>} stream
- */
-async function stream_to_string(stream) {
-	let result = '';
-	const reader = stream.getReader();
-	const decoder = new TextDecoder();
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) {
-			break;
-		}
-		result += decoder.decode(value);
-	}
-	return result;
-}
-
-/**
- * @param {any} data
- * @param {string} [id]
- */
-function validate_load_response(data, id) {
-	if (data != null && Object.getPrototypeOf(data) !== Object.prototype) {
-		throw new Error(
-			`a load function in ${id} returned ${
-				typeof data !== 'object'
-					? `a ${typeof data}`
-					: data instanceof Response
-						? 'a Response object'
-						: Array.isArray(data)
-							? 'an array'
-							: 'a non-plain object'
-			}, but must return a plain object at the top level (i.e. \`return {...}\`)`
-		);
-	}
 }

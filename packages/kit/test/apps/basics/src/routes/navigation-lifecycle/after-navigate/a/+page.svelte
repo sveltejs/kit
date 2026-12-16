@@ -1,10 +1,10 @@
 <script>
 	import { afterNavigate } from '$app/navigation';
 
-	/** @type {import('@sveltejs/kit').NavigationTarget | null} */
+	/** @type {import('$app/navigation').AfterNavigate['from'] | null} */
 	let from;
 
-	/** @type {import('@sveltejs/kit').NavigationTarget} */
+	/** @type {import('$app/navigation').AfterNavigate['to']} */
 	let to;
 
 	afterNavigate((navigation) => {
@@ -13,5 +13,5 @@
 	});
 </script>
 
-<h1>{from?.url.pathname} -> {to?.url.pathname}</h1>
+<h1>{`${from?.url.pathname} -> ${to?.url.pathname}`}</h1>
 <a href="/navigation-lifecycle/after-navigate/b">/b</a>

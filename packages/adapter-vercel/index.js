@@ -1,44 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { VERSION } from '@sveltejs/kit';
 import { nodeFileTrace } from '@vercel/nft';
-import esbuild from 'esbuild';
-import { get_pathname } from './utils.js';
+import {
+	create_optional_peer_dependency_checker,
+	escape_src,
+	parse_isr_expiration,
+	pattern_to_src,
+	resolve_runtime
+} from './utils.js';
 
-const DEFAULT_FUNCTION_NAME = 'fn';
+const INTERNAL = '![-]'; // this name is guaranteed not to conflict with user routes
 
-const get_default_runtime = () => {
-	const major = process.version.slice(1).split('.')[0];
-	if (major === '18') return 'nodejs18.x';
-	if (major === '20') return 'nodejs20.x';
-
-	throw new Error(
-		`Unsupported Node.js version: ${process.version}. Please use Node 18 or Node 20 to build your project, or explicitly specify a runtime in your adapter configuration.`
-	);
-};
-
-/** @type {import('.').default} **/
+/** @type {typeof import('./index.js').default} **/
 const plugin = function (defaults = {}) {
-	if ('edge' in defaults) {
-		throw new Error("{ edge: true } has been removed in favour of { runtime: 'edge' }");
+	// @ts-ignore TODO remove this in a future version
+	if ('edge' in defaults || defaults.runtime === 'edge') {
+		throw new Error('The `edge` runtime is no longer supported');
 	}
 
 	return {
 		name: '@sveltejs/adapter-vercel',
-
+		/** @param {import('@sveltejs/kit').Builder} builder */
 		async adapt(builder) {
-			if (!builder.routes) {
-				throw new Error(
-					'@sveltejs/adapter-vercel >=2.x (possibly installed through @sveltejs/adapter-auto) requires @sveltejs/kit version 1.5 or higher. ' +
-						'Either downgrade the adapter or upgrade @sveltejs/kit'
-				);
-			}
-
 			const dir = '.vercel/output';
 			const tmp = builder.getBuildDirectory('vercel-tmp');
 
-			builder.rimraf(dir);
-			builder.rimraf(tmp);
+			fs.rmSync(dir, { force: true, recursive: true });
+			fs.rmSync(tmp, { force: true, recursive: true });
 
 			if (fs.existsSync('vercel.json')) {
 				const vercel_file = fs.readFileSync('vercel.json', 'utf-8');
@@ -49,9 +40,14 @@ const plugin = function (defaults = {}) {
 			const files = fileURLToPath(new URL('./files', import.meta.url).href);
 
 			const dirs = {
-				static: `${dir}/static${builder.config.kit.paths.base}`,
+				static: `${dir}/static${builder.config.paths.base}`,
 				functions: `${dir}/functions`
 			};
+
+			builder.log.minor('Copying assets...');
+
+			builder.writeClient(dirs.static);
+			builder.writePrerendered(dirs.static);
 
 			const static_config = static_vercel_config(builder, defaults);
 
@@ -59,83 +55,42 @@ const plugin = function (defaults = {}) {
 
 			/**
 			 * @param {string} name
-			 * @param {import('.').ServerlessConfig} config
-			 * @param {import('@sveltejs/kit').RouteDefinition<import('.').Config>[]} routes
+			 * @param {import('./index.js').ServerlessConfig} config
+			 * @param {import('@sveltejs/kit').RouteDefinition<import('./index.js').Config>[]} routes
+			 * @param {string} [proxy]
 			 */
-			async function generate_serverless_function(name, config, routes) {
-				const relativePath = path.posix.relative(tmp, builder.getServerDirectory());
+			async function generate_serverless_function(name, config, routes, proxy) {
+				const dir = `${dirs.functions}/${name}.func`;
+				const entrypoint = `${tmp}/index.js`;
 
-				builder.copy(`${files}/serverless.js`, `${tmp}/index.js`, {
+				if (proxy) {
+					builder.copy(proxy, entrypoint);
+				}
+
+				builder.copy(`${files}/serverless.js`, proxy ? `${tmp}/serverless.js` : entrypoint, {
 					replace: {
-						SERVER: `${relativePath}/index.js`,
-						MANIFEST: './manifest.js'
+						SERVER: `./server.js`
 					}
 				});
+				if (builder.hasServerInstrumentationFile()) {
+					const initializer = builder.createInstrumentationInitializer({ outputDirectory: tmp });
+					builder.instrument({
+						entrypoint,
+						instrumentation: `${builder.getServerDirectory()}/instrumentation.server.js`,
+						initializer
+					});
+				}
+				builder.generateServerInstance(`${tmp}/server.js`, { routes });
 
-				write(
-					`${tmp}/manifest.js`,
-					`export const manifest = ${builder.generateManifest({ relativePath, routes })};\n`
-				);
+				await create_function_bundle(builder, entrypoint, dir, config);
 
-				await create_function_bundle(
-					builder,
-					`${tmp}/index.js`,
-					`${dirs.functions}/${name}.func`,
-					config
-				);
+				for (const asset of builder.findServerAssets(routes)) {
+					// TODO use symlinks, once Build Output API supports doing so
+					builder.copy(`${builder.getServerDirectory()}/${asset}`, `${dir}/${asset}`);
+				}
 			}
 
-			/**
-			 * @param {string} name
-			 * @param {import('.').EdgeConfig} config
-			 * @param {import('@sveltejs/kit').RouteDefinition<import('.').EdgeConfig>[]} routes
-			 */
-			async function generate_edge_function(name, config, routes) {
-				const tmp = builder.getBuildDirectory(`vercel-tmp/${name}`);
-				const relativePath = path.posix.relative(tmp, builder.getServerDirectory());
-
-				builder.copy(`${files}/edge.js`, `${tmp}/edge.js`, {
-					replace: {
-						SERVER: `${relativePath}/index.js`,
-						MANIFEST: './manifest.js'
-					}
-				});
-
-				write(
-					`${tmp}/manifest.js`,
-					`export const manifest = ${builder.generateManifest({ relativePath, routes })};\n`
-				);
-
-				await esbuild.build({
-					entryPoints: [`${tmp}/edge.js`],
-					outfile: `${dirs.functions}/${name}.func/index.js`,
-					target: 'es2020', // TODO verify what the edge runtime supports
-					bundle: true,
-					platform: 'browser',
-					format: 'esm',
-					external: config.external,
-					sourcemap: 'linked',
-					banner: { js: 'globalThis.global = globalThis;' },
-					loader: {
-						'.wasm': 'copy'
-					}
-				});
-
-				write(
-					`${dirs.functions}/${name}.func/.vc-config.json`,
-					JSON.stringify(
-						{
-							runtime: config.runtime,
-							regions: config.regions,
-							entrypoint: 'index.js'
-						},
-						null,
-						'\t'
-					)
-				);
-			}
-
-			/** @type {Map<string, { i: number, config: import('.').Config, routes: import('@sveltejs/kit').RouteDefinition<import('.').Config>[] }>} */
+			/** @type {Map<string, { i: number, config: import('./index.js').Config, routes: import('@sveltejs/kit').RouteDefinition<import('./index.js').Config>[] }>} */
 			const groups = new Map();
 
 			/** @type {Map<string, { hash: string, route_id: string }>} */
@@ -144,7 +99,7 @@ const plugin = function (defaults = {}) {
 			/** @type {Map<string, string>} */
 			const functions = new Map();
 
-			/** @type {Map<import('@sveltejs/kit').RouteDefinition<import('.').Config>, { expiration: number | false, bypassToken: string | undefined, allowQuery: string[], group: number, passQuery: true }>} */
+			/** @type {Map<import('@sveltejs/kit').RouteDefinition<import('./index.js').Config>, { expiration: number | false, bypassToken: string | undefined, allowQuery: string[], group: number, passQuery: true }>} */
 			const isr_config = new Map();
 
 			/** @type {Set<string>} */
@@ -152,8 +107,13 @@ const plugin = function (defaults = {}) {
 
 			// group routes by config
 			for (const route of builder.routes) {
-				const runtime = route.config?.runtime ?? defaults?.runtime ?? get_default_runtime();
-				const config = { runtime, ...defaults, ...route.config };
+				if (route.config.runtime === 'edge') {
+					throw new Error('The `edge` runtime is no longer supported');
+				}
+
+				const runtime = resolve_runtime(defaults.runtime, route.config.runtime);
+
+				const config = { ...defaults, ...route.config, runtime };
 
 				if (is_prerendered(route)) {
 					if (config.isr) {
@@ -162,22 +122,8 @@ const plugin = function (defaults = {}) {
 					continue;
 				}
 
-				const node_runtime = /nodejs([0-9]+)\.x/.exec(runtime);
-				if (runtime !== 'edge' && (!node_runtime || node_runtime[1] < 18)) {
-					throw new Error(
-						`Invalid runtime '${runtime}' for route ${route.id}. Valid runtimes are 'edge' and 'nodejs18.x' or higher ` +
-							'(see the Node.js Version section in your Vercel project settings for info on the currently supported versions).'
-					);
-				}
-
 				if (config.isr) {
-					const directory = path.relative('.', builder.config.kit.files.routes + route.id);
-
-					if (!runtime.startsWith('nodejs')) {
-						throw new Error(
-							`${directory}: Routes using \`isr\` must use a Node.js runtime (for example 'nodejs20.x')`
-						);
-					}
+					const directory = path.relative('.', builder.config.files.routes + route.id);
 
 					if (config.isr.allowQuery?.includes('__pathname')) {
 						throw new Error(
@@ -237,74 +183,13 @@ const plugin = function (defaults = {}) {
 			const singular = groups.size === 1;
 
 			for (const group of groups.values()) {
-				const generate_function =
-					group.config.runtime === 'edge' ? generate_edge_function : generate_serverless_function;
-
 				// generate one function for the group
-				const name = singular ? DEFAULT_FUNCTION_NAME : `fn-${group.i}`;
+				const name = singular ? `${INTERNAL}/catchall` : `${INTERNAL}/${group.i}`;
 
-				await generate_function(
-					name,
-					/** @type {any} */ (group.config),
-					/** @type {import('@sveltejs/kit').RouteDefinition<any>[]} */ (group.routes)
-				);
+				await generate_serverless_function(name, group.config, group.routes);
 
 				for (const route of group.routes) {
 					functions.set(route.pattern.toString(), name);
-				}
-			}
-
-			for (const route of builder.routes) {
-				if (is_prerendered(route)) continue;
-
-				const pattern = route.pattern.toString();
-
-				let src = pattern
-					// remove leading / and trailing $/
-					.slice(1, -2)
-					// replace escaped \/ with /
-					.replace(/\\\//g, '/');
-
-				// replace the root route "^/" with "^/?"
-				if (src === '^/') {
-					src = '^/?';
-				}
-
-				const name = functions.get(pattern) ?? 'fn-0';
-
-				const isr = isr_config.get(route);
-				if (isr) {
-					const isr_name = route.id.slice(1) || '__root__'; // should we check that __root__ isn't a route?
-					const base = `${dirs.functions}/${isr_name}`;
-					builder.mkdirp(base);
-
-					const target = `${dirs.functions}/${name}.func`;
-					const relative = path.relative(path.dirname(base), target);
-
-					// create a symlink to the actual function, but use the
-					// route name so that we can derive the correct URL
-					fs.symlinkSync(relative, `${base}.func`);
-					fs.symlinkSync(`../${relative}`, `${base}/__data.json.func`);
-
-					const pathname = get_pathname(route);
-					const json = JSON.stringify(isr, null, '\t');
-
-					write(`${base}.prerender-config.json`, json);
-					write(`${base}/__data.json.prerender-config.json`, json);
-
-					const q = `?__pathname=/${pathname}`;
-
-					static_config.routes.push({
-						src: src + '$',
-						dest: `/${isr_name}${q}`
-					});
-
-					static_config.routes.push({
-						src: src + '/__data.json$',
-						dest: `/${isr_name}/__data.json${q}`
-					});
-				} else if (!singular) {
-					static_config.routes.push({ src: src + '(?:/__data.json)?$', dest: `/${name}` });
 				}
 			}
 
@@ -312,38 +197,181 @@ const plugin = function (defaults = {}) {
 				// we need to create a catch-all route so that 404s are handled
 				// by SvelteKit rather than Vercel
 
-				const runtime = defaults.runtime ?? get_default_runtime();
-				const generate_function =
-					runtime === 'edge' ? generate_edge_function : generate_serverless_function;
+				const runtime = resolve_runtime(defaults.runtime);
 
-				await generate_function(
-					DEFAULT_FUNCTION_NAME,
-					/** @type {any} */ ({ runtime, ...defaults }),
+				await generate_serverless_function(
+					`${INTERNAL}/catchall`,
+					{ ...defaults, runtime },
+					[],
+					`${files}/catch-all.js`
+				);
+			}
+
+			if (builder.config.experimental.remoteFunctions) {
+				// Ensure remote functions are always handled by the catchall route, which will be symlinked to /_app/remote.
+				// This stops them from being affected by ISR config from other routes that match /[...rest] (ref: #15085)
+				// and also makes them show as handled by `/_app/remote` in Vercel's observability.
+
+				const app_path = builder.getAppPath();
+				const remote_dir = path.join(dirs.functions, app_path, 'remote'); // Usually .vercel/output/functions/_app/remote
+				const remote_symlink_path = `${remote_dir}.func`;
+
+				// Handle remote functions with the catchall route as it won't have any ISR settings
+				const target = path.join(dirs.functions, INTERNAL, 'catchall.func');
+
+				// Ensure the parent directory exists before symlinking
+				fs.mkdirSync(path.join(dirs.functions, app_path), { recursive: true });
+
+				const relative = path.relative(path.dirname(remote_symlink_path), target);
+
+				fs.symlinkSync(relative, remote_symlink_path);
+
+				static_config.routes.push({
+					src: `/${app_path}/remote/.+`,
+					dest: `/${app_path}/remote` // Maps to /![-]/catchall via the symlink
+				});
+			}
+
+			// Vercel's filesystem phase serves a function at its own path, with or without a
+			// trailing slash, before the routes below are consulted. Static ISR routes live at
+			// their own path, so they must be routed before it to arrive with `__pathname`
+			/** @type {any[]} */
+			const static_isr_routes = [];
+
+			for (const route of builder.routes) {
+				if (is_prerendered(route)) continue;
+
+				const pattern = route.pattern.toString();
+				const src = pattern_to_src(pattern);
+				const name = functions.get(pattern);
+
+				const isr = isr_config.get(route);
+				if (isr) {
+					const isr_name = route.id.slice(1) || '__root__'; // should we check that __root__ isn't a route?
+					const base = `${dirs.functions}/${isr_name}`;
+					const has_page = route.page.methods.length > 0;
+					fs.mkdirSync(base, { recursive: true });
+
+					const target = `${dirs.functions}/${name}.func`;
+					const relative = path.relative(path.dirname(base), target);
+
+					// create a symlink to the actual function, but use the
+					// route name so that we can derive the correct URL
+					fs.symlinkSync(relative, `${base}.func`);
+					if (has_page) {
+						fs.symlinkSync(`../${relative}`, `${base}/__data.json.func`);
+					}
+
+					const json = JSON.stringify(
+						{ ...isr, expiration: parse_isr_expiration(isr.expiration, route.id) },
+						null,
+						'\t'
+					);
+
+					write(`${base}.prerender-config.json`, json);
+					if (has_page) {
+						write(`${base}/__data.json.prerender-config.json`, json);
+					}
+
+					const routes = route.segments.some((segment) => segment.dynamic)
+						? static_config.routes
+						: static_isr_routes;
+
+					// capture the requested pathname (minus the `^` anchor) as `__pathname`,
+					// since the function otherwise only sees its own path
+					const pathname = src.slice(1);
+
+					routes.push({
+						src: `^(${pathname})$`,
+						dest: `/${isr_name}?__pathname=$1`
+					});
+
+					if (has_page) {
+						routes.push({
+							src: `^(${pathname}/__data.json)$`,
+							dest: `/${isr_name}/__data.json?__pathname=$1`
+						});
+					}
+				} else {
+					// Create a symlink for each route to the main function for better observability
+					// (without this, every request appears to go through `/![-]`)
+
+					// Use 'index' for the root route's filesystem representation
+					// Use an empty string ('') for the root route's destination name part in Vercel config
+					const is_root = route.id === '/';
+					const route_fs_name = is_root ? 'index' : route.id.slice(1);
+					const route_dest_name = is_root ? '' : route.id.slice(1);
+
+					// Define paths using path.join for safety
+					const base_dir = path.join(dirs.functions, route_fs_name); // e.g., .vercel/output/functions/index
+					// The main symlink should be named based on the route, adjacent to its potential directory
+					const main_symlink_path = `${base_dir}.func`; // e.g., .vercel/output/functions/index.func
+					// The data symlink goes inside the directory
+					const data_symlink_path = path.join(base_dir, '__data.json.func'); // e.g., .vercel/output/functions/index/__data.json.func
+
+					const target = path.join(dirs.functions, `${name}.func`); // The actual function directory e.g., .vercel/output/functions/![-].func
+
+					// Ensure the directory for the data endpoint symlink exists (e.g., functions/index/)
+					fs.mkdirSync(base_dir, { recursive: true });
+
+					// Calculate relative paths FROM the directory containing the symlink TO the target
+					const relative_for_main = path.relative(path.dirname(main_symlink_path), target);
+					const relative_for_data = path.relative(path.dirname(data_symlink_path), target); // This is path.relative(base_dir, target)
+
+					// Create symlinks
+					fs.symlinkSync(relative_for_main, main_symlink_path); // Creates functions/index.func -> ![-].func
+					fs.symlinkSync(relative_for_data, data_symlink_path); // Creates functions/index/__data.json.func -> ../![-].func
+
+					// Add route to the config
+					static_config.routes.push({
+						src: src + '(?:/__data.json)?$', // Matches the incoming request path
+						dest: `/${route_dest_name}` // Maps to the function: '/' for root, '/about' for about, etc.
+						// Vercel uses this dest to find the corresponding .func dir/symlink
+					});
+				}
+			}
+
+			const filesystem = static_config.routes.findIndex((route) => route.handle === 'filesystem');
+			static_config.routes.splice(filesystem, 0, ...static_isr_routes);
+
+			if (builder.config.router.resolution === 'server') {
+				// Create a separate serverless function just for server-side route resolution.
+				// By omitting all routes we're ensuring it's small (the routes will still be available
+				// to the route resolution, because it does not rely on the server routing manifest)
+				const runtime = resolve_runtime(defaults.runtime);
+
+				await generate_serverless_function(
+					`${builder.config.appDir}/route`,
+					/** @type {any} */ ({ ...defaults, runtime }),
 					[]
 				);
+
+				static_config.routes.push({
+					src: `${builder.config.paths.base}/(?:.+/|.+\\.html)?__route\\.js`,
+					dest: `${builder.config.paths.base}/${builder.config.appDir}/route`
+				});
 			}
 
 			// Catch-all route must come at the end, otherwise it will swallow all other routes,
 			// including ISR aliases if there is only one function
-			static_config.routes.push({ src: '/.*', dest: `/${DEFAULT_FUNCTION_NAME}` });
-
-			builder.log.minor('Copying assets...');
-
-			builder.writeClient(dirs.static);
-			builder.writePrerendered(dirs.static);
+			static_config.routes.push({ src: '/.*', dest: `/${INTERNAL}/catchall` });
 
 			builder.log.minor('Writing routes...');
 
 			write(`${dir}/config.json`, JSON.stringify(static_config, null, '\t'));
+		},
+
+		supports: {
+			read: () => true,
+			instrumentation: () => true
 		}
 	};
 };
 
-/** @param {import('.').EdgeConfig & import('.').ServerlessConfig} config */
+/** @param {import('./index.js').ServerlessConfig} config */
 function hash_config(config) {
 	return [
 		config.runtime ?? '',
-		config.external ?? '',
 		config.regions ?? '',
 		config.memory ?? '',
 		config.maxDuration ?? '',
@@ -368,7 +396,7 @@ function write(file, data) {
 // This function is duplicated in adapter-static
 /**
  * @param {import('@sveltejs/kit').Builder} builder
- * @param {import('.').Config} config
+ * @param {import('./index.js').Config} config
  */
 function static_vercel_config(builder, config) {
 	/** @type {any[]} */
@@ -377,10 +405,26 @@ function static_vercel_config(builder, config) {
 	/** @type {Record<string, { path: string }>} */
 	const overrides = {};
 
-	/** @type {import('./index').ImagesConfig} */
+	// prerendered files are written to `static${base}`, but their paths are relative to `base`,
+	// whereas the keys of `overrides` must be relative to `static`
+	const static_prefix = builder.config.paths.base ? `${builder.config.paths.base.slice(1)}/` : '';
+
+	/** @type {import('./index.js').ImagesConfig | undefined} */
 	const images = config.images;
 
-	for (const [src, redirect] of builder.prerendered.redirects) {
+	for (const [path, redirect] of builder.prerendered.redirects) {
+		let src = escape_src(path);
+
+		if (path.replace(/\/$/, '') === redirect.location.replace(/\/$/, '')) {
+			// ignore the extreme edge case of a `/foo` -> `/foo/` redirect,
+			// which would only arise if the response was generated by a
+			// `handle` hook or outside the app altogether (since you
+			// can't declaratively create both routes)
+		} else {
+			// redirect both `/foo` and `/foo/` to `redirect.location`
+			src = src.replace(/\/?$/, '/?');
+		}
+
 		prerendered_redirects.push({
 			src,
 			headers: {
@@ -403,28 +447,86 @@ function static_vercel_config(builder, config) {
 			}
 
 			prerendered_redirects.push(
-				{ src: path, dest: counterpart_route },
-				{ src: counterpart_route, status: 308, headers: { Location: path } }
+				{ src: escape_src(path), dest: counterpart_route },
+				{ src: escape_src(counterpart_route), status: 308, headers: { Location: path } }
 			);
 		}
 
-		overrides[page.file] = { path: overrides_path };
+		overrides[static_prefix + page.file] = { path: overrides_path };
 	}
+
+	const routes = [
+		// Strip any user-supplied __pathname query parameter; SvelteKit reserves
+		// this for ISR handlers
+		{
+			src: '.*',
+			continue: true,
+			transforms: [
+				{
+					type: 'request.query',
+					op: 'delete',
+					target: { key: '__pathname' }
+				}
+			]
+		},
+		...prerendered_redirects,
+		{
+			src: `/${builder.getAppPath()}/immutable/.+`,
+			headers: {
+				'cache-control': 'public, immutable, max-age=31536000'
+			}
+		}
+	];
+
+	// https://vercel.com/docs/deployments/skew-protection
+	if (process.env.VERCEL_SKEW_PROTECTION_ENABLED) {
+		routes.push({
+			src: '/.*',
+			has: [
+				{
+					type: 'header',
+					key: 'Sec-Fetch-Dest',
+					value: 'document'
+				}
+			],
+			// Append both cookies to the document response, including the more specific
+			// empty cookie that lets version checks bypass skew protection.
+			transforms: [
+				{
+					type: 'response.headers',
+					op: 'append',
+					target: { key: 'Set-Cookie' },
+					args: [
+						`__vdpl=${process.env.VERCEL_DEPLOYMENT_ID}; Path=${builder.config.paths.base}/; SameSite=Strict; Secure; HttpOnly`,
+						`__vdpl=; Path=/${builder.getAppPath()}/version.json; SameSite=Strict; Secure; HttpOnly`
+					]
+				}
+			],
+			continue: true
+		});
+	}
+
+	routes.push({
+		handle: 'filesystem'
+	});
+
+	// Prevent incorrect caching: if a request to /_app/immutable/* doesn't match
+	// a static file, return 404 instead of falling through to dynamic routes.
+	// Otherwise, we could accidentally immutably cache dynamic content served
+	// by the fallback function. `no-store` stops the earlier immutable header
+	// from sticking to this 404, so a missing asset isn't cached for a year.
+	routes.push({
+		src: `/${builder.getAppPath()}/immutable/.+`,
+		status: 404,
+		headers: {
+			'cache-control': 'no-store'
+		},
+		continue: false
+	});
 
 	return {
 		version: 3,
-		routes: [
-			...prerendered_redirects,
-			{
-				src: `/${builder.getAppPath()}/immutable/.+`,
-				headers: {
-					'cache-control': 'public, immutable, max-age=31536000'
-				}
-			},
-			{
-				handle: 'filesystem'
-			}
-		],
+		routes,
 		overrides,
 		images
 	};
@@ -434,7 +536,7 @@ function static_vercel_config(builder, config) {
  * @param {import('@sveltejs/kit').Builder} builder
  * @param {string} entry
  * @param {string} dir
- * @param {import('.').ServerlessConfig} config
+ * @param {import('./index.js').ServerlessConfig} config
  */
 async function create_function_bundle(builder, entry, dir, config) {
 	fs.rmSync(dir, { force: true, recursive: true });
@@ -442,10 +544,16 @@ async function create_function_bundle(builder, entry, dir, config) {
 	let base = entry;
 	while (base !== (base = path.dirname(base)));
 
-	const traced = await nodeFileTrace([entry], { base });
+	const traced = await nodeFileTrace([entry], {
+		base,
+		processCwd: process.cwd(),
+		// a wildcard directly under `base` would glob the entire filesystem
+		ignore: (file) => file.startsWith('**')
+	});
 
 	/** @type {Map<string, string[]>} */
 	const resolution_failures = new Map();
+	const is_optional_peer_dependency = create_optional_peer_dependency_checker();
 
 	traced.warnings.forEach((error) => {
 		// pending https://github.com/vercel/nft/issues/284
@@ -459,6 +567,8 @@ async function create_function_bundle(builder, entry, dir, config) {
 		if (error.message.startsWith('Failed to resolve dependency')) {
 			const match = /Cannot find module '(.+?)' loaded from (.+)/;
 			const [, module, importer] = match.exec(error.message) ?? [, error.message, '(unknown)'];
+
+			if (is_optional_peer_dependency(module, importer)) return;
 
 			if (!resolution_failures.has(importer)) {
 				resolution_failures.set(importer, []);
@@ -521,7 +631,13 @@ async function create_function_bundle(builder, entry, dir, config) {
 
 		if (source !== realpath) {
 			const realdest = path.join(dir, path.relative(ancestor, realpath));
-			fs.symlinkSync(path.relative(path.dirname(dest), realdest), dest, is_dir ? 'dir' : 'file');
+			try {
+				fs.symlinkSync(path.relative(path.dirname(dest), realdest), dest, is_dir ? 'dir' : 'file');
+			} catch (error) {
+				// different traced paths can resolve to the same destination
+				// (e.g. multiple pnpm symlink chains pointing at the same real file)
+				if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
+			}
 		} else if (!is_dir) {
 			fs.copyFileSync(source, dest);
 		}
@@ -537,7 +653,11 @@ async function create_function_bundle(builder, entry, dir, config) {
 				maxDuration: config.maxDuration,
 				handler: path.relative(base + ancestor, entry),
 				launcherType: 'Nodejs',
-				experimentalResponseStreaming: !config.isr
+				experimentalResponseStreaming: !config.isr,
+				framework: {
+					slug: 'sveltekit',
+					version: VERSION
+				}
 			},
 			null,
 			'\t'
@@ -548,18 +668,10 @@ async function create_function_bundle(builder, entry, dir, config) {
 }
 
 /**
- *
  * @param {import('@sveltejs/kit').Builder} builder
- * @param {any} vercel_config
+ * @param {any} vercel_config see https://vercel.com/docs/project-configuration/vercel-json
  */
 function validate_vercel_json(builder, vercel_config) {
-	if (builder.routes.length > 0 && !builder.routes[0].api) {
-		// bail — we're on an older SvelteKit version that doesn't
-		// populate `route.api.methods`, so we can't check
-		// to see if cron paths are valid
-		return;
-	}
-
 	const crons = /** @type {Array<unknown>} */ (
 		Array.isArray(vercel_config?.crons) ? vercel_config.crons : []
 	);

@@ -1,14 +1,11 @@
 {
-	"compilerOptions": {
-		"allowJs": true,
-		"checkJs": true,
-		"esModuleInterop": true,
-		"noEmit": true,
-		"paths": {
-			"@sveltejs/kit": ["../../../types"],
-			"types": ["../../../types/internal"]
-		},
-		"resolveJsonModule": true
-	},
-	"extends": "./.svelte-kit/tsconfig.json"
+	"extends": "$app/tsconfig",
+	"include": ["src", "test/vitest", "test/playwright", "*.js", "../../vitest-matchers.d.ts"],
+	"exclude": ["src/service-worker.js"],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

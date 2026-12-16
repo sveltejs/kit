@@ -1,19 +1,20 @@
 {
-	"name": "~TODO~",
+	"name": "test-static-prerendered",
 	"version": "0.0.1",
 	"private": true,
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
-		"preview": "sirv -p 5173 -s 200.html build",
+		"preview": "sirv -p 5174 -s 200.html build",
 		"test": "playwright test"
 	},
 	"devDependencies": {
+		"@sveltejs/adapter-static": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
-		"@sveltejs/vite-plugin-svelte": "^3.0.1",
-		"sirv-cli": "^2.0.2",
-		"svelte": "^4.2.8",
-		"vite": "^5.0.8"
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"sirv-cli": "catalog:",
+		"svelte": "catalog:",
+		"vite": "catalog:"
 	},
 	"type": "module"
 }

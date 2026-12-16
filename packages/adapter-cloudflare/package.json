@@ -1,14 +1,22 @@
 {
 	"name": "@sveltejs/adapter-cloudflare",
-	"version": "3.0.0",
-	"description": "Adapter for building SvelteKit applications on Cloudflare Pages with Workers integration",
+	"version": "10.0.1",
+	"description": "Adapts SvelteKit applications for Cloudflare Workers",
+	"keywords": [
+		"adapter",
+		"cloudflare workers",
+		"deploy",
+		"hosting",
+		"svelte",
+		"sveltekit"
+	],
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/sveltejs/kit",
+		"url": "git+https://github.com/sveltejs/kit.git",
 		"directory": "packages/adapter-cloudflare"
 	},
 	"license": "MIT",
-	"homepage": "https://kit.svelte.dev",
+	"homepage": "https://svelte.dev/docs/kit/adapter-cloudflare",
 	"type": "module",
 	"exports": {
 		".": {
@@ -19,33 +27,41 @@
 	},
 	"types": "index.d.ts",
 	"files": [
-		"files",
+		"src/virtual-cloudflare-*.js",
+		"files/worker.js",
 		"index.js",
 		"index.d.ts",
-		"ambient.d.ts"
+		"config.js",
+		"platform.js",
+		"utils.js",
+		"wasm.js"
 	],
 	"scripts": {
-		"build": "esbuild src/worker.js --bundle --outfile=files/worker.js --external:SERVER --external:MANIFEST --format=esm",
-		"lint": "prettier --check .",
-		"format": "pnpm lint --write",
-		"check": "tsc --skipLibCheck",
-		"prepublishOnly": "pnpm build"
+		"lint": "oxfmt --check .",
+		"format": "oxfmt --write .",
+		"check": "tsc && tsc --project files/tsconfig.json",
+		"test:unit": "vitest run",
+		"test:e2e": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test",
+		"test": "pnpm test:unit && pnpm test:e2e"
 	},
 	"dependencies": {
-		"@cloudflare/workers-types": "^4.20231121.0",
-		"esbuild": "^0.19.9",
-		"worktop": "0.8.0-next.15"
+		"@cloudflare/build-output-utils": "^1.0.0-rc.8",
+		"@cloudflare/config": "^1.0.0-rc.7",
+		"@cloudflare/vite-plugin": "^2.0.0-rc.9",
+		"@rolldown/pluginutils": "^1.0.1",
+		"magic-string": "^1.4.1",
+		"wrangler": "^4.169.0"
 	},
 	"devDependencies": {
+		"@cloudflare/workers-types": "^5.20261127.1",
+		"@playwright/test": "catalog:",
 		"@sveltejs/kit": "workspace:^",
-		"@types/node": "^18.19.3",
-		"@types/ws": "^8.5.10",
-		"typescript": "^5.3.3"
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^2.0.0"
-	},
-	"publishConfig": {
-		"access": "public"
+		"@sveltejs/kit": "^3.4.0"
 	}
 }

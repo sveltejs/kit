@@ -1,22 +1,19 @@
+import { AfterNavigate, BeforeNavigate, GotoOptions } from '$app/navigation';
+
 declare global {
 	interface Window {
 		navigated: Promise<void>;
 		started: boolean;
 	}
 
-	const goto: (
-		href: string,
-		opts?: {
-			replaceState?: boolean;
-			noScroll?: boolean;
-		}
-	) => Promise<void>;
+	const goto: (href: string, opts?: GotoOptions) => Promise<void>;
 
 	const invalidate: (url: string) => Promise<void>;
 	const preloadData: (url: string) => Promise<void>;
-	const beforeNavigate: (fn: (url: URL) => void | boolean) => void;
-	const afterNavigate: (fn: () => void) => void;
-	const preloadCode: (...urls: string[]) => Promise<void>;
+	const beforeNavigate: (fn: (navigation: BeforeNavigate) => void | boolean) => void;
+	const afterNavigate: (fn: (navigation: AfterNavigate) => void) => void;
+	const preloadCode: (id: string) => Promise<void>;
+	const match: (url: string) => Promise<{ id: string; params: Record<string, string> } | null>;
 }
 
 export {};

@@ -1,115 +1,10 @@
-import * as http from 'node:http';
+import process from 'node:process';
 import { expect } from '@playwright/test';
-import { test } from '../../../utils.js';
-
-/** @typedef {import('@playwright/test').Response} Response */
+import { test, variant } from '../../../utils.js';
 
 test.describe.configure({ mode: 'parallel' });
 
-test.describe('base path', () => {
-	test('serves a useful 404 when visiting unprefixed path', async ({ request }) => {
-		const html = await request.get('/slash/', { headers: { Accept: 'text/html' } });
-		expect(html.status()).toBe(404);
-		expect(await html.text()).toBe(
-			'The server is configured with a public base URL of /path-base - did you mean to visit <a href="/path-base/slash/">/path-base/slash/</a> instead?'
-		);
-
-		const plain = await request.get('/slash/');
-		expect(plain.status()).toBe(404);
-		expect(await plain.text()).toBe(
-			'The server is configured with a public base URL of /path-base - did you mean to visit /path-base/slash/ instead?'
-		);
-	});
-
-	test('serves /', async ({ page, javaScriptEnabled }) => {
-		await page.goto('/path-base/');
-
-		expect(await page.textContent('h1')).toBe('I am in the template');
-		expect(await page.textContent('h2')).toBe("We're on index.svelte");
-
-		const mode = process.env.DEV ? 'dev' : 'prod';
-		expect(await page.textContent('p')).toBe(
-			`Hello from the ${javaScriptEnabled ? 'client' : 'server'} in ${mode} mode!`
-		);
-	});
-
-	if (process.env.DEV) {
-		test('serves files in source directory', async ({ request, javaScriptEnabled }) => {
-			if (!javaScriptEnabled) return;
-
-			const response = await request.get('/path-base/source/pages/test.txt');
-			expect(response.ok()).toBe(true);
-			expect(await response.text()).toBe('hello there world\n');
-		});
-	}
-
-	test('paths available on server side', async ({ page }) => {
-		await page.goto('/path-base/base/');
-		expect(await page.textContent('[data-source="base"]')).toBe('/path-base');
-		expect(await page.textContent('[data-source="assets"]')).toBe('/_svelte_kit_assets');
-	});
-
-	test('loads javascript', async ({ page, javaScriptEnabled }) => {
-		await page.goto('/path-base/base/');
-		expect(await page.textContent('button')).toBe('clicks: 0');
-
-		if (javaScriptEnabled) {
-			await page.click('button');
-			expect(await page.innerHTML('h2')).toBe('button has been clicked 1 time');
-		}
-	});
-
-	test('loads CSS', async ({ page, get_computed_style }) => {
-		await page.goto('/path-base/base/');
-		expect(await get_computed_style('p', 'color')).toBe('rgb(255, 0, 0)');
-	});
-
-	test('inlines CSS', async ({ page, javaScriptEnabled }) => {
-		await page.goto('/path-base/base/');
-		if (process.env.DEV) {
-			const ssr_style = await page.$('style[data-sveltekit]');
-
-			if (javaScriptEnabled) {
-				// <style data-sveltekit> is removed upon hydration
-				expect(ssr_style).toBeNull();
-			} else {
-				expect(ssr_style).not.toBeNull();
-			}
-
-			expect(await page.$('link[rel="stylesheet"]')).toBeNull();
-		} else {
-			expect(await page.$('style')).not.toBeNull();
-			expect(await page.$('link[rel="stylesheet"][disabled]')).not.toBeNull();
-			expect(await page.$('link[rel="stylesheet"]:not([disabled])')).not.toBeNull();
-		}
-	});
-
-	test('sets params correctly', async ({ page, clicknav }) => {
-		await page.goto('/path-base/base/one');
-
-		expect(await page.textContent('h2')).toBe('one');
-
-		await clicknav('[href="/path-base/base/two"]');
-		expect(await page.textContent('h2')).toBe('two');
-	});
-
-	test('resolveRoute accounts for base path', async ({ baseURL, page, clicknav }) => {
-		await page.goto('/path-base/resolve-route');
-		await clicknav('[data-id=target]');
-		expect(page.url()).toBe(`${baseURL}/path-base/resolve-route/resolved/`);
-		expect(await page.textContent('h2')).toBe('resolved');
-	});
-});
-
-test.describe('assets path', () => {
-	test('serves static assets with correct prefix', async ({ page, request }) => {
-		await page.goto('/path-base/');
-		const href = await page.locator('link[rel="icon"]').getAttribute('href');
-
-		const response = await request.get(href);
-		expect(response.status()).toBe(200);
-	});
-});
+test.skip(variant === 'paths-assets' || variant === 'paths-absolute');
 
 test.describe('CSP', () => {
 	test('blocks script from external site', async ({ page, start_server }) => {
@@ -129,11 +24,75 @@ test.describe('CSP', () => {
 		expect(await page.evaluate('window.pwned')).toBe(undefined);
 	});
 
-	test("quotes 'script'", async ({ page }) => {
-		const response = await page.goto('/path-base');
-		expect(response.headers()['content-security-policy']).toMatch(
+	test('ensure CSP header in stream response', async ({ page, javaScriptEnabled }) => {
+		if (!javaScriptEnabled) return;
+		const response = await page.goto('/path-base/csp-with-stream');
+		expect(response?.headers()['content-security-policy']).toMatch(
 			/require-trusted-types-for 'script'/
 		);
+		expect(await page.textContent('h2')).toBe('Moo Deng!');
+	});
+
+	test("quotes 'script'", async ({ page }) => {
+		const response = await page.goto('/path-base');
+		expect(response?.headers()['content-security-policy']).toMatch(
+			/require-trusted-types-for 'script'/
+		);
+	});
+
+	test('allows hydratable scripts with CSP', async ({ request }) => {
+		const response = await request.get('/path-base/csp-hydratable');
+		const html = await response.text();
+
+		const csp_header = response.headers()['content-security-policy'];
+		expect(csp_header).toBeDefined();
+
+		// Extract nonce from CSP header (e.g., 'nonce-ABC123')
+		const nonce_match = csp_header.match(/'nonce-([^']+)'/);
+		expect(nonce_match).not.toBeNull();
+		const nonce = nonce_match?.[1];
+
+		// Find the hydratable script in the raw HTML - it sets up (window.__svelte ??= {}).h
+		const hydratable_script_match = html.match(
+			/<script\s+nonce="([^"]+)"[^>]*>[^<]*\(window\.__svelte \?\?= \{\}\)\.h/
+		);
+		expect(hydratable_script_match).not.toBeNull();
+		expect(hydratable_script_match?.[1]).toBe(nonce);
+	});
+
+	test('does not add an etag to a page with a nonce in it', async ({ request }) => {
+		const response = await request.get('/path-base/csp-hydratable');
+		const html = await response.text();
+
+		const nonce = response.headers()['content-security-policy'].match(/'nonce-([^']+)'/)?.[1];
+		expect(nonce).toBeDefined();
+		expect(html).toContain(`nonce="${nonce}"`);
+
+		// the nonce makes every response different, so an etag could never match
+		expect(response.headers()['etag']).toBeUndefined();
+	});
+
+	test('adds an etag to a page with no nonce in it', async ({ request }) => {
+		const response = await request.get('/path-base/csp-no-csr');
+		const html = await response.text();
+
+		// nothing on this page needs the nonce, so every response is the same
+		expect(response.headers()['content-security-policy']).toBeDefined();
+		expect(html).not.toContain('nonce=');
+
+		expect(response.headers()['etag']).toBeDefined();
+	});
+
+	test('require-trusted-types-for', async ({ page, javaScriptEnabled }) => {
+		test.skip(!javaScriptEnabled, 'trusted types only affects scripts');
+
+		const errors = [];
+		page.on('pageerror', (err) => {
+			errors.push(err.message);
+		});
+
+		await page.goto('/path-base/csp-trusted-types');
+		expect(errors.length).toEqual(0);
 	});
 });
 
@@ -166,24 +125,14 @@ test.describe('env', () => {
 		await page.goto('/path-base/env');
 		expect(await page.textContent('#public')).toBe('and thank you');
 	});
-	test('respects private prefix', async ({ page }) => {
-		await page.goto('/path-base/env');
-		expect(await page.textContent('#private')).toBe('shhhh');
-		expect(await page.textContent('#neither')).toBe('');
-	});
 });
 
 test.describe('trailingSlash', () => {
 	test('adds trailing slash', async ({ baseURL, page, clicknav }) => {
 		// we can't use Playwright's `request` here, because it resolves redirects
-		const status = await new Promise((fulfil, reject) => {
-			const request = http.get(`${baseURL}/path-base/slash`);
-			request.on('error', reject);
-			request.on('response', (response) => {
-				fulfil(response.statusCode);
-			});
-		});
-		expect(status).toBe(308);
+		const response = await fetch(`${baseURL}/path-base/slash`, { redirect: 'manual' });
+		expect(response.status).toBe(308);
+		expect(response.headers.get('location')).toBe('./slash/');
 
 		await page.goto('/path-base/slash');
 
@@ -195,7 +144,25 @@ test.describe('trailingSlash', () => {
 		expect(await page.textContent('h2')).toBe('/path-base/slash/child/');
 	});
 
+	test('keeps scheme-like segments on the original origin', async ({ baseURL }) => {
+		for (const segment of ['http:example.com', 'https:example.com']) {
+			const url = new URL(`/path-base/slash/${segment}?ref=test`, baseURL);
+			const response = await fetch(url, { redirect: 'manual' });
+			const location = response.headers.get('location');
+			expect(response.status).toBe(308);
+			const target = new URL(/** @type {string} */ (location), url);
+			expect(target.origin).toBe(url.origin);
+			expect(target.pathname).toBe(`${url.pathname}/`);
+			expect(target.search).toBe(url.search);
+			expect(location).toBe(`./${segment}/?ref=test`);
+		}
+	});
+
 	test('removes trailing slash on endpoint', async ({ baseURL, request }) => {
+		const response = await fetch(`${baseURL}/path-base/endpoint/`, { redirect: 'manual' });
+		expect(response.status).toBe(308);
+		expect(response.headers.get('location')).toBe('../endpoint');
+
 		const r1 = await request.get('/path-base/endpoint/');
 		expect(r1.url()).toBe(`${baseURL}/path-base/endpoint`);
 		expect(await r1.text()).toBe('hi');
@@ -235,17 +202,23 @@ test.describe('trailingSlash', () => {
 
 		/** @type {string[]} */
 		let requests = [];
-		page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+		page.on('request', (r) => {
+			const url = r.url();
+			// Headless Chrome re-requests the favicon.png on every URL change
+			if (url.endsWith('/favicon.png')) return;
+			return requests.push(new URL(url).pathname);
+		});
 
 		// also wait for network processing to complete, see
 		// https://playwright.dev/docs/network#network-events
-		await app.preloadCode('/path-base/preloading/preloaded');
+		// route IDs are never prefixed with `paths.base`
+		await app.preloadCode('/preloading/preloaded');
 
 		// svelte request made is environment dependent
 		if (process.env.DEV) {
 			expect(requests.filter((req) => req.endsWith('.svelte')).length).toBe(1);
 		} else {
-			expect(requests.filter((req) => req.endsWith('.mjs')).length).toBeGreaterThan(0);
+			expect(requests.filter((req) => req.endsWith('.js')).length).toBeGreaterThan(0);
 		}
 
 		requests = [];
@@ -262,23 +235,31 @@ test.describe('trailingSlash', () => {
 		page,
 		javaScriptEnabled
 	}) => {
-		if (!javaScriptEnabled) return;
+		test.skip(!javaScriptEnabled, 'data-sveltekit-* only works with JavaScript');
 
 		await page.goto('/path-base/preloading');
 
 		/** @type {string[]} */
 		let requests = [];
-		page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+		page.on('request', (r) => {
+			const { pathname } = new URL(r.url());
+			// chromium fetches the favicon lazily, at an arbitrary point after load
+			if (pathname !== '/path-base/favicon.png') requests.push(pathname);
+		});
 
 		await page.hover('a[href="/path-base/preloading/code"]');
-		await page.waitForTimeout(100);
 
 		// svelte request made is environment dependent
 		if (process.env.DEV) {
-			expect(requests.filter((req) => req.endsWith('.svelte')).length).toBe(1);
+			await expect.poll(() => requests.filter((req) => req.endsWith('.svelte')).length).toBe(1);
 		} else {
-			expect(requests.filter((req) => req.endsWith('.mjs')).length).toBeGreaterThan(0);
+			await expect
+				.poll(() => requests.filter((req) => req.endsWith('.js')).length)
+				.toBeGreaterThan(0);
 		}
+
+		// let the preload finish before asserting that the click adds no requests
+		await page.waitForLoadState('networkidle');
 
 		requests = [];
 		await page.click('a[href="/path-base/preloading/code"]');
@@ -286,14 +267,14 @@ test.describe('trailingSlash', () => {
 	});
 });
 
-if (!process.env.DEV) {
-	test.describe('serviceWorker', () => {
-		test('does not register service worker if none created', async ({ page }) => {
-			await page.goto('/path-base/');
-			expect(await page.content()).not.toMatch('navigator.serviceWorker');
-		});
+test.describe('serviceWorker', () => {
+	test.skip(!!process.env.DEV);
+
+	test('does not register service worker if none created', async ({ page }) => {
+		await page.goto('/path-base/');
+		expect(await page.content()).not.toMatch('navigator.serviceWorker');
 	});
-}
+});
 
 test.describe('Vite options', () => {
 	test('Respects --mode', async ({ page }) => {
@@ -304,11 +285,54 @@ test.describe('Vite options', () => {
 	});
 });
 
+test.describe('$app/paths', () => {
+	test('match() works with base paths', async ({ request }) => {
+		const response = await request.get('/path-base/match');
+
+		expect(await response.json()).toEqual(
+			/** @satisfies {({ path: import('$app/types').ResolvedPathname ; result: { id: import('$app/types').RouteId; params: Record<string, string> } | null})[]} */
+			([
+				{
+					path: '/path-base/base/',
+					result: { id: '/base', params: {} }
+				},
+				{
+					path: '/path-base/base/resolved/',
+					result: { id: '/base/[slug]', params: { slug: 'resolved' } }
+				},
+				{ path: '/path-base/not-a-real-route-that-exists/', result: null }
+			])
+		);
+	});
+});
+
 test.describe('Routing', () => {
 	test('ignores clicks outside the app target', async ({ page }) => {
 		await page.goto('/path-base/routing/link-outside-app-target/source/');
 
 		await page.click('[href="/path-base/routing/link-outside-app-target/target/"]');
 		await expect(page.locator('h2')).toHaveText('target: 0');
+	});
+});
+
+test.describe('Async', () => {
+	test("updates the DOM before onNavigate's promise is resolved", async ({
+		page,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.goto('/path-base/on-navigate/a');
+
+		/** @type {string[]} */
+		const logs = [];
+		page.on('console', (msg) => {
+			logs.push(msg.text());
+		});
+
+		await page.getByRole('link', { name: 'b' }).click();
+
+		await expect(page.locator('h1', { hasText: 'Page B' })).toBeVisible();
+		expect(logs).toEqual(['mounted', 'navigated']);
 	});
 });

@@ -1,12 +1,13 @@
 ---
 title: Link options
+tags: preloading
 ---
 
 In SvelteKit, `<a>` elements (rather than framework-specific `<Link>` components) are used to navigate between the routes of your app. If the user clicks on a link whose `href` is 'owned' by the app (as opposed to, say, a link to an external site) then SvelteKit will navigate to the new page by importing its code and then calling any `load` functions it needs to fetch data.
 
 You can customise the behaviour of links with `data-sveltekit-*` attributes. These can be applied to the `<a>` itself, or to a parent element.
 
-These options also apply to `<form>` elements with [`method="GET"`](form-actions#get-vs-post).
+These options also apply to `<form>` elements with [`method="GET"`](form-actions#GET-vs-POST).
 
 ## data-sveltekit-preload-data
 
@@ -37,7 +38,7 @@ In these cases, you can specify the `"tap"` value, which causes SvelteKit to cal
 </a>
 ```
 
-> You can also programmatically invoke `preloadData` from `$app/navigation`.
+> [!NOTE] You can also programmatically invoke `preloadData` from `$app/navigation`.
 
 Data will never be preloaded if the user has chosen reduced data usage, meaning [`navigator.connection.saveData`](https://developer.mozilla.org/en-US/docs/Web/API/NetworkInformation/saveData) is `true`.
 
@@ -52,7 +53,7 @@ Even in cases where you don't want to preload _data_ for a link, it can be benef
 
 Note that `viewport` and `eager` only apply to links that are present in the DOM immediately following navigation — if a link is added later (in an `{#if ...}` block, for example) it will not be preloaded until triggered by `hover` or `tap`. This is to avoid performance pitfalls resulting from aggressively observing the DOM for changes.
 
-> Since preloading code is a prerequisite for preloading data, this attribute will only have an effect if it specifies a more eager value than any `data-sveltekit-preload-data` attribute that is present.
+> [!NOTE] Since preloading code is a prerequisite for preloading data, this attribute will only have an effect if it specifies a more eager value than any `data-sveltekit-preload-data` attribute that is present.
 
 As with `data-sveltekit-preload-data`, this attribute will be ignored if the user has chosen reduced data usage.
 
@@ -78,29 +79,27 @@ Sometimes you don't want navigation to create a new entry in the browser's sessi
 
 ...will replace the current `history` entry rather than creating a new one with `pushState` when the link is clicked.
 
-## data-sveltekit-keepfocus
+## data-sveltekit-reset
 
-Sometimes you don't want [focus to be reset](accessibility#focus-management) after navigation. For example, maybe you have a search form that submits as the user is typing, and you want to keep focus on the text input.  Adding a `data-sveltekit-keepfocus` attribute to it...
+When navigating to internal links, SvelteKit mirrors the browser's default navigation behaviour: it will change the scroll position to 0,0 so that the user is at the very top left of the page (unless the link includes a `#hash`, in which case it will scroll to the element with a matching ID), and [reset focus](accessibility#Focus-management).
+
+In certain cases, you may wish to disable this behaviour. Adding a `data-sveltekit-reset="false"` attribute to a link...
 
 ```html
-<form data-sveltekit-keepfocus>
+<a href="path" data-sveltekit-reset="false">Path</a>
+```
+
+...will preserve the current scroll position and focused element after the link is clicked.
+
+The attribute can also be used on a `<form method="GET">` — for example a search form that submits as the user is typing, where you want to keep focus on the text input:
+
+```html
+<form data-sveltekit-reset="false">
 	<input type="text" name="query">
 </form>
 ```
 
-...will cause the currently focused element to retain focus after navigation. In general, avoid using this attribute on links, since the focused element would be the `<a>` tag (and not a previously focused element) and screen reader and other assistive technology users often expect focus to be moved after a navigation. You should also only use this attribute on elements that still exist after navigation. If the element no longer exists, the user's focus will be lost, making for a confusing experience for assistive technology users.
-
-## data-sveltekit-noscroll
-
-When navigating to internal links, SvelteKit mirrors the browser's default navigation behaviour: it will change the scroll position to 0,0 so that the user is at the very top left of the page (unless the link includes a `#hash`, in which case it will scroll to the element with a matching ID).
-
-In certain cases, you may wish to disable this behaviour. Adding a `data-sveltekit-noscroll` attribute to a link...
-
-```html
-<a href="path" data-sveltekit-noscroll>Path</a>
-```
-
-...will prevent scrolling after the link is clicked.
+In general, avoid preserving focus on links, since the focused element would be the `<a>` tag (and not a previously focused element) and screen reader and other assistive technology users often expect focus to be moved after a navigation. You should also only use this attribute on elements that still exist after navigation. If the element no longer exists, the user's focus will be lost, making for a confusing experience for assistive technology users.
 
 ## Disabling options
 

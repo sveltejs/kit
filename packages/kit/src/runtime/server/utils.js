@@ -1,22 +1,7 @@
-import { DEV } from 'esm-env';
-import { json, text } from '../../exports/index.js';
-import { coalesce_to_error, get_message, get_status } from '../../utils/error.js';
-import { negotiate } from '../../utils/http.js';
-import { HttpError } from '../control.js';
-import { fix_stack_trace } from '../shared-server.js';
+import { text } from '@sveltejs/kit';
 import { ENDPOINT_METHODS } from '../../constants.js';
-
-/** @param {any} body */
-export function is_pojo(body) {
-	if (typeof body !== 'object') return false;
-
-	if (body) {
-		if (body instanceof Uint8Array) return false;
-		if (body instanceof ReadableStream) return false;
-	}
-
-	return true;
-}
+import { manifest } from './internal.js';
+import * as e from '../../messages/server-errors.js';
 
 /**
  * @param {Partial<Record<import('types').HttpMethod, any>>} mod
@@ -37,76 +22,13 @@ export function method_not_allowed(mod, method) {
 export function allowed_methods(mod) {
 	const allowed = ENDPOINT_METHODS.filter((method) => method in mod);
 
-	if ('GET' in mod || 'HEAD' in mod) allowed.push('HEAD');
+	// if there's no HEAD handler, but we have a GET handler, we respond to
+	// HEAD requests using the GET handler and omit the response body.
+	if ('GET' in mod && !('HEAD' in mod)) {
+		allowed.push('HEAD');
+	}
 
 	return allowed;
-}
-
-/**
- * Return as a response that renders the error.html
- *
- * @param {import('types').SSROptions} options
- * @param {number} status
- * @param {string} message
- */
-export function static_error_page(options, status, message) {
-	let page = options.templates.error({ status, message });
-
-	if (DEV) {
-		// inject Vite HMR client, for easier debugging
-		page = page.replace('</head>', '<script type="module" src="/@vite/client"></script></head>');
-	}
-
-	return text(page, {
-		headers: { 'content-type': 'text/html; charset=utf-8' },
-		status
-	});
-}
-
-/**
- * @param {import('@sveltejs/kit').RequestEvent} event
- * @param {import('types').SSROptions} options
- * @param {unknown} error
- */
-export async function handle_fatal_error(event, options, error) {
-	error = error instanceof HttpError ? error : coalesce_to_error(error);
-	const status = get_status(error);
-	const body = await handle_error_and_jsonify(event, options, error);
-
-	// ideally we'd use sec-fetch-dest instead, but Safari — quelle surprise — doesn't support it
-	const type = negotiate(event.request.headers.get('accept') || 'text/html', [
-		'application/json',
-		'text/html'
-	]);
-
-	if (event.isDataRequest || type === 'application/json') {
-		return json(body, {
-			status
-		});
-	}
-
-	return static_error_page(options, status, body.message);
-}
-
-/**
- * @param {import('@sveltejs/kit').RequestEvent} event
- * @param {import('types').SSROptions} options
- * @param {any} error
- * @returns {Promise<App.Error>}
- */
-export async function handle_error_and_jsonify(event, options, error) {
-	if (error instanceof HttpError) {
-		return error.body;
-	}
-
-	if (__SVELTEKIT_DEV__ && typeof error == 'object') {
-		fix_stack_trace(error);
-	}
-
-	const status = get_status(error);
-	const message = get_message(error);
-
-	return (await options.hooks.handleError({ error, event, status, message })) ?? { message };
 }
 
 /**
@@ -114,65 +36,108 @@ export async function handle_error_and_jsonify(event, options, error) {
  * @param {string} location
  */
 export function redirect_response(status, location) {
-	const response = new Response(undefined, {
+	return new Response(undefined, {
 		status,
 		headers: { location }
 	});
+}
+
+/**
+ * Whether the response is being prerendered, either because we're running the prerenderer
+ * or because a `+server.js` endpoint inherits the prerender option of the page fetching it
+ * @param {import('types').RequestState} state
+ */
+export function is_prerendering(state) {
+	return !!state.prerendering || state.prerender_default === true;
+}
+
+/**
+ * @param {Response} response
+ */
+export function with_version_header(response) {
+	if (__SVELTEKIT_APP_VERSION_CHECKS_ENABLED__) {
+		response.headers.set('x-sveltekit-version', __SVELTEKIT_APP_VERSION__);
+	}
 	return response;
 }
 
 /**
+ * Throws an error explaining why data returned from `load` couldn't be serialized by devalue,
+ * whose error becomes the cause
  * @param {import('@sveltejs/kit').RequestEvent} event
  * @param {Error & { path: string }} error
+ * @returns {never}
  */
-export function clarify_devalue_error(event, error) {
+export function throw_devalue_error(event, error) {
+	const id = /** @type {string} */ (event.route.id);
+
 	if (error.path) {
-		return `Data returned from \`load\` while rendering ${event.route.id} is not serializable: ${error.message} (data${error.path})`;
+		e.load_not_serializable({ id, message: error.message, path: error.path }, { cause: error });
 	}
 
 	if (error.path === '') {
-		return `Data returned from \`load\` while rendering ${event.route.id} is not a plain object`;
+		e.load_not_plain_object({ id }, { cause: error });
 	}
 
 	// belt and braces — this should never happen
-	return error.message;
+	throw new Error(error.message, { cause: error });
 }
 
 /**
  * @param {import('types').ServerDataNode} node
  */
-export function stringify_uses(node) {
-	const uses = [];
+export function serialize_uses(node) {
+	const uses = {};
 
 	if (node.uses && node.uses.dependencies.size > 0) {
-		uses.push(`"dependencies":${JSON.stringify(Array.from(node.uses.dependencies))}`);
+		uses.dependencies = Array.from(node.uses.dependencies);
 	}
 
 	if (node.uses && node.uses.search_params.size > 0) {
-		uses.push(`"search_params":${JSON.stringify(Array.from(node.uses.search_params))}`);
+		uses.search_params = Array.from(node.uses.search_params);
 	}
 
 	if (node.uses && node.uses.params.size > 0) {
-		uses.push(`"params":${JSON.stringify(Array.from(node.uses.params))}`);
+		uses.params = Array.from(node.uses.params);
 	}
 
-	if (node.uses?.parent) uses.push('"parent":1');
-	if (node.uses?.route) uses.push('"route":1');
-	if (node.uses?.url) uses.push('"url":1');
+	if (node.uses?.parent) uses.parent = 1;
+	if (node.uses?.route) uses.route = 1;
+	if (node.uses?.url) uses.url = 1;
 
-	return `"uses":{${uses.join(',')}}`;
+	return uses;
 }
 
 /**
- * @param {string} message
- * @param {number} offset
+ * Returns `true` if the given path was prerendered
+ * @param {string} pathname Should include the base and be decoded
  */
-export function warn_with_callsite(message, offset = 0) {
-	if (DEV) {
-		const stack = fix_stack_trace(new Error()).split('\n');
-		const line = stack.at(3 + offset);
-		message += `\n${line}`;
-	}
+export function has_prerendered_path(pathname) {
+	return (
+		manifest.prerendered_routes.has(pathname) ||
+		(pathname.at(-1) === '/' && manifest.prerendered_routes.has(pathname.slice(0, -1)))
+	);
+}
 
-	console.warn(message);
+/**
+ * Returns the filename without the extension. e.g., `+page.server`, `+page`, etc.
+ * @param {string | undefined} node_id
+ * @returns {string}
+ */
+export function get_node_type(node_id) {
+	const parts = node_id?.split('/');
+	const filename = parts?.at(-1);
+	if (!filename) return 'unknown';
+	const dot_parts = filename.split('.');
+	return dot_parts.slice(0, -1).join('.');
+}
+
+/**
+ * Counts HTML comments that are not SSI directives (which start with `<!--#`).
+ * Used to detect when `transformPageChunk` removes comments that Svelte needs for hydration.
+ * @param {string} str
+ * @returns {number}
+ */
+export function count_non_ssi_comments(str) {
+	return (str.match(/<!--(?!#)/g) ?? []).length;
 }

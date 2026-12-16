@@ -5,36 +5,35 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"test": "pnpm test -r --filter=./packages/* --filter=!./packages/create-svelte",
-		"test:cross-platform:dev": "pnpm run --dir packages/kit test:cross-platform:dev",
-		"test:cross-platform:build": "pnpm run --dir packages/kit test:cross-platform:build",
-		"test:vite-ecosystem-ci": "pnpm test --dir packages/kit",
-		"test:create-svelte": "pnpm run --dir packages/create-svelte test",
-		"check": "pnpm -r prepublishOnly && pnpm -r check",
-		"lint": "pnpm -r lint && eslint --cache --cache-location node_modules/.eslintcache 'packages/**/*.js'",
-		"format": "pnpm -r format",
+		"test:kit": "pnpm run --dir packages/kit test",
+		"test:kit:unit": "cd packages/kit && vitest run -c vitest.kit.config.js",
+		"test:kit:dev": "pnpm run --dir packages/kit test:dev",
+		"test:kit:build": "pnpm run --dir packages/kit test:build",
+		"test:vite-ecosystem-ci": "pnpm --dir packages/kit test",
+		"test:others": "pnpm -F @sveltejs/kit prepublishOnly && pnpm -r --filter='./packages/*' --filter=!./packages/kit/ test",
+		"test:others:unit": "pnpm -F @sveltejs/kit prepublishOnly && pnpm -r --filter=\"./packages/*\" --filter=\"!./packages/kit\" --workspace-concurrency=1 test:unit",
+		"test:unit": "vitest run",
+		"check": "pnpm --filter='./packages/**' prepublishOnly && pnpm --filter='./packages/**' --filter='!./packages/kit/test/build-errors/**' check",
+		"lint": "oxfmt --check . && echo '\nRunning eslint...' && eslint --cache --cache-location node_modules/.eslintcache 'packages/**/*.{js,d.ts}'",
+		"format": "oxfmt --write .",
 		"precommit": "pnpm format && pnpm lint",
 		"changeset:version": "changeset version && pnpm -r generate:version && git add --all",
 		"changeset:release": "changeset publish",
-		"start": "cd sites/kit.svelte.dev && npm run dev"
+		"sync-all": "node scripts/sync-all.js"
 	},
 	"devDependencies": {
-		"@changesets/cli": "^2.27.1",
-		"@sveltejs/eslint-config": "^6.0.4",
-		"@svitejs/changesets-changelog-github-compact": "^1.1.0",
-		"@typescript-eslint/eslint-plugin": "^6.14.0",
-		"eslint": "^8.55.0",
-		"eslint-config-prettier": "^9.1.0",
-		"eslint-plugin-svelte": "^2.35.1",
-		"eslint-plugin-unicorn": "^49.0.0",
-		"playwright": "1.30.0",
-		"prettier": "^3.1.1",
-		"rollup": "^3.29.4",
-		"svelte": "^4.2.8",
-		"typescript": "^5.3.3"
+		"@changesets/changelog-github": "catalog:",
+		"@changesets/cli": "catalog:",
+		"@playwright/test": "catalog:",
+		"@sveltejs/eslint-config": "catalog:",
+		"@types/node": "catalog:",
+		"eslint": "catalog:",
+		"oxfmt": "^0.79.0",
+		"vite": "catalog:",
+		"vitest": "catalog:"
 	},
-	"packageManager": "pnpm@8.12.1",
+	"packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0",
 	"engines": {
-		"pnpm": "^8.0.0"
+		"pnpm": ">=11.0.0"
 	}
 }

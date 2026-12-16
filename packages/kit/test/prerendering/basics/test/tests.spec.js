@@ -1,16 +1,43 @@
-import * as fs from 'node:fs';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { assert, expect, test } from 'vitest';
 import { replace_hydration_attrs } from '../../test-utils';
 
 const build = fileURLToPath(new URL('../build', import.meta.url));
 
-/** @param {string} file */
-const read = (file, encoding = 'utf-8') => fs.readFileSync(`${build}/${file}`, encoding);
+/**
+ * @overload
+ * @param {string} file
+ * @param {BufferEncoding} [encoding]
+ * @returns {string}
+ */
+/**
+ * @overload
+ * @param {string} file
+ * @param {null} encoding
+ * @returns {Buffer<ArrayBufferLike>}
+ */
+/**
+ * @template {BufferEncoding | null} [T='utf-8']
+ * @param {string} file
+ * @param {T} encoding
+ * @returns {T extends string ? string : Buffer<ArrayBufferLike>}
+ */
+const read = (file, encoding = /** @type {T} */ ('utf-8')) =>
+	/** @type {T extends string ? string : Buffer<ArrayBufferLike>} */ (
+		fs.readFileSync(`${build}/${file}`, encoding)
+	);
 
 test('prerenders /', () => {
 	const content = read('index.html');
 	expect(content).toMatch('<h1>hello</h1>');
+});
+
+test('prerenders route resolution modules alongside .html pages', () => {
+	assert.isTrue(fs.statSync(`${build}/page.html`).isFile());
+	expect(read('page.html__route.js')).toContain('export const');
+	assert.isFalse(fs.existsSync(`${build}/page.html/__route.js`));
+	assert.isTrue(fs.statSync(`${build}/prerendering-true/__route.js`).isFile());
 });
 
 test('renders a redirect', () => {
@@ -32,6 +59,7 @@ test('renders a server-side redirect', () => {
 
 	expect(data).toEqual({
 		type: 'redirect',
+		status: 301,
 		location: 'https://example.com/redirected'
 	});
 });
@@ -60,9 +88,24 @@ test('renders a relative redirect', () => {
 	);
 });
 
+test('renders a shell when SSR is turned off and there is no server data', () => {
+	const content = read('spa-shell.html');
+	assert.match(
+		content,
+		/<!doctype html>\n<html lang="en">([\s]*?)<head>([\s]*?)<meta charset="utf-8" \/>([\s]*?)<meta name="viewport" content="width=device-width, initial-scale=1" \/>([\s\S]*?)<\/head>\n([\s]*?)<body>([\s]*?)<script>([\s\S]*?)<\/script>([\s]*?)<\/body>\n<\/html>/g
+	);
+});
+
 test('inserts http-equiv tag for cache-control headers', () => {
 	const content = read('max-age.html');
 	expect(content).toMatch('<meta http-equiv="cache-control" content="max-age=300">');
+});
+
+test('escapes cache-control headers in http-equiv tags', () => {
+	const content = read('max-age-malicious.html');
+	expect(content).toContain(
+		'<meta http-equiv="cache-control" content="max-age=300&quot;><script>alert(&quot;xss&quot;)</script>&amp;">'
+	);
 });
 
 test('renders page with data from endpoint', () => {
@@ -176,6 +219,11 @@ test('prerenders binary data', async () => {
 	assert.equal(Buffer.compare(read('fetch-image/image.png', null), read('image.png', null)), 0);
 });
 
+test('generates relative link for resolve helper during prerender', () => {
+	const content = read('resolve-relative/lv1/lv2.html');
+	expect(content).toMatch('href="../../resolve-relative/lv1"');
+});
+
 test('fetches data from local endpoint', () => {
 	const data = JSON.parse(read('origin/__data.json'));
 
@@ -193,12 +241,12 @@ test('fetches data from local endpoint', () => {
 	assert.equal(read('origin/message.json'), JSON.stringify({ message: 'hello' }));
 });
 
-test('respects config.prerender.origin', () => {
+test('respects config.paths.origin', () => {
 	const content = read('origin.html');
-	expect(content).toMatch('<h2>http://example.com</h2>');
+	expect(content).toMatch('<h2>http://prerender.origin</h2>');
 });
 
-test('$env - includes environment variables', () => {
+test('$app/env - includes environment variables', () => {
 	const content = read('env.html');
 
 	assert.match(
@@ -216,7 +264,7 @@ test('prerenders a page in a (group)', () => {
 
 test('injects relative service worker', () => {
 	const content = read('index.html');
-	expect(content).toMatch("navigator.serviceWorker.register('./service-worker.js')");
+	expect(content).toMatch("const script_url = './service-worker.js';");
 });
 
 test('define service worker variables', () => {
@@ -228,9 +276,9 @@ test('prerendered.paths omits trailing slashes for endpoints', () => {
 	const content = read('service-worker.js');
 
 	for (const path of [
-		'/trailing-slash/page/',
-		'/trailing-slash/page/__data.json',
-		'/trailing-slash/standalone-endpoint.json'
+		'trailing-slash/page/',
+		'trailing-slash/page/__data.json',
+		'trailing-slash/standalone-endpoint.json'
 	]) {
 		expect(content, `Missing ${path}`).toMatch(`"${path}"`);
 	}
@@ -244,4 +292,25 @@ test('prerenders responses with immutable Headers', () => {
 test('prerenders paths with optional parameters with empty values', () => {
 	const content = read('optional-params.html');
 	expect(content).includes('Path with Value');
+});
+
+test('crawls links that start with config.paths.origin', () => {
+	const content = read('prerender-origin/dynamic.html');
+	expect(content).toBeTruthy();
+});
+
+test('crawls pages whose content-type has a charset parameter', () => {
+	expect(read('content-type-charset.html')).toBeTruthy();
+	expect(read('content-type-charset/dynamic.html')).toBeTruthy();
+});
+
+test('identifies missing ids', () => {
+	const missing_ids_file = fileURLToPath(new URL('../missing_ids/index.jsonl', import.meta.url));
+	const missing_ids_content = fs.readFileSync(missing_ids_file, 'utf-8');
+	const missing_ids = JSON.parse(`[${missing_ids_content.slice(0, -1)}]`);
+	expect(missing_ids).toEqual([{ id: 'missing-id', message: expect.any(String) }]);
+	// custom handlers receive the full diagnostic
+	expect(missing_ids[0].message).toContainKitDiagnostic('prerender_missing_id', {
+		contains: ['/missing-id#missing-id', 'id="missing-id"']
+	});
 });

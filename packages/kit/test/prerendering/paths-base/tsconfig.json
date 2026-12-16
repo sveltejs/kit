@@ -2,13 +2,14 @@
 	"compilerOptions": {
 		"allowJs": true,
 		"checkJs": true,
-		"noEmit": true,
-		"paths": {
-			"@sveltejs/kit": ["../../../types"],
-			"$lib": ["./src/lib"],
-			"$lib/*": ["./src/lib/*"],
-			"types": ["../../../types/internal"]
-		}
+		"noEmit": true
 	},
-	"extends": "./.svelte-kit/tsconfig.json"
+	"include": ["src", "test", "vite.config.js"],
+	"extends": "$app/tsconfig",
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

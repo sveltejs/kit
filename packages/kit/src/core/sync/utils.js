@@ -1,17 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { VERSION } from 'svelte/compiler';
-import { mkdirp } from '../../utils/filesystem.js';
-
-/** @type {Map<string, string>} */
-const previous_contents = new Map();
+import { resolve_entry } from '../../utils/filesystem.js';
+import * as w from '../../messages/build-warnings.js';
 
 /**
  * @param {string} file
  * @param {string} code
  */
 export function write_if_changed(file, code) {
-	if (code !== previous_contents.get(file)) {
+	// compare against the file itself rather than what this process wrote earlier: another
+	// process syncing the same project (such as `vitest run` beside `vite dev`) would
+	// otherwise rewrite every generated file with identical bytes, and the dev server
+	// reloads on each of them
+	if (code !== read(file)) {
 		write(file, code);
 	}
 }
@@ -21,9 +22,20 @@ export function write_if_changed(file, code) {
  * @param {string} code
  */
 export function write(file, code) {
-	previous_contents.set(file, code);
-	mkdirp(path.dirname(file));
+	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, code);
+}
+
+/**
+ * @param {string} file
+ * @returns {string | undefined} the contents of the file, or `undefined` if it cannot be read
+ */
+function read(file) {
+	try {
+		return fs.readFileSync(file, 'utf-8');
+	} catch {
+		return undefined;
+	}
 }
 
 /** @type {WeakMap<TemplateStringsArray, { strings: string[], indents: string[] }>} */
@@ -70,6 +82,26 @@ export function dedent(strings, ...values) {
 	return str;
 }
 
-export function isSvelte5Plus() {
-	return Number(VERSION[0]) >= 5;
+/**
+ * @param {string} original
+ * @param {string} typo The common misspelling to check for
+ * @param {string} description What was wrong with the filename
+ * @param {string[]} extensions the extensions a module may have
+ */
+export function check_spelling(original, typo, description, extensions) {
+	const misspelled = resolve_entry(typo, extensions);
+	if (!misspelled) return;
+
+	const corrected = path.basename(misspelled).replace(path.basename(typo), path.basename(original));
+
+	w.file_name_misspelled({ description, corrected, file: path.resolve(misspelled) });
+}
+
+/**
+ * Returns `key` as it should be written in an object type — unquoted
+ * if it is a valid identifier, quoted otherwise (e.g. `my-param` or `2nd`)
+ * @param {string} key
+ */
+export function property_key(key) {
+	return /^[a-zA-Z_$][\w$]*$/.test(key) ? key : `'${key}'`;
 }

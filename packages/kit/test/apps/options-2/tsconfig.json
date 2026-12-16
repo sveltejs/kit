@@ -1,14 +1,11 @@
 {
-	"compilerOptions": {
-		"allowJs": true,
-		"checkJs": true,
-		"noEmit": true,
-		"paths": {
-			"@sveltejs/kit": ["../../../types"],
-			"$lib": ["./src/lib"],
-			"$lib/*": ["./src/lib/*"],
-			"types": ["../../../types/internal"]
+	"extends": "$app/tsconfig",
+	"include": ["src", "test", "*.js"],
+	"exclude": ["src/service-worker.js"],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
 		}
-	},
-	"extends": "./.svelte-kit/tsconfig.json"
+	]
 }

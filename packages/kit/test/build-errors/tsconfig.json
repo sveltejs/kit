@@ -1,0 +1,23 @@
+{
+	"compilerOptions": {
+		"allowJs": true,
+		"checkJs": true,
+		"noEmit": true,
+		"target": "esnext",
+		"module": "node16",
+		"moduleResolution": "node16",
+		"types": ["node"]
+	},
+	"include": [
+		"./*",
+		"../vitest-matchers.d.ts"
+	],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": [
+				"src/**/*"
+			]
+		}
+	]
+}

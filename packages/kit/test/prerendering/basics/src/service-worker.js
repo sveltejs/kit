@@ -1,4 +1,5 @@
-import { prerendered } from '$service-worker';
+import process from 'node:process';
+import { prerendered } from '$app/manifest';
 
 console.log(prerendered);
 

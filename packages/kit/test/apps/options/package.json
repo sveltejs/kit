@@ -3,22 +3,31 @@
 	"private": true,
 	"version": "0.0.1",
 	"scripts": {
-		"dev": "vite dev -c vite.custom.config.js",
+		"sync": "svelte-kit sync -c vite.custom.config.js",
+		"dev": "pnpm sync && vite dev -c vite.custom.config.js",
 		"build": "vite build -c vite.custom.config.js --mode custom",
 		"preview": "vite preview -c vite.custom.config.js",
-		"check": "svelte-kit sync && tsc && svelte-check",
+		"check": "pnpm sync && svelte-check --incremental --config vite.custom.config.js",
 		"test": "pnpm test:dev && pnpm test:build",
-		"test:dev": "cross-env DEV=true playwright test",
-		"test:build": "playwright test"
+		"test:vitest": "pnpm sync && vitest run --config vite.custom.config.js",
+		"test:dev": "pnpm test:vitest && pnpm pw:dev && KIT_E2E_VARIANT=paths-assets pnpm pw:dev",
+		"test:build": "pnpm pw:build && KIT_E2E_VARIANT=paths-absolute pnpm pw:build && KIT_E2E_VARIANT=paths-assets pnpm pw:build",
+		"pw:dev": "DEV=true playwright test",
+		"pw:build": "playwright test"
 	},
 	"devDependencies": {
+		"@fontsource/libre-barcode-128-text": "catalog:",
 		"@sveltejs/kit": "workspace:^",
-		"@sveltejs/vite-plugin-svelte": "^3.0.1",
-		"cross-env": "^7.0.3",
-		"svelte": "^4.2.8",
-		"svelte-check": "^3.6.2",
-		"typescript": "^5.3.3",
-		"vite": "^5.0.8"
+		"@sveltejs/ts-content-mapper": "^0.2.0",
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"svelte": "catalog:",
+		"svelte-check": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	},
+	"imports": {
+		"#lib/*": "./source/components/*"
 	},
 	"type": "module"
 }

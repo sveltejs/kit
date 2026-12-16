@@ -1,20 +1,22 @@
-import { ENDPOINT_METHODS, PAGE_METHODS } from '../../constants.js';
+import { Redirect } from '@sveltejs/kit/internal';
+import { merge_tracing, record_span, with_request_store } from '@sveltejs/kit/internal/server';
+import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS, PAGE_METHODS } from '../../constants.js';
 import { negotiate } from '../../utils/http.js';
-import { Redirect } from '../control.js';
 import { method_not_allowed } from './utils.js';
+import * as e from '../../messages/server-errors.js';
 
 /**
  * @param {import('@sveltejs/kit').RequestEvent} event
+ * @param {import('types').RequestState} state
  * @param {import('types').SSREndpoint} mod
- * @param {import('types').SSRState} state
  * @returns {Promise<Response>}
  */
-export async function render_endpoint(event, mod, state) {
+export async function render_endpoint(event, state, mod) {
 	const method = /** @type {import('types').HttpMethod} */ (event.request.method);
 
 	let handler = mod[method] || mod.fallback;
 
-	if (method === 'HEAD' && mod.GET && !mod.HEAD) {
+	if (method === 'HEAD' && !mod.HEAD && mod.GET) {
 		handler = mod.GET;
 	}
 
@@ -24,14 +26,23 @@ export async function render_endpoint(event, mod, state) {
 
 	const prerender = mod.prerender ?? state.prerender_default;
 
-	if (prerender && (mod.POST || mod.PATCH || mod.PUT || mod.DELETE)) {
-		throw new Error('Cannot prerender endpoints that have mutative methods');
+	if (
+		prerender &&
+		(mod.fallback ||
+			/** @type {import('types').HttpMethod[]} */ (BODY_DEPENDENT_METHODS).some(
+				(method) => mod[method]
+			))
+	) {
+		e.prerender_endpoint_methods({
+			methods: BODY_DEPENDENT_METHODS.join(', '),
+			id: /** @type {string} */ (event.route.id)
+		});
 	}
 
-	if (state.prerendering && !prerender) {
+	if (state.prerendering && !state.prerendering.inside_reroute && !prerender) {
 		if (state.depth > 0) {
 			// if request came from a prerendered page, bail
-			throw new Error(`${event.route.id} is not prerenderable`);
+			e.prerender_endpoint_not_prerenderable({ id: /** @type {string} */ (event.route.id) });
 		} else {
 			// if request came direct from the crawler, signal that
 			// this route cannot be prerendered, but don't bail
@@ -40,25 +51,48 @@ export async function render_endpoint(event, mod, state) {
 	}
 
 	try {
-		let response = await handler(
-			/** @type {import('@sveltejs/kit').RequestEvent<Record<string, any>>} */ (event)
-		);
+		const response = await record_span({
+			name: 'sveltekit.endpoint',
+			attributes: {
+				'http.route': event.route.id || 'unknown',
+				'http.method': method
+			},
+			fn: async (current) => {
+				const traced_event = merge_tracing(event, current);
+				return with_request_store({ event: traced_event, state }, () =>
+					handler(
+						/** @type {import('@sveltejs/kit').RequestEvent<Record<string, any>>} */ (traced_event)
+					)
+				);
+			}
+		});
 
 		if (!(response instanceof Response)) {
-			throw new Error(
-				`Invalid response from route ${event.url.pathname}: handler should return a Response object`
-			);
+			e.endpoint_invalid_response({ path: event.url.pathname });
 		}
 
-		if (state.prerendering) {
-			// the returned Response might have immutable Headers
-			// so we should clone them before trying to mutate them
-			response = new Response(response.body, {
+		if (state.prerendering && (!state.prerendering.inside_reroute || prerender)) {
+			// The returned Response might have immutable Headers
+			// so we should clone them before trying to mutate them.
+			// We also need to clone the response body since it may be read twice during prerendering
+			const cloned = new Response(response.clone().body, {
 				status: response.status,
 				statusText: response.statusText,
 				headers: new Headers(response.headers)
 			});
-			response.headers.set('x-sveltekit-prerender', String(prerender));
+			cloned.headers.set('x-sveltekit-prerender', String(prerender));
+
+			if (state.prerendering.inside_reroute && prerender) {
+				// Without this, the route wouldn't be recorded as prerendered,
+				// because there's nothing after reroute that would do that.
+				cloned.headers.set(
+					'x-sveltekit-routeid',
+					encodeURI(/** @type {string} */ (event.route.id))
+				);
+				state.prerendering.dependencies.set(event.url.pathname, { response: cloned, body: null });
+			} else {
+				return cloned;
+			}
 		}
 
 		return response;

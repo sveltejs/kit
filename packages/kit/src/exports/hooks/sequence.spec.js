@@ -1,8 +1,27 @@
-import { assert, expect, test } from 'vitest';
+/** @import { RequestEvent } from '@sveltejs/kit' */
+/** @import { RequestState } from 'types' */
+import { assert, expect, test, vi } from 'vitest';
 import { sequence } from './sequence.js';
-import { installPolyfills } from '../node/polyfills.js';
 
-installPolyfills();
+const dummy_event = vi.hoisted(
+	() =>
+		/** @type {RequestEvent} */ ({
+			tracing: {
+				root: {}
+			}
+		})
+);
+
+vi.mock(import('@sveltejs/kit/internal/server'), async (actualPromise) => {
+	const actual = await actualPromise();
+	return {
+		...actual,
+		get_request_store: () => ({
+			event: dummy_event,
+			state: /** @type {RequestState} */ (/** @type {unknown} */ ({}))
+		})
+	};
+});
 
 test('applies handlers in sequence', async () => {
 	/** @type {string[]} */
@@ -29,10 +48,12 @@ test('applies handlers in sequence', async () => {
 		}
 	);
 
-	const event = /** @type {import('@sveltejs/kit').RequestEvent} */ ({});
 	const response = new Response();
 
-	assert.equal(await handler({ event, resolve: () => response }), response);
+	assert.equal(
+		await handler({ event: dummy_event, resolve: () => Promise.resolve(response) }),
+		response
+	);
 	expect(order).toEqual(['1a', '2a', '3a', '3b', '2b', '1b']);
 });
 
@@ -47,9 +68,8 @@ test('uses transformPageChunk option passed to non-terminal handle function', as
 		async ({ event, resolve }) => resolve(event)
 	);
 
-	const event = /** @type {import('@sveltejs/kit').RequestEvent} */ ({});
 	const response = await handler({
-		event,
+		event: dummy_event,
 		resolve: async (_event, opts = {}) => {
 			let html = '';
 
@@ -84,9 +104,8 @@ test('merges transformPageChunk option', async () => {
 		}
 	);
 
-	const event = /** @type {import('@sveltejs/kit').RequestEvent} */ ({});
 	const response = await handler({
-		event,
+		event: dummy_event,
 		resolve: async (_event, opts = {}) => {
 			let html = '';
 
@@ -117,10 +136,9 @@ test('uses first defined preload option', async () => {
 		}
 	);
 
-	const event = /** @type {import('@sveltejs/kit').RequestEvent} */ ({});
 	const response = await handler({
-		event,
-		resolve: async (_event, opts = {}) => {
+		event: dummy_event,
+		resolve: (_event, opts = {}) => {
 			let html = '';
 
 			const { preload = () => false } = opts;
@@ -128,7 +146,7 @@ test('uses first defined preload option', async () => {
 			html += preload({ path: '', type: 'js' });
 			html += preload({ path: '', type: 'css' });
 
-			return new Response(html);
+			return Promise.resolve(new Response(html));
 		}
 	});
 
@@ -150,10 +168,9 @@ test('uses first defined filterSerializedResponseHeaders option', async () => {
 		}
 	);
 
-	const event = /** @type {import('@sveltejs/kit').RequestEvent} */ ({});
 	const response = await handler({
-		event,
-		resolve: async (_event, opts = {}) => {
+		event: dummy_event,
+		resolve: (_event, opts = {}) => {
 			let html = '';
 
 			const { filterSerializedResponseHeaders = () => false } = opts;
@@ -161,7 +178,7 @@ test('uses first defined filterSerializedResponseHeaders option', async () => {
 			html += filterSerializedResponseHeaders('a', '');
 			html += filterSerializedResponseHeaders('b', '');
 
-			return new Response(html);
+			return Promise.resolve(new Response(html));
 		}
 	});
 

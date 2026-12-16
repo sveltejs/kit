@@ -1,0 +1,25 @@
+{
+	"name": "env-private-params-dynamic",
+	"version": "0.0.1",
+	"private": true,
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"check": "svelte-kit sync && svelte-check --incremental",
+		"check:watch": "svelte-check --watch --incremental"
+	},
+	"devDependencies": {
+		"@sveltejs/kit": "workspace:^",
+		"@sveltejs/ts-content-mapper": "^0.2.0",
+		"@sveltejs/vite-plugin-svelte": "catalog:",
+		"svelte": "catalog:",
+		"svelte-check": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:"
+	},
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"type": "module"
+}

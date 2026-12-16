@@ -1,20 +1,35 @@
+/** @import { BuildData, RemoteChunk, RouteData } from 'types' */
+import fs from 'node:fs';
+import path from 'node:path';
 import { s } from '../../utils/misc.js';
 import { get_mime_lookup } from '../utils.js';
 import { resolve_symlinks } from '../../exports/vite/build/utils.js';
 import { compact } from '../../utils/array.js';
 import { join_relative } from '../../utils/filesystem.js';
 import { dedent } from '../sync/utils.js';
+import { find_server_assets } from './find_server_assets.js';
+import { uneval } from 'devalue';
 
 /**
  * Generates the data used to write the server-side manifest.js file. This data is used in the Vite
  * build process, to power routing, etc.
  * @param {{
- *   build_data: import('types').BuildData;
+ *   build_data: BuildData;
+ *   prerendered: string[];
  *   relative_path: string;
- *   routes: import('types').RouteData[];
+ *   routes: RouteData[];
+ *   remotes: RemoteChunk[];
+ *   root: string;
  * }} opts
  */
-export function generate_manifest({ build_data, relative_path, routes }) {
+export function generate_manifest({
+	build_data,
+	prerendered,
+	relative_path,
+	routes,
+	remotes,
+	root
+}) {
 	/**
 	 * @type {Map<any, number>} The new index of each node in the filtered nodes array
 	 */
@@ -25,6 +40,8 @@ export function generate_manifest({ build_data, relative_path, routes }) {
 	 * @type {Set<any>}
 	 */
 	const used_nodes = new Set([0, 1]);
+
+	const server_assets = find_server_assets(build_data, routes, remotes, root);
 
 	for (const route of routes) {
 		if (route.page) {
@@ -51,7 +68,9 @@ export function generate_manifest({ build_data, relative_path, routes }) {
 		assets.push(build_data.service_worker);
 	}
 
-	const matchers = new Set();
+	const uses_matchers = build_data.manifest_data.routes.some((route) =>
+		route.params.some((param) => param.matcher)
+	);
 
 	/** @param {Array<number | undefined>} indexes */
 	function get_nodes(indexes) {
@@ -63,47 +82,59 @@ export function generate_manifest({ build_data, relative_path, routes }) {
 		return `[${string},]`;
 	}
 
+	// also records extensions that only exist in prerendered output, e.g. a prerendered favicon.ico
+	const mime_types = get_mime_lookup(build_data.manifest_data, [...server_assets, ...prerendered]);
+
+	/** @type {Record<string, number>} */
+	const files = {};
+	for (const file of server_assets) {
+		files[file] = fs.statSync(path.resolve(build_data.out_dir, 'server', file)).size;
+	}
+
 	// prettier-ignore
 	// String representation of
-	/** @template {import('@sveltejs/kit').SSRManifest} T */
+	/** @template {import('types').SSRManifest} T */
 	const manifest_expr = dedent`
 		{
-			appDir: ${s(build_data.app_dir)},
-			appPath: ${s(build_data.app_path)},
+			app_dir: ${s(build_data.app_dir)},
+			app_path: ${s(build_data.app_path)},
 			assets: new Set(${s(assets)}),
-			mimeTypes: ${s(get_mime_lookup(build_data.manifest_data))},
-			_: {
-				client: ${s(build_data.client)},
-				nodes: [
-					${(node_paths).map(loader).join(',\n')}
-				],
-				routes: [
-					${routes.map(route => {
-						if (!route.page && !route.endpoint) return;
-						
-						route.params.forEach(param => {
-							if (param.matcher) matchers.add(param.matcher);
-						});
+			mime_types: ${s(mime_types)},
+			client: ${uneval(build_data.client)},
+			
+			nodes: [
+				${(node_paths).map(loader).join(',\n')}
+			],
+			remotes: {
+				${remotes.map((remote) => `'${remote.hash}': ${loader(join_relative(relative_path, `chunks/remote-${remote.hash}.js`))}`).join(',\n')}
+			},
+			routes: [
+				${routes.map(route => {
+					if (!route.page && !route.endpoint) return;
 
-						return dedent`
-							{
-								id: ${s(route.id)},
-								pattern: ${route.pattern},
-								params: ${s(route.params)},
-								page: ${route.page ? `{ layouts: ${get_nodes(route.page.layouts)}, errors: ${get_nodes(route.page.errors)}, leaf: ${reindexed.get(route.page.leaf)} }` : 'null'},
-								endpoint: ${route.endpoint ? loader(join_relative(relative_path, resolve_symlinks(build_data.server_manifest, route.endpoint.file).chunk.file)) : 'null'}
-							}
-						`;
-					}).filter(Boolean).join(',\n')}
-				],
-				matchers: async () => {
-					${Array.from(
-						matchers, 
-						type => `const { match: ${type} } = await import ('${(join_relative(relative_path, `/entries/matchers/${type}.js`))}')`
-					).join('\n')}
-					return { ${Array.from(matchers).join(', ')} };
+					return dedent`
+						{
+							id: ${s(route.id)},
+							pattern: ${route.pattern},
+							params: ${s(route.params)},
+							page: ${route.page ? `{ layouts: ${get_nodes(route.page.layouts)}, errors: ${get_nodes(route.page.errors)}, leaf: ${reindexed.get(route.page.leaf)} }` : 'null'},
+							endpoint: ${route.endpoint ? loader(join_relative(relative_path, resolve_symlinks(build_data.server_manifest, route.endpoint.file, root).chunk.file)) : 'null'}
+						}
+					`;
+				}).filter(Boolean).join(',\n')}
+			],
+			prerendered_routes: new Set(${s(prerendered)}),
+			matchers: async () => {
+				${
+					uses_matchers && build_data.manifest_data.params
+						? dedent`
+							const { params } = await import('${join_relative(relative_path, '/entries/params.js')}');
+							return params;
+						`
+						: 'return {};'
 				}
-			}
+			},
+			server_assets: ${s(files)}
 		}
 	`;
 

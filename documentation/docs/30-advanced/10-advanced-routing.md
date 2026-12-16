@@ -1,34 +1,35 @@
 ---
 title: Advanced routing
+tags: routing
 ---
 
 ## Rest parameters
 
 If the number of route segments is unknown, you can use rest syntax — for example you might implement GitHub's file viewer like so...
 
-```bash
+```sh
 /[org]/[repo]/tree/[branch]/[...file]
 ```
 
-...in which case a request for `/sveltejs/kit/tree/master/documentation/docs/04-advanced-routing.md` would result in the following parameters being available to the page:
+...in which case a request for `/sveltejs/kit/tree/main/documentation/docs/04-advanced-routing.md` would result in the following parameters being available to the page:
 
 ```js
 // @noErrors
 {
 	org: 'sveltejs',
 	repo: 'kit',
-	branch: 'master',
+	branch: 'main',
 	file: 'documentation/docs/04-advanced-routing.md'
 }
 ```
 
-> `src/routes/a/[...rest]/z/+page.svelte` will match `/a/z` (i.e. there's no parameter at all) as well as `/a/b/z` and `/a/b/c/z` and so on. Make sure you check that the value of the rest parameter is valid, for example using a [matcher](#matching).
+> [!NOTE] `src/routes/a/[...rest]/z/+page.svelte` will match `/a/z` (i.e. there's no parameter at all) as well as `/a/b/z` and `/a/b/c/z` and so on. Make sure you check that the value of the rest parameter is valid, for example using a [matcher](#Matching).
 
 ### 404 pages
 
 Rest parameters also allow you to render custom 404s. Given these routes...
 
-```
+```tree
 src/routes/
 ├ marx-brothers/
 │ ├ chico/
@@ -40,10 +41,10 @@ src/routes/
 
 ...the `marx-brothers/+error.svelte` file will _not_ be rendered if you visit `/marx-brothers/karl`, because no route was matched. If you want to render the nested error page, you should create a route that matches any `/marx-brothers/*` request, and return a 404 from it:
 
-```diff
+```tree
 src/routes/
 ├ marx-brothers/
-+| ├ [...path]/
++++| ├ [...path]/+++
 │ ├ chico/
 │ ├ harpo/
 │ ├ groucho/
@@ -61,7 +62,7 @@ export function load(event) {
 }
 ```
 
-> If you don't handle 404 cases, they will appear in [`handleError`](hooks#shared-hooks-handleerror)
+> [!NOTE] If you don't handle 404 cases, they will appear in [`handleError`](hooks#handleError) as [framework errors](errors#Framework-errors), with `kind: 'framework'`. Otherwise, they will appear with `kind: 'app'`.
 
 ## Optional parameters
 
@@ -71,34 +72,67 @@ Note that an optional route parameter cannot follow a rest parameter (`[...rest]
 
 ## Matching
 
-A route like `src/routes/archive/[page]` would match `/archive/3`, but it would also match `/archive/potato`. We don't want that. You can ensure that route parameters are well-formed by adding a _matcher_ — which takes the parameter string (`"3"` or `"potato"`) and returns `true` if it is valid — to your [`params`](configuration#files) directory...
+A route like `src/routes/fruits/[page]` would match `/fruits/apple`, but it would also match `/fruits/rocketship`. We don't want that. You can ensure that route parameters are well-formed by adding a _matcher_ to your `src/params.js` file (or `src/params.ts`)...
 
 ```js
-/// file: src/params/integer.js
-/** @type {import('@sveltejs/kit').ParamMatcher} */
-export function match(param) {
-	return /^\d+$/.test(param);
-}
+/// file: src/params.js
+import { defineParams } from '@sveltejs/kit/params';
+
+export const params = defineParams({
+	fruit: (param) => {
+		if (param !== 'apple' && param !== 'orange') return;
+		return param;
+	}
+});
 ```
 
 ...and augmenting your routes:
 
-```diff
--src/routes/archive/[page]
-+src/routes/archive/[page=integer]
+```
+src/routes/fruits/[page+++=fruit+++]
 ```
 
-If the pathname doesn't match, SvelteKit will try to match other routes (using the sort order specified below), before eventually returning a 404.
+If the pathname doesn't match, SvelteKit will try to match other routes (using the sort order specified below), before eventually returning a 404. If it does match, the returned value is passed as the param value.
 
-Each module in the `params` directory corresponds to a matcher, with the exception of `*.test.js` and `*.spec.js` files which may be used to unit test your matchers.
+You can also use a [Standard Schema](https://standardschema.dev) — for example with [Valibot](https://valibot.dev):
 
-> Matchers run both on the server and in the browser.
+```js
+/// file: src/params.js
+import { defineParams } from '@sveltejs/kit/params';
+import * as v from 'valibot';
+
+export const params = defineParams({
+	number: v.pipe(v.string(), v.toNumber())
+});
+```
+
+If validation fails, the route does not match. If it succeeds, the param is typed with the output type of the schema, which must extend `string`, `boolean`, `number` (as in the example above) or `bigint`:
+
+```js
+/// file: src/routes/items/[id=number]/+page.js
+/** @type {import('./$types').PageLoad} */
+export function load({ params }) {
+	console.log(typeof params.id); // 'number'
+}
+```
+
+Transformations should be _symmetrical_ — if converting to a number, then calling `toString()` on that number should return the original string. This allows the [`resolve`]($app-paths#resolve) function to construct a pathname correctly:
+
+```js
+import { resolve } from '$app/paths';
+
+resolve('/blog/[id=number]', { id: 1 });
+```
+
+> [!NOTE] Matchers run both on the server and in the browser.
+
+> [!NOTE] Prior to SvelteKit 3, you had to define each param matcher in a separate file, all listed under a `params` folder (for example `src/params/foo.js` with `export const match = (param) => param === 'foo';`), and matching was determined by whether or not the matcher returns a truthy value (which means no value transformation took place).
 
 ## Sorting
 
 It's possible for multiple routes to match a given path. For example each of these routes would match `/foo-abc`:
 
-```bash
+```sh
 src/routes/[...catchall]/+page.svelte
 src/routes/[[a=x]]/+page.svelte
 src/routes/[b]/+page.svelte
@@ -109,13 +143,13 @@ src/routes/foo-abc/+page.svelte
 SvelteKit needs to know which route is being requested. To do so, it sorts them according to the following rules...
 
 - More specific routes are higher priority (e.g. a route with no parameters is more specific than a route with one dynamic parameter, and so on)
-- Parameters with [matchers](#matching) (`[name=type]`) are higher priority than those without (`[name]`)
+- Parameters with [matchers](#Matching) (`[name=type]`) are higher priority than those without (`[name]`)
 - `[[optional]]` and `[...rest]` parameters are ignored unless they are the final part of the route, in which case they are treated with lowest priority. In other words `x/[[y]]/z` is treated equivalently to `x/z` for the purposes of sorting
 - Ties are resolved alphabetically
 
 ...resulting in this ordering, meaning that `/foo-abc` will invoke `src/routes/foo-abc/+page.svelte`, and `/foo-def` will invoke `src/routes/foo-[c]/+page.svelte` rather than less specific routes:
 
-```bash
+```sh
 src/routes/foo-abc/+page.svelte
 src/routes/foo-[c]/+page.svelte
 src/routes/[[a=x]]/+page.svelte
@@ -162,7 +196,7 @@ src/routes/🤪/+page.svelte
 
 The format for a Unicode escape sequence is `[u+nnnn]` where `nnnn` is a valid value between `0000` and `10ffff`. (Unlike JavaScript string escaping, there's no need to use surrogate pairs to represent code points above `ffff`.) To learn more about Unicode encodings, consult [Programming with Unicode](https://unicodebook.readthedocs.io/unicode_encodings.html).
 
-> Since TypeScript [struggles](https://github.com/microsoft/TypeScript/issues/13399) with directories with a leading `.` character, you may find it useful to encode these characters when creating e.g. [`.well-known`](https://en.wikipedia.org/wiki/Well-known_URI) routes: `src/routes/[x+2e]well-known/...`
+> [!NOTE] Since TypeScript [struggles](https://github.com/microsoft/TypeScript/issues/13399) with directories with a leading `.` character, you may find it useful to encode these characters when creating e.g. [`.well-known`](https://en.wikipedia.org/wiki/Well-known_URI) routes: `src/routes/[x+2e]well-known/...`
 
 ## Advanced layouts
 
@@ -172,13 +206,13 @@ By default, the _layout hierarchy_ mirrors the _route hierarchy_. In some cases,
 
 Perhaps you have some routes that are 'app' routes that should have one layout (e.g. `/dashboard` or `/item`), and others that are 'marketing' routes that should have a different layout (`/about` or `/testimonials`). We can group these routes with a directory whose name is wrapped in parentheses — unlike normal directories, `(app)` and `(marketing)` do not affect the URL pathname of the routes inside them:
 
-```diff
+```tree
 src/routes/
-+│ (app)/
++++│ (app)/+++
 │ ├ dashboard/
 │ ├ item/
 │ └ +layout.svelte
-+│ (marketing)/
++++│ (marketing)/+++
 │ ├ about/
 │ ├ testimonials/
 │ └ +layout.svelte
@@ -190,7 +224,7 @@ You can also put a `+page` directly inside a `(group)`, for example if `/` shoul
 
 ### Breaking out of layouts
 
-The root layout applies to every page of your app — if omitted, it defaults to `<slot />`. If you want some pages to have a different layout hierarchy than the rest, then you can put your entire app inside one or more groups _except_ the routes that should not inherit the common layouts.
+The root layout applies to every page of your app — if omitted, it defaults to `{@render children()}`. If you want some pages to have a different layout hierarchy than the rest, then you can put your entire app inside one or more groups _except_ the routes that should not inherit the common layouts.
 
 In the example above, the `/admin` route does not inherit either the `(app)` or `(marketing)` layouts.
 
@@ -198,13 +232,13 @@ In the example above, the `/admin` route does not inherit either the `(app)` or 
 
 Pages can break out of the current layout hierarchy on a route-by-route basis. Suppose we have an `/item/[id]/embed` route inside the `(app)` group from the previous example:
 
-```diff
+```tree
 src/routes/
 ├ (app)/
 │ ├ item/
 │ │ ├ [id]/
 │ │ │ ├ embed/
-+│ │ │ │ └ +page.svelte
++++│ │ │ │ └ +page.svelte+++
 │ │ │ └ +layout.svelte
 │ │ └ +layout.svelte
 │ └ +layout.svelte
@@ -218,13 +252,13 @@ Ordinarily, this would inherit the root layout, the `(app)` layout, the `item` l
 - `+page@(app).svelte` - inherits from `src/routes/(app)/+layout.svelte`
 - `+page@.svelte` - inherits from `src/routes/+layout.svelte`
 
-```diff
+```tree
 src/routes/
 ├ (app)/
 │ ├ item/
 │ │ ├ [id]/
 │ │ │ ├ embed/
-+│ │ │ │ └ +page@(app).svelte
++++│ │ │ │ └ +page@(app).svelte+++
 │ │ │ └ +layout.svelte
 │ │ └ +layout.svelte
 │ └ +layout.svelte
@@ -256,24 +290,24 @@ Not all use cases are suited for layout grouping, nor should you feel compelled 
 ```svelte
 <!--- file: src/routes/nested/route/+layout@.svelte --->
 <script>
-	import ReusableLayout from '$lib/ReusableLayout.svelte';
-	export let data;
+	import ReusableLayout from '#lib/ReusableLayout.svelte';
+	let { data, children } = $props();
 </script>
 
 <ReusableLayout {data}>
-	<slot />
+	{@render children()}
 </ReusableLayout>
 ```
 
 ```js
 /// file: src/routes/nested/route/+layout.js
 // @filename: ambient.d.ts
-declare module "$lib/reusable-load-function" {
+declare module "#lib/reusable-load-function.js" {
 	export function reusableLoad(event: import('@sveltejs/kit').LoadEvent): Promise<Record<string, any>>;
 }
 // @filename: index.js
 // ---cut---
-import { reusableLoad } from '$lib/reusable-load-function';
+import { reusableLoad } from '#lib/reusable-load-function.js';
 
 /** @type {import('./$types').PageLoad} */
 export function load(event) {
@@ -284,4 +318,4 @@ export function load(event) {
 
 ## Further reading
 
-- [Tutorial: Advanced Routing](https://learn.svelte.dev/tutorial/optional-params)
+- [Tutorial: Advanced Routing](/tutorial/kit/optional-params)

@@ -3,16 +3,10 @@
 		"allowJs": true,
 		"checkJs": true,
 		"noEmit": true,
-		"strict": true,
 		"target": "es2022",
 		"module": "node16",
 		"moduleResolution": "node16",
-		"allowSyntheticDefaultImports": true,
-		"paths": {
-			// internal use only
-			"types": ["./types/index"]
-		}
+		"types": ["node"]
 	},
-	"include": ["src/**/*", "test/index.js", "types/**/*"],
-	"exclude": ["src/test/fixtures/**/*", "src/test/watch/**/*"]
+	"include": ["*.js", "src/**/*", "test/index.spec.js"]
 }

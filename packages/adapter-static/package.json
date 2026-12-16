@@ -1,14 +1,23 @@
 {
 	"name": "@sveltejs/adapter-static",
-	"version": "3.0.0",
+	"version": "4.0.1",
 	"description": "Adapter for SvelteKit apps that prerenders your entire site as a collection of static files",
+	"keywords": [
+		"adapter",
+		"deploy",
+		"hosting",
+		"ssg",
+		"static site generation",
+		"svelte",
+		"sveltekit"
+	],
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/sveltejs/kit",
+		"url": "git+https://github.com/sveltejs/kit.git",
 		"directory": "packages/adapter-static"
 	},
 	"license": "MIT",
-	"homepage": "https://kit.svelte.dev",
+	"homepage": "https://svelte.dev/docs/kit/adapter-static",
 	"type": "module",
 	"exports": {
 		".": {
@@ -24,22 +33,20 @@
 		"platforms.js"
 	],
 	"scripts": {
-		"lint": "prettier --check .",
+		"lint": "oxfmt --check .",
 		"check": "tsc",
-		"format": "pnpm lint --write",
+		"format": "oxfmt --write .",
 		"test": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test"
 	},
 	"devDependencies": {
-		"@playwright/test": "1.30.0",
+		"@playwright/test": "catalog:",
 		"@sveltejs/kit": "workspace:^",
-		"@sveltejs/vite-plugin-svelte": "^3.0.1",
-		"@types/node": "^18.19.3",
-		"sirv": "^2.0.3",
-		"svelte": "^4.2.8",
-		"typescript": "^5.3.3",
-		"vite": "^5.0.8"
+		"@types/node": "catalog:",
+		"svelte": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^2.0.0"
+		"@sveltejs/kit": "^3.0.0-next.0"
 	}
 }

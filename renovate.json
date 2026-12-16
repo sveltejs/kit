@@ -1,7 +1,6 @@
 {
 	"extends": [
-		"github>whitesource/merge-confidence:beta",
-		"config:base",
+		"config:recommended",
 		":preserveSemverRanges",
 		"group:allNonMajor",
 		":semanticCommitTypeAll(chore)"
@@ -9,26 +8,29 @@
 	"pin": {
 		"enabled": false
 	},
-	"ignoreDeps": [
-		"@playwright/test",
-		"@types/node",
-		"esbuild",
-		"playwright",
-		"rollup",
-		"typescript"
-	],
-	"ignorePaths": [
-		"**/create-svelte/shared/**",
-		"**/create-svelte/templates/**"
-	],
+	"ignoreDeps": ["@types/node"],
 	"packageRules": [
 		{
+			"matchDatasources": ["npm"],
+			"minimumReleaseAge": "2 days"
+		},
+		{
 			"matchPackageNames": [
-				"vite"
+				"@sveltejs/**",
+				"svelte",
+				"esrap",
+				"devalue",
+				"dts-buddy",
+				"zimmerframe",
+				"prettier-plugin-svelte",
+				"svelte-check",
+				"esm-env"
 			],
-			"matchUpdateTypes": [
-				"major"
-			],
+			"minimumReleaseAge": "0 days"
+		},
+		{
+			"matchPackageNames": ["vite"],
+			"matchUpdateTypes": ["major"],
 			"enabled": false
 		}
 	]

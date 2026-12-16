@@ -1,10 +1,13 @@
 ---
 title: Form actions
+tags: forms
 ---
 
 A `+page.server.js` file can export _actions_, which allow you to `POST` data to the server using the `<form>` element.
 
 When using `<form>`, client-side JavaScript is optional, but you can easily _progressively enhance_ your form interactions with JavaScript to provide the best user experience.
+
+> [!NOTE] The experimental [`form` remote function](remote-functions#form) covers the same use cases as form actions, adding type safety and [single-flight mutations](remote-functions#Single-flight-mutations). Form actions are feature-complete and will continue to work, but new development is focused on remote functions, which are intended to become the recommended way to communicate with the server. Consider remote functions for new projects, keeping in mind that the API may change while the feature is experimental.
 
 ## Default actions
 
@@ -12,7 +15,7 @@ In the simplest case, a page declares a `default` action:
 
 ```js
 /// file: src/routes/login/+page.server.js
-/** @type {import('./$types').Actions} */
+/** @satisfies {import('./$types').Actions} */
 export const actions = {
 	default: async (event) => {
 		// TODO log the user in
@@ -39,7 +42,7 @@ To invoke this action from the `/login` page, just add a `<form>` — no JavaScr
 
 If someone were to click the button, the browser would send the form data via `POST` request to the server, running the default action.
 
-> Actions always use `POST` requests, since `GET` requests should never have side-effects.
+> [!NOTE] Actions always use `POST` requests, since `GET` requests should never have side-effects.
 
 We can also invoke the action from other pages (for example if there's a login widget in the nav in the root layout) by adding the `action` attribute, pointing to the page:
 
@@ -50,21 +53,23 @@ We can also invoke the action from other pages (for example if there's a login w
 </form>
 ```
 
+Submitting this form takes you to `/login`, whether the action succeeds or fails — that's what the browser does, and [`use:enhance`](#Progressive-enhancement-use:enhance) emulates it. If you'd rather stay where you are and handle the result in place, there's a recipe for that in the [progressive enhancement](#Progressive-enhancement-use:enhance) section.
+
 ## Named actions
 
 Instead of one `default` action, a page can have as many named actions as it needs:
 
-```diff
+```js
 /// file: src/routes/login/+page.server.js
-/** @type {import('./$types').Actions} */
+/** @satisfies {import('./$types').Actions} */
 export const actions = {
--	default: async (event) => {
-+	login: async (event) => {
+---	default: async (event) => {---
++++	login: async (event) => {+++
 		// TODO log the user in
 	},
-+	register: async (event) => {
-+		// TODO register the user
-+	}
++++	register: async (event) => {
+		// TODO register the user
+	}+++
 };
 ```
 
@@ -82,10 +87,9 @@ To invoke a named action, add a query parameter with the name prefixed by a `/` 
 
 As well as the `action` attribute, we can use the `formaction` attribute on a button to `POST` the same form data to a different action than the parent `<form>`:
 
-```diff
+```svelte
 /// file: src/routes/login/+page.svelte
--<form method="POST">
-+<form method="POST" action="?/login">
+<form method="POST" +++action="?/login"+++>
 	<label>
 		Email
 		<input name="email" type="email">
@@ -95,26 +99,32 @@ As well as the `action` attribute, we can use the `formaction` attribute on a bu
 		<input name="password" type="password">
 	</label>
 	<button>Log in</button>
-+	<button formaction="?/register">Register</button>
+	+++<button formaction="?/register">Register</button>+++
 </form>
 ```
 
-> We can't have default actions next to named actions, because if you POST to a named action without a redirect, the query parameter is persisted in the URL, which means the next default POST would go through the named action from before.
+> [!NOTE] We can't have default actions next to named actions, because if you POST to a named action without a redirect, the query parameter is persisted in the URL, which means the next default POST would go through the named action from before.
 
 ## Anatomy of an action
 
-Each action receives a `RequestEvent` object, allowing you to read the data with `request.formData()`. After processing the request (for example, logging the user in by setting a cookie), the action can respond with data that will be available through the `form` property on the corresponding page and through `$page.form` app-wide until the next update.
+Each action receives a `RequestEvent` object, allowing you to read the data with `request.formData()`. After processing the request (for example, logging the user in by setting a cookie), the action can respond with data that will be available through the `form` property on the corresponding page and through `page.form` app-wide until the next update.
 
 ```js
-// @errors: 2304
 /// file: src/routes/login/+page.server.js
+// @filename: ambient.d.ts
+declare module '#lib/server/db.js';
+
+// @filename: index.js
+// ---cut---
+import * as db from '#lib/server/db.js';
+
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ cookies }) {
 	const user = await db.getUserFromSession(cookies.get('sessionid'));
 	return { user };
 }
 
-/** @type {import('./$types').Actions} */
+/** @satisfies {import('./$types').Actions} */
 export const actions = {
 	login: async ({ cookies, request }) => {
 		const data = await request.formData();
@@ -135,11 +145,8 @@ export const actions = {
 ```svelte
 <!--- file: src/routes/login/+page.svelte --->
 <script>
-	/** @type {import('./$types').PageData} */
-	export let data;
-
-	/** @type {import('./$types').ActionData} */
-	export let form;
+	/** @type {import('./$types').PageProps} */
+	let { data, form } = $props();
 </script>
 
 {#if form?.success}
@@ -149,30 +156,48 @@ export const actions = {
 {/if}
 ```
 
+> [!LEGACY]
+> `PageProps` was added in 2.16.0. In earlier versions, you had to type the `data` and `form` properties individually:
+> ```js
+> /// file: +page.svelte
+> /** @type {{ data: import('./$types').PageData, form: import('./$types').ActionData }} */
+> let { data, form } = $props();
+> ```
+>
+> In Svelte 4, you'd use `export let data` and `export let form` instead to declare properties.
+
 ### Validation errors
 
-If the request couldn't be processed because of invalid data, you can return validation errors — along with the previously submitted form values — back to the user so that they can try again. The `fail` function lets you return an HTTP status code (typically 400 or 422, in the case of validation errors) along with the data. The status code is available through `$page.status` and the data through `form`:
+If the request couldn't be processed because of invalid data, you can return validation errors — along with the previously submitted form values — back to the user so that they can try again. The `fail` function lets you return an HTTP status code (typically 400 or 422, in the case of validation errors) along with the data. The status code is available through `page.status` and the data through `form`:
 
-```diff
+When using `use:enhance` (or making a `fetch` request with the `accept: application/json` header), the HTTP response status code will match the status code passed to `fail`. When an action returns data, the response will have status 200, and when it returns nothing (i.e. `undefined`), the response will have status 204. This makes it easier to track form submission outcomes using observability tools.
+
+```js
 /// file: src/routes/login/+page.server.js
-+import { fail } from '@sveltejs/kit';
+// @filename: ambient.d.ts
+declare module '#lib/server/db.js';
 
-/** @type {import('./$types').Actions} */
+// @filename: index.js
+// ---cut---
++++import { fail } from '@sveltejs/kit';+++
+import * as db from '#lib/server/db.js';
+
+/** @satisfies {import('./$types').Actions} */
 export const actions = {
 	login: async ({ cookies, request }) => {
 		const data = await request.formData();
 		const email = data.get('email');
 		const password = data.get('password');
 
-+		if (!email) {
-+			return fail(400, { email, missing: true });
-+		}
++++		if (!email) {
+			return fail(400, { email, missing: true });
+		}+++
 
 		const user = await db.getUser(email);
 
-+		if (!user || user.password !== hash(password)) {
-+			return fail(400, { email, incorrect: true });
-+		}
++++		if (!user || user.password !== db.hash(password)) {
+			return fail(400, { email, incorrect: true });
+		}+++
 
 		cookies.set('sessionid', await db.createSession(user));
 
@@ -184,17 +209,16 @@ export const actions = {
 };
 ```
 
-> Note that as a precaution, we only return the email back to the page — not the password.
+> [!NOTE] Note that as a precaution, we only return the email back to the page — not the password.
 
-```diff
+```svelte
 /// file: src/routes/login/+page.svelte
 <form method="POST" action="?/login">
-+	{#if form?.missing}<p class="error">The email field is required</p>{/if}
-+	{#if form?.incorrect}<p class="error">Invalid credentials!</p>{/if}
++++	{#if form?.missing}<p class="error">The email field is required</p>{/if}
+	{#if form?.incorrect}<p class="error">Invalid credentials!</p>{/if}+++
 	<label>
 		Email
--		<input name="email" type="email">
-+		<input name="email" type="email" value={form?.email ?? ''}>
+		<input name="email" type="email" +++value={form?.email ?? ''}+++>
 	</label>
 	<label>
 		Password
@@ -209,15 +233,22 @@ The returned data must be serializable as JSON. Beyond that, the structure is en
 
 ### Redirects
 
-Redirects (and errors) work exactly the same as in [`load`](load#redirects):
+Redirects (and errors) work exactly the same as in [`load`](load#Redirects):
 
-```diff
+```js
+// @errors: 2345
 /// file: src/routes/login/+page.server.js
-+import { fail, redirect } from '@sveltejs/kit';
+// @filename: ambient.d.ts
+declare module '#lib/server/db.js';
 
-/** @type {import('./$types').Actions} */
+// @filename: index.js
+// ---cut---
+import { fail, +++redirect+++ } from '@sveltejs/kit';
+import * as db from '#lib/server/db.js';
+
+/** @satisfies {import('./$types').Actions} */
 export const actions = {
-+	login: async ({ cookies, request, url }) => {
+	login: async ({ cookies, request, +++url+++ }) => {
 		const data = await request.formData();
 		const email = data.get('email');
 		const password = data.get('password');
@@ -227,15 +258,15 @@ export const actions = {
 			return fail(400, { email, missing: true });
 		}
 
-		if (user.password !== hash(password)) {
+		if (user.password !== db.hash(password)) {
 			return fail(400, { email, incorrect: true });
 		}
 
 		cookies.set('sessionid', await db.createSession(user));
 
-+		if (url.searchParams.has('redirectTo')) {
-+			redirect(303, url.searchParams.get('redirectTo'));
-+		}
++++		if (url.searchParams.has('redirectTo')) {
+			redirect(303, url.searchParams.get('redirectTo'));
+		}+++
 
 		return { success: true };
 	},
@@ -273,7 +304,7 @@ export {};
 
 // @filename: index.js
 // ---cut---
-/** @type {import('@sveltejs/kit').Handle} */
+/** @type {import('@sveltejs/kit/hooks').Handle} */
 export async function handle({ event, resolve }) {
 	event.locals.user = await getUser(event.cookies.get('sessionid'));
 	return resolve(event);
@@ -300,7 +331,7 @@ export function load(event) {
 	};
 }
 
-/** @type {import('./$types').Actions} */
+/** @satisfies {import('./$types').Actions} */
 export const actions = {
 	logout: async (event) => {
 		event.cookies.delete('sessionid');
@@ -317,32 +348,58 @@ In the preceding sections we built a `/login` action that [works without client-
 
 The easiest way to progressively enhance a form is to add the `use:enhance` action:
 
-```diff
+```svelte
 /// file: src/routes/login/+page.svelte
 <script>
-+	import { enhance } from '$app/forms';
+	+++import { enhance } from '$app/forms';+++
 
-	/** @type {import('./$types').ActionData} */
-	export let form;
+	/** @type {import('./$types').PageProps} */
+	let { form } = $props();
 </script>
 
-+<form method="POST" use:enhance>
+<form method="POST" +++use:enhance+++>
 ```
 
-> Yes, it's a little confusing that the `enhance` action and `<form action>` are both called 'action'. These docs are action-packed. Sorry.
+> [!NOTE] `use:enhance` can only be used with forms that have `method="POST"` and point to actions defined in a `+page.server.js` file. It will not work with `method="GET"`, which is the default for forms without a specified method. Attempting to use `use:enhance` on forms without `method="POST"` or posting to a `+server.js` endpoint will result in an error.
+
+> [!NOTE] Yes, it's a little confusing that the `enhance` action and `<form action>` are both called 'action'. These docs are action-packed. Sorry.
 
 Without an argument, `use:enhance` will emulate the browser-native behaviour, just without the full-page reloads. It will:
 
-- update the `form` property, `$page.form` and `$page.status` on a successful or invalid response, but only if the action is on the same page you're submitting from. For example, if your form looks like `<form action="/somewhere/else" ..>`, `form` and `$page` will _not_ be updated. This is because in the native form submission case you would be redirected to the page the action is on. If you want to have them updated either way, use [`applyAction`](#progressive-enhancement-customising-use-enhance)
+- if the action is on the page you're submitting from, emulate a reload of the current page — updating the `form` property, `page.form` and `page.status` on a successful or invalid response
+- if the action is on a different page (for example `<form action="/somewhere/else" ..>`), navigate to the action's URL on a successful _or_ invalid response, populating that page's `form` property and `page.status`, just as a native submission would. A new history entry is pushed
 - reset the `<form>` element
-- invalidate all data using `invalidateAll` on a successful response
+- refresh all data using `refreshAll` on a successful response
 - call `goto` on a redirect response
-- render the nearest `+error` boundary if an error occurs
-- [reset focus](accessibility#focus-management) to the appropriate element
+- render the nearest `+error` boundary if an unexpected error occurs — the boundary nearest the _action's_ route, if the action is on a different page
+- [reset focus](accessibility#Focus-management) to the appropriate element
+
+> [!NOTE] Two details are worth knowing about the URL:
+>
+> Where a submission lands is `result.location` — the form's `action` with the `?/actionName` parameter removed, since that parameter has done its job once the action has run. `action="/login?/do-login"` lands on `/login`, and any other query parameters are kept, so `action="/login?redirectTo=/dashboard&/do-login"` lands on `/login?redirectTo=/dashboard`. The destination's `load` functions see that URL via `url.search`.
+>
+> Two consequences worth knowing:
+>
+> - A _relative_ action replaces the entire query string as a side effect of URL resolution — `action="?/delete"` on `/items?page=2` resolves to `/items?/delete`, so both enhanced and native submissions drop `page=2`. Write `action="?page=2&/delete"` to preserve it.
+> - Without JavaScript the browser can't strip anything, so an unenhanced submission leaves you on the raw action URL (`/login?/do-login`). Reloading that URL is a plain `GET`, which doesn't re-run the action and renders the page normally, so the difference is cosmetic — but a `load` function can observe a different `url.search` depending on whether JavaScript is available.
+
+If you don't want a cross-page submission to navigate — a common need for login or newsletter widgets that live in a layout and post to another page's action — pass `navigate: false` to `update`, which gives you the same behaviour as SvelteKit 2:
+
+```svelte
+<form
+	method="POST"
+	action="/other/page?/subscribe"
+	use:enhance={() => async ({ update }) => {
+		await update({ navigate: false });
+	}}
+>
+```
+
+The result is applied to the page you're on: `form`, `page.form` and `page.status` are updated, and error results render the current route's nearest `+error` boundary.
 
 ### Customising use:enhance
 
-To customise the behaviour, you can provide a `SubmitFunction` that runs immediately before the form is submitted, and (optionally) returns a callback that runs with the `ActionResult`. Note that if you return a callback, the default behavior mentioned above is not triggered. To get it back, call `update`.
+To customise the behaviour, you can provide a `SubmitFunction` that runs immediately before the form is submitted, and (optionally) returns a callback that runs with the `ActionResult`.
 
 ```svelte
 <form
@@ -364,40 +421,45 @@ To customise the behaviour, you can provide a `SubmitFunction` that runs immedia
 
 You can use these functions to show and hide loading UI, and so on.
 
-If you return a callback, you may need to reproduce part of the default `use:enhance` behaviour, but without invalidating all data on a successful response. You can do so with `applyAction`:
+If you return a callback, you override the default post-submission behavior. To get it back, call `update`, which accepts `navigate`, `refreshAll` and `reset` parameters, or use `applyAction` on the result:
 
-```diff
+```svelte
 /// file: src/routes/login/+page.svelte
 <script>
-+	import { enhance, applyAction } from '$app/forms';
+	import { enhance, +++applyAction+++ } from '$app/forms';
 
-	/** @type {import('./$types').ActionData} */
-	export let form;
+	/** @type {import('./$types').PageProps} */
+	let { form } = $props();
 </script>
 
 <form
 	method="POST"
 	use:enhance={({ formElement, formData, action, cancel }) => {
-
 		return async ({ result }) => {
 			// `result` is an `ActionResult` object
-+			if (result.type === 'redirect') {
-+				goto(result.location);
-+			} else {
-+				await applyAction(result);
-+			}
++++			if (result.type === 'redirect') {
+				goto(result.location);
+			} else {
+				await applyAction(result);
+			}+++
 		};
 	}}
 >
 ```
 
+> [!NOTE] `update` accepts these options:
+>
+> - `reset: false` if you don't want the `<form>` values to be reset after a successful submission
+> - `refreshAll` controls whether all data is refreshed after submission. It defaults to `true` for successful results and `false` for failures. When the submission navigates to another page, setting it to `false` does _not_ prevent the destination's own `load` functions from running — it only allows shared layout data to be reused. `invalidateAll` is a deprecated alias for `refreshAll`
+> - `navigate: false` applies a non-redirect result to the current page instead of navigating to `result.location`. Redirects are always followed
+
 The behaviour of `applyAction(result)` depends on `result.type`:
 
-- `success`, `failure` — sets `$page.status` to `result.status` and updates `form` and `$page.form` to `result.data` (regardless of where you are submitting from, in contrast to `update` from `enhance`)
-- `redirect` — calls `goto(result.location, { invalidateAll: true })`
-- `error` — renders the nearest `+error` boundary with `result.error`
+- `success`, `failure` — sets `page.status` to `result.status` and updates `form` and `page.form` to `result.data`
+- `redirect` — calls `goto(result.location, { refreshAll: true })`
+- `error` — renders the current route's nearest `+error` boundary with `result.error`
 
-In all cases, [focus will be reset](accessibility#focus-management).
+In all cases, [focus will be reset](accessibility#Focus-management). `applyAction` does not navigate to the `location` of a non-redirect result or refresh data. Use `update` to get the complete default enhanced behavior, including carrying form data and status into a cross-page navigation. When implementing enhancement manually, inspect `result.location` and use [`goto`]($app-navigation#goto) or [`refreshAll`]($app-navigation#refreshAll) as appropriate.
 
 ### Custom event listener
 
@@ -406,37 +468,38 @@ We can also implement progressive enhancement ourselves, without `use:enhance`, 
 ```svelte
 <!--- file: src/routes/login/+page.svelte --->
 <script>
-	import { invalidateAll, goto } from '$app/navigation';
+	import { refreshAll, goto } from '$app/navigation';
 	import { applyAction, deserialize } from '$app/forms';
 
-	/** @type {import('./$types').ActionData} */
-	export let form;
+	/** @type {import('./$types').PageProps} */
+	let { form } = $props();
 
-	/** @type {any} */
-	let error;
-
-	/** @param {{ currentTarget: EventTarget & HTMLFormElement}} event */
+	/** @param {SubmitEvent & { currentTarget: EventTarget & HTMLFormElement}} event */
 	async function handleSubmit(event) {
-		const data = new FormData(event.currentTarget);
+		event.preventDefault();
+		const data = new FormData(event.currentTarget, event.submitter);
 
 		const response = await fetch(event.currentTarget.action, {
 			method: 'POST',
 			body: data
 		});
 
-		/** @type {import('@sveltejs/kit').ActionResult} */
+		/** @type {import('$app/forms').ActionResult} */
 		const result = deserialize(await response.text());
 
-		if (result.type === 'success') {
-			// rerun all `load` functions, following the successful update
-			await invalidateAll();
+		if (result.type !== 'redirect' && result.location !== undefined) {
+			if (result.location === location.pathname + location.search) {
+				if (result.type === 'success') await refreshAll();
+			} else {
+				await goto(result.location, { refreshAll: result.type === 'success' });
+			}
 		}
 
-		applyAction(result);
+		await applyAction(result);
 	}
 </script>
 
-<form method="POST" on:submit|preventDefault={handleSubmit}>
+<form method="POST" onsubmit={handleSubmit}>
 	<!-- content -->
 </form>
 ```
@@ -445,13 +508,14 @@ Note that you need to `deserialize` the response before processing it further us
 
 If you have a `+server.js` alongside your `+page.server.js`, `fetch` requests will be routed there by default. To `POST` to an action in `+page.server.js` instead, use the custom `x-sveltekit-action` header:
 
-```diff
+```js
+// @errors: 2532 2304
 const response = await fetch(this.action, {
 	method: 'POST',
 	body: data,
-+	headers: {
-+		'x-sveltekit-action': 'true'
-+	}
++++	headers: {
+		'x-sveltekit-action': 'true'
+	}+++
 });
 ```
 
@@ -460,7 +524,7 @@ const response = await fetch(this.action, {
 Form actions are the preferred way to send data to the server, since they can be progressively enhanced, but you can also use [`+server.js`](routing#server) files to expose (for example) a JSON API. Here's how such an interaction could look like:
 
 ```svelte
-<!--- file: send-message/+page.svelte --->
+<!--- file: src/routes/send-message/+page.svelte --->
 <script>
 	function rerun() {
 		fetch('/api/ci', {
@@ -469,13 +533,12 @@ Form actions are the preferred way to send data to the server, since they can be
 	}
 </script>
 
-<button on:click={rerun}>Rerun CI</button>
+<button onclick={rerun}>Rerun CI</button>
 ```
 
 ```js
 // @errors: 2355 1360 2322
-/// file: api/ci/+server.js
-
+/// file: src/routes/api/ci/+server.js
 /** @type {import('./$types').RequestHandler} */
 export function POST() {
 	// do something
@@ -497,8 +560,8 @@ Some forms don't need to `POST` data to the server — search inputs, for exampl
 </form>
 ```
 
-Submitting this form will navigate to `/search?q=...` and invoke your load function but will not invoke an action. As with `<a>` elements, you can set the [`data-sveltekit-reload`](link-options#data-sveltekit-reload), [`data-sveltekit-replacestate`](link-options#data-sveltekit-replacestate), [`data-sveltekit-keepfocus`](link-options#data-sveltekit-keepfocus) and [`data-sveltekit-noscroll`](link-options#data-sveltekit-noscroll) attributes on the `<form>` to control the router's behaviour.
+Submitting this form will navigate to `/search?q=...` and invoke your load function but will not invoke an action. As with `<a>` elements, you can set the [`data-sveltekit-reload`](link-options#data-sveltekit-reload), [`data-sveltekit-replacestate`](link-options#data-sveltekit-replacestate) and [`data-sveltekit-reset`](link-options#data-sveltekit-reset) attributes on the `<form>` to control the router's behaviour.
 
 ## Further reading
 
-- [Tutorial: Forms](https://learn.svelte.dev/tutorial/the-form-element)
+- [Tutorial: Forms](/tutorial/kit/the-form-element)

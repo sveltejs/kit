@@ -10,23 +10,14 @@
 export function queue(concurrency) {
 	/** @type {Task[]} */
 	const tasks = [];
+	const { promise, resolve, reject } = /** @type {PromiseWithResolvers<void>} */ (
+		Promise.withResolvers()
+	);
 
 	let current = 0;
-
-	/** @type {(value?: any) => void} */
-	let fulfil;
-
-	/** @type {(error: Error) => void} */
-	let reject;
-
 	let closed = false;
 
-	const done = new Promise((f, r) => {
-		fulfil = f;
-		reject = r;
-	});
-
-	done.catch(() => {
+	promise.catch(() => {
 		// this is necessary in case a catch handler is never added
 		// to the done promise by the user
 	});
@@ -37,9 +28,9 @@ export function queue(concurrency) {
 
 			if (task) {
 				current += 1;
-				const promise = Promise.resolve(task.fn());
+				const promise = (async () => task.fn())(); // could throw synchronously
 
-				promise
+				void promise
 					.then(task.fulfil, (err) => {
 						task.reject(err);
 						reject(err);
@@ -50,7 +41,7 @@ export function queue(concurrency) {
 					});
 			} else if (current === 0) {
 				closed = true;
-				fulfil();
+				resolve();
 			}
 		}
 	}
@@ -63,6 +54,7 @@ export function queue(concurrency) {
 			const promise = new Promise((fulfil, reject) => {
 				tasks.push({ fn, fulfil, reject });
 			});
+			promise.catch(() => {});
 
 			dequeue();
 			return promise;
@@ -71,10 +63,10 @@ export function queue(concurrency) {
 		done: () => {
 			if (current === 0) {
 				closed = true;
-				fulfil();
+				resolve();
 			}
 
-			return done;
+			return promise;
 		}
 	};
 }

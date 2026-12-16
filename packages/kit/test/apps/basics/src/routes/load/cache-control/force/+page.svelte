@@ -10,5 +10,5 @@
 	}
 </script>
 
-<p>Count is {data.count}</p>
-<button on:click={update}>update</button>
+<p class="counter">Count is {data.count}</p>
+<button onclick={update}>update</button>

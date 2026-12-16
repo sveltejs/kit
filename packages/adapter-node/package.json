@@ -1,14 +1,22 @@
 {
 	"name": "@sveltejs/adapter-node",
-	"version": "2.0.0",
+	"version": "6.0.7",
 	"description": "Adapter for SvelteKit apps that generates a standalone Node server",
+	"keywords": [
+		"adapter",
+		"deploy",
+		"hosting",
+		"node.js",
+		"svelte",
+		"sveltekit"
+	],
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/sveltejs/kit",
+		"url": "git+https://github.com/sveltejs/kit.git",
 		"directory": "packages/adapter-node"
 	},
 	"license": "MIT",
-	"homepage": "https://kit.svelte.dev",
+	"homepage": "https://svelte.dev/docs/kit/adapter-node",
 	"type": "module",
 	"exports": {
 		".": {
@@ -19,37 +27,29 @@
 	},
 	"types": "index.d.ts",
 	"files": [
-		"files",
+		"src/*.js",
 		"index.js",
-		"index.d.ts"
+		"index.d.ts",
+		"ambient.d.ts"
 	],
 	"scripts": {
-		"dev": "node -e \"fs.rmSync('files', { force: true, recursive: true })\" && rollup -cw",
-		"build": "node -e \"fs.rmSync('files', { force: true, recursive: true })\" && rollup -c",
-		"test": "echo \"tests temporarily disabled\" # c8 vitest run",
+		"test": "pnpm test:unit && pnpm test:build",
+		"test:unit": "vitest run",
+		"test:build": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test:build",
 		"check": "tsc",
-		"lint": "prettier --check .",
-		"format": "pnpm lint --write",
-		"prepublishOnly": "pnpm build"
-	},
-	"devDependencies": {
-		"@polka/url": "1.0.0-next.24",
-		"@sveltejs/kit": "workspace:^",
-		"@sveltejs/vite-plugin-svelte": "^3.0.1",
-		"@types/node": "^18.19.3",
-		"c8": "^8.0.1",
-		"polka": "1.0.0-next.24",
-		"sirv": "^2.0.3",
-		"typescript": "^5.3.3",
-		"vitest": "^1.0.4"
+		"lint": "oxfmt --check .",
+		"format": "oxfmt --write ."
 	},
 	"dependencies": {
-		"@rollup/plugin-commonjs": "^25.0.7",
-		"@rollup/plugin-json": "^6.1.0",
-		"@rollup/plugin-node-resolve": "^15.2.3",
-		"rollup": "^4.8.0"
+		"@sveltejs/adapter-server": "workspace:^"
+	},
+	"devDependencies": {
+		"@sveltejs/kit": "workspace:^",
+		"@types/node": "catalog:",
+		"typescript": "catalog:",
+		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^2.0.0"
+		"@sveltejs/kit": "^3.0.0-next.0"
 	}
 }

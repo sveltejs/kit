@@ -1,15 +1,17 @@
 <script>
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 
-	/** @type {import('./$types').PageData} */
-	export let data;
+	/** @type {{ data: import('./$types').PageData }} */
+	let { data } = $props();
 
 	function update_q() {
-		$page.url.searchParams.set('q', 'updated');
-		goto($page.url);
+		// @ts-expect-error set is not in the types; we wanna test here that we guard against mutation in goto, too
+		page.url.searchParams.set('q', 'updated');
+		// @ts-expect-error
+		goto(page.url);
 	}
 </script>
 
 <h1>{data.q}</h1>
-<button on:click={update_q}>update q</button>
+<button onclick={update_q}>update q</button>

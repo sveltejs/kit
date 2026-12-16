@@ -1,32 +1,59 @@
-import { existsSync, statSync, createReadStream, createWriteStream } from 'node:fs';
-import { extname, resolve } from 'node:path';
-import { pipeline } from 'node:stream';
+/** @import { StandardSchemaV1 } from '@standard-schema/spec' */
+/** @import { ResolvedConfig } from 'vite' */
+/** @import { Builder, RouteDefinition } from '@sveltejs/kit' */
+/** @import { EnvVarConfig } from '@sveltejs/kit/env' */
+/** @import { RouteData, ValidatedConfig, BuildData, ServerMetadata, ServerMetadataRoute, Prerendered, PrerenderMap, Logger, RemoteChunk } from 'types' */
+import { loadEnv } from 'vite';
+import * as devalue from 'devalue';
+import fs from 'node:fs';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
-import { copy, rimraf, mkdirp } from '../../utils/filesystem.js';
+import { copy, relative_path, walk } from '../../utils/filesystem.js';
+import { posixify } from '../../utils/os.js';
 import { generate_manifest } from '../generate_manifest/index.js';
 import { get_route_segments } from '../../utils/routing.js';
-import { get_env } from '../../exports/vite/utils.js';
 import generate_fallback from '../postbuild/fallback.js';
-import { write } from '../sync/utils.js';
-import { list_files } from '../utils.js';
+import { dedent, write } from '../sync/utils.js';
+import { find_server_assets } from '../generate_manifest/find_server_assets.js';
+import { create_exported_declarations } from '../env.js';
+import { handle_issues, validate } from '../../exports/internal/env.js';
+import * as e from '../../messages/build-errors.js';
+import * as w from '../../messages/build-warnings.js';
+import { get_mime_lookup } from '../utils.js';
 
-const pipe = promisify(pipeline);
-const extensions = ['.html', '.js', '.mjs', '.json', '.css', '.svg', '.xml', '.wasm'];
+const gzip = promisify(zlib.gzip);
+const brotli = promisify(zlib.brotliCompress);
+const extensions = [
+	'.html',
+	'.js',
+	'.mjs',
+	'.json',
+	'.css',
+	'.svg',
+	'.xml',
+	'.wasm',
+	'.txt',
+	'.md',
+	'.mdx'
+];
 
 /**
  * Creates the Builder which is passed to adapters for building the application.
  * @param {{
- *   config: import('types').ValidatedConfig;
- *   build_data: import('types').BuildData;
- *   server_metadata: import('types').ServerMetadata;
- *   route_data: import('types').RouteData[];
- *   prerendered: import('types').Prerendered;
- *   prerender_map: import('types').PrerenderMap;
- *   log: import('types').Logger;
- *   vite_config: import('vite').ResolvedConfig;
+ *   config: ValidatedConfig;
+ *   build_data: BuildData;
+ *   server_metadata: ServerMetadata;
+ *   route_data: RouteData[];
+ *   prerendered: Prerendered;
+ *   prerender_map: PrerenderMap;
+ *   app_manifest: typeof import('$app/manifest');
+ *   log: Logger;
+ *   vite_config: ResolvedConfig;
+ *   remotes: RemoteChunk[];
+ *   explicit_env_config: Record<string, EnvVarConfig<any>> | null;
  * }} opts
- * @returns {import('@sveltejs/kit').Builder}
+ * @returns {Builder}
  */
 export function create_builder({
 	config,
@@ -35,10 +62,13 @@ export function create_builder({
 	route_data,
 	prerendered,
 	prerender_map,
+	app_manifest,
 	log,
-	vite_config
+	vite_config,
+	remotes,
+	explicit_env_config
 }) {
-	/** @type {Map<import('@sveltejs/kit').RouteDefinition, import('types').RouteData>} */
+	/** @type {Map<RouteDefinition, RouteData>} */
 	const lookup = new Map();
 
 	/**
@@ -46,11 +76,11 @@ export function create_builder({
 	 * we expose a stable type that adapters can use to group/filter routes
 	 */
 	const routes = route_data.map((route) => {
-		const { config, methods, page, api } = /** @type {import('types').ServerMetadataRoute} */ (
+		const { config, methods, page, api } = /** @type {ServerMetadataRoute} */ (
 			server_metadata.routes.get(route.id)
 		);
 
-		/** @type {import('@sveltejs/kit').RouteDefinition} */
+		/** @type {RouteDefinition} */
 		const facade = {
 			id: route.id,
 			api,
@@ -71,118 +101,152 @@ export function create_builder({
 		return facade;
 	});
 
+	// $app/manifest cannot include the service worker because it's used by the service worker itself,
+	// but the adapter needs to know about it so we add it here.
+	if (build_data.service_worker) {
+		app_manifest.assets.push({ path: build_data.service_worker });
+	}
+
 	return {
 		log,
-		rimraf,
-		mkdirp,
+		rimraf: (dir) => fs.rmSync(dir, { force: true, recursive: true }),
+		mkdirp: (dir) => fs.mkdirSync(dir, { recursive: true }),
 		copy,
 
 		config,
 		prerendered,
 		routes,
+		manifest: app_manifest,
+		get mimeTypes() {
+			const files = find_server_assets(
+				build_data,
+				route_data.filter((route) => prerender_map.get(route.id) !== true),
+				remotes,
+				vite_config.root
+			);
 
-		async compress(directory) {
-			if (!existsSync(directory)) {
-				return;
+			// record extensions that only exist in prerendered or client output (e.g. a favicon.ico),
+			// so that adapters can serve those files without a mime database of their own
+			for (const directory of ['prerendered', 'client']) {
+				const dir = path.join(build_data.out_dir, directory);
+				if (!fs.existsSync(dir)) continue;
+
+				for (const file of walk(dir)) files.push(file);
 			}
 
-			const files = list_files(directory, (file) => extensions.includes(extname(file))).map(
-				(file) => resolve(directory, file)
-			);
-
-			await Promise.all(
-				files.flatMap((file) => [compress_file(file, 'gz'), compress_file(file, 'br')])
-			);
+			return get_mime_lookup(build_data.manifest_data, files);
 		},
 
-		async createEntries(fn) {
-			const seen = new Set();
-
-			for (let i = 0; i < route_data.length; i += 1) {
-				const route = route_data[i];
-				if (prerender_map.get(route.id) === true) continue;
-				const { id, filter, complete } = fn(routes[i]);
-
-				if (seen.has(id)) continue;
-				seen.add(id);
-
-				const group = [route];
-
-				// figure out which lower priority routes should be considered fallbacks
-				for (let j = i + 1; j < route_data.length; j += 1) {
-					if (prerender_map.get(routes[j].id) === true) continue;
-					if (filter(routes[j])) {
-						group.push(route_data[j]);
-					}
-				}
-
-				const filtered = new Set(group);
-
-				// heuristic: if /foo/[bar] is included, /foo/[bar].json should
-				// also be included, since the page likely needs the endpoint
-				// TODO is this still necessary, given the new way of doing things?
-				filtered.forEach((route) => {
-					if (route.page) {
-						const endpoint = route_data.find((candidate) => candidate.id === route.id + '.json');
-
-						if (endpoint) {
-							filtered.add(endpoint);
-						}
-					}
-				});
-
-				if (filtered.size > 0) {
-					await complete({
-						generateManifest: ({ relativePath }) =>
-							generate_manifest({
-								build_data,
-								relative_path: relativePath,
-								routes: Array.from(filtered)
-							})
-					});
-				}
+		async compress(directory) {
+			if (!fs.existsSync(directory)) {
+				return [];
 			}
+
+			const files = [...walk(directory)].filter((file) => extensions.includes(path.extname(file)));
+
+			// zlib work is serialised on the threadpool and each brotli encoder is allocated up front,
+			// so a handful of files in flight is as fast as all of them and keeps memory flat
+			let i = 0;
+			await Promise.all(
+				Array.from({ length: 16 }, async () => {
+					while (i < files.length) await compress_file(path.resolve(directory, files[i++]));
+				})
+			);
+
+			return files;
+		},
+
+		findServerAssets(route_data) {
+			return find_server_assets(
+				build_data,
+				route_data.map((route) => /** @type {import('types').RouteData} */ (lookup.get(route))),
+				remotes,
+				vite_config.root
+			);
 		},
 
 		async generateFallback(dest) {
-			const manifest_path = `${config.kit.outDir}/output/server/manifest-full.js`;
-			const env = get_env(config.kit.env, vite_config.mode);
+			const manifest_path = `${config.outDir}/output/server/manifest-full.js`;
+			const env = loadEnv(vite_config.mode, config.env.dir, '');
 
 			const fallback = await generate_fallback({
 				manifest_path,
-				env: { ...env.private, ...env.public }
+				env,
+				out_dir: config.outDir,
+				origin: config.paths.origin || 'http://sveltekit-prerender',
+				assets: config.files.assets
 			});
+
+			if (fs.existsSync(dest)) {
+				w.adapter_fallback_overwrites({ file: dest });
+			}
 
 			write(dest, fallback);
 		},
 
 		generateEnvModule() {
-			const dest = `${config.kit.outDir}/output/prerendered/dependencies/${config.kit.appDir}/env.js`;
-			const env = get_env(config.kit.env, vite_config.mode);
+			if (!build_data.client?.uses_env_dynamic_public) return;
 
-			write(dest, `export const env=${JSON.stringify(env.public)}`);
+			const dest = `${config.outDir}/output/prerendered/dependencies/${config.appDir}`;
+			const env = loadEnv(vite_config.mode, config.env.dir, '');
+
+			/** @type {Record<string, any>} */
+			const values = {};
+			const variables = explicit_env_config ?? {};
+
+			/** @type {Record<string, StandardSchemaV1.Issue[]>} */
+			const issues = {};
+
+			for (const [name, config] of Object.entries(variables)) {
+				if (config.static || !config.public) continue;
+				values[name] = validate(variables, env[name], name, issues);
+			}
+
+			handle_issues(issues);
+
+			const payload = devalue.uneval(values);
+
+			write(`${dest}/env.js`, `export const env=${payload}`);
 		},
 
-		generateManifest({ relativePath, routes: subset }) {
-			return generate_manifest({
-				build_data,
-				relative_path: relativePath,
-				routes: subset
-					? subset.map((route) => /** @type {import('types').RouteData} */ (lookup.get(route)))
-					: route_data.filter((route) => prerender_map.get(route.id) !== true)
-			});
+		generateManifest() {
+			e.adapter_generate_manifest_removed();
+		},
+
+		generateServerInstance(dest, { routes: subset, serverDirectory } = {}) {
+			const relative = relative_path(
+				path.dirname(dest),
+				serverDirectory ?? this.getServerDirectory()
+			);
+			write(
+				dest,
+				dedent`
+					import { create_server } from '${relative}/index.js';
+					const manifest = ${generate_manifest({
+						build_data,
+						prerendered: prerendered.paths,
+						relative_path: relative,
+						routes: subset
+							? subset.map((route) => /** @type {import('types').RouteData} */ (lookup.get(route)))
+							: route_data.filter((route) => prerender_map.get(route.id) !== true),
+						remotes,
+						root: vite_config.root
+					})};
+					export const server = create_server(manifest);
+				`
+			);
 		},
 
 		getBuildDirectory(name) {
-			return `${config.kit.outDir}/${name}`;
+			return `${config.outDir}/${name}`;
 		},
 
 		getClientDirectory() {
-			return `${config.kit.outDir}/output/client`;
+			return `${config.outDir}/output/client`;
 		},
 
 		getServerDirectory() {
-			return `${config.kit.outDir}/output/server`;
+			return `${config.outDir}/output/server`;
 		},
 
 		getAppPath() {
@@ -190,41 +254,166 @@ export function create_builder({
 		},
 
 		writeClient(dest) {
-			return copy(`${config.kit.outDir}/output/client`, dest, {
+			return copy(`${config.outDir}/output/client`, dest, {
 				// avoid making vite build artefacts public
 				filter: (basename) => basename !== '.vite'
 			});
 		},
 
 		writePrerendered(dest) {
-			const source = `${config.kit.outDir}/output/prerendered`;
-			return [...copy(`${source}/pages`, dest), ...copy(`${source}/dependencies`, dest)];
+			const source = `${config.outDir}/output/prerendered`;
+
+			return [
+				...copy(`${source}/pages`, dest),
+				...copy(`${source}/dependencies`, dest),
+				...copy(`${source}/data`, dest)
+			];
 		},
 
 		writeServer(dest) {
-			return copy(`${config.kit.outDir}/output/server`, dest);
+			return copy(`${config.outDir}/output/server`, dest);
+		},
+
+		createInstrumentationInitializer({
+			outputDirectory,
+			environment,
+			serverDirectory = `${config.outDir}/output/server`
+		}) {
+			const provider = path.join(outputDirectory, '__sveltekit_env.js');
+			write(provider, environment ?? 'export default process.env;');
+
+			const initializer = path.join(outputDirectory, '__sveltekit_env_init.js');
+			write(
+				initializer,
+				create_env_module({
+					environment: to_import_specifier(
+						posixify(path.relative(path.dirname(initializer), provider))
+					),
+					set_env: to_import_specifier(
+						posixify(path.relative(path.dirname(initializer), `${serverDirectory}/env.js`))
+					)
+				})
+			);
+
+			return initializer;
+		},
+
+		hasServerInstrumentationFile() {
+			return fs.existsSync(`${config.outDir}/output/server/instrumentation.server.js`);
+		},
+
+		instrument({
+			entrypoint,
+			instrumentation,
+			start = path.join(path.dirname(entrypoint), 'start.js'),
+			initializer,
+			module = {
+				exports: ['default']
+			}
+		}) {
+			if (!fs.existsSync(instrumentation)) {
+				e.adapter_instrumentation_file_missing({
+					kind: 'Instrumentation file',
+					file: instrumentation
+				});
+			}
+			if (!fs.existsSync(entrypoint)) {
+				e.adapter_instrumentation_file_missing({ kind: 'Entrypoint file', file: entrypoint });
+			}
+			if (!fs.existsSync(initializer)) {
+				e.adapter_instrumentation_file_missing({
+					kind: 'Instrumentation initializer',
+					file: initializer
+				});
+			}
+
+			copy(entrypoint, start);
+			if (fs.existsSync(`${entrypoint}.map`)) {
+				copy(`${entrypoint}.map`, `${start}.map`);
+			}
+
+			const relative_instrumentation = posixify(
+				path.relative(path.dirname(entrypoint), instrumentation)
+			);
+			const relative_start = posixify(path.relative(path.dirname(entrypoint), start));
+			const relative_initializer = posixify(path.relative(path.dirname(entrypoint), initializer));
+
+			const facade =
+				'generateText' in module
+					? module.generateText({
+							instrumentation: relative_instrumentation,
+							start: relative_start,
+							initializer: relative_initializer
+						})
+					: create_instrumentation_facade({
+							instrumentation: relative_instrumentation,
+							start: relative_start,
+							exports: module.exports,
+							initializer: relative_initializer
+						});
+
+			fs.rmSync(entrypoint, { force: true, recursive: true });
+			write(entrypoint, facade);
 		}
 	};
 }
 
 /**
+ * Writes gzip and brotli variants next to `file`
  * @param {string} file
- * @param {'gz' | 'br'} format
  */
-async function compress_file(file, format = 'gz') {
-	const compress =
-		format == 'br'
-			? zlib.createBrotliCompress({
-					params: {
-						[zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
-						[zlib.constants.BROTLI_PARAM_QUALITY]: zlib.constants.BROTLI_MAX_QUALITY,
-						[zlib.constants.BROTLI_PARAM_SIZE_HINT]: statSync(file).size
-					}
-				})
-			: zlib.createGzip({ level: zlib.constants.Z_BEST_COMPRESSION });
+async function compress_file(file) {
+	const contents = await fs.promises.readFile(file);
 
-	const source = createReadStream(file);
-	const destination = createWriteStream(`${file}.${format}`);
+	const [gz, br] = await Promise.all([
+		gzip(contents, { level: zlib.constants.Z_BEST_COMPRESSION }),
+		brotli(contents)
+	]);
 
-	await pipe(source, compress, destination);
+	await Promise.all([
+		fs.promises.writeFile(`${file}.gz`, gz),
+		fs.promises.writeFile(`${file}.br`, br)
+	]);
+}
+
+/**
+ * Given a list of exports, generate a facade that:
+ * - Imports the environment initializer
+ * - Imports the instrumentation file
+ * - Imports `exports` from the entrypoint (dynamically)
+ * - Re-exports `exports` from the entrypoint
+ *
+ * @param {{ instrumentation: string; start: string; exports: string[]; initializer: string }} opts
+ * @returns {string}
+ */
+function create_instrumentation_facade({ instrumentation, start, exports, initializer }) {
+	const { namespace, declarations, reexports } = create_exported_declarations(
+		exports,
+		(name, ns) => `${ns}.${name}`,
+		'__mod'
+	);
+
+	const parts = [
+		`import ${JSON.stringify(to_import_specifier(initializer))};`,
+		`import ${JSON.stringify(to_import_specifier(instrumentation))};`,
+		`const ${namespace} = await import(${JSON.stringify(to_import_specifier(start))});`,
+		declarations.join('\n'),
+		reexports.length > 0 ? `export { ${reexports.join(', ')} };` : ''
+	];
+
+	return parts.filter(Boolean).join('\n');
+}
+
+/**
+ * @param {string} path
+ */
+function to_import_specifier(path) {
+	return path.startsWith('.') ? path : `./${path}`;
+}
+
+/**
+ * @param {{ environment: string; set_env: string }} opts
+ */
+function create_env_module({ environment, set_env }) {
+	return `import env from ${JSON.stringify(environment)};\nimport { set_env } from ${JSON.stringify(set_env)};\nset_env(env);\n`;
 }

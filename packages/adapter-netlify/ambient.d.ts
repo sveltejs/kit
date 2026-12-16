@@ -1,10 +1,9 @@
-declare module '0SERVER' {
-	export { Server } from '@sveltejs/kit';
+declare global {
+	namespace App {
+		export interface Platform {
+			context: import('@netlify/types').Context;
+		}
+	}
 }
 
-declare module 'MANIFEST' {
-	import { SSRManifest } from '@sveltejs/kit';
-
-	export const manifest: SSRManifest;
-	export const prerendered: Set<string>;
-}
+export {};

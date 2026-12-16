@@ -1,10 +1,10 @@
 <script>
 	import { afterNavigate } from '$app/navigation';
 
-	/** @type {import('@sveltejs/kit').NavigationTarget | null} */
+	/** @type {import('$app/navigation').AfterNavigate['from'] | null} */
 	let from;
 
-	/** @type {import('@sveltejs/kit').NavigationTarget} */
+	/** @type {import('$app/navigation').AfterNavigate['to']} */
 	let to;
 
 	afterNavigate((navigation) => {
