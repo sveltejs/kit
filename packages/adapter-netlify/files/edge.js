@@ -30,9 +30,8 @@ export function init(server) {
 	});
 
 	return async function handler(request, context) {
-		if (!origin) {
-			origin = new URL(request.url).origin;
-		}
+		// the main domain serves the latest deploy, but this could be an older one
+		origin = new URL(request.url).origin;
 
 		// always await initialization to prevent race condition with concurrent requests
 		await initialized;
