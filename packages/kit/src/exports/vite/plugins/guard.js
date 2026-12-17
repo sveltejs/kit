@@ -96,6 +96,8 @@ function create_guard(kit, get_config, get_manifest_data) {
 		},
 
 		resolveId: {
+			// otherwise `enforce: 'pre'` resolvers that run before this one are called twice
+			order: 'pre',
 			// composable filters are not accepted type-wise but still work during build
 			// see https://github.com/vitejs/rolldown-vite/issues/605
 			filter: /** @type {any} */ (
@@ -120,6 +122,9 @@ function create_guard(kit, get_config, get_manifest_data) {
 						}
 
 						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
+
+						// Rolldown loses `external: 'relative'`, so returning externals would output absolute paths
+						if (resolved.external) return;
 
 						// `this.resolve` already asked the other plugins. Returning nothing would make Vite
 						// ask the later ones again, repeating their work and any warnings they log

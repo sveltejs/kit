@@ -7,11 +7,9 @@ export default {
 		plugins: () => [
 			{
 				name: 'worker-resolver',
-				resolveId(id, importer) {
-					if (id === 'virtual:secret') {
-						console.log('resolving virtual:secret');
-						return this.resolve('./server/secret.js', importer);
-					}
+				enforce: 'pre',
+				resolveId(id) {
+					if (id === './server/secret.js') console.log('resolving secret');
 				}
 			}
 		]
