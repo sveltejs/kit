@@ -173,8 +173,8 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 }
 
 /**
- * Whether an asset imported by the server is also served to the client.
- * Anything emitted outside the immutable directory is only available to `read`
+ * Whether an asset imported by the server is known to be served to the client.
+ * Anything emitted outside the immutable directory could be private
  * @param {string} file
  */
 function is_public_server_asset(file) {
