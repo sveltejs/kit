@@ -38,7 +38,7 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 			const { vite } = get_config();
 
 			// vite bundles worker imports in a separate build that only runs worker.plugins.
-			// Returning this instead would put the guard last, so a user's loader could bypass it
+			// put the guard in front of all user plugins, if any
 			config.worker = vite.mergeConfig(
 				{ worker: { plugins: () => [create_guard(kit, get_config, get_manifest_data)] } },
 				{ worker: config.worker ?? {} }
