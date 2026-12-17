@@ -23,6 +23,8 @@ test('reads assets from the base path of the requested domain', async () => {
 	});
 
 	for (const origin of ['https://example.com', 'https://deploy--example.com']) {
+		vi.stubGlobal('Netlify', { context: { url: new URL(`${origin}/base/read`) } });
+
 		const response = /** @type {Response} */ (
 			await handler(
 				new Request(`${origin}/base/read`),

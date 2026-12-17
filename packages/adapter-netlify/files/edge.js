@@ -1,4 +1,4 @@
-/** @import { EdgeFunction } from '@netlify/edge-functions' */
+/** @import { Context, EdgeFunction } from '@netlify/edge-functions' */
 /** @import { Server } from '@sveltejs/kit' */
 
 /**
@@ -6,16 +6,10 @@
  * @returns {EdgeFunction}
  */
 export function init(server) {
-	/**
-	 * We don't know the origin until we receive a request, but
-	 * that's guaranteed to happen before we call `read`
-	 * @type {string}
-	 */
-	let origin;
-
 	const initialized = server.init({
 		env: Deno.env.toObject(),
 		read: async (file) => {
+			const { origin } = /** @type {Context} */ (Netlify.context).url;
 			const url = `${origin}${BASE_PATH}/${file}`;
 			const response = await fetch(url);
 
@@ -30,9 +24,6 @@ export function init(server) {
 	});
 
 	return async function handler(request, context) {
-		// the main domain serves the latest deploy, but this could be an older one
-		origin = new URL(request.url).origin;
-
 		// always await initialization to prevent race condition with concurrent requests
 		await initialized;
 
