@@ -161,6 +161,7 @@ test.describe('Filesystem updates', () => {
 
 		const dir = path.join(import.meta.dirname, '../src/routes/[id=integer]');
 		const file = path.join(import.meta.dirname, '../src/params.js');
+		const helper = path.join(import.meta.dirname, '../src/definitions.js');
 		const read = async () => (await request.get('/123')).text();
 
 		try {
@@ -180,9 +181,22 @@ test.describe('Filesystem updates', () => {
 export const params = defineParams({ integer: Number });`
 			);
 			await expect.poll(read).toBe('matched');
+
+			fs.writeFileSync(helper, 'export const definitions = {};');
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+import { definitions } from './definitions.js';
+export const params = defineParams(definitions);`
+			);
+			await expect.poll(read).toContain('param_matcher_missing');
+
+			fs.writeFileSync(helper, 'export const definitions = { integer: Number };');
+			await expect.poll(read).toBe('matched');
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 			fs.rmSync(file, { force: true });
+			fs.rmSync(helper, { force: true });
 		}
 	});
 

@@ -207,6 +207,8 @@ export async function dev(
 	 */
 	const watch = (event, cb) => {
 		vite_dev_server.watcher.on(event, (file) => {
+			// Otherwise the error stays after fixing a module that the params file imports
+			if (manifest_error) return debounce(update_manifest);
 			if (
 				file.startsWith(svelte_config.files.routes + path.sep) ||
 				file.startsWith(svelte_config.files.assets + path.sep) ||
