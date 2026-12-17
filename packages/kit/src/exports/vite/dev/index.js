@@ -107,8 +107,16 @@ export async function dev(
 
 	const vite_devtools = adds_vite_devtools_dock(vite_dev_server.config);
 
+	/** @type {PromiseWithResolvers<void> | undefined} */
+	let init_manifest;
+	let manifest_version = 0;
+
 	/** @param {boolean} [validate_params] */
 	async function update_manifest(validate_params = true) {
+		// A later edit may start another update while the params module loads.
+		const version = ++manifest_version;
+		const is_current = () => version === manifest_version;
+
 		try {
 			manifest_data = create_manifest_data(svelte_config, root);
 			params_file = manifest_data.params && path.resolve(root, manifest_data.params);
@@ -121,14 +129,28 @@ export async function dev(
 				routes: manifest_data.routes,
 				params_path: manifest_data.params,
 				load: (file) =>
-					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
+					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file), is_current)
 			});
+
+			if (!is_current()) return;
+
+			manifest = generate_manifest(
+				vite,
+				vite_dev_server,
+				runner,
+				svelte_config,
+				manifest_data,
+				root,
+				get_remotes
+			);
+			manifest.vite_devtools = vite_devtools;
 
 			if (manifest_error) {
 				manifest_error = null;
 				hot.send({ type: 'full-reload' });
 			}
 		} catch (error) {
+			if (!is_current()) return;
 			manifest_error = /** @type {Error} */ (error);
 
 			console.error(styleText(['bold', 'red'], manifest_error.message));
@@ -139,20 +161,11 @@ export async function dev(
 					stack: ''
 				}
 			});
-
-			return;
 		}
 
-		manifest = generate_manifest(
-			vite,
-			vite_dev_server,
-			runner,
-			svelte_config,
-			manifest_data,
-			root,
-			get_remotes
-		);
-		manifest.vite_devtools = vite_devtools;
+		// If an edit supersedes the first request's validation, only the latest update
+		// can unblock requests with a usable manifest or a current error.
+		init_manifest?.resolve();
 	}
 
 	// Initializing the Vite SSR runner before the server starts is unsafe, but generated types
@@ -201,16 +214,35 @@ export async function dev(
 		return set_error_stack(error, prelude + lines.join('\n'));
 	}
 
+	/** @param {string} file */
+	function affects_params(file) {
+		if (!params_file) return false;
+		if (file === params_file) return true;
+
+		// Matchers can be defined in another module. Follow SSR importers back to the entry.
+		const graph = vite_dev_server.environments.ssr.moduleGraph;
+		const changed = graph.getModulesByFile(posixify(file));
+		if (!changed) return false;
+
+		const entry = posixify(params_file);
+		const modules = new Set(changed);
+		for (const mod of modules) {
+			if (mod.file === entry) return true;
+			for (const importer of mod.importers) modules.add(importer);
+		}
+		return false;
+	}
+
 	/**
 	 * @param {string} event
 	 * @param {(file: string) => void} cb
 	 */
 	const watch = (event, cb) => {
 		vite_dev_server.watcher.on(event, (file) => {
+			if (affects_params(file)) return debounce(update_manifest);
 			if (
 				file.startsWith(svelte_config.files.routes + path.sep) ||
 				file.startsWith(svelte_config.files.assets + path.sep) ||
-				file === params_file ||
 				(event === 'add' &&
 					file.startsWith(svelte_config.files.params) &&
 					file === resolve_entry(svelte_config.files.params, svelte_config.moduleExtensions)) ||
@@ -243,7 +275,6 @@ export async function dev(
 		// `manifest_data` may be undefined if initial manifest creation failed. In that case
 		// there's nothing to update — the manifest will be created from scratch on the first request.
 		if (!manifest_data) return;
-		if (file === params_file) return debounce(update_manifest);
 		// Don't run for a single file if the whole manifest is about to get updated
 		// Unless it's a file where the trailing slash page option might have changed
 		if (timeout || !/\+(page|layout|server).*$/.test(file)) return;
@@ -314,9 +345,6 @@ export async function dev(
 	const env = vite.loadEnv(vite_dev_server.config.mode, svelte_config.env.dir, '');
 	const emulator = await svelte_config.adapter?.emulate?.();
 
-	/** @type {Promise<void> | undefined} */
-	let init_manifest;
-
 	return () => {
 		const serve_static_middleware = vite_dev_server.middlewares.stack.find(
 			(middleware) =>
@@ -331,7 +359,11 @@ export async function dev(
 			// Vite throws a Cannot read properties of undefined (reading 'wrapDynamicImport')
 			// if you try to run ssr.runner.import before the server has started so
 			// we do it inside here to avoid that
-			await (init_manifest ??= update_manifest());
+			if (!init_manifest) {
+				init_manifest = Promise.withResolvers();
+				void update_manifest();
+			}
+			await init_manifest.promise;
 
 			// Vite's base middleware strips out the base path. Restore it
 			const original_url = req.url;

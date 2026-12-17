@@ -161,6 +161,7 @@ test.describe('Filesystem updates', () => {
 
 		const dir = path.join(import.meta.dirname, '../src/routes/[id=integer]');
 		const file = path.join(import.meta.dirname, '../src/params.js');
+		const helper = path.join(import.meta.dirname, '../src/definitions.js');
 		const read = async () => (await request.get('/123')).text();
 
 		try {
@@ -180,9 +181,69 @@ test.describe('Filesystem updates', () => {
 export const params = defineParams({ integer: Number });`
 			);
 			await expect.poll(read).toBe('matched');
+
+			fs.writeFileSync(helper, 'export const definitions = {};');
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+import { definitions } from './definitions.js';
+export const params = defineParams(definitions);`
+			);
+			await expect.poll(read).toContain('param_matcher_missing');
+
+			fs.writeFileSync(helper, 'export const definitions = { integer: Number };');
+			await expect.poll(read).toBe('matched');
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 			fs.rmSync(file, { force: true });
+			fs.rmSync(helper, { force: true });
+		}
+	});
+
+	test('An older matcher validation cannot undo a newer edit', async ({
+		request,
+		javaScriptEnabled
+	}) => {
+		test.skip(!process.env.DEV || !javaScriptEnabled);
+
+		const dir = path.join(import.meta.dirname, '../src/routes/[id=integer]');
+		const file = path.join(import.meta.dirname, '../src/params.js');
+		const waiting = path.join(import.meta.dirname, 'waiting');
+		const read = async () => (await request.get('/123')).text();
+
+		try {
+			fs.mkdirSync(dir);
+			fs.writeFileSync(
+				path.join(dir, '+server.js'),
+				`export function GET() {
+	globalThis.resume_params?.();
+	delete globalThis.resume_params;
+	return new Response('matched');
+}`
+			);
+			await expect.poll(read).toContain('param_matcher_missing');
+
+			// Hold the invalid module open until the first request with the valid matcher.
+			fs.writeFileSync(
+				file,
+				`import fs from 'node:fs';
+fs.writeFileSync(${JSON.stringify(waiting)}, '');
+await new Promise(resolve => globalThis.resume_params = resolve);
+export const params = {};`
+			);
+			await expect.poll(() => fs.existsSync(waiting)).toBe(true);
+
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+export const params = defineParams({ integer: Number });`
+			);
+			await expect.poll(read).toBe('matched');
+			expect(await read()).toBe('matched');
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+			fs.rmSync(file, { force: true });
+			fs.rmSync(waiting, { force: true });
 		}
 	});
 

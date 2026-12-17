@@ -219,12 +219,15 @@ export function generate_manifest(
  * @param {ViteDevServer} vite_dev_server
  * @param {ModuleRunner} runner
  * @param {string} url
+ * @param {() => boolean} [should_report]
  * @returns {Promise<Record<string, any>>}
  */
-export async function loud_ssr_load_module(vite, vite_dev_server, runner, url) {
+export async function loud_ssr_load_module(vite, vite_dev_server, runner, url, should_report) {
 	try {
 		return await runner.import(url);
 	} catch (/** @type {any} */ err) {
+		if (should_report && !should_report()) throw err;
+
 		const msg = vite.buildErrorMessage(err, [
 			styleText('red', `Internal server error: ${err.message}`)
 		]);
