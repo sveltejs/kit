@@ -28,6 +28,7 @@
 	"types": "index.d.ts",
 	"files": [
 		"files/*.js",
+		"!files/*.spec.js",
 		"index.js",
 		"utils.js",
 		"index.d.ts",
