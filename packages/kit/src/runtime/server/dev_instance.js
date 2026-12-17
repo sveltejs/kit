@@ -6,7 +6,12 @@ import {
 	DEV_REPORT_ERROR_EVENT,
 	DEV_RESPONSE_EVENT
 } from '../../constants.js';
-import { create_dev_manifest, load_styles } from '../../utils/dev_manifest.js';
+import {
+	create_dev_manifest,
+	DEV_REMOTE_EXPORTS,
+	get_remote_exports,
+	load_styles
+} from '../../utils/dev_manifest.js';
 import { server_assets } from './dev_assets.js';
 
 // the adapter provides read in this runtime
@@ -93,6 +98,18 @@ async function get_manifest() {
 function load_remote(hash) {
 	return import(/* @vite-ignore */ `${DEV_REMOTES_ID}${encodeURIComponent(hash)}`);
 }
+
+import.meta.hot?.on(DEV_REMOTE_EXPORTS, async ({ hash, reply }) => {
+	try {
+		// the module may read environment variables before the first request
+		await get_manifest();
+		const module = await load_remote(hash);
+		if (!module.default) throw new Error(`Unknown remote ${hash}`);
+		import.meta.hot?.send(reply, { data: [...get_remote_exports(module.default)] });
+	} catch (/** @type {any} */ error) {
+		import.meta.hot?.send(reply, { error: error?.stack ?? String(error) });
+	}
+});
 
 /** @type {Server} */
 export const server = {

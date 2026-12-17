@@ -1,7 +1,20 @@
-/** @import { DevManifestData, DevManifestLoaders, SSREndpoint, SSRManifest, SSRNode, UniversalNode } from 'types' */
+/** @import { DevManifestData, DevManifestLoaders, RemoteInternals, SSREndpoint, SSRManifest, SSRNode, UniversalNode } from 'types' */
 import { lookup } from './mime.js';
 import * as e from '../messages/server-errors.js';
 import { collect_matcher_names, validate_param_matchers } from './params.js';
+
+export const DEV_REMOTE_EXPORTS = 'sveltekit:remote-exports';
+
+/** @param {Record<string, any>} module */
+export function get_remote_exports(module) {
+	/** @type {Map<string, RemoteInternals['type']>} */
+	const exports = new Map();
+	for (const [name, value] of Object.entries(module)) {
+		const type = value?.__?.type;
+		if (type) exports.set(name, type);
+	}
+	return exports;
+}
 
 /**
  * the server may run in a different runtime from vite

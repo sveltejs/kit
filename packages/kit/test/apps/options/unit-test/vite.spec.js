@@ -61,12 +61,24 @@ test('the SSR environment can render pages with its own module runner', { timeou
 	const runner = createServerModuleRunner(vite.environments.ssr);
 	try {
 		await vite.listen();
-		const response = await fetch(`${vite.resolvedUrls?.local[0]}/base/`);
+		const base = vite.resolvedUrls?.local[0];
+		const response = await fetch(`${base}/base/`);
 		const html = await response.text();
 		expect(response.status).toBe(200);
 		expect(response.headers.get('x-rendered-by')).toBe('adapter');
 		expect(html).toContain('data-source="base"');
 		expect(html).toMatch(/<style data-sveltekit>[^<]*color:\s*red/);
+
+		const client = await fetch(`${base}/source/components/greeting.remote.js`);
+		const code = await client.text();
+		expect(client.status).toBe(200);
+		const id = code.match(/query\(['"](\w+\/greeting)['"]\)/)?.[1];
+		expect(id).toBeDefined();
+		const result = await fetch(`${base}/_wheee/nested/remote/${id}`);
+		expect(await result.json()).toMatchObject({
+			type: 'result',
+			data: expect.stringContaining('hello from the SSR environment')
+		});
 	} finally {
 		await runner.close();
 		await vite.close();

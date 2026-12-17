@@ -11,6 +11,7 @@ const config = {
 	clearScreen: false,
 	plugins: [
 		sveltekit({
+			experimental: { remoteFunctions: true },
 			compilerOptions: {
 				experimental: {
 					async: true

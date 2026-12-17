@@ -1,5 +1,5 @@
 /** @import { RemoteChunk, RemoteInternals, ServerMetadata, ValidatedConfig } from 'types' */
-/** @import { Plugin, ViteDevServer } from 'vite' */
+/** @import { DevEnvironment, Plugin, ViteDevServer } from 'vite' */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
@@ -14,7 +14,7 @@ import {
 import { create_exported_declarations } from '../../../core/env.js';
 import { dedent } from '../../../core/sync/utils.js';
 import { runtime_directory } from '../../../core/utils.js';
-import { get_runner } from '../../../runner.js';
+import { DEV_REMOTE_EXPORTS, get_remote_exports } from '../../../utils/dev_manifest.js';
 import { hash } from '../../../utils/hash.js';
 import { s } from '../../../utils/misc.js';
 import { posixify } from '../../../utils/os.js';
@@ -205,27 +205,26 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 				// For the client, read the exports and create a new module that only contains fetch functions with the correct metadata
 
 				/** @type {Map<string, RemoteInternals['type']>} */
-				const map = new Map();
+				let map;
 
-				// in dev, load the server module here (which will result in this hook
-				// being called again with `opts.ssr === true` if the module isn't
-				// already loaded) so we can determine what it exports
 				if (dev_server) {
-					const module = await get_runner(vite, dev_server).import(id);
-
-					for (const [name, value] of Object.entries(module)) {
-						const type = value?.__?.type;
-						if (type) map.set(name, type);
+					const ssr = dev_server.environments.ssr;
+					if (vite.isRunnableDevEnvironment(ssr)) {
+						map = get_remote_exports(await ssr.runner.import(id));
+					} else {
+						// a client import may be the first time vite sees this module
+						remotes.set(remote.hash, remote);
+						map = await request_remote_exports(ssr, remote);
 					}
-				}
-				// in prod, we already built and analysed the server code before
-				// building the client code, so `remotes` is populated
-				else if (build_metadata?.remotes) {
-					const exports = build_metadata.remotes.get(remote.hash);
-					if (!exports) throw new Error('Expected to find metadata for remote file ' + id);
+				} else {
+					map = new Map();
+					if (build_metadata?.remotes) {
+						const exports = build_metadata.remotes.get(remote.hash);
+						if (!exports) throw new Error('Expected to find metadata for remote file ' + id);
 
-					for (const [name, value] of exports) {
-						map.set(name, value.type);
+						for (const [name, value] of exports) {
+							map.set(name, value.type);
+						}
 					}
 				}
 
@@ -256,6 +255,34 @@ export function plugin_remote(svelte_config, get_config, get_build_metadata, set
 			}
 		}
 	};
+}
+
+/**
+ * @param {DevEnvironment} environment
+ * @param {RemoteChunk} remote
+ * @returns {Promise<Map<string, RemoteInternals['type']>>}
+ */
+async function request_remote_exports(environment, remote) {
+	/** @type {PromiseWithResolvers<Map<string, RemoteInternals['type']>>} */
+	const { promise, resolve, reject } = Promise.withResolvers();
+	const reply = `${DEV_REMOTE_EXPORTS}:${crypto.randomUUID()}`;
+	/** @param {{ data: Array<[string, RemoteInternals['type']]> } | { error: string }} result */
+	const done = (result) => {
+		if ('error' in result) reject(new Error(result.error));
+		else resolve(new Map(result.data));
+	};
+	const timer = setTimeout(
+		() => reject(new Error(`Timed out waiting for the SSR environment to load ${remote.file}`)),
+		30_000
+	);
+	environment.hot.on(reply, done);
+	try {
+		environment.hot.send(DEV_REMOTE_EXPORTS, { hash: remote.hash, reply });
+		return await promise;
+	} finally {
+		environment.hot.off(reply, done);
+		clearTimeout(timer);
+	}
 }
 
 /**
