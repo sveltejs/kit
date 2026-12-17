@@ -88,6 +88,13 @@ test('renders a relative redirect', () => {
 	);
 });
 
+test('keeps same-origin redirects with a backslash on the same origin', async () => {
+	const manifest = new URL('../.svelte-kit/output/server/manifest.js', import.meta.url);
+	const { redirects } = await import(manifest.href);
+	const { location } = redirects.get('/redirect-same-origin');
+	expect(new URL(location, 'http://prerender.origin').origin).toBe('http://prerender.origin');
+});
+
 test('renders a shell when SSR is turned off and there is no server data', () => {
 	const content = read('spa-shell.html');
 	assert.match(
