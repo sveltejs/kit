@@ -47,7 +47,7 @@ snapshot({
 
 The optional `reset` callback runs on navigations where there is no captured value to restore, such as when a new history entry is created.
 
-`restore` and `reset` run after [`afterNavigate`]($app-navigation#afterNavigate) callbacks. For state that transitions read, such as an element's scroll position, pass `early: true`: they then run as soon as the navigation has updated the DOM, before transitions start and before `afterNavigate` callbacks.
+`restore` and `reset` run after [`afterNavigate`]($app-navigation#afterNavigate) callbacks. For state that transitions read, such as an element's scroll position, pass `early: true`: they then run as soon as the navigation has updated the DOM, before `afterNavigate` callbacks and before deferred transitions (those that return a function, which Svelte calls once the DOM has updated) are called. A transition that returns its options directly is called before them.
 
 Captured values are serialized with [devalue](https://github.com/sveltejs/devalue), which handles JSON, objects such as `Date` and `Map`, and custom types specified in your [`transport`](hooks#transport) hook. The serialized data is persisted to `sessionStorage`, which allows the state to be restored when the page is reloaded, or when the user navigates back from a different site.
 

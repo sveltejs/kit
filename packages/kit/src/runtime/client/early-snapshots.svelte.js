@@ -1,7 +1,8 @@
 import { untrack } from 'svelte';
 
 /**
- * @typedef {{ index: number; reset_registrations: Set<import('./snapshots.js').SnapshotRegistration> }} Restoring
+ * @typedef {import('./snapshots.js').SnapshotRegistration} SnapshotRegistration
+ * @typedef {{ index: number; reset_registrations: Set<SnapshotRegistration>; restored: Set<SnapshotRegistration> }} Restoring
  */
 
 /**
@@ -24,12 +25,16 @@ export function stop_restoring(navigation) {
 /**
  * Restores an `early` snapshot as soon as a navigation's update is applied: components that stay
  * restore in the flush that updates the page, components it mounts when they mount. Either way
- * this happens after the DOM is updated and before deferred transitions measure it.
+ * this happens after the DOM is updated and before deferred transitions measure it. The
+ * navigation notes it, so its late pass restores only the registrations this one didn't reach.
+ * @param {SnapshotRegistration} registration
  * @param {(navigation: Restoring) => void} restore
  */
-export function restore_early(restore) {
+export function restore_early(registration, restore) {
 	$effect(() => {
 		const navigation = restoring;
-		if (navigation) untrack(() => restore(navigation));
+		if (!navigation) return;
+		untrack(() => restore(navigation));
+		navigation.restored.add(registration);
 	});
 }

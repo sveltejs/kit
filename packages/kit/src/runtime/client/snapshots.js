@@ -51,11 +51,11 @@ export function capture_navigation_snapshot(index) {
 /**
  * @param {number} index
  * @param {Set<SnapshotRegistration>} [reset_registrations]
- * @param {boolean} [skip_early] leave out `early` snapshots, which restored when the page updated
+ * @param {Set<SnapshotRegistration>} [restored] registrations that already restored, early
  */
-export function restore_navigation_snapshot(index, reset_registrations, skip_early = false) {
+export function restore_navigation_snapshot(index, reset_registrations, restored) {
 	for (const registration of snapshot_registrations) {
-		if (skip_early && registration.early) continue;
+		if (restored?.has(registration)) continue;
 		restore_registration(registration, index, reset_registrations);
 	}
 }
@@ -112,7 +112,7 @@ function callsite_id(stack) {
  *
  * The optional `reset` callback runs on navigations where there is no captured value to restore, such as when a new history entry is created. Captured values are serialized with the app's transport hook.
  *
- * By default `restore` and `reset` run after `afterNavigate` callbacks. With `early: true` they run as soon as the navigation has updated the DOM, before transitions start and before `afterNavigate` callbacks, so that transitions see the restored state (an element's scroll position, for example).
+ * By default `restore` and `reset` run after `afterNavigate` callbacks. With `early: true` they run as soon as the navigation has updated the DOM, before `afterNavigate` callbacks and before deferred transitions (those that return a function) are called, so that those see the restored state (an element's scroll position, for example).
  *
  * `snapshot` must be called during a component initialization. It remains active as long as the component is mounted.
  * @template T
@@ -135,7 +135,7 @@ export function snapshot(options) {
 	const registration = { ...options, id };
 
 	if (registration.early) {
-		restore_early(({ index, reset_registrations }) =>
+		restore_early(registration, ({ index, reset_registrations }) =>
 			restore_registration(registration, index, reset_registrations)
 		);
 	}

@@ -2789,7 +2789,7 @@ declare module '$app/navigation' {
 	 *
 	 * The optional `reset` callback runs on navigations where there is no captured value to restore, such as when a new history entry is created. Captured values are serialized with the app's transport hook.
 	 *
-	 * By default `restore` and `reset` run after `afterNavigate` callbacks. With `early: true` they run as soon as the navigation has updated the DOM, before transitions start and before `afterNavigate` callbacks, so that transitions see the restored state (an element's scroll position, for example).
+	 * By default `restore` and `reset` run after `afterNavigate` callbacks. With `early: true` they run as soon as the navigation has updated the DOM, before `afterNavigate` callbacks and before deferred transitions (those that return a function) are called, so that those see the restored state (an element's scroll position, for example).
 	 *
 	 * `snapshot` must be called during a component initialization. It remains active as long as the component is mounted.
 	 * */

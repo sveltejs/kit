@@ -2196,7 +2196,8 @@ async function navigate({
 		// `early` snapshots restore in the same flush as the update below
 		restoring = {
 			index: current_history_index,
-			reset_registrations: previous_snapshot_registrations
+			reset_registrations: previous_snapshot_registrations,
+			restored: new Set()
 		};
 		start_restoring(restoring);
 
@@ -2243,7 +2244,11 @@ async function navigate({
 		restore_snapshot(current_navigation_index);
 	}
 	// new and replaced entries have no stored values, so this only resets there
-	restore_navigation_snapshot(current_history_index, previous_snapshot_registrations, true);
+	restore_navigation_snapshot(
+		current_history_index,
+		previous_snapshot_registrations,
+		restoring?.restored
+	);
 
 	set_navigation(null);
 
