@@ -110,7 +110,6 @@ export function prerender(validate_or_fn, fn_or_options, maybe_options) {
 
 				try {
 					if (!prerendered) {
-						// `request.url` rather than `event.url`, which throws inside queries
 						const response = await fetch(new URL(url, event.request.url).href, {
 							// in the unlikely event that an attacker is able to spoof the origin,
 							// this protects us against SSRF (the attacker-controlled server cannot
