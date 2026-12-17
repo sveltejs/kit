@@ -47,6 +47,7 @@
 <button onclick={() => (foo = new Foo('restored'))}>change transport value</button>
 
 <a href="/snapshot/helper/b">b</a>
+<a href="#hash">hash</a>
 
 <p data-testid="transport">{foo.bar()}</p>
 <p data-testid="order">{order.join(',')}</p>
