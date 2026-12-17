@@ -89,10 +89,13 @@ describe('redirect handling', () => {
 	});
 });
 
-test('does not return server-only assets', async () => {
+test('does not return server-only assets', async ({ onTestFinished }) => {
 	const read = vi.fn(() => new Response('secret').body);
 	set_read_implementation(read);
-	vi.stubGlobal('fetch', () => Promise.resolve(new Response('not found', { status: 404 })));
+	const network = vi
+		.spyOn(globalThis, 'fetch')
+		.mockResolvedValue(new Response('not found', { status: 404 }));
+	onTestFinished(() => network.mockRestore());
 
 	const url = new URL('http://localhost/');
 	const fetch = create_fetch({
