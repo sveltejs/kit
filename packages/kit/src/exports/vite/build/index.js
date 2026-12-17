@@ -250,7 +250,10 @@ export function plugin_compile(
 											groups: [
 												{
 													name: 'style',
-													test: /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/
+													test: /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)$/,
+													// otherwise the user's global thresholds would split the CSS again
+													minSize: 0,
+													minShareCount: 1
 												}
 											]
 										}
