@@ -408,7 +408,8 @@ export function plugin_compile(
 												{
 													name: 'style',
 													test: (/** @type {string} */ id) =>
-														vite.isCSSRequest(id) && !/[?&](url|inline|raw)\b/.test(id),
+														vite.isCSSRequest(id) &&
+														!/[?&](url|inline|raw|transform-only)\b/.test(id),
 													// prevent the user's other groups and global
 													// thresholds from splitting the CSS again
 													priority: Number.MAX_SAFE_INTEGER,
