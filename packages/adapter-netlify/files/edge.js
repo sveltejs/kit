@@ -16,7 +16,7 @@ export function init(server) {
 	const initialized = server.init({
 		env: Deno.env.toObject(),
 		read: async (file) => {
-			const url = `${origin}/${file}`;
+			const url = `${origin}${BASE_PATH}/${file}`;
 			const response = await fetch(url);
 
 			if (!response.ok) {
