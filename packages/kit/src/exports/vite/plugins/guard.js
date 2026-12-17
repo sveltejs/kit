@@ -125,8 +125,8 @@ function create_guard(kit, get_config, get_manifest_data) {
 
 						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
 
-						// `this.resolve` turns `external: 'relative'` into `true`. Returning that would make the
-						// browser import a file path from the build machine, so let Vite resolve it again instead
+						// For `external: 'relative'` imports, `this.resolve` gives us the absolute path on disk, which
+						// the browser can't load. Return nothing so that Vite outputs the relative path instead
 						if (resolved.external === true && path.isAbsolute(resolved.id)) return;
 
 						// `this.resolve` already asked the other plugins. Returning nothing would make Vite
