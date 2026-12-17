@@ -27,12 +27,12 @@ SvelteKit makes this possible with the [`goto`]($app-navigation#goto) function, 
 
 <button onclick={showModal}>open</button>
 
-{#if page.state.showModal}
+{#if 'showModal' in page.state && page.state.showModal}
 	<Modal close={() => history.back()} />
 {/if}
 ```
 
-State is globally accessible via the [page object]($app-state#page) as `page.state`. You can make page state type-safe by declaring an [`App.PageState`](types#PageState) interface (usually in `src/app.d.ts`).
+State is globally accessible via the [page object]($app-state#page) as `page.state`. You can make page state type-safe by declaring an [`App.PageState`](types#PageState) interface (usually in `src/app.d.ts`). Declare `showModal?: boolean` for this example: a history entry that doesn't open the modal won't have this property.
 
 The modal can be dismissed by navigating back (unsetting `page.state.showModal`) or by interacting with it in a way that causes the `close` callback to run, which will navigate back programmatically.
 
@@ -121,7 +121,7 @@ goto(url, {
 
 When shallow routing, you may want to render another `+page.svelte` inside the current page. For example, clicking on a photo thumbnail could pop up the detail view without navigating to the photo page.
 
-For this to work, you need to load the data that the `+page.svelte` expects. A convenient way to do this is to use [`preloadData`]($app-navigation#preloadData) inside the `click` handler of an `<a>` element. If the element (or a parent) uses [`data-sveltekit-preload-data`](link-options#data-sveltekit-preload-data), the data will have already been requested, and `preloadData` will reuse that request.
+For this to work, you need to load the data that the `+page.svelte` expects and store it in an optional `selected` property on `App.PageState`. A convenient way to do this is to use [`preloadData`]($app-navigation#preloadData) inside the `click` handler of an `<a>` element. If the element (or a parent) uses [`data-sveltekit-preload-data`](link-options#data-sveltekit-preload-data), the data will have already been requested, and `preloadData` will reuse that request.
 
 ```svelte
 <!--- file: src/routes/photos/+page.svelte --->
@@ -165,7 +165,7 @@ For this to work, you need to load the data that the `+page.svelte` expects. A c
 	</a>
 {/each}
 
-{#if page.state.selected}
+{#if 'selected' in page.state && page.state.selected}
 	<Modal onclose={() => history.back()}>
 		<!-- pass page data to the +page.svelte component,
 		     just like SvelteKit would on navigation -->
