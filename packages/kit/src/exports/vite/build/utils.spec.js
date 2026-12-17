@@ -1,6 +1,7 @@
 import { assert, describe, test } from 'vitest';
 import {
 	create_function_as_string,
+	find_css_bundle,
 	find_deps,
 	generate_placeholder,
 	resolve_css_minify
@@ -91,6 +92,25 @@ describe('find_deps', () => {
 		assert.deepEqual(imports.sort(), ['a.js', 'b.js', 'c.js', 'd.js', 'entry.js']);
 		assert.deepEqual(Array.from(stylesheet_map.get('entry.js')?.css ?? []), ['d.css']);
 		assert.deepEqual(Array.from(stylesheet_map.get('_c.js')?.css ?? []), ['d.css']);
+	});
+});
+
+describe('find_css_bundle', () => {
+	const manifest = { 'style.css': { file: 'assets/style.hash.css' } };
+
+	test('does not treat a dynamically imported style.css as global when splitting', () => {
+		assert.equal(find_css_bundle(true, manifest, []), undefined);
+		assert.equal(find_css_bundle(false, manifest, []), 'assets/style.hash.css');
+	});
+
+	test('only applies a ?url asset when its stylesheet is also imported directly', () => {
+		const id = '/src/global.css';
+		const file = 'assets/global.hash.css';
+		const manifest = { [id]: { file } };
+		const modules = [`${id}?url`, `${id}?transform-only`];
+
+		assert.equal(find_css_bundle(false, manifest, modules), undefined);
+		assert.equal(find_css_bundle(false, manifest, [...modules, id]), file);
 	});
 });
 

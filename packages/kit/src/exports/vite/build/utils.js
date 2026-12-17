@@ -204,6 +204,25 @@ export function generate_placeholder(content, key) {
 }
 
 /**
+ * Without CSS code splitting Vite emits a standalone stylesheet that no chunk references.
+ * @param {boolean} css_code_split
+ * @param {import('vite').Manifest} manifest
+ * @param {string[]} css_modules
+ */
+export function find_css_bundle(css_code_split, manifest, css_modules) {
+	// In split mode `style.css` can be a regular, dynamically imported stylesheet.
+	if (css_code_split) return;
+	if (manifest['style.css']) return manifest['style.css'].file;
+
+	// When the same CSS is imported normally and with ?url, Rolldown can deduplicate
+	// the bundle with the URL asset. Only use it if the bare module was also included.
+	for (const id of css_modules) {
+		const file = manifest[id]?.file;
+		if (file?.endsWith('.css')) return file;
+	}
+}
+
+/**
  * Uses the user's `build.cssMinify` if they set one. Otherwise follows `build.minify`:
  * Vite's own default would leave server CSS unminified while the client CSS is
  * minified, which gives the same file two different hashes.

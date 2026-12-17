@@ -23,6 +23,7 @@ import { escape_for_interpolation } from '../../../utils/escape.js';
  * @param {string} assets_path
  * @param {(Rolldown.OutputAsset | Rolldown.OutputChunk)[]} chunks
  * @param {string} root
+ * @param {string | undefined} css_bundle
  * @returns {void}
  */
 export function build_server_nodes(
@@ -33,7 +34,8 @@ export function build_server_nodes(
 	client_manifest,
 	assets_path,
 	chunks,
-	root
+	root,
+	css_bundle
 ) {
 	fs.mkdirSync(`${out}/server/nodes`, { recursive: true });
 	fs.mkdirSync(`${out}/server/stylesheets`, { recursive: true });
@@ -220,10 +222,18 @@ export function build_server_nodes(
 					stylesheets.push(...entry.stylesheets);
 					fonts.push(...entry.fonts);
 				}
+			}
+		}
 
-				// without css code splitting the stylesheet is its own manifest entry
-				const style = server_manifest['style.css']?.file;
-				if (style) stylesheets.push(style);
+		// The root layout applies to every page. With a client build the bundle is
+		// already linked globally, but still needs to participate in CSS inlining.
+		if (i === 0 && css_bundle && (!client_manifest || stylesheets_to_inline.has(css_bundle))) {
+			stylesheets.push(css_bundle);
+			if (stylesheets_to_inline.has(css_bundle)) {
+				// The stylesheet may reference assets imported by any route.
+				for (const chunk of chunks) {
+					if (chunk.type === 'asset') eager_assets.add(chunk.fileName);
+				}
 			}
 		}
 

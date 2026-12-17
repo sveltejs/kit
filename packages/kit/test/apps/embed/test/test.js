@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { expect } from '@playwright/test';
-import { test } from '../../../utils.js';
+import { test, variant } from '../../../utils.js';
 
 /** @typedef {import('@playwright/test').Response} Response */
 
@@ -23,10 +23,15 @@ test.describe('embed', () => {
 test.describe('build', () => {
 	test.skip(() => !!process.env.DEV);
 
-	test('loads a single stylesheet when build.cssCodeSplit is false', async ({ page }) => {
+	test('loads layout and page CSS with build.cssCodeSplit overrides', async ({ page }) => {
 		await page.goto('/css-code-split');
 
-		await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
+		const stylesheets = page.locator('link[rel="stylesheet"]');
+		await expect(stylesheets).toHaveCount(variant === 'split-client' ? 2 : 1);
+		if (variant === 'inline-styles') {
+			await expect(stylesheets).toHaveAttribute('disabled', '');
+			expect(await page.locator('style').textContent()).toContain('_app/immutable/assets/');
+		}
 		await expect(page.locator('h1')).toHaveCSS('color', 'rgb(0, 0, 255)');
 		await expect(page.locator('p')).toHaveCSS('color', 'rgb(255, 0, 0)');
 	});

@@ -1,4 +1,6 @@
 <script>
+	// Sharing the layout's CSS creates a CSS-only chunk that Vite removes.
+	import '../global.css';
 	import image from './favicon.png?no-inline';
 	import worker_url from './worker.js?worker&url';
 </script>

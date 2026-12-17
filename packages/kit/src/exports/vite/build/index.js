@@ -9,7 +9,7 @@ import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
-import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
+import { find_css_bundle, find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
@@ -84,6 +84,8 @@ export function plugin_compile(
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
+	/** @type {string[]} */
+	let css_modules = [];
 	/**
 	 * A map showing which features (such as `$app/server:read`) are defined
 	 * in which chunks, so that we can later determine which routes use which features
@@ -419,13 +421,15 @@ export function plugin_compile(
 		},
 
 		generateBundle(_options, bundle) {
-			// a watched build returns a watcher rather than the build output from
-			// `builder.build` so we need to retrieve it from the generateBundle hook
-			if (this.meta.watchMode) {
-				watch_build_output.set(
-					this.environment.name,
-					/** @type {Rolldown.RolldownOutput['output']} */ (Object.values(bundle))
-				);
+			// Collect module IDs before Vite removes shared CSS-only chunks.
+			css_modules = [];
+			if (!this.environment.config.build.cssCodeSplit) {
+				for (const chunk of Object.values(bundle)) {
+					if (chunk.type !== 'chunk') continue;
+					for (const id of chunk.moduleIds) {
+						if (vite.isCSSRequest(id)) css_modules.push(id);
+					}
+				}
 			}
 
 			if (this.environment.config.consumer !== 'client') return;
@@ -437,6 +441,17 @@ export function plugin_compile(
 			});
 		},
 
+		writeBundle(_options, bundle) {
+			// Watched builds return a watcher instead of the output. Wait until after
+			// Vite's generateBundle hook so the combined stylesheet is included.
+			if (this.meta.watchMode) {
+				watch_build_output.set(
+					this.environment.name,
+					/** @type {Rolldown.RolldownOutput['output']} */ (Object.values(bundle))
+				);
+			}
+		},
+
 		async buildApp(builder) {
 			fs.rmSync(out, { force: true, recursive: true });
 			fs.mkdirSync(out, { recursive: true });
@@ -446,6 +461,21 @@ export function plugin_compile(
 
 			/** @type {(() => Promise<void>) | null} */
 			let finalise;
+
+			const client_css_split = builder.environments.client.config.build.cssCodeSplit;
+			const server_build_options = builder.environments.ssr.config.build;
+			const server_css_split = server_build_options.cssCodeSplit;
+
+			function configure_css() {
+				const skip_client = manifest_data.nodes.every((node) => node.page_options?.csr === false);
+
+				// A split client build needs per-node SSR CSS metadata to decide which
+				// styles to load eagerly, even if only the client enabled splitting.
+				server_build_options.cssCodeSplit = server_css_split || (!skip_client && client_css_split);
+				return skip_client;
+			}
+
+			let skip_client_build = configure_css();
 
 			let ssr_build = await builder.build(builder.environments.ssr);
 
@@ -503,7 +533,10 @@ export function plugin_compile(
 					null,
 					assets_path,
 					server_chunks,
-					root
+					root,
+					skip_client_build
+						? find_css_bundle(server_build_options.cssCodeSplit, vite_server_manifest, css_modules)
+						: undefined
 				);
 
 				log.info('Analysing routes');
@@ -529,10 +562,6 @@ export function plugin_compile(
 
 				const server_assets = `${out}/server/${assets_path}`;
 				const client_assets = `${out}/client/${assets_path}`;
-
-				const skip_client_build = manifest_data.nodes.every(
-					(node) => node.page_options?.csr === false
-				);
 
 				if (
 					!skip_client_build &&
@@ -591,9 +620,10 @@ export function plugin_compile(
 							.flat()
 					);
 
-					// without css code splitting the stylesheet is its own manifest entry
-					const ssr_style = vite_server_manifest['style.css']?.file;
-					if (ssr_style) ssr_stylesheets.add(ssr_style);
+					// A bundle deduplicated with a ?url import is also a server asset.
+					if (!server_build_options.cssCodeSplit && vite_server_manifest['style.css']) {
+						ssr_stylesheets.add(vite_server_manifest['style.css'].file);
+					}
 
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
@@ -771,14 +801,11 @@ export function plugin_compile(
 						}
 					}
 
-					// no chunk references the stylesheet when css code splitting is off
-					if (
-						kit.output.bundleStrategy !== 'inline' &&
-						builder.environments.client.config.build.cssCodeSplit === false
-					) {
-						const style = vite_client_manifest['style.css']?.file;
-						if (style) build_data.client.stylesheets.push(style);
-					}
+					const client_style =
+						kit.output.bundleStrategy === 'inline'
+							? undefined
+							: find_css_bundle(client_css_split, vite_client_manifest, css_modules);
+					if (client_style) build_data.client.stylesheets.push(client_style);
 
 					// regenerate manifest now that we have client entry...
 					fs.writeFileSync(
@@ -802,7 +829,8 @@ export function plugin_compile(
 						vite_client_manifest,
 						assets_path,
 						client_chunks,
-						root
+						root,
+						client_style
 					);
 				}
 
@@ -968,6 +996,7 @@ export function plugin_compile(
 				set_manifest_data(manifest_data);
 				sync.all(kit, root, manifest_data);
 
+				skip_client_build = configure_css();
 				tracked_features = {};
 
 				finalise = null;
