@@ -263,6 +263,7 @@ export const enforced_config = {
 	appType: true,
 	base: true,
 	build: {
+		cssCodeSplit: true,
 		emptyOutDir: true,
 		lib: {
 			entry: true,
