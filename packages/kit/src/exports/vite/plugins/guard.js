@@ -121,7 +121,8 @@ function create_guard(kit, get_config, get_manifest_data) {
 
 						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
 
-						// Reuse the result so downstream resolveId hooks don't run twice.
+						// `this.resolve` already asked the other plugins. Returning nothing would make Vite
+						// ask the later ones again, repeating their work and any warnings they log
 						return resolved;
 					}
 				}
