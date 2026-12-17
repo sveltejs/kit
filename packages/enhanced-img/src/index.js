@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { imagetools } from 'vite-imagetools';
-import { image_plugin } from './vite-plugin.js';
+import { image_plugin, OPTIMIZABLE } from './vite-plugin.js';
 
 /**
  * @returns {import('vite').Plugin[]}
@@ -29,6 +29,7 @@ function fallback_format(meta) {
 function imagetools_plugin() {
 	/** @type {Partial<import('vite-imagetools').VitePluginOptions>} */
 	const imagetools_opts = {
+		include: OPTIMIZABLE,
 		defaultDirectives: async ({ pathname, searchParams: qs }, metadata) => {
 			if (!qs.has('enhanced')) return new URLSearchParams();
 
