@@ -456,7 +456,11 @@ async function generate_edge_functions({ builder, split }) {
 	mkdirSync(netlify_framework_edge_path, { recursive: true });
 
 	builder.log.minor('Generating edge functions...');
-	builder.copy(`${files}/edge.js`, `${tmp}/edge.js`);
+	builder.copy(`${files}/edge.js`, `${tmp}/edge.js`, {
+		replace: {
+			BASE_PATH: JSON.stringify(builder.config.paths.base)
+		}
+	});
 
 	// We only need to specify paths without the trailing slash because
 	// Netlify will handle the optional trailing slash for us

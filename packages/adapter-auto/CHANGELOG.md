@@ -1,5 +1,18 @@
 # @sveltejs/adapter-auto
 
+## 10.0.0
+
+### Major Changes
+
+- breaking: require `@sveltejs/kit` 3.4.0 or later ([#17899](https://github.com/sveltejs/kit/pull/17899))
+
+- feat: update adapter-cloudflare to version 10 ([#17899](https://github.com/sveltejs/kit/pull/17899))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.2
+
 ## 9.0.0
 
 ### Major Changes
