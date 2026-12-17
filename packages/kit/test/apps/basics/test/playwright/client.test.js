@@ -1599,6 +1599,19 @@ test.describe('Snapshots', () => {
 		await page.goForward();
 		await expect(input).toHaveValue('two');
 	});
+
+	test('restores early snapshots before the page transitions', async ({ page, clicknav }) => {
+		await page.goto('/snapshot/early');
+
+		await page.locator('[data-testid="layout"]').fill('layout one');
+		await page.locator('[data-testid="page"]').fill('page one');
+		await clicknav('[href="/snapshot/early/b"]');
+		await page.locator('[data-testid="layout"]').fill('layout two');
+
+		await page.goBack();
+		await expect(page.locator('[data-testid="seen"]')).toHaveText('layout one / page one');
+		await expect(page.locator('[data-testid="page"]')).toHaveValue('page one');
+	});
 });
 
 test.describe('Streaming', () => {

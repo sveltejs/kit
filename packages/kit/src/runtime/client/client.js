@@ -33,6 +33,7 @@ import {
 	PRELOAD_PRIORITIES,
 	SNAPSHOT_KEY
 } from './constants.js';
+import { start_restoring, stop_restoring } from './early-snapshots.svelte.js';
 import {
 	capture_navigation_snapshot,
 	current_registrations,
@@ -2159,6 +2160,8 @@ async function navigate({
 	 * @type {Promise<void> | undefined}
 	 */
 	let commit_promise;
+	/** @type {import('./early-snapshots.svelte.js').Restoring | null} */
+	let restoring = null;
 	if (started) {
 		await run_on_navigate_callbacks(/** @type {OnNavigate} */ (nav.navigation));
 
@@ -2189,6 +2192,13 @@ async function navigate({
 		blur_active_element(reset);
 
 		const fork = load_cache_fork && (await load_cache_fork);
+
+		// `early` snapshots restore in the same flush as the update below
+		restoring = {
+			index: current_history_index,
+			reset_registrations: previous_snapshot_registrations
+		};
+		start_restoring(restoring);
 
 		if (fork) {
 			commit_promise = fork.commit();
@@ -2226,13 +2236,14 @@ async function navigate({
 		reset,
 		commit_promise
 	);
+	stop_restoring(restoring);
 	if (!finished) return;
 
 	if (type === 'popstate') {
 		restore_snapshot(current_navigation_index);
 	}
 	// new and replaced entries have no stored values, so this only resets there
-	restore_navigation_snapshot(current_history_index, previous_snapshot_registrations);
+	restore_navigation_snapshot(current_history_index, previous_snapshot_registrations, true);
 
 	set_navigation(null);
 

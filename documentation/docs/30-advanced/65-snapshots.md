@@ -47,6 +47,8 @@ snapshot({
 
 The optional `reset` callback runs on navigations where there is no captured value to restore, such as when a new history entry is created.
 
+`restore` and `reset` run after [`afterNavigate`]($app-navigation#afterNavigate) callbacks. For state that transitions read, such as an element's scroll position, pass `early: true`: they then run as soon as the navigation has updated the DOM, before transitions start and before `afterNavigate` callbacks.
+
 Captured values are serialized with [devalue](https://github.com/sveltejs/devalue), which handles JSON, objects such as `Date` and `Map`, and custom types specified in your [`transport`](hooks#transport) hook. The serialized data is persisted to `sessionStorage`, which allows the state to be restored when the page is reloaded, or when the user navigates back from a different site.
 
 > [!NOTE] Avoid returning very large objects from `capture` — once captured, objects will be retained in memory for the duration of the session, and in extreme cases may be too large to persist to `sessionStorage`.
