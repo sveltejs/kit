@@ -249,6 +249,51 @@ describe.skipIf(dev)('CSRF', () => {
 		expect(res.status).toBe(200);
 		expect(await res.text()).toBe('ok');
 	});
+
+	test('Blocks cross-site no-cors and navigate requests with non-form content type', async () => {
+		for (const [site, mode] of [
+			['cross-site', 'no-cors'],
+			['same-site', 'navigate']
+		]) {
+			const res = await get('/csrf', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/reports+json',
+					origin: 'https://malicious.example',
+					'sec-fetch-site': site,
+					'sec-fetch-mode': mode
+				}
+			});
+			expect(res.status, `${site} ${mode}`).toBe(403);
+			expect(await res.text(), `${site} ${mode}`).toBe(
+				'Cross-site POST form submissions are forbidden'
+			);
+		}
+
+		const cors_res = await get('/csrf', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				origin: 'https://api-consumer.example',
+				'sec-fetch-site': 'cross-site',
+				'sec-fetch-mode': 'cors'
+			}
+		});
+		expect(cors_res.status).toBe(200);
+		expect(await cors_res.text()).toBe('ok');
+
+		const trusted_res = await get('/csrf', {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/reports+json',
+				origin: 'https://trusted.example.com',
+				'sec-fetch-site': 'cross-site',
+				'sec-fetch-mode': 'no-cors'
+			}
+		});
+		expect(trusted_res.status).toBe(200);
+		expect(await trusted_res.text()).toBe('ok');
+	});
 });
 
 describe('Endpoints', () => {
