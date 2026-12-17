@@ -340,6 +340,53 @@ test('validates package (1)', () => {
 	]);
 });
 
+test('lists source paths for missing Svelte and SvelteKit dependencies', () => {
+	const { analyse_code, forget_source_paths, validate } = _create_validator({
+		config: {},
+		cwd: '',
+		input: 'src/lib',
+		output: 'dist',
+		preserve_output: false,
+		types: true
+	});
+
+	analyse_code('kit/z.js', "import '$app/navigation'; import '$app/paths';");
+	analyse_code('Z.svelte', '');
+	analyse_code('kit/a.js', "import('$app/navigation');");
+	analyse_code('A.svelte', '');
+	analyse_code('unrelated.js', 'export const value = 1;');
+
+	const manifest = { exports: { '.': { svelte: './dist/A.svelte' } } };
+	const warnings = validate(manifest);
+	const kit = warnings.find((warning) => warning.startsWith('You are using SvelteKit-specific'));
+	const svelte = warnings.find((warning) => warning.startsWith('You are using Svelte components'));
+
+	expect(warnings).toHaveLength(2);
+	expect(kit?.split('\n').slice(2)).toEqual([
+		`- ${join('src', 'lib', 'kit', 'a.js')}`,
+		`- ${join('src', 'lib', 'kit', 'z.js')}`
+	]);
+	expect(svelte?.split('\n').slice(2)).toEqual([
+		`- ${join('src', 'lib', 'A.svelte')}`,
+		`- ${join('src', 'lib', 'Z.svelte')}`
+	]);
+
+	analyse_code('kit/z.js', 'export const value = 1;');
+	forget_source_paths('Z.svelte');
+	expect(validate(manifest).flatMap((warning) => warning.split('\n').slice(2))).toEqual([
+		`- ${join('src', 'lib', 'kit', 'a.js')}`,
+		`- ${join('src', 'lib', 'A.svelte')}`
+	]);
+
+	expect(
+		validate({
+			...manifest,
+			dependencies: { '@sveltejs/kit': '^3.0.0' },
+			peerDependencies: { svelte: '^5.0.0' }
+		})
+	).toEqual([]);
+});
+
 test('validates package (2)', () => {
 	const { analyse_code, validate } = _create_validator({
 		config: {},
