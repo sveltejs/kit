@@ -72,6 +72,8 @@ import * as w from '../../messages/client-warnings.js';
 import * as shared_errors from '../../messages/shared-errors.js';
 import { capture_error } from '../../messages/internal/shared.js';
 
+// ignore me
+
 /**
  * @typedef {{
  *   historyIndex: number;
