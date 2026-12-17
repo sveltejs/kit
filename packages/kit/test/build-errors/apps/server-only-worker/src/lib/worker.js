@@ -1,3 +1,3 @@
-import { should_explode } from './server/secret.js';
+import { should_explode } from 'virtual:secret';
 
 console.log(should_explode);
