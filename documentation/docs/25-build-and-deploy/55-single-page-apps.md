@@ -54,6 +54,20 @@ export const ssr = true;
 
 You won't need a Node server or server capable of running JavaScript to deploy this page. It will only server render your page while building your project for the purposes of outputting an `.html` page that can be served from any static web host.
 
+## Metadata in the built HTML
+
+Prerendered pages and the fallback both use `src/app.html`. Whether their HTML includes metadata from `<svelte:head>` depends on whether SvelteKit renders the route at build time:
+
+| File served by your host | What the HTML contains before JavaScript runs |
+| --- | --- |
+| Prerendered page with `ssr = true` | The template plus the rendered page and any `<svelte:head>` content from its layouts and page. |
+| Prerendered page with `ssr = false` | An HTML shell for that route. Its layouts and page haven't rendered yet, so their `<svelte:head>` content is not in the file. |
+| Shared fallback (such as `200.html`) | An HTML shell for any non-prerendered route. It does not include any route's `<svelte:head>` content. |
+
+For site-wide tags that should also be in the fallback, such as a favicon or a web app manifest, add them to `src/app.html`. Avoid putting a title there if you set page titles in `<svelte:head>`: the prerendered page can contain both title tags.
+
+If a route's title or description needs to be available without JavaScript, prerender the route with `ssr = true`, or use an adapter that can server-render the route at request time.
+
 ## Apache
 
 To run an SPA on [Apache](https://httpd.apache.org/), you should add a `static/.htaccess` file to route requests to the fallback page:
