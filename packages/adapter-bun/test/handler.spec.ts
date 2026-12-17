@@ -23,6 +23,12 @@ test('initializes SvelteKit with Bun environment variables and server-readable a
 	expect(read('missing.txt')).toBeNull();
 });
 
+test('exports the static routes for custom servers', async () => {
+	const loaded = await load_handler();
+
+	expect(loaded.module.routes).toBe(loaded.routes);
+});
+
 test('serves static assets without involving SvelteKit', async () => {
 	const loaded = await load_handler();
 
@@ -247,9 +253,10 @@ async function load_handler({
 		respond = respond;
 	}
 
+	const routes = { '/static.txt': { GET: new Response('static') } };
 	mock_handoff({ server: new Server(), origin, env_prefix: envPrefix });
 	mock.module('../src/assets.js', () => ({
-		routes: {},
+		routes,
 		serve_static: (_request: Request, url: URL) =>
 			url.pathname === '/static.txt' ? new Response('static') : undefined,
 		server_assets: new Map([['asset.txt', asset]])
@@ -263,10 +270,12 @@ async function load_handler({
 	const timeout = mock((_request: Request, _seconds: number) => {});
 	const bun_server = { requestIP: request_ip, timeout } as any;
 	const specifier = `../src/handler.js?instance=${++instance}`;
-	const { handler } = (await import(specifier)) as typeof import('../src/handler.js');
+	const module = (await import(specifier)) as typeof import('../src/handler.js');
 
 	return {
-		handler,
+		handler: module.handler,
+		module,
+		routes,
 		stream,
 		init,
 		respond,

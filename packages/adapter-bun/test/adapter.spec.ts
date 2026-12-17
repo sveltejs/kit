@@ -82,7 +82,10 @@ describe('Vite build configuration', () => {
 
 		expect(read_file).toHaveBeenCalledWith('package.json', 'utf8');
 		expect(config.ssr).toEqual({ external: ['jsdom'], noExternal: true });
-		expect(options.input).toEqual({ 'adapter-index': `${src_dir}/index.js` });
+		expect(options.input).toEqual({
+			'adapter-index': `${src_dir}/index.js`,
+			handler: `${src_dir}/handler.js`
+		});
 		expect(options.external).toEqual([handoff]);
 		expect(options.output.paths).toEqual({ [handoff]: '../adapter-bun.js' });
 	});
@@ -124,6 +127,10 @@ describe('build output', () => {
 		expect(write_file).toHaveBeenCalledWith(
 			'build/index.js',
 			"import './server/adapter-index.js';\n"
+		);
+		expect(write_file).toHaveBeenCalledWith(
+			'build/handler.js',
+			"export * from './server/handler.js';\n"
 		);
 		expect(bun_build).not.toHaveBeenCalled();
 		expect(builder.instrument).not.toHaveBeenCalled();
@@ -188,6 +195,7 @@ describe('build output', () => {
 
 		expect(builder.copy).not.toHaveBeenCalled();
 		expect(write_file).not.toHaveBeenCalledWith('build/index.js', expect.anything());
+		expect(write_file).not.toHaveBeenCalledWith('build/handler.js', expect.anything());
 		expect(bun_build.mock.calls[0][0]).toEqual({
 			entrypoints: [entrypoint],
 			outdir: 'build',
