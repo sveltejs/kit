@@ -58,7 +58,11 @@ function setup(fetch_impl) {
 	return { fn, wrapper };
 }
 
-test('reads the prerendered response through the adapter instead of fetching it', async () => {
+test('reads the prerendered response through the adapter instead of fetching it', async ({
+	onTestFinished
+}) => {
+	onTestFinished(() => set_manifest(/** @type {any} */ ({ prerendered_routes: new Set() })));
+
 	const { fn, wrapper } = setup(() => new Response(null, { status: 500 }));
 	const file = '_app/remote/hash/fn';
 
@@ -69,13 +73,9 @@ test('reads the prerendered response through the adapter instead of fetching it'
 			: null
 	);
 
-	try {
-		expect(await wrapper()).toBe('from disk');
-		expect(fetch).not.toHaveBeenCalled();
-		expect(fn).not.toHaveBeenCalled();
-	} finally {
-		set_read_implementation(/** @type {any} */ (null));
-	}
+	expect(await wrapper()).toBe('from disk');
+	expect(fetch).not.toHaveBeenCalled();
+	expect(fn).not.toHaveBeenCalled();
 });
 
 test('propagates an error response instead of running the function', async () => {
