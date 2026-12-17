@@ -1,4 +1,9 @@
+<script>
+	let { data } = $props();
+</script>
+
 <p>styled</p>
+<a href={data.url}>Download stylesheet</a>
 
 <style>
 	p {

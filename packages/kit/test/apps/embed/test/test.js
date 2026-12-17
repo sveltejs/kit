@@ -34,5 +34,10 @@ test.describe('build', () => {
 		}
 		await expect(page.locator('h1')).toHaveCSS('color', 'rgb(0, 0, 255)');
 		await expect(page.locator('p')).toHaveCSS('color', 'rgb(255, 0, 0)');
+
+		// Rolldown can deduplicate the server's ?url asset with the layout's CSS.
+		const url = await page.getByRole('link').getAttribute('href');
+		if (!url) throw new Error('Stylesheet URL not found');
+		await expect(await page.request.get(url)).toBeOK();
 	});
 });

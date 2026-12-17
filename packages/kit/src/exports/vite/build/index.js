@@ -84,8 +84,10 @@ export function plugin_compile(
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
-	/** @type {string[]} */
-	let css_modules = [];
+	/** @type {Map<string, string>} */
+	const css_assets = new Map();
+	/** @type {string | undefined} */
+	let deduplicated_css;
 	/**
 	 * A map showing which features (such as `$app/server:read`) are defined
 	 * in which chunks, so that we can later determine which routes use which features
@@ -420,18 +422,34 @@ export function plugin_compile(
 			}
 		},
 
-		generateBundle(_options, bundle) {
-			// Collect module IDs before Vite removes shared CSS-only chunks.
-			css_modules = [];
-			if (!this.environment.config.build.cssCodeSplit) {
-				for (const chunk of Object.values(bundle)) {
-					if (chunk.type !== 'chunk') continue;
-					for (const id of chunk.moduleIds) {
-						if (vite.isCSSRequest(id)) css_modules.push(id);
+		outputOptions(options) {
+			const pattern = options.assetFileNames;
+			if (!pattern || (this.environment.config.build.cssCodeSplit && !this.meta.watchMode)) return;
+
+			// Rolldown calls assetFileNames before deduplicating assets. Vite emits
+			// ?url assets first, so if the final bundle matches one (even via CSS
+			// @import), remember its manifest key in case style.css is omitted.
+			options.assetFileNames = (asset) => {
+				const id = asset.originalFileNames[0];
+				if (id && asset.names[0]?.endsWith('.css') && typeof asset.source === 'string') {
+					if (id === 'style.css') {
+						deduplicated_css = css_assets.get(asset.source);
+					} else if (!css_assets.has(asset.source)) {
+						css_assets.set(asset.source, id);
 					}
 				}
-			}
 
+				return typeof pattern === 'function' ? pattern(asset) : pattern;
+			};
+		},
+
+		renderStart() {
+			// outputOptions runs only once in watch mode, but assets change on each rebuild.
+			css_assets.clear();
+			deduplicated_css = undefined;
+		},
+
+		generateBundle() {
 			if (this.environment.config.consumer !== 'client') return;
 
 			this.emitFile({
@@ -535,7 +553,11 @@ export function plugin_compile(
 					server_chunks,
 					root,
 					skip_client_build
-						? find_css_bundle(server_build_options.cssCodeSplit, vite_server_manifest, css_modules)
+						? find_css_bundle(
+								server_build_options.cssCodeSplit,
+								vite_server_manifest,
+								deduplicated_css
+							)
 						: undefined
 				);
 
@@ -614,15 +636,16 @@ export function plugin_compile(
 					// a no-op, but for SSR builds `url(...)` paths are handled
 					// differently (relative for client, absolute for server)
 					// resulting in different hashes, and thus duplication
-					const ssr_stylesheets = new Set(
-						Object.values(vite_server_manifest)
-							.map((chunk) => chunk.css ?? [])
-							.flat()
-					);
-
-					// A bundle deduplicated with a ?url import is also a server asset.
+					const server_entries = Object.values(vite_server_manifest);
+					const ssr_stylesheets = new Set(server_entries.flatMap((chunk) => chunk.css ?? []));
 					if (!server_build_options.cssCodeSplit && vite_server_manifest['style.css']) {
 						ssr_stylesheets.add(vite_server_manifest['style.css'].file);
+					}
+
+					// Rolldown may deduplicate a stylesheet with a ?url import. Server code
+					// still references that asset by its server-side filename.
+					for (const entry of server_entries) {
+						for (const asset of entry.assets ?? []) ssr_stylesheets.delete(asset);
 					}
 
 					if (fs.existsSync(server_assets)) {
@@ -804,7 +827,7 @@ export function plugin_compile(
 					const client_style =
 						kit.output.bundleStrategy === 'inline'
 							? undefined
-							: find_css_bundle(client_css_split, vite_client_manifest, css_modules);
+							: find_css_bundle(client_css_split, vite_client_manifest, deduplicated_css);
 					if (client_style) build_data.client.stylesheets.push(client_style);
 
 					// regenerate manifest now that we have client entry...

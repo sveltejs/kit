@@ -99,18 +99,17 @@ describe('find_css_bundle', () => {
 	const manifest = { 'style.css': { file: 'assets/style.hash.css' } };
 
 	test('does not treat a dynamically imported style.css as global when splitting', () => {
-		assert.equal(find_css_bundle(true, manifest, []), undefined);
-		assert.equal(find_css_bundle(false, manifest, []), 'assets/style.hash.css');
+		assert.equal(find_css_bundle(true, manifest, undefined), undefined);
+		assert.equal(find_css_bundle(false, manifest, undefined), 'assets/style.hash.css');
 	});
 
-	test('only applies a ?url asset when its stylesheet is also imported directly', () => {
+	test('only applies a ?url asset when it was deduplicated with the CSS bundle', () => {
 		const id = '/src/global.css';
 		const file = 'assets/global.hash.css';
 		const manifest = { [id]: { file } };
-		const modules = [`${id}?url`, `${id}?transform-only`];
 
-		assert.equal(find_css_bundle(false, manifest, modules), undefined);
-		assert.equal(find_css_bundle(false, manifest, [...modules, id]), file);
+		assert.equal(find_css_bundle(false, manifest, undefined), undefined);
+		assert.equal(find_css_bundle(false, manifest, id), file);
 	});
 });
 

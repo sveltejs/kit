@@ -1,7 +1,7 @@
 <script>
 	// Vite deduplicates the CSS bundle with the asset imported via ?url
 	import './global.css';
-	import url from './global.css?url';
+	import url from './footer.css?url';
 </script>
 
 <slot />
