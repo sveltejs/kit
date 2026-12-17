@@ -124,7 +124,7 @@ function create_guard(kit, get_config, get_manifest_data) {
 						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
 
 						// Rolldown loses `external: 'relative'`, so returning these would output absolute paths
-						if (resolved.external && path.isAbsolute(resolved.id)) return;
+						if (resolved.external === true && path.isAbsolute(resolved.id)) return;
 
 						// `this.resolve` already asked the other plugins. Returning nothing would make Vite
 						// ask the later ones again, repeating their work and any warnings they log
