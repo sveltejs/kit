@@ -107,8 +107,12 @@ export async function dev(
 
 	const vite_devtools = adds_vite_devtools_dock(vite_dev_server.config);
 
+	let manifest_version = 0;
+
 	/** @param {boolean} [validate_params] */
 	async function update_manifest(validate_params = true) {
+		const version = ++manifest_version;
+
 		try {
 			manifest_data = create_manifest_data(svelte_config, root);
 			params_file = manifest_data.params && path.resolve(root, manifest_data.params);
@@ -124,23 +128,26 @@ export async function dev(
 					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
 			});
 
-			if (manifest_error) {
+			if (manifest_error && version === manifest_version) {
 				manifest_error = null;
 				hot.send({ type: 'full-reload' });
 			}
 		} catch (error) {
-			manifest_error = /** @type {Error} */ (error);
+			// Otherwise a slow import of an old params file brings back an error that was already fixed
+			if (version === manifest_version) {
+				manifest_error = /** @type {Error} */ (error);
 
-			console.error(styleText(['bold', 'red'], manifest_error.message));
-			hot.send({
-				type: 'error',
-				err: {
-					message: manifest_error.message ?? 'Invalid routes',
-					stack: ''
-				}
-			});
+				console.error(styleText(['bold', 'red'], manifest_error.message));
+				hot.send({
+					type: 'error',
+					err: {
+						message: manifest_error.message ?? 'Invalid routes',
+						stack: ''
+					}
+				});
 
-			return;
+				return;
+			}
 		}
 
 		manifest = generate_manifest(

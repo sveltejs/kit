@@ -193,6 +193,21 @@ export const params = defineParams(definitions);`
 
 			fs.writeFileSync(helper, 'export const definitions = { integer: Number };');
 			await expect.poll(read).toBe('matched');
+
+			// an invalid file that is still loading when it gets corrected
+			fs.writeFileSync(
+				file,
+				`await new Promise((resolve) => setTimeout(resolve, 1000));
+export const params = {};`
+			);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+export const params = defineParams({ integer: Number });`
+			);
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			expect(await read()).toBe('matched');
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 			fs.rmSync(file, { force: true });
