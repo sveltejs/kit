@@ -143,18 +143,36 @@ There is one caveat: if your app and your API are on sibling subdomains — `www
 
 ```js
 /// file: src/hooks.server.js
-// @errors: 2345
 /** @type {import('@sveltejs/kit/hooks').HandleFetch} */
 export async function handleFetch({ event, request, fetch }) {
-	if (request.url.startsWith('https://api.my-domain.com/')) {
-		request.headers.set('cookie', event.request.headers.get('cookie'));
+	if (
+		new URL(request.url).origin !== 'https://api.my-domain.com' ||
+		request.credentials === 'omit'
+	) {
+		return fetch(request);
 	}
 
-	return fetch(request);
+	const session = event.cookies.get('session');
+	if (session !== undefined) {
+		request.headers.set('cookie', `session=${encodeURIComponent(session)}`);
+	}
+
+	const response = await fetch(new Request(request, { redirect: 'error' }));
+
+	for (const header of response.headers.getSetCookie()) {
+		const { name, value, ...options } = event.cookies.parse(header);
+		if (name === 'session' && value !== undefined) {
+			event.cookies.set(name, value, { ...options, encode: encodeURIComponent });
+		}
+	}
+
+	return response;
 }
 ```
 
+This example assumes that both hosts share a URL-encoded `session` cookie with `Domain=my-domain.com` and `Path=/`. Only forward cookies intended for the trusted API. The hook rejects redirects so it only accepts cookies from that API.
 
+If the API renews or clears the session, use [`cookies.parse`](@sveltejs-kit#Cookies) on each `Set-Cookie` header and pass the value and options to `cookies.set`. This preserves attributes such as `HttpOnly` and `Max-Age` without encoding the value twice.
 
 ## handleError
 
