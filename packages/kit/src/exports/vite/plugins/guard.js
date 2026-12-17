@@ -120,6 +120,9 @@ function create_guard(kit, get_config, get_manifest_data) {
 						}
 
 						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
+
+						// Reuse the result so downstream resolveId hooks don't run twice.
+						return resolved;
 					}
 				}
 			}
