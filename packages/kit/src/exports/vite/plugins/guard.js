@@ -39,12 +39,14 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 
 			// vite bundles worker imports in a separate build that only runs worker.plugins.
 			// Returning this instead would put the guard last, so a user's loader could bypass it
-			config.worker ??= {};
-			config.worker.plugins = () => [
-				create_guard(kit, get_config, get_manifest_data),
-				// vite still accepts the legacy array form
-				typeof user_plugins === 'function' ? user_plugins() : user_plugins
-			];
+			config.worker = {
+				...config.worker,
+				plugins: () => [
+					create_guard(kit, get_config, get_manifest_data),
+					// vite still accepts the legacy array form
+					typeof user_plugins === 'function' ? user_plugins() : user_plugins
+				]
+			};
 		}
 	};
 }
