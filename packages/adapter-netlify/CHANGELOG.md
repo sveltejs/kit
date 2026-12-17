@@ -1,5 +1,13 @@
 # @sveltejs/adapter-netlify
 
+## 7.1.1
+
+### Patch Changes
+
+- fix: write the adapter's internal server files to `.netlify/v1/sveltekit` so they can't clash with Netlify Frameworks API paths ([#17931](https://github.com/sveltejs/kit/pull/17931))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.0
+
 ## 7.1.0
 
 ### Minor Changes

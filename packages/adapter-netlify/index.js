@@ -2,7 +2,7 @@
 /** @import { Builder, RouteDefinition } from '@sveltejs/kit' */
 import crypto from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtinModules } from 'node:module';
 import { build } from 'rolldown';
@@ -17,6 +17,9 @@ const files = fileURLToPath(new URL('./files', import.meta.url).href);
 const netlify_framework_config_path = '.netlify/v1/config.json';
 const netlify_framework_serverless_path = '.netlify/v1/functions';
 const netlify_framework_edge_path = '.netlify/v1/edge-functions';
+
+// https://github.com/netlify/cli/issues/12568
+const sveltekit_internal_path = '.netlify/v1/sveltekit';
 
 const FUNCTION_PREFIX = 'sveltekit-';
 
@@ -109,9 +112,9 @@ function generate_serverless_functions(builder, split, node_version) {
 	// https://docs.netlify.com/build/frameworks/frameworks-api/#netlifyv1functions
 	mkdirSync(netlify_framework_serverless_path, { recursive: true });
 
-	builder.writeServer('.netlify/v1/server');
+	builder.writeServer(`${sveltekit_internal_path}/server`);
 
-	builder.copy(`${files}/serverless.js`, '.netlify/v1/serverless.js');
+	builder.copy(`${files}/serverless.js`, `${sveltekit_internal_path}/serverless.js`);
 
 	builder.log.minor('Generating serverless functions...');
 
@@ -251,16 +254,17 @@ function get_split_functions(builder) {
  * @param {string} [node_version]
  */
 function generate_serverless_function(builder, fn, uuid, node_version) {
-	builder.generateServerInstance(`.netlify/v1/server-${fn.name}.js`, {
+	builder.generateServerInstance(`${sveltekit_internal_path}/server-${fn.name}.js`, {
 		routes: fn.routes,
-		serverDirectory: '.netlify/v1/server'
+		serverDirectory: `${sveltekit_internal_path}/server`
 	});
 
 	const filename = `${netlify_framework_serverless_path}/${fn.name}.mjs`;
+	const internal = posix.relative(netlify_framework_serverless_path, sveltekit_internal_path);
 	const code = generate_function_module(
 		fn.type,
-		'../serverless.js',
-		`../server-${fn.name}.js`,
+		`${internal}/serverless.js`,
+		`${internal}/server-${fn.name}.js`,
 		uuid
 	);
 	const config = create_function_config('serverless', fn, node_version);
@@ -269,12 +273,12 @@ function generate_serverless_function(builder, fn, uuid, node_version) {
 		writeFileSync(filename, code);
 		const initializer = builder.createInstrumentationInitializer({
 			outputDirectory: netlify_framework_serverless_path,
-			serverDirectory: '.netlify/v1/server'
+			serverDirectory: `${sveltekit_internal_path}/server`
 		});
 		builder.instrument({
 			entrypoint: filename,
-			instrumentation: '.netlify/v1/server/instrumentation.server.js',
-			start: `.netlify/v1/server/${fn.name}.start.mjs`,
+			instrumentation: `${sveltekit_internal_path}/server/instrumentation.server.js`,
+			start: `${sveltekit_internal_path}/${fn.name}.start.mjs`,
 			initializer,
 			module: {
 				generateText: generate_traced_module(config)

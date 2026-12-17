@@ -16,7 +16,8 @@ const config = {
 
 	plugins: [
 		sveltekit({
-			adapter: adapter(),
+			// the build runs from the parent directory, and adapters write relative to the working directory
+			adapter: adapter({ pages: path.join(import.meta.dirname, 'build') }),
 
 			paths: {
 				base: '/path-base',

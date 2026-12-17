@@ -1,5 +1,47 @@
 # @sveltejs/adapter-cloudflare
 
+## 10.0.1
+
+### Patch Changes
+
+- fix: don't start the platform proxy during development when `worker` is `false` ([#17954](https://github.com/sveltejs/kit/pull/17954))
+
+- fix: restart the platform proxy during development when `cloudflare.config.ts` or a declared secret changes ([#18008](https://github.com/sveltejs/kit/pull/18008))
+
+- fix: defer Wrangler imports until adapter functionality needs them ([#17954](https://github.com/sveltejs/kit/pull/17954))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.3
+
+## 10.0.0
+
+### Major Changes
+
+- breaking: configure Cloudflare Workers deployments with `cloudflare.config.ts` instead of a Wrangler configuration file ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
+- breaking: require `@sveltejs/kit` 3.4.0 or later ([#17899](https://github.com/sveltejs/kit/pull/17899))
+
+- breaking: replace the `platformProxy` option with `persistState` and `remoteBindings` ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
+- breaking: remove the `config` option. The adapter reads `cloudflare.config.ts` from the root of your Vite project ([#17707](https://github.com/sveltejs/kit/pull/17707))
+
+- breaking: store the data of local bindings in `<path>/v3` during `vite dev`, same as `vite preview` ([#17900](https://github.com/sveltejs/kit/pull/17900))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.2
+
+## 9.1.0
+
+### Minor Changes
+
+- feat: run `vite preview` in workerd with the Cloudflare Vite plugin ([#17521](https://github.com/sveltejs/kit/pull/17521))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.1
+
 ## 9.0.1
 
 ### Patch Changes

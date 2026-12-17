@@ -1,5 +1,13 @@
 # @sveltejs/adapter-node
 
+## 6.0.7
+
+### Patch Changes
+
+- perf: serve static files of up to 64 KiB without a stream ([#17951](https://github.com/sveltejs/kit/pull/17951))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.1
+
 ## 6.0.6
 
 ### Patch Changes

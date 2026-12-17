@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { mount, settled, unmount } from 'svelte';
+// @ts-ignore
 import TrackReactivityLoss from './test/TrackReactivityLoss.svelte';
+// @ts-ignore
 import RestoredReaction from './test/RestoredReaction.svelte';
 import { reset_updated, updated } from './client.svelte.js';
 
