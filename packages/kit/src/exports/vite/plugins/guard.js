@@ -36,21 +36,13 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 
 		config(config) {
 			const { vite } = get_config();
-			const user_plugins = config.worker?.plugins;
 
 			// vite bundles worker imports in a separate build that only runs worker.plugins.
 			// Returning this instead would put the guard last, so a user's loader could bypass it
-			const worker = {
-				...config.worker,
-				plugins: () => [
-					create_guard(kit, get_config, get_manifest_data),
-					// vite still accepts the legacy array form
-					typeof user_plugins === 'function' ? user_plugins() : user_plugins
-				]
-			};
-
-			// without `mergeConfig`, other plugins' changes to `worker.rollupOptions` are ignored
-			config.worker = vite.mergeConfig({ worker: {} }, { worker }).worker;
+			config.worker = vite.mergeConfig(
+				{ worker: { plugins: () => [create_guard(kit, get_config, get_manifest_data)] } },
+				{ worker: config.worker ?? {} }
+			).worker;
 		}
 	};
 }
