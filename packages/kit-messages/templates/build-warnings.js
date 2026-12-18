@@ -1,4 +1,4 @@
-import { warn } from './internal/build.js';
+import { warn } from '@sveltejs/kit-messages/build';
 
 /**
  * DESCRIPTION
