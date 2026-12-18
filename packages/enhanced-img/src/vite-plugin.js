@@ -8,7 +8,7 @@ import { parse } from 'svelte/compiler';
 import { walk } from 'zimmerframe';
 
 // TODO: expose this in vite-imagetools rather than duplicating it
-const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/;
+export const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/i;
 
 /**
  * Creates the Svelte image plugin.
