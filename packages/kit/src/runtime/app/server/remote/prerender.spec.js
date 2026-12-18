@@ -20,7 +20,7 @@ vi.mock(import('@sveltejs/kit/internal/server'), async (actualPromise) => {
 });
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
-vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PRERENDERED__', true);
+vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PUBLIC_FILES__', true);
 
 const { handle_error_and_jsonify } = await import('../../../server/errors.js');
 const { set_hooks, set_manifest, set_read_implementation } =
@@ -84,7 +84,7 @@ test('fetches the prerendered response when the adapter cannot read it', async (
 }) => {
 	onTestFinished(() => {
 		set_manifest(/** @type {any} */ ({ prerendered_routes: new Set() }));
-		vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PRERENDERED__', true);
+		vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PUBLIC_FILES__', true);
 	});
 
 	const { wrapper } = setup(
@@ -92,7 +92,7 @@ test('fetches the prerendered response when the adapter cannot read it', async (
 	);
 	const read = vi.fn(() => null);
 
-	vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PRERENDERED__', false);
+	vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PUBLIC_FILES__', false);
 	set_manifest(/** @type {any} */ ({ prerendered_routes: new Set(['/_app/remote/hash/fn']) }));
 	set_read_implementation(read);
 

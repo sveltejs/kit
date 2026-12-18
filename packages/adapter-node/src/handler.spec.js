@@ -17,7 +17,8 @@ vi.mock('#@sveltejs/adapter-node', () => ({
 		entries: [['/broken.txt', { file: 'broken.txt', size: 1, etag: 'x' }]],
 		aliases: []
 	},
-	prerendered_assets: { entries: [], aliases: [] }
+	prerendered_assets: { entries: [], aliases: [] },
+	server_assets: []
 }));
 
 const { handler } = await import('./handler.js');

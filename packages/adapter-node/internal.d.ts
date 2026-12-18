@@ -10,6 +10,7 @@ declare module '#@sveltejs/adapter-node' {
 	export const mime_types: Record<string, string>;
 	export const assets: AssetTable;
 	export const prerendered_assets: AssetTable;
+	export const server_assets: string[];
 }
 
 interface AssetEntry {
