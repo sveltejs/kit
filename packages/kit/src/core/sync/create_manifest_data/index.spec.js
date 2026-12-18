@@ -796,6 +796,67 @@ test('only suggests a + prefix for names valid with the file extension', () => {
 	}
 });
 
+test.each([
+	['server.js', 'export function createLogin() {}', false],
+	['server.ts', 'export const createLogin = (id: string) => id;', false],
+	['server.js', 'const GET = () => {}; export { GET as helper };', false],
+	['server.ts', 'export type GET = () => Response;', false],
+	['server.ts', "export { type GET } from './handlers';", false],
+	['server.ts', "export type * from './handlers';", false],
+	['server.js', "export * as helpers from './handlers';", false],
+	['server.js', 'export function GET() {}', true],
+	['server.ts', 'const handler = () => {}; export { handler as POST };', true],
+	['server.js', "export { handler as PATCH } from './handlers';", true],
+	['server.ts', 'export const { handler: DELETE } = handlers;', true],
+	['server.js', 'export const [HEAD] = handlers;', true],
+	['server.ts', 'export const QUERY = () => {};', true],
+	['server.js', 'export const fallback = () => {};', true],
+	['server.js', "export /* handlers */ * from './handlers';", true],
+	['server.ts', 'export const broken = ;', true]
+])('checks endpoint exports before warning about %s containing %s', (file, source, warn) => {
+	with_routes(['+page.svelte', '+server.js'], (dir) => {
+		const expected = create(dir);
+		const filename = path.join(cwd, dir, file);
+		fs.writeFileSync(filename, source);
+		const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		try {
+			expect(create(dir)).toEqual(expected);
+			expect(spy).toHaveBeenCalledTimes(warn ? 1 : 0);
+			if (warn) {
+				expect(spy.mock.calls[0][0]).toContainKitDiagnostic('route_file_prefix_missing', {
+					contains: [`+${file}`, filename]
+				});
+			}
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
+test('still warns when a prefixless server module cannot be read', () => {
+	with_routes(['+page.svelte', 'server.js'], (dir) => {
+		const filename = path.join(cwd, dir, 'server.js');
+		const read = fs.readFileSync;
+		const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const read_spy = vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
+			if (args[0] === filename) throw new Error('Cannot read file');
+			return read(...args);
+		});
+
+		try {
+			expect(create(dir).routes[0].endpoint).toBeNull();
+			expect(spy).toHaveBeenCalledTimes(1);
+			expect(spy.mock.calls[0][0]).toContainKitDiagnostic('route_file_prefix_missing', {
+				contains: ['+server.js', filename]
+			});
+		} finally {
+			read_spy.mockRestore();
+			spy.mockRestore();
+		}
+	});
+});
+
 test('works with custom extensions', () => {
 	const { nodes, routes } = create('samples/custom-extension', {
 		extensions: ['.jazz', '.beebop', '.funk', '.svelte']
