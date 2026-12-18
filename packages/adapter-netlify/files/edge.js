@@ -7,7 +7,7 @@
  */
 export function init(server) {
 	/**
-	 * the origin of the latest request, an earlier one could now serve a newer deploy
+	 * the origin of the latest request, for reads after `Netlify.context` is gone
 	 * @type {string}
 	 */
 	let origin;
@@ -15,7 +15,8 @@ export function init(server) {
 	const initialized = server.init({
 		env: Deno.env.toObject(),
 		read: async (file) => {
-			const url = `${origin}${BASE_PATH}/${file}`;
+			// the main domain serves the latest deploy, which may not be the one that is running
+			const url = `${Netlify.context?.url.origin ?? origin}${BASE_PATH}/${file}`;
 			const response = await fetch(url);
 
 			if (!response.ok) {
