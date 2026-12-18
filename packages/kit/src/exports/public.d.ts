@@ -53,7 +53,7 @@ export interface Adapter {
 		instrumentation?: () => boolean;
 
 		/**
-		 * Test support for reading static and prerendered files on the server. To pass, the adapter's `read` function must load these files without making a network request.
+		 * Test support for reading files on the server. To pass, the adapter's `read` function must load files without making a network request.
 		 * @since 3.6.0
 		 */
 		localRead?: () => boolean;
