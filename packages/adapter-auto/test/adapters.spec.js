@@ -1,13 +1,12 @@
-import { getReleasePlan } from '@changesets/get-release-plan';
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { assert, test } from 'vitest';
 import { adapters } from '../adapters.js';
 
-test('adapter versions are up to date', async () => {
-	// check if we have a major release planned
-	const { releases } = await getReleasePlan(fileURLToPath(new URL('../../../', import.meta.url)));
-	const planned_versions = new Map(releases.map((release) => [release.name, release.newVersion]));
+test('adapter versions are up to date', () => {
+	const changesets = new URL('../../../.changeset/', import.meta.url);
+	const pending = readdirSync(changesets)
+		.filter((file) => file.endsWith('.md'))
+		.map((file) => readFileSync(new URL(file, changesets), 'utf-8'));
 
 	for (const adapter of adapters) {
 		const dir = adapter.module.replace('@sveltejs/', '');
@@ -18,9 +17,12 @@ test('adapter versions are up to date', async () => {
 
 		/** @type {{ version: string }} */
 		const { version } = JSON.parse(readFileSync(package_json, 'utf-8'));
-		const adapter_version = planned_versions.get(adapter.module) ?? version;
-		const [major] = adapter_version.split('.');
+		const major = Number(version.split('.')[0]);
 
-		assert.equal(adapter.version, major, `${adapter.name} adapter is outdated`);
+		// check if we have a major release planned
+		const planned = new RegExp(`^['"]?${adapter.module}['"]?: major$`, 'm');
+		const next = pending.some((changeset) => planned.test(changeset)) ? major + 1 : major;
+
+		assert.equal(adapter.version, String(next), `${adapter.name} adapter is outdated`);
 	}
 });

@@ -40,13 +40,12 @@
 		"test:unit": "vitest run"
 	},
 	"devDependencies": {
-		"@changesets/get-release-plan": "^5.0.2",
 		"@sveltejs/kit": "workspace:^",
 		"@types/node": "catalog:",
 		"typescript": "catalog:",
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^3.4.0"
+		"@sveltejs/kit": "workspace:^3.4.0"
 	}
 }
