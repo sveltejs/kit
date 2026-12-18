@@ -1,5 +1,15 @@
 # @sveltejs/kit
 
+## 3.6.0
+
+### Minor Changes
+
+- feat: add `builder.root`, the Vite `root`, so adapters can resolve their output against it ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
+### Patch Changes
+
+- fix: start the client inside lazy-loaded iframes in Safari ([#17460](https://github.com/sveltejs/kit/pull/17460))
+
 ## 3.5.3
 
 ### Patch Changes
