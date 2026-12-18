@@ -164,6 +164,11 @@ declare module '@sveltejs/kit' {
 
 		/** The fully resolved SvelteKit config. */
 		config: ValidatedConfig;
+		/**
+		 * The absolute path of the directory Vite resolved as the project `root`.
+		 * @since 3.6.0
+		 */
+		root: string;
 		/** Information about prerendered pages and assets, if any. */
 		prerendered: Prerendered;
 		/** An array of all routes (including prerendered) */

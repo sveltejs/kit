@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { resolveConfig } from 'vite';
 import { plugin_config } from './config.js';
+import { create_stubs } from './platform.js';
 
 // loading `cloudflare.config.ts` takes several seconds on ci
 vi.setConfig({ testTimeout: 30_000 });
@@ -25,7 +26,7 @@ async function resolve(cloudflare_config, set_config, mode, worker = true) {
 				mode,
 				configFile: false,
 				logLevel: 'silent',
-				plugins: plugin_config(set_config, [], { worker })
+				plugins: plugin_config(set_config, [], { worker }, create_stubs())
 			},
 			'build'
 		);
