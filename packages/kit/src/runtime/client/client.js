@@ -460,6 +460,8 @@ function* cache_entries(map) {
  * @param {Parameters<typeof _hydrate>[1]} [data]
  */
 async function _start(_app, _target, data) {
+	throw new Error('oops');
+
 	if (DEV && _target === document.body) {
 		w.app_body_unwrapped({ tag: '%sveltekit.body%' });
 	}
