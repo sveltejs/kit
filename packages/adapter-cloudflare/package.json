@@ -27,7 +27,6 @@
 	},
 	"types": "index.d.ts",
 	"files": [
-		"src/messages",
 		"src/virtual-cloudflare-*.js",
 		"files/worker.js",
 		"index.js",
@@ -38,7 +37,6 @@
 		"wasm.js"
 	],
 	"scripts": {
-		"generate:messages": "node ../kit-messages/scripts/generate.js",
 		"lint": "oxfmt --check .",
 		"format": "oxfmt --write .",
 		"check": "tsc && tsc --project files/tsconfig.json",
@@ -47,7 +45,6 @@
 		"test": "pnpm test:unit && pnpm test:e2e"
 	},
 	"dependencies": {
-		"@sveltejs/kit-messages": "workspace:^",
 		"@cloudflare/build-output-utils": "^1.0.0-rc.8",
 		"@cloudflare/config": "^1.0.0-rc.7",
 		"@cloudflare/vite-plugin": "^2.0.0-rc.9",
