@@ -1,4 +1,5 @@
 /** @import { IncomingHttpHeaders } from 'node:http' */
+import fs from 'node:fs';
 import process from 'node:process';
 import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
 import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
@@ -44,10 +45,14 @@ if (isNaN(body_size_limit)) {
 }
 
 const asset_dir = `${dir}/client${base}`;
+const server_dir = `${dir}/server`;
 
 await server.init({
 	env: process.env,
-	read: (file) => createReadableStream(`${asset_dir}/${file}`)
+	read: (file) =>
+		createReadableStream(
+			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
+		)
 });
 
 /** @type {Middleware} */

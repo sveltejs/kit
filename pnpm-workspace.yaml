@@ -51,13 +51,14 @@ catalog:
   '@changesets/cli': ^3.0.0
   # pin the version of changelog-github because we're using the experimental
   # template feature which can change in a patch version
-  '@changesets/changelog-github': 1.0.1
+  '@changesets/changelog-github': 2.0.1
   '@fontsource/libre-barcode-128-text': ^5.3.0
   '@opentelemetry/api': ^1.10.0
   '@opentelemetry/sdk-node': ^0.301.0
   '@opentelemetry/sdk-trace': ^3.0.0
   '@playwright/test': ^1.62.1
   '@standard-schema/spec': ^1.1.0
+  '@sveltejs/ts-content-mapper': ^0.2.1
   '@sveltejs/eslint-config': ^10.0.4
   '@sveltejs/vite-plugin-svelte': ^7.3.0
   '@types/connect': ^3.4.38
@@ -69,13 +70,13 @@ catalog:
   prettier-plugin-svelte: ^4.1.1
   sirv-cli: ^3.0.1
   svelte: ^5.59.2
-  svelte-check: ^4.7.5
+  svelte-check: ^4.8.1
   svelte-preprocess: ^6.0.5
   # This version of TypeScript is for apps using it just for type checking.
   # `kit` and `package` cannot follow the catalog version because they require it
   # for generating types and TypeScript can have breaking changes in minors
-  typescript: ^6.0.3
-  '@typescript/native': npm:typescript@7.1.0-dev.20261202.1
+  typescript: 7.1.1-rc
+  '@typescript/native': npm:typescript@7.1.1-rc
   valibot: ^1.4.2
   vite: ^8.2.1
   # unit test deps that should be upgraded together

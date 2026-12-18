@@ -1,15 +1,18 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { bundleRuntime, isHidden } from '@sveltejs/adapter-server';
 
 /** @type {typeof import('./index.js').default} */
 export default function (opts = {}) {
-	const { out = 'build', precompress = true, envPrefix = '' } = opts;
+	const { precompress = true, envPrefix = '' } = opts;
 
 	return {
 		name: '@sveltejs/adapter-node',
 		async adapt(builder) {
+			// `builder.root` is undefined before SvelteKit 3.6
+			const out = resolve(builder.root ?? '', opts.out ?? 'build');
+
 			fs.rmSync(out, { force: true, recursive: true });
 
 			const base = builder.config.paths.base;

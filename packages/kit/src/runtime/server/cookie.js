@@ -110,8 +110,13 @@ export function get_cookies(request, url) {
 			// since we don't know which path they were set at)
 			if (DEV && !cookie) {
 				const paths = Array.from(cookie_paths[name] ?? []).filter((path) => {
-					// we only care about paths that are _more_ specific than the current path
-					return path_matches(path, url.pathname) && path !== url.pathname;
+					// we only care about more specific paths that a browser wouldn't send with
+					// the current request. `/foo` is sent to `/foo/`, but `/foo/` is not sent to `/foo`
+					const sent =
+						url.pathname === path ||
+						url.pathname.startsWith(path.endsWith('/') ? path : path + '/');
+
+					return path_matches(path, url.pathname) && !sent;
 				});
 
 				if (paths.length > 0) {
