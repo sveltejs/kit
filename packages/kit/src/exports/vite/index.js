@@ -209,6 +209,33 @@ export async function sveltekit(config) {
 	return [...vite_plugin_svelte.svelte(inline_vps_config), ...kit({ svelte_config })];
 }
 
+/** The generated modules that the browser loads, as globs relative to `generated/dev` */
+const browser_modules = [
+	'client/**/*',
+	'shared/**/*',
+	'app-manifest.js',
+	'env/public/client.js',
+	'env/service-worker.js'
+];
+
+/** Vite's default `server.fs.deny`, which setting the option replaces */
+const vite_default_deny = [
+	'.env',
+	'.env.*',
+	'*.{crt,pem,key,p12,pfx,cer,der}',
+	'.npmrc',
+	'.yarnrc.yml',
+	'**/.git/**'
+];
+
+/**
+ * Escapes the characters in a path that have a special meaning in a glob
+ * @param {string} str
+ */
+function escape_glob(str) {
+	return str.replace(/[\\()[\]{}!*?+@|]/g, '\\$&');
+}
+
 /** @param {UserConfig | ResolvedConfig} vite_config */
 function resolve_root(vite_config) {
 	return posixify(vite_config.root ? path.resolve(vite_config.root) : process.cwd());
@@ -345,7 +372,8 @@ function kit({ svelte_config }) {
 				const allow = new Set([
 					kit.files.routes,
 					kit.files.src,
-					kit.outDir,
+					// with server-side route resolution the browser loads client nodes that nothing imports
+					path.resolve(root, kit.outDir, 'generated/dev/client'),
 					path.resolve(root, kit.files.src),
 					path.resolve(root, 'node_modules'),
 					// ensures that the client entry is served even if it's located outside
@@ -406,7 +434,12 @@ function kit({ svelte_config }) {
 					server: {
 						cors: resolve_cors(config.server?.cors, 'server.cors', !is_build),
 						fs: {
-							allow: [...allow]
+							allow: [...allow],
+							// vite serves any imported module, including the private env modules the server imports
+							deny: [
+								...(config.server?.fs?.deny ? [] : vite_default_deny),
+								`${escape_glob(posixify(path.resolve(root, kit.outDir)))}/generated/dev/!(${browser_modules.join('|')})`
+							]
 						},
 						sourcemapIgnoreList,
 						watch: {
