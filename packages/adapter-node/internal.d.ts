@@ -24,8 +24,13 @@ interface AssetEntry {
 	br?: number;
 }
 
+interface RedirectEntry {
+	status: number;
+	location: string;
+}
+
 interface AssetTable {
-	entries: Array<[string, AssetEntry]>;
+	entries: Array<[string, AssetEntry | RedirectEntry]>;
 	/** `[alias, key]` pairs, e.g. `['/about', '/about.html']` */
 	aliases: Array<[string, string]>;
 }

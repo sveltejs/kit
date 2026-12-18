@@ -66,6 +66,14 @@ test.describe('paths', () => {
 		expect(new URL(page.url()).pathname).toBe('/basepath/hello');
 	});
 
+	test('serves prerendered redirects with their status and location', async ({ request }) => {
+		const response = await request.get('/basepath/prerendered-redirect?from=old', {
+			maxRedirects: 0
+		});
+		expect(response.status()).toBe(308);
+		expect(response.headers()['location']).toBe('/basepath/hello');
+	});
+
 	test('serves a prerendered page for a server-side fetch of its path', async ({ page }) => {
 		await page.goto('/basepath/fetch-prerendered');
 		expect(await page.textContent('h1')).toBe('200 true');

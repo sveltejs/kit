@@ -1,6 +1,6 @@
 /** @import { NextHandleFunction } from 'connect' */
 /** @import { PreviewServer } from 'vite' */
-/** @import { ValidatedConfig, ServerModule } from 'types' */
+/** @import { ValidatedConfig, ServerModule, SSRManifest, Prerendered } from 'types' */
 import fs from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,8 +41,8 @@ export async function preview(vite, svelte_config) {
 	/** @type {ServerModule} */
 	const { configure } = await import(pathToFileURL(join(dir, 'index.js')).href);
 
-	/** @type {{ manifest: import('types').SSRManifest }} */
-	const { manifest } = await import(pathToFileURL(join(dir, 'manifest.js')).href);
+	/** @type {{ manifest: SSRManifest, redirects: Prerendered['redirects'] }} */
+	const { manifest, redirects } = await import(pathToFileURL(join(dir, 'manifest.js')).href);
 
 	/** @type {import('types').ServerInstance} */
 	let server;
@@ -114,12 +114,23 @@ export async function preview(vite, svelte_config) {
 				return;
 			}
 
-			if (pathname.startsWith(base)) {
-				next();
-			} else {
+			if (!pathname.startsWith(base)) {
 				res.statusCode = 404;
 				not_found(req, res, base);
+				return;
 			}
+
+			// Check the full path before stripping the base and serving the HTML fallback.
+			if (redirects.size && (req.method === 'GET' || req.method === 'HEAD')) {
+				const redirect = redirects.get(decode_path(pathname));
+				if (redirect) {
+					res.writeHead(redirect.status, { location: redirect.location });
+					res.end();
+					return;
+				}
+			}
+
+			next();
 		});
 
 		// prerendered dependencies
@@ -147,15 +158,7 @@ export async function preview(vite, svelte_config) {
 
 				const dir = pathname.startsWith(`/${svelte_config.appDir}/remote/`) ? 'data' : 'pages';
 				const root = join(svelte_config.outDir, `output/prerendered/${dir}`);
-				let decoded = pathname;
-
-				try {
-					decoded = decodeURI(pathname);
-				} catch {
-					// malformed URI
-				}
-
-				let filename = normalizePath(join(root, decoded));
+				let filename = normalizePath(join(root, decode_path(pathname)));
 				let prerendered = is_file(filename, root);
 
 				if (!prerendered) {
@@ -265,6 +268,15 @@ function scoped(scope, handler) {
 			next();
 		}
 	};
+}
+
+/** @param {string} pathname */
+function decode_path(pathname) {
+	try {
+		return decodeURI(pathname);
+	} catch {
+		return pathname;
+	}
 }
 
 /**
