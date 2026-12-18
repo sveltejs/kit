@@ -140,3 +140,13 @@ test('disables timeouts and proxy buffering for server-sent events', async ({ re
 	const regular = await request.get('/platform');
 	expect(regular.headers()['x-accel-buffering']).toBeUndefined();
 });
+
+test('fetches static and prerendered files during SSR', async ({ request }) => {
+	// the origin is https but the server is not, so requesting these files would fail
+	const file = await request.get('/server-fetch?path=/data.json');
+	expect(await file.json()).toEqual({ message: 'hello from a static file' });
+
+	const page = await request.get('/server-fetch?path=/prerendered/');
+	expect(page.headers()['content-type']).toContain('text/html');
+	expect(await page.text()).toContain('<h1>');
+});

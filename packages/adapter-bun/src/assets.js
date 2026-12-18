@@ -166,10 +166,27 @@ function redirect_to_canonical(request) {
 	});
 }
 
+/**
+ * The file a prerendered page or redirect is written to
+ * @param {string} pathname
+ */
+function html_file(pathname) {
+	const file = pathname.slice(base === '/' ? 1 : base.length + 1);
+	if (file.endsWith('.html')) return file;
+	return file + (!file || file.endsWith('/') ? 'index.html' : '.html');
+}
+
+/**
+ * The files SvelteKit can read, keyed by their path in the build output
+ * @type {Map<string, Bun.BunFile>}
+ */
+export const server_assets = new Map();
+
 for (const [kind, url, filename, meta] of assets) {
 	if (kind === 'prerendered_page') {
 		// url already contains base, with reserved characters kept percent-encoded
 		const pathname = decode(url);
+		server_assets.set(html_file(pathname), Bun.file(resolve_file('prerendered', filename)));
 		add(pathname, file_entry(resolve_file('prerendered', filename), meta));
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
@@ -180,10 +197,12 @@ for (const [kind, url, filename, meta] of assets) {
 	const pathname = path.posix.join(base, url);
 
 	if (kind === 'prerendered_asset') {
+		server_assets.set(url, Bun.file(resolve_file('prerendered', filename)));
 		add(decode(pathname), file_entry(resolve_file('prerendered', filename), meta));
 		continue;
 	}
 
+	server_assets.set(url, Bun.file(resolve_file('client', filename)));
 	const entry = file_entry(
 		resolve_file('client', filename),
 		meta,
@@ -202,6 +221,9 @@ for (const [kind, url, filename, meta] of assets) {
 }
 
 for (const [url, status, location] of redirects) {
+	// otherwise fetching it on the server returns the html fallback instead of redirecting
+	server_assets.delete(html_file(decode(url)));
+
 	// url already contains base
 	const init = { status, headers: { location } };
 	add(decode(url), { serve: () => new Response(null, init), native: new Response(null, init) });
@@ -219,6 +241,6 @@ export function serve_static(request, url) {
 	return lookup.get(decode(url.pathname))?.(request);
 }
 
-export const server_assets = new Map(
-	server_files.map(([file, embedded = file]) => [file, Bun.file(resolve_file('client', embedded))])
-);
+for (const [file, embedded = file] of server_files) {
+	server_assets.set(file, Bun.file(resolve_file('client', embedded)));
+}
