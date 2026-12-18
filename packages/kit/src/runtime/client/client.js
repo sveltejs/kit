@@ -2557,6 +2557,18 @@ export function afterNavigate(callback) {
  *
  * If the navigation will (if not cancelled) cause the document to unload — in other words `'leave'` navigations and `'link'` navigations where `navigation.to.route === null` — `navigation.willUnload` is `true`.
  *
+ * Note that for `'leave'` navigations, you cannot show a custom confirmation dialog or message — for example, `confirm('...')` will not be displayed, and calling `cancel()` shows the browser's generic unload dialog instead. Check `navigation.type` before showing your own dialog, so that it is only shown for navigations that SvelteKit controls:
+ *
+ * ```js
+ * beforeNavigate(({ type, cancel }) => {
+ * 	if (type === 'leave') {
+ * 		cancel();
+ * 	} else if (!confirm('Are you sure you want to leave?')) {
+ * 		cancel();
+ * 	}
+ * });
+ * ```
+ *
  * `beforeNavigate` must be called during a component initialization. It remains active as long as the component is mounted.
  * @param {(navigation: BeforeNavigate) => void} callback
  * @returns {void}
