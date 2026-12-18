@@ -1487,6 +1487,15 @@ test.describe('Snapshots', () => {
 		await expect(page.locator('[data-testid="order"]')).toHaveText('afterNavigate,restore');
 	});
 
+	test('restores early snapshots on reload once when ssr is disabled', async ({ page }) => {
+		await page.goto('/no-ssr/snapshot/early');
+		await page.locator('input').fill('reload value');
+
+		await page.reload();
+		await expect(page.locator('input')).toHaveValue('reload value');
+		await expect(page.locator('[data-testid="restores"]')).toHaveText('1');
+	});
+
 	test('recovers snapshotted data', async ({ page, clicknav }) => {
 		await page.goto('/snapshot/a');
 
@@ -1598,6 +1607,19 @@ test.describe('Snapshots', () => {
 
 		await page.goForward();
 		await expect(input).toHaveValue('two');
+	});
+
+	test('restores early snapshots before deferred transitions', async ({ page, clicknav }) => {
+		await page.goto('/snapshot/early');
+
+		await page.locator('[data-testid="layout"]').fill('layout one');
+		await page.locator('[data-testid="page"]').fill('page one');
+		await clicknav('[href="/snapshot/early/b"]');
+		await page.locator('[data-testid="layout"]').fill('layout two');
+
+		await page.goBack();
+		await expect(page.locator('[data-testid="seen"]')).toHaveText('layout one / page one');
+		await expect(page.locator('[data-testid="page"]')).toHaveValue('page one');
 	});
 });
 
