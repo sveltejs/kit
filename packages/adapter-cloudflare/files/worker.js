@@ -18,7 +18,7 @@ let origin;
 const initialized = server.init({
 	env,
 	read: async (file) => {
-		const url = `${origin}/${file}`;
+		const url = `${origin}${base_path}/${file}`;
 		// the binding redirects html files to their extensionless url, so a
 		// read that refuses redirects fails for an imported html file
 		const response = await env.ASSETS_BINDING.fetch(url);
