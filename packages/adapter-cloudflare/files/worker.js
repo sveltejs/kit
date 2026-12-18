@@ -19,7 +19,8 @@ const initialized = server.init({
 	env,
 	read: async (file) => {
 		const url = `${origin}${base_path}/${file}`;
-		const response = await env.ASSETS_BINDING.fetch(url);
+		// a redirect rule for this file would return the contents of another one
+		const response = await env.ASSETS_BINDING.fetch(url, { redirect: 'manual' });
 
 		if (!response.ok) {
 			throw new Error(
