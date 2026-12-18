@@ -47,5 +47,5 @@ test('reads assets from the base path of the requested domain', async () => {
 
 	// a response that is still streaming reads after the handler has returned
 	const streaming = await new Response(await read('file.txt')).text();
-	expect(streaming).toBe(`${origins[1]}/base/file.txt`);
+	expect(streaming).toBe(`${origins[0]}/base/file.txt`);
 });

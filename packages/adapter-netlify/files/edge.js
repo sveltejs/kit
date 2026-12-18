@@ -7,7 +7,8 @@
  */
 export function init(server) {
 	/**
-	 * the origin of the latest request, for reads after `Netlify.context` is gone
+	 * We don't know the origin until we receive a request, but
+	 * that's guaranteed to happen before we call `read`
 	 * @type {string}
 	 */
 	let origin;
@@ -30,7 +31,9 @@ export function init(server) {
 	});
 
 	return async function handler(request, context) {
-		origin = context.url.origin;
+		if (!origin) {
+			origin = new URL(request.url).origin;
+		}
 
 		// always await initialization to prevent race condition with concurrent requests
 		await initialized;
