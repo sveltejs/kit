@@ -30,8 +30,8 @@ export default function (options) {
 				// Or throw a descriptive error describing how to configure the deployment
 			},
 			localRead: () => {
-				// Return `true` if the `read` function passed to `server.init` can read
-				// static and prerendered files without making a network request.
+				// Return `true` if this adapter's `read` function can load static and
+				// prerendered files without making a network request.
 			},
 			instrumentation: () => {
 				// Return `true` if this adapter supports loading `instrumentation.server.js`.
