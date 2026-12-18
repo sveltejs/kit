@@ -1599,6 +1599,21 @@ test.describe('Snapshots', () => {
 		await page.goForward();
 		await expect(input).toHaveValue('two');
 	});
+
+	test('captures and restores function snapshots across hash links', async ({ page }) => {
+		await page.goto('/snapshot/helper');
+		const input = page.locator('[data-testid="default"]');
+
+		await input.fill('one');
+		await page.locator('[href="#hash"]').click();
+		await input.fill('two');
+
+		await page.goBack();
+		await expect(input).toHaveValue('one');
+
+		await page.goForward();
+		await expect(input).toHaveValue('two');
+	});
 });
 
 test.describe('Streaming', () => {
