@@ -50,7 +50,12 @@ export const handleError = (input) => {
 		return { message: input.issues[0].message };
 	}
 
-	if (input.kind !== 'unknown') return input.error;
+	if (input.kind !== 'unknown') {
+		if (input.event.cookies.get('error-kind') === '1') {
+			return { ...input.error, message: `${input.kind}: ${input.error.message}` };
+		}
+		return input.error;
+	}
 
 	const error = /** @type {Error} */ (input.error);
 
