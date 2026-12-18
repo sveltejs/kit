@@ -1077,6 +1077,13 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('h1')).toHaveText('hello from remote function!');
 	});
 
+	test('remote command preserves the message of an error thrown in handle', async ({ page }) => {
+		await page.goto('/remote/hook-error');
+		await page.getByRole('button', { name: 'Go', exact: true }).click();
+		await expect(page.locator('#status')).toHaveText('403');
+		await expect(page.locator('#message')).toHaveText('You do not have access.');
+	});
+
 	test('denied by hook: transport 403 surfaces as error.status 403 on query resource', async ({
 		page
 	}) => {
