@@ -46,11 +46,13 @@ if (isNaN(body_size_limit)) {
 
 /** @type {Map<string, string>} */
 const readable = new Map();
-for (const file of server_assets) readable.set(file, `${dir}/server/${file}`);
 for (const [, { file }] of prerendered_assets.entries) {
 	readable.set(file, `${dir}/prerendered${base}/${file}`);
 }
 for (const [, { file }] of assets.entries) readable.set(file, `${dir}/client${base}/${file}`);
+// a static file can share its path with an imported asset, so imported
+// assets are added last or read would return the static file instead
+for (const file of server_assets) readable.set(file, `${dir}/server/${file}`);
 
 await server.init({
 	env: process.env,
