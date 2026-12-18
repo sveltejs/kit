@@ -6,7 +6,6 @@ const assets = MANIFEST_ASSETS;
 const prerendered = PRERENDERED;
 
 const immutable = `/${APP_PATH}/immutable/`;
-const remote = `/${APP_PATH}/remote/`;
 const version_file = `/${APP_PATH}/version.json`;
 
 /**
@@ -19,13 +18,10 @@ let origin;
 const initialized = server.init({
 	env,
 	read: async (file) => {
-		const path = `${base_path}/${file}`;
-		const url = `${origin}${path}`;
-		// the binding redirects html files to their extensionless url, so only
-		// prerendered remote function data, which is never html, refuses redirects
-		const response = await env.ASSETS_BINDING.fetch(url, {
-			redirect: path.startsWith(remote) ? 'manual' : 'follow'
-		});
+		const url = `${origin}${base_path}/${file}`;
+		// the binding redirects html files to their extensionless url, so a
+		// read that refuses redirects fails for an imported html file
+		const response = await env.ASSETS_BINDING.fetch(url);
 
 		if (!response.ok) {
 			throw new Error(
