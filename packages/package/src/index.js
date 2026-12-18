@@ -3,32 +3,38 @@ import * as path from 'node:path';
 import { styleText } from 'node:util';
 import chokidar from 'chokidar';
 import { preprocess } from 'svelte/compiler';
-import { posixify } from './filesystem.js';
 import {
 	analyze,
+	is_declaration_file,
 	resolve_aliases,
 	resolve_ts_endings,
 	scan,
 	strip_lang_tags,
 	write
 } from './utils.js';
-import { emit_dts, load_tsconfig, transpile_ts } from './typescript.js';
+import { create_compiler } from './typescript.js';
 import { create_validator } from './validate.js';
 
 /**
  * @param {import('./types.js').Options} options
  */
 export async function build(options) {
-	const { analyse_code, validate } = create_validator(options);
-	await do_build(options, analyse_code);
-	validate();
+	const compiler = create_compiler(options.cwd);
+	try {
+		const { analyse_code, validate } = create_validator(options);
+		await do_build(options, analyse_code, compiler);
+		validate();
+	} finally {
+		await compiler.close();
+	}
 }
 
 /**
  * @param {import('./types.js').Options} options
  * @param {(name: string, code: string) => void} analyse_code
+ * @param {ReturnType<typeof create_compiler>} compiler
  */
-async function do_build(options, analyse_code) {
+async function do_build(options, analyse_code, compiler) {
 	const { input, output, temp, extensions, alias, tsconfig } = normalize_options(options);
 
 	if (!fs.existsSync(input)) {
@@ -41,11 +47,8 @@ async function do_build(options, analyse_code) {
 	const files = scan(input, extensions);
 
 	if (options.types) {
-		await emit_dts(input, temp, output, alias, files, tsconfig);
+		await compiler.emit_dts(input, temp, output, alias, files, tsconfig);
 	}
-
-	/** @type {Map<string, import('typescript').CompilerOptions>} */
-	const tsconfig_cache = new Map();
 
 	for (const file of files) {
 		await process_file(
@@ -56,7 +59,7 @@ async function do_build(options, analyse_code) {
 			alias,
 			tsconfig,
 			analyse_code,
-			tsconfig_cache
+			compiler
 		);
 	}
 
@@ -79,82 +82,71 @@ async function do_build(options, analyse_code) {
  * @param {import('./types.js').Options} options
  */
 export async function watch(options) {
-	const { analyse_code, validate } = create_validator(options);
+	const compiler = create_compiler(options.cwd);
+	try {
+		const { analyse_code, validate } = create_validator(options);
 
-	await do_build(options, analyse_code);
+		await do_build(options, analyse_code, compiler);
 
-	validate();
+		validate();
 
-	const { input, output, extensions, alias, tsconfig } = normalize_options(options);
+		const { input, output, extensions, alias, tsconfig } = normalize_options(options);
 
-	const message = `\nWatching ${path.relative(options.cwd, input)} for changes...\n`;
+		const message = `\nWatching ${path.relative(options.cwd, input)} for changes...\n`;
 
-	console.log(message);
+		console.log(message);
 
-	/** @type {Array<{ file: import('./types.js').File, type: string }>} */
-	const pending = [];
+		/** @type {Array<{ file: import('./types.js').File, type: string }>} */
+		const pending = [];
 
-	/** @type {Array<(value?: any) => void>} */
-	const fulfillers = [];
+		/** @type {Set<() => void>} */
+		const waiters = new Set();
 
-	/** @type {NodeJS.Timeout} */
-	let timeout;
+		/** @type {NodeJS.Timeout | undefined} */
+		let timeout;
+		let running = Promise.resolve();
+		/** @type {Promise<void> | undefined} */
+		let closing;
 
-	/** @type {Map<string, import('typescript').CompilerOptions>} */
-	const tsconfig_cache = new Map();
+		const watcher = chokidar.watch(input, { ignoreInitial: true });
+		/** @type {Promise<void>} */
+		const ready = new Promise((resolve) => watcher.once('ready', resolve));
 
-	const watcher = chokidar.watch(input, { ignoreInitial: true });
-	/** @type {Promise<void>} */
-	const ready = new Promise((resolve) => watcher.on('ready', resolve));
+		watcher.on('all', (type, filepath) => {
+			if (closing) return;
+			const file = analyze(path.relative(input, filepath), extensions);
+			pending.push({ file, type });
 
-	watcher.on('all', (type, filepath) => {
-		const file = analyze(path.relative(input, filepath), extensions);
+			clearTimeout(timeout);
+			timeout = setTimeout(async () => {
+				const events = pending.splice(0);
+				const batch = running
+					.then(() => {
+						if (!closing) return process_batch(events);
+					})
+					.catch((error) => console.error(error));
 
-		pending.push({ file, type });
+				running = batch;
+				await batch;
+				// A later batch may already be queued or still debouncing.
+				if (running === batch && pending.length === 0) settle();
+			}, 100);
+		});
 
-		if (
-			file.name.endsWith('tsconfig.json') ||
-			file.name.endsWith('jsconfig.json') ||
-			(options.tsconfig && posixify(filepath) === posixify(options.tsconfig))
-		) {
-			tsconfig_cache.clear();
-		}
-
-		clearTimeout(timeout);
-		timeout = setTimeout(async () => {
+		/**
+		 * @param {typeof pending} events
+		 * @returns {Promise<void>}
+		 */
+		async function process_batch(events) {
+			// Configs (including extends) may have changed outside the watched input directory.
+			await compiler.clear_cache();
 			const files = scan(input, extensions);
-
-			const events = pending.slice();
-			pending.length = 0;
-
 			let errored = false;
 
 			for (const { file, type } of events) {
 				if (type === 'unlink') {
-					for (const candidate of [
-						file.dest,
-						`${file.base}.d.ts`,
-						`${file.base}.d.mts`,
-						`${file.base}.d.cts`
-					]) {
-						// if foo.ts was renamed to foo.js, avoid deleting the transformed file with the same name
-						if (files.some((current) => current.dest === candidate)) continue;
-
-						const resolved = path.join(output, candidate);
-
-						if (fs.existsSync(resolved)) {
-							fs.unlinkSync(resolved);
-
-							const parent = path.dirname(resolved);
-							if (parent !== output && fs.readdirSync(parent).length === 0) {
-								fs.rmdirSync(parent);
-							}
-						}
-					}
-					console.log(`Removed ${file.dest}`);
-				}
-
-				if (type === 'add' || type === 'change') {
+					remove_file(output, file, files);
+				} else if (type === 'add' || type === 'change') {
 					console.log(`Processing ${file.name}`);
 					try {
 						await process_file(
@@ -165,7 +157,7 @@ export async function watch(options) {
 							alias,
 							tsconfig,
 							analyse_code,
-							tsconfig_cache
+							compiler
 						);
 					} catch (e) {
 						errored = true;
@@ -176,7 +168,7 @@ export async function watch(options) {
 
 			if (!errored && options.types) {
 				try {
-					await emit_dts(input, output, output, alias, files, tsconfig);
+					await compiler.emit_dts(input, output, output, alias, files, tsconfig);
 					console.log('Updated .d.ts files');
 				} catch (e) {
 					errored = true;
@@ -189,20 +181,81 @@ export async function watch(options) {
 			}
 
 			console.log(message);
+		}
 
-			fulfillers.forEach((fn) => fn());
-		}, 100);
-	});
+		/** @returns {void} */
+		function settle() {
+			for (const done of waiters) done();
+			waiters.clear();
+		}
 
-	return {
-		watcher,
-		ready,
-		settled: () =>
-			new Promise((fulfil, reject) => {
-				fulfillers.push(fulfil);
-				setTimeout(() => reject(new Error('Timed out')), 1000);
-			})
-	};
+		/** @returns {Promise<void>} */
+		async function shutdown() {
+			clearTimeout(timeout);
+			pending.length = 0;
+			try {
+				await watcher.close();
+			} finally {
+				await running;
+				await compiler.close();
+			}
+		}
+
+		return {
+			watcher,
+			ready,
+			close: () => (closing ??= shutdown().finally(settle)),
+			/** @returns {Promise<void>} */
+			settled: () => {
+				if (closing) return Promise.resolve();
+				return new Promise((resolve, reject) => {
+					const done = () => {
+						clearTimeout(timer);
+						resolve();
+					};
+					const timer = setTimeout(() => {
+						waiters.delete(done);
+						reject(new Error('Timed out'));
+					}, 1000);
+					waiters.add(done);
+				});
+			}
+		};
+	} catch (error) {
+		await compiler.close();
+		throw error;
+	}
+}
+
+/**
+ * @param {string} output
+ * @param {import('./types.js').File} file
+ * @param {import('./types.js').File[]} files
+ * @returns {void}
+ */
+function remove_file(output, file, files) {
+	const candidates = [file.dest, `${file.base}.d.ts`, `${file.base}.d.mts`, `${file.base}.d.cts`];
+	if (file.is_svelte) {
+		const declaration = file.dest.replace(/\.svelte$/, '.d.svelte.ts');
+		candidates.push(declaration, `${declaration}.map`);
+	}
+
+	for (const candidate of candidates) {
+		// if foo.ts was renamed to foo.js, avoid deleting the transformed file with the same name
+		if (files.some((current) => current.dest === candidate)) continue;
+
+		const resolved = path.join(output, candidate);
+
+		if (fs.existsSync(resolved)) {
+			fs.unlinkSync(resolved);
+
+			const parent = path.dirname(resolved);
+			if (parent !== output && fs.readdirSync(parent).length === 0) {
+				fs.rmdirSync(parent);
+			}
+		}
+	}
+	console.log(`Removed ${file.dest}`);
 }
 
 /**
@@ -284,7 +337,7 @@ function normalize_import_value(value) {
  * @param {Record<string, string>} aliases
  * @param {string | undefined} tsconfig
  * @param {(name: string, code: string) => void} analyse_code
- * @param {Map<string, import('typescript').CompilerOptions>} tsconfig_cache
+ * @param {ReturnType<typeof create_compiler>} compiler
  */
 async function process_file(
 	input,
@@ -294,7 +347,7 @@ async function process_file(
 	aliases,
 	tsconfig,
 	analyse_code,
-	tsconfig_cache
+	compiler
 ) {
 	const filename = path.join(input, file.name);
 	const dest = path.join(output, file.dest);
@@ -313,10 +366,10 @@ async function process_file(
 		// to these now-resolved path aliases, too
 		contents = resolve_aliases(input, file.name, contents, aliases);
 
-		if (file.name.endsWith('.ts') && !file.name.endsWith('.d.ts')) {
-			contents = await transpile_ts(tsconfig, filename, contents, tsconfig_cache);
+		if (file.name.endsWith('.ts') && !is_declaration_file(file.name)) {
+			contents = await compiler.transpile_ts(tsconfig, filename, contents);
 		} else if (file.is_svelte) {
-			const options = await load_tsconfig(tsconfig, filename, tsconfig_cache);
+			const options = await compiler.load_tsconfig(tsconfig, filename);
 			// Mimic TypeScript's transpileModule behavior for Svelte files
 			if (options.rewriteRelativeImportExtensions) {
 				contents = resolve_ts_endings(contents);

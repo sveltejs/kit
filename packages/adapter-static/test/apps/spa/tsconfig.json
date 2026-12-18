@@ -1,0 +1,7 @@
+{
+	"extends": "$app/tsconfig",
+	"include": ["src/**/*.d.ts", "src/**/*.js", "src/**/*.svelte"],
+	"compilerOptions": {
+		"maxNodeModuleJsDepth": 2
+	}
+}

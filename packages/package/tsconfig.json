@@ -8,5 +8,5 @@
 		"moduleResolution": "node16",
 		"types": ["node"]
 	},
-	"include": ["*.js", "src/**/*", "test/index.spec.js"]
+	"include": ["*.js", "src/**/*", "test/*.js"]
 }

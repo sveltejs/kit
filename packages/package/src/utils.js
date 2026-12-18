@@ -109,6 +109,14 @@ export function adjust_imports(content, adjust) {
 }
 
 /**
+ * @param {string} filename
+ * @returns {boolean}
+ */
+export function is_declaration_file(filename) {
+	return /\.d(?:\.[^./\\]+)?\.[cm]?ts$/.test(filename);
+}
+
+/**
  * Strip out lang="X" or type="text/X" tags. Doing it here is only a temporary solution.
  * See https://github.com/sveltejs/kit/issues/2450 for ideas for places where it's handled better.
  *
@@ -161,7 +169,7 @@ export function analyze(file, extensions) {
 
 	const dest = svelte_extension
 		? name.slice(0, -svelte_extension.length) + '.svelte'
-		: name.endsWith('.d.ts')
+		: is_declaration_file(name)
 			? name
 			: name.endsWith('.ts')
 				? name.slice(0, -3) + '.js'
