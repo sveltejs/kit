@@ -99,7 +99,11 @@ export function prerender(validate_or_fn, fn_or_options, maybe_options) {
 				/** @type {RemoteFunctionResponse | undefined} */
 				let prerendered;
 
-				if (read_implementation && manifest.prerendered_routes.has(url)) {
+				if (
+					__SVELTEKIT_ADAPTER_READS_PRERENDERED__ &&
+					read_implementation &&
+					manifest.prerendered_routes.has(url)
+				) {
 					try {
 						const stream = read_implementation(url.slice(base.length + 1));
 						prerendered = await new Response(stream).json();

@@ -25,6 +25,8 @@ declare global {
 	const __SVELTEKIT_PATHS_ASSETS__: string;
 	const __SVELTEKIT_PATHS_BASE__: string;
 	const __SVELTEKIT_PATHS_RELATIVE__: boolean;
+	/** True if the adapter's `supports.readPrerendered` returns `true` */
+	const __SVELTEKIT_ADAPTER_READS_PRERENDERED__: boolean;
 	/** True if `config.tracing.server` is `true` */
 	const __SVELTEKIT_SERVER_TRACING_ENABLED__: boolean;
 	/** True if `config.experimental.forkPreloads` is `true` */

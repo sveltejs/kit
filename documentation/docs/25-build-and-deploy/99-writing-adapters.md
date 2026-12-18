@@ -29,6 +29,10 @@ export default function (options) {
 				// from `$app/server` in production, return `false` if it can't.
 				// Or throw a descriptive error describing how to configure the deployment
 			},
+			readPrerendered: () => {
+				// Return `true` if the `read` function passed to `server.init` can read
+				// prerendered files without making a network request.
+			},
 			instrumentation: () => {
 				// Return `true` if this adapter supports loading `instrumentation.server.js`.
 				// Return `false if it can't, or throw a descriptive error.

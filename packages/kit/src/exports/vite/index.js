@@ -487,6 +487,9 @@ function kit({ svelte_config }) {
 				}
 
 				const define = {
+					__SVELTEKIT_ADAPTER_READS_PRERENDERED__: s(
+						kit.adapter?.supports?.readPrerendered?.() ?? false
+					),
 					__SVELTEKIT_APP_DIR__: s(posixify(kit.appDir)),
 					__SVELTEKIT_APP_VERSION__: s(kit.version.name),
 					__SVELTEKIT_APP_VERSION_CHECKS_ENABLED__: s(kit.output.bundleStrategy !== 'inline'),

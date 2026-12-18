@@ -20,6 +20,7 @@ vi.mock(import('@sveltejs/kit/internal/server'), async (actualPromise) => {
 });
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
+vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PRERENDERED__', true);
 
 const { handle_error_and_jsonify } = await import('../../../server/errors.js');
 const { set_hooks, set_manifest, set_read_implementation } =
@@ -76,6 +77,27 @@ test('reads the prerendered response through the adapter instead of fetching it'
 	expect(await wrapper()).toBe('from disk');
 	expect(fetch).not.toHaveBeenCalled();
 	expect(fn).not.toHaveBeenCalled();
+});
+
+test('fetches the prerendered response when the adapter cannot read it', async ({
+	onTestFinished
+}) => {
+	onTestFinished(() => {
+		set_manifest(/** @type {any} */ ({ prerendered_routes: new Set() }));
+		vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PRERENDERED__', true);
+	});
+
+	const { wrapper } = setup(
+		() => new Response(JSON.stringify({ type: 'result', data: stringify({ _: 'fetched' }) }))
+	);
+	const read = vi.fn(() => null);
+
+	vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_PRERENDERED__', false);
+	set_manifest(/** @type {any} */ ({ prerendered_routes: new Set(['/_app/remote/hash/fn']) }));
+	set_read_implementation(read);
+
+	expect(await wrapper()).toBe('fetched');
+	expect(read).not.toHaveBeenCalled();
 });
 
 test('propagates an error response instead of running the function', async () => {

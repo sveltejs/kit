@@ -80,6 +80,7 @@ export default function (opts = {}) {
 
 		supports: {
 			read: () => true,
+			readPrerendered: () => true,
 			instrumentation: () => true
 		},
 
