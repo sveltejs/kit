@@ -139,7 +139,7 @@ export async function watch(options) {
 		 */
 		async function process_batch(events) {
 			// Configs (including extends) may have changed outside the watched input directory.
-			await compiler.clear_cache();
+			compiler.clear_cache();
 			const files = scan(input, extensions);
 			let errored = false;
 

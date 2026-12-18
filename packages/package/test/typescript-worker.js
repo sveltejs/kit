@@ -5,14 +5,11 @@ import process from 'node:process';
 import { mock } from 'node:test';
 import { EventEmitter, once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
-import { API, Program } from '@typescript/native/async';
-import ts from 'typescript';
+import { API, Program } from 'typescript/async';
 import { load_config } from '../src/config.js';
 import { build, watch } from '../src/index.js';
 import { create_compiler } from '../src/typescript.js';
 import { scan } from '../src/utils.js';
-
-assert.match(ts.version, /^7\./);
 
 const [, , action, config] = process.argv;
 const cwd = process.cwd();
@@ -32,7 +29,7 @@ const options = {
 const index = path.join(input, 'index.ts');
 const value = path.join(input, 'value.ts');
 
-// Observe the public API used by the copied package, without replacing the native compiler.
+// Observe the public API used by the package, without replacing the native compiler.
 const read = mock.method(API.prototype, 'readConfigFile');
 const snapshot = mock.method(API.prototype, 'createSnapshot');
 const original_transpile = API.prototype.transpileModule;

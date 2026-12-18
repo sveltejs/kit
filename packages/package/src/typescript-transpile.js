@@ -1,10 +1,7 @@
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-
 /**
- * @param {import('@typescript/native/async').API} api
- * @param {typeof import('@typescript/native/async')} ts
- * @param {import('@typescript/native/async').CompilerOptions} options
+ * @param {import('typescript/async').API} api
+ * @param {typeof import('typescript/async')} ts
+ * @param {import('typescript/async').CompilerOptions} options
  * @param {string} filename
  * @param {string} source
  * @returns {Promise<string>}
@@ -28,16 +25,13 @@ export async function transpile_ts(api, ts, options, filename, source) {
 }
 
 /**
- * @param {import('@typescript/native/async').API} api
+ * @param {import('typescript/async').API} api
  * @param {string} filename
  * @param {string} source
  * @returns {Promise<string>}
  */
 async function rewrite_import_meta_glob_extensions(api, filename, source) {
-	const require = createRequire(import.meta.url);
-	const ts = /** @type {typeof import('@typescript/native/ast')} */ (
-		await import(pathToFileURL(require.resolve('typescript/ast')).href)
-	);
+	const ts = await import('typescript/ast');
 	const retained = await api.createSourceFile(filename, source);
 
 	try {
@@ -45,13 +39,13 @@ async function rewrite_import_meta_glob_extensions(api, filename, source) {
 		const edits = [];
 
 		/**
-		 * @param {import('@typescript/native/ast').Node} node
-		 * @returns {node is import('@typescript/native/ast').StringLiteralLikeNode}
+		 * @param {import('typescript/ast').Node} node
+		 * @returns {node is import('typescript/ast').StringLiteralLikeNode}
 		 */
 		const is_literal = (node) =>
 			ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
 
-		/** @param {import('@typescript/native/ast').StringLiteralLikeNode} pattern */
+		/** @param {import('typescript/ast').StringLiteralLikeNode} pattern */
 		const rewrite_pattern = (pattern) => {
 			const path = pattern.text.startsWith('!') ? pattern.text.slice(1) : pattern.text;
 			if (!(path.startsWith('./') || path.startsWith('../')) || !path.endsWith('.ts')) return;
@@ -67,7 +61,7 @@ async function rewrite_import_meta_glob_extensions(api, filename, source) {
 			edits.push({ start, end: pattern.end, text: quote + text + quote });
 		};
 
-		/** @param {import('@typescript/native/ast').Node} node */
+		/** @param {import('typescript/ast').Node} node */
 		const visit = (node) => {
 			if (ts.isCallExpression(node) && !node.questionDotToken) {
 				const expression = node.expression;

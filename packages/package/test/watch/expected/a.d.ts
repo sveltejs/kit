@@ -1,1 +1,1 @@
-export const a: "a";
+export declare const a = "a";

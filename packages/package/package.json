@@ -29,18 +29,16 @@
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
 		"prettier": "catalog:",
 		"prettier-plugin-svelte": "catalog:",
 		"svelte": "catalog:",
-		"svelte-preprocess": "catalog:",
-		"typescript": "~6.0.3",
+		"typescript": "7.1.1-rc",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
 		"svelte": "^3.44.0 || ^4.0.0 || ^5.0.0-next.1",
-		"typescript": "^6.0.0 || ^7.1.0"
+		"typescript": "^7.1.0"
 	},
 	"peerDependenciesMeta": {
 		"typescript": {
@@ -55,12 +53,11 @@
 	],
 	"scripts": {
 		"lint": "oxfmt --check .",
-		"check": "pnpm tsc-native",
-		"check:all": "pnpm tsc-native && pnpm -r --filter=\"./**\" check",
+		"check": "tsc",
+		"check:all": "tsc && pnpm -r --filter=\"./**\" check",
 		"format": "oxfmt --write .",
 		"test": "vitest run",
-		"test:unit": "vitest run",
-		"tsc-native": "node node_modules/@typescript/native/bin/tsc"
+		"test:unit": "vitest run"
 	},
 	"exports": {
 		"./package.json": "./package.json"

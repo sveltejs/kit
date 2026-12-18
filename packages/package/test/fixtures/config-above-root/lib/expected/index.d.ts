@@ -2,4 +2,4 @@
  * @param {string} name
  * @returns {string}
  */
-export function greet(name: string): string;
+export declare function greet(name: string): string;

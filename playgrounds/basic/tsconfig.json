@@ -1,11 +1,15 @@
 {
 	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"module": "nodenext",
+		"moduleResolution": "nodenext"
+	},
 	"include": ["src", "vite.config.js"],
 	"exclude": ["src/service-worker"],
 	"contentMappers": [
 		{
-			"package": "@sveltejs/ts-content-mapper",
-			"include": ["src/**/*"]
+			"package": "@sveltejs/ts-content-mapper"
+			// "include": ["src/**/*"]
 		}
 	]
 }

@@ -1,1 +1,1 @@
-export const x: true;
+export declare const x = true;

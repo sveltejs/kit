@@ -1,11 +1,11 @@
 import { defineConfig } from 'vite';
 import { sveltekit } from '@sveltejs/kit/vite';
-import preprocess from 'svelte-preprocess';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
 	plugins: [
 		sveltekit({
-			preprocess: preprocess()
+			preprocess: vitePreprocess({ script: true })
 		})
 	]
 });

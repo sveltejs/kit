@@ -1,25 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
-import { SourceMap } from 'node:module';
+import { createRequire, SourceMap } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, expect, test } from 'vitest';
 import { write } from '../src/utils.js';
-import { create_typescript7_package, native } from './typescript7.js';
 
-/** @type {string} */
-let root;
-
-beforeAll(() => {
-	root = create_typescript7_package();
-	fs.cpSync(
-		path.join(import.meta.dirname, 'typescript7-worker.js'),
-		path.join(root, 'test/typescript7-worker.js')
-	);
-});
+const require = createRequire(import.meta.url);
+const tsc = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc');
+const root = fs.mkdtempSync(path.join(import.meta.dirname, '.typescript-'));
 
 afterAll(() => {
-	if (root) fs.rmSync(root, { recursive: true, force: true });
+	fs.rmSync(root, { recursive: true, force: true });
 });
 
 const tsconfig = JSON.stringify({
@@ -42,7 +34,7 @@ function project(files) {
 	const cwd = fs.mkdtempSync(path.join(root, 'project-'));
 	const defaults = {
 		'package.json': JSON.stringify({
-			name: 'typescript7-test',
+			name: 'typescript-test',
 			private: true,
 			type: 'module',
 			imports: { '#lib/*': './src/lib/*' },
@@ -63,7 +55,7 @@ function project(files) {
  * @param {'build' | 'emit' | 'build-twice' | 'watch-lifecycle' | 'watch-pending' | 'watch-inflight' | 'compiler-concurrent'} [action]
  */
 function build(cwd, config, action = 'build') {
-	const worker = path.join(root, 'test/typescript7-worker.js');
+	const worker = path.join(import.meta.dirname, 'typescript-worker.js');
 	const result = spawnSync(process.execPath, [worker, action, config ?? ''], {
 		cwd,
 		env: { ...process.env, NODE_PATH: '', SVELTE_CONTENT_MAPPER_TYPESCRIPT: undefined },
@@ -133,7 +125,7 @@ function check_consumer(cwd, source) {
 			files: ['consumer.ts']
 		})
 	);
-	const args = [path.join(native, 'bin/tsc'), '-p', 'consumer.json', '--pretty', 'false'];
+	const args = [tsc, '-p', 'consumer.json', '--pretty', 'false'];
 	expect_success(spawnSync(process.execPath, args, { cwd, encoding: 'utf8' }));
 }
 
@@ -292,7 +284,7 @@ test.each(/** @type {const} */ (['watch-pending', 'watch-inflight']))(
 	}
 );
 
-test('builds and consumes declarations using the installed TypeScript 7 runtime', () => {
+test('builds and consumes declarations using the installed TypeScript runtime', () => {
 	const handwritten = 'export interface Handwritten { retained: true }\n';
 	const cwd = project({
 		'src/lib/Legacy.svelte': `<script lang="ts">

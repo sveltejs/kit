@@ -6,15 +6,15 @@ const generated_js_diagnostics = new Set([8004, 8006, 8008, 8009, 8010, 8017]);
  * In dts mode svelte2tsx can insert TS-only helpers into a virtual JS file.
  * Ignore those errors only in unmapped spans of Svelte's mapper, and check the
  * original scripts once so we don't also hide invalid TypeScript authored in JS.
- * @param {import('@typescript/native/async').API} api
- * @param {typeof import('@typescript/native/async')} ts
- * @param {import('@typescript/native/async').Program} program
+ * @param {import('typescript/async').API} api
+ * @param {typeof import('typescript/async')} ts
+ * @param {import('typescript/async').Program} program
  * @param {string} mapper_directory
- * @returns {Promise<import('@typescript/native/async').Diagnostic[]>}
+ * @returns {Promise<import('typescript/async').Diagnostic[]>}
  */
 export async function get_syntactic_diagnostics(api, ts, program, mapper_directory) {
 	const syntax = await program.getSyntacticDiagnostics();
-	/** @type {import('@typescript/native/async').Diagnostic[]} */
+	/** @type {import('typescript/async').Diagnostic[]} */
 	const diagnostics = [];
 	const checked = new Set();
 	const mappers = ['@sveltejs/ts-content-mapper', posixify(mapper_directory)];
@@ -49,7 +49,7 @@ export async function get_syntactic_diagnostics(api, ts, program, mapper_directo
 }
 
 /**
- * @param {import('@typescript/native/async').Diagnostic} diagnostic
+ * @param {import('typescript/async').Diagnostic} diagnostic
  * @returns {boolean}
  */
 function is_unmapped(diagnostic) {
@@ -61,16 +61,16 @@ function is_unmapped(diagnostic) {
 }
 
 /**
- * @param {import('@typescript/native/async').API} api
- * @param {typeof import('@typescript/native/async')} ts
- * @param {import('@typescript/native/ast').SourceFile} source
- * @returns {Promise<import('@typescript/native/async').Diagnostic[]>}
+ * @param {import('typescript/async').API} api
+ * @param {typeof import('typescript/async')} ts
+ * @param {import('typescript/ast').SourceFile} source
+ * @returns {Promise<import('typescript/async').Diagnostic[]>}
  */
 async function check_original_js(api, ts, source) {
 	const { internalHelpers } = await import('svelte2tsx/tsgo');
 	const original = source.originalText;
 	const scripts = internalHelpers.extractScriptTags(original);
-	/** @type {import('@typescript/native/async').Diagnostic[]} */
+	/** @type {import('typescript/async').Diagnostic[]} */
 	const diagnostics = [];
 	for (const script of [scripts.instance, scripts.module]) {
 		if (!script || script.attributes.lang === 'ts' || script.attributes.lang === 'typescript')
@@ -111,4 +111,19 @@ async function check_original_js(api, ts, source) {
 function position(text, offset) {
 	const lines = text.slice(0, offset).split('\n');
 	return { line: lines.length - 1, character: lines[lines.length - 1].length };
+}
+
+/**
+ * @param {import('typescript/async').API} api
+ * @param {typeof import('typescript/async')} ts
+ * @param {readonly import('typescript/async').Diagnostic[]} diagnostics
+ * @returns {void}
+ */
+export function check_diagnostics(api, ts, diagnostics) {
+	const errors = ts.sortAndDeduplicateDiagnostics(
+		diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
+	);
+	if (errors.length) {
+		throw new Error(`Failed to generate declarations:\n${ts.formatDiagnostics(errors, api)}`);
+	}
 }
