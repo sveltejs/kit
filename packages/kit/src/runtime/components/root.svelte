@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import type { Props, RenderNode } from '../props.svelte.js';
 
@@ -27,9 +28,11 @@
 		<Error {error} />
 	{/snippet}
 
+	<!-- Hydrating a failed boundary reads `failed` in its block effect. Tracking `n` would
+		render the children on navigation and then again when we reset the boundary. -->
 	<svelte:boundary
-		failed={n.guarded ? failed : undefined}
-		onerror={n.guarded ? onerror : undefined}
+		failed={untrack(() => n.guarded) ? failed : undefined}
+		onerror={untrack(() => n.guarded) ? onerror : undefined}
 	>
 		{#if n.child}
 			<!-- svelte-ignore binding_property_non_reactive -->
