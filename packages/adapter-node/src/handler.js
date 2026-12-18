@@ -44,10 +44,7 @@ if (isNaN(body_size_limit)) {
 	);
 }
 
-/**
- * The only files that can be read, since the server directory also contains private code
- * @type {Map<string, string>}
- */
+/** @type {Map<string, string>} */
 const readable = new Map();
 for (const file of server_assets) readable.set(file, `${dir}/server/${file}`);
 for (const [, { file }] of prerendered_assets.entries) {

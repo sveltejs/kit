@@ -16,7 +16,10 @@ export function init(server) {
 	const initialized = server.init({
 		env: Deno.env.toObject(),
 		read: async (file) => {
-			const url = `${origin}/${file}`;
+			// the main domain serves the latest deploy, which may not be the one that is running
+			const url = `${Netlify.context?.url.origin ?? origin}${BASE_PATH}/${file}`;
+			// netlify redirects html files to their extensionless url, so a
+			// read that refuses redirects fails for an imported html file
 			const response = await fetch(url);
 
 			if (!response.ok) {

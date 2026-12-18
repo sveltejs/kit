@@ -38,6 +38,12 @@ declare module '@sveltejs/kit' {
 			 * @since 2.31.0
 			 */
 			instrumentation?: () => boolean;
+
+			/**
+			 * Test support for reading static and prerendered files with the `read` function passed to `server.init`, without making a network request. SvelteKit uses this to load the data of prerendered remote functions during server-side rendering.
+			 * @since 3.6.0
+			 */
+			readPublicFiles?: () => boolean;
 		};
 		/**
 		 * Creates an `Emulator`, which allows the adapter to influence the environment
@@ -164,6 +170,11 @@ declare module '@sveltejs/kit' {
 
 		/** The fully resolved SvelteKit config. */
 		config: ValidatedConfig;
+		/**
+		 * The absolute path of the directory Vite resolved as the project `root`.
+		 * @since 3.6.0
+		 */
+		root: string;
 		/** Information about prerendered pages and assets, if any. */
 		prerendered: Prerendered;
 		/** An array of all routes (including prerendered) */

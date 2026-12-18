@@ -99,7 +99,11 @@ export function prerender(validate_or_fn, fn_or_options, maybe_options) {
 				/** @type {RemoteFunctionResponse | undefined} */
 				let prerendered;
 
-				if (read_implementation && manifest.prerendered_routes.has(url)) {
+				if (
+					__SVELTEKIT_ADAPTER_READS_PUBLIC_FILES__ &&
+					read_implementation &&
+					manifest.prerendered_routes.has(url)
+				) {
 					try {
 						const stream = read_implementation(url.slice(base.length + 1));
 						prerendered = await new Response(stream).json();
@@ -110,7 +114,6 @@ export function prerender(validate_or_fn, fn_or_options, maybe_options) {
 
 				try {
 					if (!prerendered) {
-						// `request.url` rather than `event.url`, which throws inside queries
 						const response = await fetch(new URL(url, event.request.url).href, {
 							// in the unlikely event that an attacker is able to spoof the origin,
 							// this protects us against SSRF (the attacker-controlled server cannot
