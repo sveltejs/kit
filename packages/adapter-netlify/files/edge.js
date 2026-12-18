@@ -18,8 +18,7 @@ export function init(server) {
 		read: async (file) => {
 			// the main domain serves the latest deploy, which may not be the one that is running
 			const url = `${Netlify.context?.url.origin ?? origin}${BASE_PATH}/${file}`;
-			// a redirect rule for this file would return the contents of another one
-			const response = await fetch(url, { redirect: 'manual' });
+			const response = await fetch(url);
 
 			if (!response.ok) {
 				throw new Error(
