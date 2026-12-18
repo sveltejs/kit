@@ -17,7 +17,7 @@
 		"lint": "oxfmt --check . && echo '\nRunning eslint...' && eslint --cache --cache-location node_modules/.eslintcache 'packages/**/*.{js,d.ts}'",
 		"format": "oxfmt --write .",
 		"precommit": "pnpm format && pnpm lint",
-		"changeset:version": "node .changeset/links.js && pnpm version -r --no-git-checks && pnpm -r generate:version && git add --all",
+		"changeset:version": "node .changeset/links.js && pnpm version -r --no-git-checks && node .changeset/unpublished.js && pnpm -r generate:version && git add --all",
 		"changeset:release": "pnpm publish -r --access public --no-git-checks --report-summary; status=$?; jq -c '.publishedPackages[] | {type: \"git-tag\", packageName: .name, tag: \"\\(.name)@\\(.version)\"}' pnpm-publish-summary.json >> \"$CHANGESETS_OUTPUT\" && exit $status",
 		"sync-all": "node scripts/sync-all.js"
 	},
