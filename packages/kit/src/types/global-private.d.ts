@@ -25,8 +25,8 @@ declare global {
 	const __SVELTEKIT_PATHS_ASSETS__: string;
 	const __SVELTEKIT_PATHS_BASE__: string;
 	const __SVELTEKIT_PATHS_RELATIVE__: boolean;
-	/** True if the adapter's `supports.readPublicFiles` returns `true` */
-	const __SVELTEKIT_ADAPTER_READS_PUBLIC_FILES__: boolean;
+	/** True if the adapter's `supports.localRead` returns `true` */
+	const __SVELTEKIT_ADAPTER_READS_LOCALLY__: boolean;
 	/** True if `config.tracing.server` is `true` */
 	const __SVELTEKIT_SERVER_TRACING_ENABLED__: boolean;
 	/** True if `config.experimental.forkPreloads` is `true` */

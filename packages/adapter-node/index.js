@@ -85,7 +85,7 @@ export default function (opts = {}) {
 
 		supports: {
 			read: () => true,
-			readPublicFiles: () => true,
+			localRead: () => true,
 			instrumentation: () => true
 		},
 

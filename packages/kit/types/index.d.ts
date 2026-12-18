@@ -43,7 +43,7 @@ declare module '@sveltejs/kit' {
 			 * Test support for reading static and prerendered files with the `read` function passed to `server.init`, without making a network request. SvelteKit uses this to load the data of prerendered remote functions during server-side rendering.
 			 * @since 3.6.0
 			 */
-			readPublicFiles?: () => boolean;
+			localRead?: () => boolean;
 		};
 		/**
 		 * Creates an `Emulator`, which allows the adapter to influence the environment
