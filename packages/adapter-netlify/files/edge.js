@@ -18,7 +18,11 @@ export function init(server) {
 		read: async (file) => {
 			// the main domain serves the latest deploy, which may not be the one that is running
 			const url = `${Netlify.context?.url.origin ?? origin}${BASE_PATH}/${file}`;
-			const response = await fetch(url);
+			// this is a network request, so a redirect could return a response from elsewhere,
+			// but netlify redirects html files to their extensionless url
+			const response = await fetch(url, {
+				redirect: file.endsWith('.html') ? 'follow' : 'manual'
+			});
 
 			if (!response.ok) {
 				throw new Error(
