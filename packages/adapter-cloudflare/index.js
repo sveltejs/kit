@@ -191,7 +191,7 @@ export default function (options = {}) {
 		},
 		supports: {
 			read: () => true,
-			readPublicFiles: () => true,
+			localRead: () => true,
 			instrumentation: () => true
 		},
 		vite: ({ config }) => {

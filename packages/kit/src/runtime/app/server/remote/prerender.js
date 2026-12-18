@@ -100,7 +100,7 @@ export function prerender(validate_or_fn, fn_or_options, maybe_options) {
 				let prerendered;
 
 				if (
-					__SVELTEKIT_ADAPTER_READS_PUBLIC_FILES__ &&
+					__SVELTEKIT_ADAPTER_READS_LOCALLY__ &&
 					read_implementation &&
 					manifest.prerendered_routes.has(url)
 				) {
