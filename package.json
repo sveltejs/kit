@@ -14,10 +14,10 @@
 		"test:others:unit": "pnpm -F @sveltejs/kit prepublishOnly && pnpm -r --filter=\"./packages/*\" --filter=\"!./packages/kit\" --workspace-concurrency=1 test:unit",
 		"test:unit": "vitest run",
 		"check": "pnpm --filter='./packages/**' prepublishOnly && pnpm --filter='./packages/**' --filter='!./packages/kit/test/build-errors/**' check",
-		"lint": "oxfmt --check . && echo '\nRunning eslint...' && eslint --cache --cache-location node_modules/.eslintcache 'packages/**/*.{js,d.ts}'",
+		"lint": "oxfmt --check . && echo '\nRunning eslint...' && eslint --cache --cache-location node_modules/.eslintcache 'packages/**/*.{js,d.ts}' && pnpm change check",
 		"format": "oxfmt --write .",
 		"precommit": "pnpm format && pnpm lint",
-		"changeset:version": "node .changeset/links.js && pnpm version -r --no-git-checks && node .changeset/unpublished.js && pnpm -r generate:version && git add --all",
+		"changeset:version": "node .changeset/links.js && pnpm version -r --no-git-checks && node .changeset/verify.js && pnpm -r generate:version && git add --all",
 		"changeset:release": "pnpm publish -r --access public --no-git-checks --report-summary; status=$?; jq -c '.publishedPackages[] | {type: \"git-tag\", packageName: .name, tag: \"\\(.name)@\\(.version)\"}' pnpm-publish-summary.json >> \"$CHANGESETS_OUTPUT\" && exit $status",
 		"sync-all": "node scripts/sync-all.js"
 	},
