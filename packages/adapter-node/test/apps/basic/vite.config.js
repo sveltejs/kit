@@ -30,6 +30,8 @@ const config = {
 	plugins: [
 		server_only_asset(),
 		sveltekit({
+			compilerOptions: { experimental: { async: true } },
+			experimental: { remoteFunctions: true },
 			adapter: adapter({
 				envPrefix: 'MY_CUSTOM_'
 			})
