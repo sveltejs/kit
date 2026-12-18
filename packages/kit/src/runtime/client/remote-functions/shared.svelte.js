@@ -112,9 +112,9 @@ export function get_remote_request_headers() {
 /**
  * @param {string} url
  * @param {RequestInit} [init]
- * @param {Set<string> | null} [refreshes]
+ * @param {{ refreshes?: Set<string> | null, allow_unmatched?: boolean }} [options]
  */
-export async function remote_request(url, init, refreshes) {
+export async function remote_request(url, init, { refreshes, allow_unmatched = false } = {}) {
 	const response = await (DEV ? dev_fetch : fetch)(url, init);
 	const status = response.status;
 
@@ -151,7 +151,9 @@ export async function remote_request(url, init, refreshes) {
 			} else {
 				entry.resource.set(result.v);
 			}
-		} else if (!result.e) {
+		} else if (allow_unmatched && !result.e) {
+			// Only mutations may seed a resource that doesn't exist yet. A read whose
+			// resource was evicted must not leave a value that escapes cache invalidation.
 			// `query_responses` stores `{ v }`/`{ e }` nodes, not raw values.
 			// Errors are deliberately dropped here: they are responses to a specific
 			// refresh, not durable state a future resource should initialize with
