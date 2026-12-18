@@ -25,6 +25,8 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # `.changeset/links.js` finds each changeset's pull request in the Git history
+          fetch-depth: 0
           persist-credentials: false
       - name: Setup Node.js
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -37,7 +39,6 @@ jobs:
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          # This expects you to have a script called release which does a build for your packages and calls changeset publish
           publish-script: pnpm changeset:release
           version-script: pnpm changeset:version
           github-token: ${{ secrets.GITHUB_TOKEN }}

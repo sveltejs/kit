@@ -53,7 +53,7 @@ Before opening a PR, **all of these must pass** (see also the [PR template](./.g
 3. `pnpm run check` - Type checking (don't cancel early)
 4. `pnpm -F @sveltejs/kit test:unit` - Run unit tests
 5. For @sveltejs/kit changes: `pnpm -F @sveltejs/kit prepublishOnly` - Generate types
-6. Run `pnpm changeset` to document changes (prefix with `fix`, `feat`, `breaking`, or `chore`)
+6. Run `pnpm change` to document changes (prefix with `fix`, `feat`, `breaking`, or `chore`)
 
 ## Code Style Examples
 
