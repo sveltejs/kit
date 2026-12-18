@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 export function GET() {
 	const errors = [];
 	try {
-		env.FOO;
+		env.KV.get('key');
 	} catch (e) {
 		errors.push(String(e));
 	}
