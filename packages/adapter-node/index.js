@@ -7,13 +7,11 @@ import { bundleRuntime, isHidden } from '@sveltejs/adapter-server';
 export default function (opts = {}) {
 	const { precompress = true, envPrefix = '' } = opts;
 
-	/** @type {string} */
-	let root;
-
 	return {
 		name: '@sveltejs/adapter-node',
 		async adapt(builder) {
-			const out = resolve(root, opts.out ?? 'build');
+			// `builder.root` is undefined before SvelteKit 3.6
+			const out = resolve(builder.root ?? '', opts.out ?? 'build');
 
 			fs.rmSync(out, { force: true, recursive: true });
 
@@ -96,13 +94,7 @@ export default function (opts = {}) {
 							'adapter-env': 'env.js',
 							handler: 'handler.js'
 						}
-					}),
-					{
-						name: 'vite-plugin-sveltekit-adapter-node-root',
-						configResolved(config) {
-							root = config.root;
-						}
-					}
+					})
 				]
 			}
 		}

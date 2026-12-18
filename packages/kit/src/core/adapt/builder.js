@@ -114,6 +114,7 @@ export function create_builder({
 		copy,
 
 		config,
+		root: vite_config.root,
 		prerendered,
 		routes,
 		manifest: app_manifest,

@@ -59,9 +59,6 @@ export default function (opts = {}) {
 	const { envPrefix = '', precompress = false, serverOptions = {}, buildOptions = {} } = opts;
 	const embed = !!buildOptions.compile;
 
-	/** @type {string} */
-	let root;
-
 	return {
 		name: '@sveltejs/adapter-bun',
 		async adapt(builder) {
@@ -71,7 +68,8 @@ export default function (opts = {}) {
 				);
 			}
 
-			const out = path.resolve(root, opts.out ?? 'build');
+			// `builder.root` is undefined before SvelteKit 3.6
+			const out = path.resolve(builder.root ?? '', opts.out ?? 'build');
 
 			fs.rmSync(out, { recursive: true, force: true });
 
@@ -162,13 +160,7 @@ export default function (opts = {}) {
 						name: '@sveltejs/adapter-bun',
 						src: new URL('./src', import.meta.url),
 						input: { 'adapter-index': 'index.js' }
-					}),
-					{
-						name: 'vite-plugin-sveltekit-adapter-bun-root',
-						configResolved(config) {
-							root = config.root;
-						}
-					}
+					})
 				]
 			}
 		}

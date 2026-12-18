@@ -4,9 +4,6 @@ import { platforms } from './platforms.js';
 
 /** @type {typeof import('./index.js').default} */
 export default function (options) {
-	/** @type {string} */
-	let root;
-
 	return {
 		name: '@sveltejs/adapter-static',
 		async adapt(builder) {
@@ -73,8 +70,9 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				precompress
 			} = options ?? platform?.defaults ?? /** @type {import('./index.js').AdapterOptions} */ ({});
 
-			// a platform's defaults stay relative to the working directory, like what `platform.done` writes
-			const base = !options && platform ? '' : root;
+			// a platform's defaults stay relative to the working directory, like what `platform.done` writes.
+			// `builder.root` is undefined before SvelteKit 3.6
+			const base = !options && platform ? '' : (builder.root ?? '');
 			const pages_dir = path.resolve(base, pages);
 			const assets_dir = path.resolve(base, assets);
 
@@ -105,17 +103,6 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 			}
 
 			if (!options) platform?.done(builder);
-		},
-
-		vite: {
-			plugins: [
-				{
-					name: 'vite-plugin-sveltekit-adapter-static-root',
-					configResolved(config) {
-						root = config.root;
-					}
-				}
-			]
 		}
 	};
 }

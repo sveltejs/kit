@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from 'bun:test';
-import create_adapter from '../index.js';
+import adapter from '../index.js';
 
 const package_dir = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const src_dir = `${package_dir}/src`;
@@ -9,13 +9,6 @@ const handoff_file = `${process.cwd()}/.svelte-kit/output/adapter-bun.js`;
 const entrypoint = `${server_dir}/adapter-index.js`;
 const handoff = '#@sveltejs/adapter-bun';
 const root = '/app';
-
-// `adapt` writes relative to the root that Vite resolves
-function adapter(options?: Parameters<typeof create_adapter>[0]) {
-	const instance = create_adapter(options);
-	(instance as any).vite.plugins.post[1].configResolved({ root });
-	return instance;
-}
 
 let bun_build: Mock<(options: any) => Promise<any>>;
 let read_file: Mock<typeof fs.readFileSync>;
@@ -424,6 +417,7 @@ function create_builder({
 } = {}) {
 	return {
 		config: { outDir: '.svelte-kit', paths: { base, origin }, appDir: '_app' },
+		root,
 		routes,
 		prerendered: {
 			pages: new Map(prerendered_pages),
