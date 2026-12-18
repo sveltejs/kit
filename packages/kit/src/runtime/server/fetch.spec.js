@@ -13,6 +13,7 @@ vi.mock('<sveltekit:generated>/server.js', () => ({
 }));
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
+vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_LOCALLY__', true);
 vi.stubGlobal('__SVELTEKIT_PATHS_ORIGIN__', undefined);
 vi.stubGlobal('__SVELTEKIT_CSRF_CHECK_ORIGIN__', true);
 vi.stubGlobal('__SVELTEKIT_HASH_ROUTING__', false);
@@ -155,9 +156,19 @@ describe('reading files through the adapter', () => {
 		}
 	});
 
-	test('makes a request for a file that could be server code', async () => {
-		const response = await server_fetch('/index.js');
-		expect(await response.text()).toBe('network');
+	test('makes a request if the adapter does not read locally', async ({ onTestFinished }) => {
+		onTestFinished(() => {
+			vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_LOCALLY__', true);
+		});
+		vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_LOCALLY__', false);
+
+		const read = vi.fn(() => new ReadableStream());
+		set_read_implementation(read);
+
+		for (const path of ['/asset.txt', '/prerendered']) {
+			expect(await (await server_fetch(path)).text()).toBe('network');
+		}
+		expect(read).not.toHaveBeenCalled();
 	});
 
 	test('makes a request for a range', async () => {

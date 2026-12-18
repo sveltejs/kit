@@ -150,6 +150,7 @@ export default function (opts = {}) {
 
 		supports: {
 			read: () => true,
+			localRead: () => true,
 			instrumentation: () => true
 		},
 

@@ -193,12 +193,10 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
  * @returns {Promise<Response | undefined>}
  */
 async function read_file(request, files) {
+	if (!__SVELTEKIT_ADAPTER_READS_LOCALLY__) return;
 	if (request.method !== 'GET' || request.headers.has('range')) return;
 
 	for (const file of files) {
-		// the adapter may find server code with the same name, which would expose it
-		if (/\.[cm]?js(\.map)?$/.test(file)) continue;
-
 		const body = await try_read(file);
 
 		if (body) {
