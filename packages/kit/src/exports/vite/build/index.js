@@ -233,7 +233,7 @@ export function plugin_compile(
 					// to the current chunk rather than the root.
 					base: relative ? './' : base,
 					build: {
-						cssCodeSplit: !inline,
+						...(inline && { cssCodeSplit: false }),
 						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
@@ -382,6 +382,49 @@ export function plugin_compile(
 
 				return new_config;
 			}
+		},
+
+		configEnvironment(name, config) {
+			if (
+				config.build?.cssCodeSplit !== false ||
+				kit.output.bundleStrategy === 'inline' ||
+				(name !== 'client' && name !== 'ssr')
+			) {
+				return;
+			}
+
+			return {
+				build: {
+					// if this was `false`, Vite would emit a stylesheet that no chunk
+					// references, so we would not know to load it. Group the CSS instead
+					cssCodeSplit: true,
+					rolldownOptions: {
+						output: {
+							codeSplitting:
+								kit.output.bundleStrategy === 'split'
+									? {
+											groups: [
+												{
+													name: 'style',
+													test: (/** @type {string} */ id) =>
+														vite.isCSSRequest(id) &&
+														!/[?&](url|inline|raw|transform-only)\b/.test(id),
+													// prevent the user's other groups and global
+													// thresholds from splitting the CSS again
+													priority: Number.MAX_SAFE_INTEGER,
+													minSize: 0,
+													maxSize: Infinity,
+													minModuleSize: 0,
+													maxModuleSize: Infinity,
+													minShareCount: 1
+												}
+											]
+										}
+									: undefined
+						}
+					}
+				}
+			};
 		},
 
 		configResolved(resolved_config) {
