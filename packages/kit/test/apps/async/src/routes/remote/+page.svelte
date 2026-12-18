@@ -21,6 +21,13 @@
 	const { data } = $props();
 
 	let command_result: number | null = $state(null);
+	let effect_count: number | null = $state(null);
+
+	$effect(() => {
+		if (effect_count !== null) {
+			set_count({ c: effect_count }).then((result) => (command_result = result));
+		}
+	});
 
 	// we just want it not to be treeshaken away
 	void q;
@@ -62,6 +69,10 @@
 {/if}
 
 <button onclick={() => set_count_server_refresh(0)} id="reset-btn">reset</button>
+
+<button onclick={() => (effect_count = (effect_count ?? 0) + 1)} id="command-effect-btn">
+	command (effect)
+</button>
 
 <button onclick={() => count.refresh()} id="refresh-btn">Refresh</button>
 

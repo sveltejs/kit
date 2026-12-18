@@ -529,6 +529,26 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('#command-pending')).toHaveText('Command pending: 0');
 	});
 
+	test('command in an effect runs once per input change', async ({ page }) => {
+		await page.goto('/remote');
+		await expect(page.locator('#command-pending')).toHaveText('Command pending: 0');
+
+		let requests = 0;
+		page.on('request', (request) => {
+			if (request.method() === 'POST' && request.url().includes('/_app/remote/')) requests += 1;
+		});
+
+		await page.click('#command-effect-btn');
+		await expect(page.locator('#command-result')).toHaveText('1');
+		await expect(page.locator('#command-pending')).toHaveText('Command pending: 0');
+		expect(requests).toBe(1);
+
+		await page.click('#command-effect-btn');
+		await expect(page.locator('#command-result')).toHaveText('2');
+		await expect(page.locator('#command-pending')).toHaveText('Command pending: 0');
+		expect(requests).toBe(2);
+	});
+
 	test('validation works', async ({ page }) => {
 		await page.goto('/remote/validation');
 		await expect(page.locator('p')).toHaveText('pending');
