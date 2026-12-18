@@ -34,6 +34,11 @@ test('everything else is bundled', () => {
 	expect(leaked_imports(app, 'build')).toEqual([]);
 });
 
+test('ships plugin-emitted server-only assets in build/server and not build/client', () => {
+	expect(fs.existsSync(path.join(app, 'build/server/server-only/data.txt'))).toBe(true);
+	expect(fs.existsSync(path.join(app, 'build/client/server-only/data.txt'))).toBe(false);
+});
+
 test('builds from another directory', { timeout: 60_000 }, () => {
 	const cwd = path.dirname(app);
 	const out = path.join(app, 'build');

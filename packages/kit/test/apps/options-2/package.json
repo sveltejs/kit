@@ -6,7 +6,7 @@
 		"dev": "svelte-kit sync && RUNTIME_ONLY=secret vite dev",
 		"build": "vite build",
 		"preview": "RUNTIME_ONLY=secret vite preview",
-		"check": "svelte-kit sync && node node_modules/@typescript/native/bin/tsc && svelte-check --tsgo --incremental",
+		"check": "svelte-kit sync && svelte-check --incremental",
 		"test": "pnpm test:dev && pnpm test:build",
 		"test:dev": "pnpm pw:dev && KIT_E2E_VARIANT=service-worker pnpm pw:dev",
 		"test:build": "KIT_E2E_VARIANT=dynamic-env pnpm pw:build && KIT_E2E_VARIANT=service-worker pnpm pw:build",
@@ -16,10 +16,10 @@
 	"devDependencies": {
 		"@sveltejs/adapter-node": "workspace:^",
 		"@sveltejs/kit": "workspace:^",
+		"@sveltejs/ts-content-mapper": "^0.2.0",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
-		"@typescript/native": "catalog:",
 		"typescript": "catalog:",
 		"valibot": "catalog:",
 		"vite": "catalog:"

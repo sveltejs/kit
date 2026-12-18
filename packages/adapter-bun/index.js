@@ -54,7 +54,7 @@ async function asset_meta(file, precompress = false) {
 	return meta;
 }
 
-/** @type {import('./index.js').default} */
+/** @type {typeof import('./index.js').default} */
 export default function (opts = {}) {
 	const { envPrefix = '', precompress = false, serverOptions = {}, buildOptions = {} } = opts;
 	const embed = !!buildOptions.compile;

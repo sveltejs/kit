@@ -33,7 +33,7 @@
 		"prettier-plugin-svelte": "catalog:",
 		"svelte": "catalog:",
 		"svelte-preprocess": "catalog:",
-		"typescript": "^6.0.3",
+		"typescript": "~6.0.3",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},
