@@ -13,11 +13,12 @@
 	},
 	"include": [
 		"index.js",
+		"vitest.config.js",
 		"src/**/*.js",
+		"src/**/*.ts",
+		"test/utils.js",
 		"tests/**/*.js",
 		"tests/**/*.ts",
-		"internal.d.ts",
-		"utils.js"
-	],
-	"exclude": ["tests/smoke.spec_disabled.js"]
+		"./internal.d.ts"
+	]
 }

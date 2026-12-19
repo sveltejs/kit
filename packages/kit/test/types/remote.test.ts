@@ -1,18 +1,42 @@
 import { query, prerender, command, form, requested } from '$app/server';
-import { StandardSchemaV1 } from '@standard-schema/spec';
-import {
+import type {
 	RemoteForm,
+	RemoteFormEnhanceCallback,
+	RemoteFormEnhanceInstance,
 	RemoteFormFields,
+	RemoteFormInvalidField,
 	RemoteFormInput,
+	RemoteLiveQueryRequestedEntry,
 	RemoteLiveQueryFunction,
+	RemoteLiveQueryRequestedResult,
 	RemotePrerenderFunction,
-	RemoteQueryFunction,
-	invalid
-} from '@sveltejs/kit';
+	RemoteQueryRequestedResult,
+	RemoteQueryFunction
+} from '$app/server';
+import { StandardSchemaV1 } from '@standard-schema/spec';
+import { invalid, isValidationError } from '@sveltejs/kit';
+import type { ValidationError } from '@sveltejs/kit';
 
 const schema: StandardSchemaV1<string> = null as any;
 const schema2: StandardSchemaV1<string, number> = null as any;
 const schema3: StandardSchemaV1<string | undefined, number> = null as any;
+
+function exported_type_tests(error: unknown) {
+	const field: RemoteFormInvalidField<{ name: string }> = null as any;
+	const entry: RemoteLiveQueryRequestedEntry<void, string> = null as any;
+	const query_result: RemoteQueryRequestedResult<void, string> = null as any;
+	const live_result: RemoteLiveQueryRequestedResult<void, string> = null as any;
+	field.name('Invalid name');
+	entry.query;
+	query_result.refreshAll();
+	live_result.reconnectAll();
+
+	if (isValidationError(error)) {
+		const validation_error: ValidationError = error;
+		validation_error.issues;
+	}
+}
+void exported_type_tests;
 
 function query_tests() {
 	const no_args: RemoteQueryFunction<void, string> = query(() => 'Hello world');
@@ -113,8 +137,11 @@ function live_query_tests() {
 		const result: string = await q();
 		result;
 
-		const iterator: AsyncIterator<string> = await q().run();
-		iterator;
+		for await (const value of q()) {
+			const _: string = value;
+			_;
+			break;
+		}
 
 		q().connected === true;
 		q().done === false;
@@ -235,10 +262,11 @@ function command_tests() {
 		const wrong: number = await cmd();
 		wrong;
 
-		for (const { arg, query: bound } of requested(q, 5)) {
+		for (const { arg, query: bound, ignore } of requested(q, 5)) {
 			const arg_output: void = arg;
 			arg_output;
 			void bound.refresh();
+			ignore();
 		}
 
 		for await (const { arg, query: bound } of requested(q, 5)) {
@@ -259,10 +287,14 @@ function command_tests() {
 		const refreshes = requested(q, 5);
 		const refreshed: Promise<void> = refreshes.refreshAll();
 		refreshed;
+		const ignored: Promise<void> = refreshes.ignoreAll();
+		ignored;
 
 		const reconnects = requested(lq, 5);
 		const reconnected: Promise<void> = reconnects.reconnectAll();
 		reconnected;
+		const live_ignored: Promise<void> = reconnects.ignoreAll();
+		live_ignored;
 	}
 	void command_without_args();
 
@@ -350,16 +382,38 @@ function form_tests() {
 
 	f.result?.success === true;
 
-	f.enhance(async ({ submit }) => {
-		const x: boolean = await submit();
+	const submit: RemoteFormEnhanceCallback<{ input: string }, { success: boolean }> = async (
+		form
+	) => {
+		const result: { success: boolean } | undefined = form.result;
+		result;
+		// @ts-expect-error
+		form.enhance(() => {});
+		const x: boolean = await form.submit();
 		x;
-		const y: boolean = await submit().updates(
+	};
+
+	f.enhance(submit);
+
+	f.enhance(async (form) => {
+		const result: RemoteFormEnhanceInstance<{ input: string }, { success: boolean }> = form;
+		result;
+		const x: boolean = await form.submit();
+		x;
+		const y: boolean = await form.submit().updates(
 			q,
 			q(),
 			q().withOverride(() => '')
 		);
 		y;
+		const element: HTMLFormElement = form.element;
+		element;
+		// @ts-expect-error
+		form.enhance(() => {});
 	});
+
+	const element: HTMLFormElement | null = f.element;
+	element;
 
 	const f2 = form(
 		null as any as StandardSchemaV1<{ a: string; nested: { prop: string } }>,
@@ -398,7 +452,7 @@ function form_tests() {
 
 	// all schema properties optional
 	const f3 = form(
-		null as any as StandardSchemaV1<{ a?: string; nested?: { prop?: string } }>,
+		null as any as StandardSchemaV1<{ a?: string; b?: number; nested?: { prop?: string } }>,
 		(data, issue) => {
 			data.a === '';
 			data.nested?.prop === '';
@@ -425,6 +479,9 @@ function form_tests() {
 	f3.fields.as('text');
 	f3.fields.a.issues();
 	f3.fields.a.value();
+	f3.fields.a.as('text', undefined);
+	// @ts-expect-error
+	f3.fields.b.as('number', '');
 	f3.fields.nested.prop.issues();
 	f3.fields.nested.prop.value();
 	// @ts-expect-error
@@ -468,6 +525,20 @@ function form_tests() {
 	f5.fields.bar.issues();
 	f5.fields.foo.value();
 	f5.fields.bar.value() === 'c';
+	const enum_text_props: { value?: string } = f5.fields.foo.as('text', 'a');
+	enum_text_props;
+	// @ts-expect-error
+	f5.fields.foo.as('text', 'c');
+	const optional_boolean_form = form(
+		null as any as StandardSchemaV1<{ enabled?: boolean }>,
+		() => {}
+	);
+	const boolean_checkbox_props: { value?: string; checked: boolean } =
+		optional_boolean_form.fields.enabled.as('checkbox');
+	boolean_checkbox_props;
+	const boolean_hidden_props: { value: string | number; type: 'hidden' } =
+		optional_boolean_form.fields.enabled.as('hidden', true);
+	boolean_hidden_props;
 	// @ts-expect-error
 	f5.fields.foo.value() === 'e';
 	// @ts-expect-error
@@ -568,6 +639,55 @@ function form_tests() {
 	// @ts-expect-error
 	f_optional_arrays.fields.files.as('text');
 
+	// checked inputs: the option may be a plain string, the checked state is a boolean
+	const f_checked = form(
+		null as any as StandardSchemaV1<{
+			visibility: 'public' | 'private';
+			tags: ('red' | 'green')[];
+			flag?: boolean;
+		}>,
+		() => ({ success: true })
+	);
+	const option = 'public' as string;
+	const flag = undefined as boolean | undefined;
+	f_checked.fields.visibility.as('radio', 'public', option === 'public');
+	f_checked.fields.visibility.as('radio', option);
+	f_checked.fields.tags.as('checkbox', option, true);
+	f_checked.fields.flag.as('checkbox', flag);
+	// @ts-expect-error
+	f_checked.fields.visibility.as('radio', 1);
+	// @ts-expect-error
+	f_checked.fields.visibility.as('radio', 'public', option);
+	// @ts-expect-error
+	f_checked.fields.flag.as('checkbox', option);
+
+	const f_image = form(
+		null as any as StandardSchemaV1<{ position: { x: number; y: number } }>,
+		() => ({ success: true })
+	);
+	const image_props: { name: string; type: 'image' } = f_image.fields.position.as('image');
+	image_props;
+	f_image.fields.position.allIssues();
+	f_image.fields.position.x.as('number');
+	f_image.fields.position.y.as('number');
+	// @ts-expect-error image inputs do not accept a value argument
+	f_image.fields.position.as('image', { x: 0, y: 0 });
+	// @ts-expect-error coordinate objects cannot be used with text inputs
+	f_image.fields.position.as('text');
+
+	const f_3d_position = form(
+		null as any as StandardSchemaV1<{ position: { x: number; y: number; z: number } }>,
+		() => ({ success: true })
+	);
+	f_3d_position.fields.position.x.as('number');
+	f_3d_position.fields.position.y.as('number');
+	f_3d_position.fields.position.z.as('number');
+	// @ts-expect-error image inputs only support objects with exactly x and y coordinates
+	f_3d_position.fields.position.as('image');
+
+	const f_any_image = form(null as any, () => ({ success: true }));
+	f_any_image.fields.position.as('image');
+
 	// doesn't use data
 	const f9 = form(() => Promise.resolve({ success: true }));
 	f9.result?.success === true;
@@ -624,6 +744,82 @@ function form_tests() {
 	f11_field2.propA;
 	// @ts-expect-error
 	f11_field2.propB;
+
+	const f12 = form(null as any as StandardSchemaV1<{ a: string } | { b: string }>, () => {});
+	f12.fields.a.as('text', 'default');
+	f12.fields.b.as('text');
+	// @ts-expect-error
+	f12.fields.c.as('text');
+
+	// Required consent checkboxes must allow schemas whose input is literal true.
+	const consent = form(null as unknown as StandardSchemaV1<{ agree_tos: true }>, (data) => {
+		const agreed: true = data.agree_tos;
+		return agreed;
+	});
+	consent.fields.agree_tos.as('checkbox');
+	consent.fields.agree_tos.set(true);
+
+	form(
+		null as unknown as StandardSchemaV1<{
+			nested?: { agree_tos: true; optional?: true; enabled?: boolean };
+			variant: { kind: 'consent'; agreed: true } | { kind: 'text'; text: string };
+		}>,
+		() => {}
+	);
+
+	// A true-only field must not hide a required general boolean elsewhere.
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{ agreed: true; enabled: boolean }>,
+		() => {}
+	);
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{ agreements: Array<{ enabled: boolean }> }>,
+		() => {}
+	);
+	// An unchecked checkbox in an array is left out, so `true[]` passes with one box checked.
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{ agreements: true[] }>,
+		() => {}
+	);
+	// Unlike literal true, literal false cannot be supplied by an unchecked checkbox.
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{ agreed: false }>,
+		() => {}
+	);
+
+	// non-optional booleans
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{
+			a: boolean;
+		}>,
+		() => {}
+	);
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{
+			a: boolean[];
+		}>,
+		() => {}
+	);
+	form(
+		// @ts-expect-error
+		null as unknown as StandardSchemaV1<{
+			nested?: { a: boolean };
+			b?: boolean;
+		}>,
+		() => {}
+	);
+	form(
+		null as unknown as StandardSchemaV1<{
+			a?: boolean;
+		}>,
+		() => {}
+	);
 }
 form_tests();
 

@@ -7,11 +7,16 @@ import { normalizePath } from 'vite';
  * @param {import('vite').Manifest} manifest
  * @param {string} entry
  * @param {boolean} add_dynamic_css
+ * @param {string} root
  * @returns {import('types').AssetDependencies}
  */
-export function find_deps(manifest, entry, add_dynamic_css) {
-	/** @type {Set<string>} */
-	const seen = new Set();
+export function find_deps(manifest, entry, add_dynamic_css, root) {
+	/**
+	 * Maps each visited chunk to whether it was visited with `add_js`. A chunk first reached
+	 * through a dynamic import must be visited again if a static import reaches it later.
+	 * @type {Map<string, boolean>}
+	 */
+	const seen = new Map();
 
 	/** @type {Set<string>} */
 	const imports = new Set();
@@ -32,10 +37,10 @@ export function find_deps(manifest, entry, add_dynamic_css) {
 	 * @param {number} dynamic_import_depth
 	 */
 	function traverse(current, add_js, initial_importer, dynamic_import_depth) {
-		if (seen.has(current)) return;
-		seen.add(current);
+		if (seen.has(current) && (seen.get(current) || !add_js)) return;
+		seen.set(current, add_js);
 
-		const { chunk } = resolve_symlinks(manifest, current);
+		const { chunk } = resolve_symlinks(manifest, current, root);
 
 		if (add_js) imports.add(chunk.file);
 
@@ -81,7 +86,7 @@ export function find_deps(manifest, entry, add_dynamic_css) {
 		}
 	}
 
-	const { chunk, file } = resolve_symlinks(manifest, entry);
+	const { chunk, file } = resolve_symlinks(manifest, entry, root);
 
 	traverse(file, true, entry, 0);
 
@@ -93,7 +98,7 @@ export function find_deps(manifest, entry, add_dynamic_css) {
 		imports: Array.from(imports),
 		stylesheets: Array.from(stylesheets),
 		// TODO do we need this separately?
-		fonts: filter_fonts(assets),
+		fonts: filter_fonts(assets, manifest, root),
 		stylesheet_map
 	};
 }
@@ -101,10 +106,11 @@ export function find_deps(manifest, entry, add_dynamic_css) {
 /**
  * @param {import('vite').Manifest} manifest
  * @param {string} file
+ * @param {string} root
  */
-export function resolve_symlinks(manifest, file) {
+export function resolve_symlinks(manifest, file, root) {
 	while (!manifest[file]) {
-		const next = normalizePath(path.relative('.', fs.realpathSync(file)));
+		const next = normalizePath(path.relative(root, fs.realpathSync(file)));
 		if (next === file) throw new Error(`Could not find file "${file}" in Vite manifest`);
 		file = next;
 	}
@@ -114,20 +120,56 @@ export function resolve_symlinks(manifest, file) {
 	return { chunk, file };
 }
 
-/**
- * @param {string[]} assets
- * @returns {string[]}
- */
-export function filter_fonts(assets) {
-	return assets.filter((asset) => /\.(woff2?|ttf|otf)$/.test(asset));
-}
+/** @type {WeakMap<import('vite').Manifest, Map<string, string>>} */
+const source_maps = new WeakMap();
 
 /**
- * @param {import('types').ValidatedKitConfig} config
- * @returns {string}
+ * @param {string[]} assets
+ * @param {import('vite').Manifest} manifest
+ * @param {string} root
+ * @returns {import('types').FontDependency[]}
  */
-export function assets_base(config) {
-	return (config.paths.assets || config.paths.base || '.') + '/';
+export function filter_fonts(assets, manifest, root) {
+	let sources = source_maps.get(manifest);
+
+	if (!sources) {
+		sources = new Map();
+		source_maps.set(manifest, sources);
+
+		// identical files are emitted once but can have several sources — keep the first
+		for (const key of Object.keys(manifest).sort()) {
+			const { file, src } = manifest[key];
+			if (src && !sources.has(file)) {
+				sources.set(file, src);
+			}
+		}
+	}
+
+	return assets
+		.filter((asset) => /\.(woff2?|ttf|otf)$/.test(asset))
+		.map((file) => {
+			const src = sources.get(file) ?? file;
+			const marker = '/node_modules/';
+			const index = src.lastIndexOf(marker);
+
+			// Vite follows package manager symlinks when generating the manifest. Prefer the
+			// project-local node_modules path when it points to the same file.
+			if (index !== -1) {
+				const filename = `node_modules/${src.slice(index + marker.length)}`;
+				const source = path.resolve(root, src);
+				const unresolved = path.resolve(root, filename);
+
+				if (
+					fs.existsSync(source) &&
+					fs.existsSync(unresolved) &&
+					fs.realpathSync(unresolved) === fs.realpathSync(source)
+				) {
+					return { file, filename };
+				}
+			}
+
+			return { file, filename: normalizePath(path.relative(root, path.resolve(root, src))) };
+		});
 }
 
 /**
@@ -159,4 +201,15 @@ export function generate_placeholder(content, key) {
 	}
 
 	return placeholder;
+}
+
+/**
+ * Uses the user's `build.cssMinify` if they set one. Otherwise follows `build.minify`:
+ * Vite's own default would leave server CSS unminified while the client CSS is
+ * minified, which gives the same file two different hashes.
+ * @param {import('vite').UserConfig['build']} build
+ * @returns {NonNullable<import('vite').UserConfig['build']>['cssMinify']}
+ */
+export function resolve_css_minify(build) {
+	return build?.cssMinify ?? (build?.minify == null ? true : !!build.minify);
 }

@@ -2,16 +2,18 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validate_server_exports } from '../../utils/exports.js';
-import { load_config } from '../config/index.js';
+import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { forked } from '../../utils/fork.js';
-import { installPolyfills } from '../../exports/node/polyfills.js';
-import { ENDPOINT_METHODS } from '../../constants.js';
-import { filter_env } from '../../utils/env.js';
+import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS } from '../../constants.js';
 import { has_server_load, resolve_route } from '../../utils/routing.js';
-import { check_feature } from '../../utils/features.js';
+import { check_feature } from '../features.js';
+import { load_and_validate_params } from '../params.js';
 import { createReadableStream } from '@sveltejs/kit/node';
 import { PageNodes } from '../../utils/page_nodes.js';
-import { build_server_nodes } from '../../exports/vite/build/build_server.js';
+import { enable_verbose_errors } from '../../messages/internal/shared.js';
+import * as e from '../../messages/build-errors.js';
+import * as server_errors from '../../messages/server-errors.js';
+import * as shared_errors from '../../messages/shared-errors.js';
 
 export default forked(import.meta.url, analyse);
 
@@ -23,9 +25,10 @@ export default forked(import.meta.url, analyse);
  *   server_manifest: import('vite').Manifest;
  *   tracked_features: Record<string, string[]>;
  *   env: Record<string, string>;
- *   out: string;
- *   output_config: import('types').RecursiveRequired<import('types').ValidatedConfig['kit']['output']>;
  *   remotes: RemoteChunk[];
+ *   vite_config_file: string | undefined;
+ *   vite_mode: string | undefined;
+ *   vite_root: string | undefined;
  * }} opts
  */
 async function analyse({
@@ -35,59 +38,64 @@ async function analyse({
 	server_manifest,
 	tracked_features,
 	env,
-	out,
-	output_config,
-	remotes
+	remotes,
+	vite_config_file,
+	vite_mode,
+	vite_root
 }) {
-	/** @type {import('@sveltejs/kit').SSRManifest} */
+	// this worker validates exports and resolves `entries` with Kit's own modules, rather than the
+	// bundled server's copies that `configure` affects, so its shared errors need the full text too
+	enable_verbose_errors();
+
+	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	/** @type {import('types').ValidatedKitConfig} */
-	const config = (await load_config()).kit;
-
+	const vite_config = await load_vite_config(vite_config_file, vite_mode, vite_root);
+	const config = extract_svelte_config(vite_config);
 	const server_root = join(config.outDir, 'output');
 
-	/** @type {import('types').ServerInternalModule} */
-	const internal = await import(pathToFileURL(`${server_root}/server/internal.js`).href);
+	/** @type {import('types').ServerModule} */
+	const { configure } = await import(pathToFileURL(`${server_root}/server/index.js`).href);
 
-	installPolyfills();
+	await configure({
+		building: true,
+		manifest,
+		env,
+		read: (file) => createReadableStream(`${server_root}/server/${file}`)
+	});
 
-	// configure `import { building } from '$app/environment'` —
-	// essential we do this before analysing the code
-	internal.set_building();
-
-	// set env, `read`, and `manifest`, in case they're used in initialisation
-	const { publicPrefix: public_prefix, privatePrefix: private_prefix } = config.env;
-	const private_env = filter_env(env, private_prefix, public_prefix);
-	const public_env = filter_env(env, public_prefix, private_prefix);
-	internal.set_private_env(private_env);
-	internal.set_public_env(public_env);
-	internal.set_manifest(manifest);
-	internal.set_read_implementation((file) => createReadableStream(`${server_root}/server/${file}`));
-
-	// first, build server nodes without the client manifest so we can analyse it
-	build_server_nodes(out, config, manifest_data, server_manifest, null, null, null, output_config);
+	// Validate the compiled matchers after initialising their build-time state.
+	await load_and_validate_params({
+		routes: manifest_data.routes,
+		params_path: manifest_data.params,
+		load: async () => ({ params: await manifest.matchers() })
+	});
 
 	/** @type {import('types').ServerMetadata} */
 	const metadata = {
 		nodes: [],
 		routes: new Map(),
-		remotes: new Map()
+		remotes: new Map(),
+		has_reroute: false
 	};
 
-	const nodes = await Promise.all(manifest._.nodes.map((loader) => loader()));
+	if (manifest_data.hooks.universal) {
+		const file = server_manifest[manifest_data.hooks.universal].file;
+		const hooks = await import(pathToFileURL(`${server_root}/server/${file}`).href);
+		metadata.has_reroute = 'reroute' in hooks;
+	}
+
+	const nodes = await Promise.all(manifest.nodes.map((loader) => loader()));
 
 	// analyse nodes
 	for (const node of nodes) {
 		if (hash && node.universal) {
 			const options = Object.keys(node.universal).filter((o) => o !== 'load');
 			if (options.length > 0) {
-				throw new Error(
-					`Page options are ignored when \`router.type === 'hash'\` (${node.universal_id} has ${options
-						.filter((o) => o !== 'load')
-						.map((o) => `'${o}'`)
-						.join(', ')})`
-				);
+				shared_errors.router_hash_page_options({
+					source: /** @type {string} */ (node.universal_id),
+					options: options.map((o) => `'${o}'`).join(', ')
+				});
 			}
 		}
 
@@ -98,7 +106,7 @@ async function analyse({
 	}
 
 	// analyse routes
-	for (const route of manifest._.routes) {
+	for (const route of manifest.routes) {
 		const page =
 			route.page &&
 			analyse_page(
@@ -109,15 +117,18 @@ async function analyse({
 		const endpoint = route.endpoint && analyse_endpoint(route, await route.endpoint());
 
 		if (page?.prerender && endpoint?.prerender) {
-			throw new Error(`Cannot prerender a route with both +page and +server files (${route.id})`);
+			const endpoint_file = manifest_data.routes
+				.find((r) => r.id === route.id)
+				?.endpoint?.file.split('/')
+				.pop();
+
+			e.route_prerender_page_and_endpoint({ id: route.id, file: endpoint_file ?? '+server.js' });
 		}
 
 		if (page?.config && endpoint?.config) {
 			for (const key in { ...page.config, ...endpoint.config }) {
 				if (JSON.stringify(page.config[key]) !== JSON.stringify(endpoint.config[key])) {
-					throw new Error(
-						`Mismatched route config for ${route.id} — the +page and +server files must export the same config, if any`
-					);
+					e.route_config_mismatch({ id: route.id });
 				}
 			}
 		}
@@ -157,7 +168,7 @@ async function analyse({
 
 	// analyse remotes
 	for (const remote of remotes) {
-		const loader = manifest._.remotes[remote.hash];
+		const loader = manifest.remotes[remote.hash];
 		const { default: functions } = await loader();
 
 		const exports = new Map();
@@ -185,10 +196,17 @@ async function analyse({
 function analyse_endpoint(route, mod) {
 	validate_server_exports(mod, route.id);
 
-	if (mod.prerender && (mod.POST || mod.PATCH || mod.PUT || mod.DELETE)) {
-		throw new Error(
-			`Cannot prerender a +server file with POST, PATCH, PUT, or DELETE (${route.id})`
-		);
+	if (
+		mod.prerender &&
+		(mod.fallback ||
+			/** @type {import('types').HttpMethod[]} */ (BODY_DEPENDENT_METHODS).some(
+				(method) => mod[method]
+			))
+	) {
+		server_errors.prerender_endpoint_methods({
+			methods: BODY_DEPENDENT_METHODS.join(', '),
+			id: route.id
+		});
 	}
 
 	/** @type {Array<import('types').HttpMethod | '*'>} */

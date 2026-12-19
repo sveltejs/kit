@@ -1,23 +1,34 @@
-import 'SHIMS';
+/** @import { IncomingHttpHeaders } from 'node:http' */
 import fs from 'node:fs';
-import path from 'node:path';
 import process from 'node:process';
-import sirv from 'sirv';
-import { fileURLToPath } from 'node:url';
-import { parse as polka_url_parser } from '@polka/url';
 import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
-import { Server } from 'SERVER';
-import { manifest, prerendered, base } from 'MANIFEST';
-import { env } from 'ENV';
-import { parse_as_bytes, parse_origin } from '../utils.js';
+import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
+import {
+	server,
+	dir,
+	env_prefix,
+	base,
+	app_path,
+	origin,
+	mime_types,
+	assets,
+	prerendered_assets
+} from '#@sveltejs/adapter-node';
+import { env } from './env.js';
+import { parse_as_bytes, parse_origin } from './utils.js';
+import { create_file_map, serve_static } from './static.js';
 
-/* global ENV_PREFIX */
-/* global PRECOMPRESS */
+/** @import { Middleware } from './static.js' */
 
-const server = new Server(manifest);
+const env_origin = env('ORIGIN', undefined);
 
-// parse_origin validates ORIGIN and throws descriptive errors for invalid values
-const origin = parse_origin(env('ORIGIN', undefined));
+if (origin && env_origin !== undefined) {
+	console.warn(
+		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
+	);
+}
+
+const public_origin = origin || parse_origin(env_origin);
 
 const xff_depth = parseInt(env('XFF_DEPTH', '1'));
 const address_header = env('ADDRESS_HEADER', '').toLowerCase();
@@ -33,78 +44,41 @@ if (isNaN(body_size_limit)) {
 	);
 }
 
-const dir = path.dirname(fileURLToPath(import.meta.url));
-
 const asset_dir = `${dir}/client${base}`;
+const server_dir = `${dir}/server`;
 
 await server.init({
-	env: /** @type {Record<string, string>} */ (process.env),
-	read: (file) => createReadableStream(`${asset_dir}/${file}`)
+	env: process.env,
+	read: (file) =>
+		createReadableStream(
+			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
+		)
 });
 
-/**
- * @param {string} path
- * @param {boolean} client
- */
-function serve(path, client = false) {
-	return fs.existsSync(path)
-		? sirv(path, {
-				etag: true,
-				gzip: PRECOMPRESS,
-				brotli: PRECOMPRESS,
-				setHeaders: client
-					? (res, pathname) => {
-							// only apply to build directory, not e.g. version.json
-							if (
-								pathname.startsWith(`/${manifest.appPath}/immutable/`) &&
-								res.statusCode === 200
-							) {
-								res.setHeader('cache-control', 'public,max-age=31536000,immutable');
-							}
-						}
-					: undefined
-			})
-		: undefined;
-}
-
-// required because the static file server ignores trailing slashes
-/** @returns {import('polka').Middleware} */
-function serve_prerendered() {
-	const handler = serve(path.join(dir, 'prerendered'));
-
-	return (req, res, next) => {
-		let { pathname, search, query } = polka_url_parser(req);
-
-		try {
-			pathname = decodeURIComponent(pathname);
-		} catch {
-			// ignore invalid URI
-		}
-
-		if (prerendered.has(pathname)) {
-			return handler?.(req, res, next);
-		}
-
-		// remove or add trailing slash as appropriate
-		let location = pathname.at(-1) === '/' ? pathname.slice(0, -1) : pathname + '/';
-		if (prerendered.has(location)) {
-			if (query) location += search;
-			res.writeHead(308, { location }).end();
-		} else {
-			void next();
-		}
-	};
-}
-
-/** @type {import('polka').Middleware} */
+/** @type {Middleware} */
 const ssr = async (req, res) => {
 	/** @type {Request} */
 	let request;
+	let request_origin = public_origin;
+
+	if (!request_origin) {
+		try {
+			request_origin = get_origin(req.headers);
+		} catch (error) {
+			console.error(
+				`Could not determine request origin: ${error instanceof Error ? error.message : String(error)}`
+			);
+			res.statusCode = 400;
+			res.end('Bad Request');
+			return;
+		}
+	}
 
 	try {
-		request = await getRequest({
-			base: origin || get_origin(req.headers),
+		request = getRequest({
+			base: request_origin,
 			request: req,
+			response: res,
 			bodySizeLimit: body_size_limit
 		});
 	} catch {
@@ -113,74 +87,41 @@ const ssr = async (req, res) => {
 		return;
 	}
 
-	await setResponse(
-		res,
-		await server.respond(request, {
-			platform: { req },
-			getClientAddress: () => {
-				if (address_header) {
-					if (!(address_header in req.headers)) {
-						throw new Error(
-							`Address header was specified with ${
-								ENV_PREFIX + 'ADDRESS_HEADER'
-							}=${address_header} but is absent from request`
-						);
-					}
-
-					const value = /** @type {string} */ (req.headers[address_header]) || '';
-
-					if (address_header === 'x-forwarded-for') {
-						const addresses = value.split(',');
-
-						if (xff_depth < 1) {
-							throw new Error(`${ENV_PREFIX + 'XFF_DEPTH'} must be a positive integer`);
-						}
-
-						if (xff_depth > addresses.length) {
-							throw new Error(
-								`${ENV_PREFIX + 'XFF_DEPTH'} is ${xff_depth}, but only found ${
-									addresses.length
-								} addresses`
-							);
-						}
-						return addresses[addresses.length - xff_depth].trim();
-					}
-
-					return value;
-				}
-
-				return (
-					req.connection?.remoteAddress ||
-					// @ts-expect-error
-					req.connection?.socket?.remoteAddress ||
-					req.socket?.remoteAddress ||
-					// @ts-expect-error
-					req.info?.remoteAddress
-				);
+	const response = await server.respond(request, {
+		platform: { req },
+		getClientAddress: () => {
+			if (address_header) {
+				return forwardedAddress({
+					header: address_header,
+					value: /** @type {string | undefined} */ (req.headers[address_header]),
+					depth: xff_depth,
+					envPrefix: env_prefix
+				});
 			}
-		})
-	);
-};
 
-/** @param {import('polka').Middleware[]} handlers */
-function sequence(handlers) {
-	/** @type {import('polka').Middleware} */
-	return (req, res, next) => {
-		/**
-		 * @param {number} i
-		 * @returns {ReturnType<import('polka').Middleware>}
-		 */
-		function handle(i) {
-			if (i < handlers.length) {
-				return handlers[i](req, res, () => handle(i + 1));
-			} else {
-				return next();
-			}
+			return (
+				req.connection?.remoteAddress ||
+				// @ts-expect-error
+				req.connection?.socket?.remoteAddress ||
+				req.socket?.remoteAddress ||
+				// @ts-expect-error
+				req.info?.remoteAddress
+			);
 		}
+	});
 
-		return handle(0);
-	};
-}
+	// Reverse proxies such as nginx buffer responses by default (ignoring
+	// `cache-control`), which breaks streaming responses like server-sent events.
+	// `X-Accel-Buffering: no` opts out of that buffering and is a no-op on proxies
+	// that don't recognise it. See https://github.com/sveltejs/kit/issues/15790
+	// The header is set on the Node response rather than the `Response` object,
+	// whose headers may be immutable (e.g. when returned from `fetch`)
+	if (response.headers.get('content-type')?.startsWith('text/event-stream')) {
+		res.setHeader('x-accel-buffering', 'no');
+	}
+
+	setResponse(res, response);
+};
 
 /**
  * @param {string} name
@@ -200,7 +141,7 @@ function normalise_header(name, value) {
 }
 
 /**
- * @param {import('http').IncomingHttpHeaders} headers
+ * @param {IncomingHttpHeaders} headers
  * @returns {string}
  */
 function get_origin(headers) {
@@ -232,10 +173,36 @@ function get_origin(headers) {
 		);
 	}
 
-	return port ? `${protocol}://${host}:${port}` : `${protocol}://${host}`;
+	// the host keeps the port the browser sent; PORT_HEADER only fills in a missing one
+	return port && !/:\d*$/.test(host) ? `${protocol}://${host}:${port}` : `${protocol}://${host}`;
 }
 
-export const handler = sequence(
-	/** @type {(import('sirv').RequestHandler | import('polka').Middleware)[]} */
-	([serve(path.join(dir, 'client'), true), serve_prerendered(), ssr].filter(Boolean))
+const serve = serve_static(
+	create_file_map({ dir, base, app_path, mime_types, assets, prerendered_assets })
 );
+
+/**
+ * If anything throws or rejects while handling a request (serving a static or
+ * prerendered file, or rendering), log the error and respond with a 500 instead
+ * of letting it become an uncaught exception that takes down the whole process
+ * @type {Middleware}
+ */
+export const handler = async (req, res, next) => {
+	try {
+		await serve(req, res, () => ssr(req, res, next));
+	} catch (error) {
+		console.error(error);
+
+		if (res.headersSent) {
+			res.destroy();
+			return;
+		}
+
+		res.getHeaderNames().forEach((name) => res.removeHeader(name));
+
+		// set `content-length` explicitly: if the error came from a failed `writeHead`,
+		// Node.js may still hold on to the `content-length` it was given
+		const body = 'Internal Server Error';
+		res.writeHead(500, { 'content-type': 'text/plain', 'content-length': body.length }).end(body);
+	}
+};

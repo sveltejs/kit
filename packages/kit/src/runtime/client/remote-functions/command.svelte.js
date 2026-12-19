@@ -1,15 +1,13 @@
-/** @import { RemoteCommand, RemoteQueryUpdate } from '@sveltejs/kit' */
-/** @import { RemoteFunctionResponse } from 'types' */
-import { app_dir, base } from '$app/paths/internal/client';
-import * as devalue from 'devalue';
-import { HttpError } from '@sveltejs/kit/internal';
-import { app } from '../client.js';
-import { stringify_remote_arg } from '../../shared.js';
+/** @import { RemoteCommand, RemoteQueryUpdate } from '$app/server' */
+import { app_dir, base } from '#app/paths';
+import { stringify_command_arg } from '../../shared.js';
+import * as e from '../../../messages/client-errors.js';
+import * as w from '../../../messages/client-warnings.js';
 import {
 	get_remote_request_headers,
-	apply_refreshes,
 	categorize_updates,
-	apply_reconnections
+	remote_request,
+	fail_unhandled_refreshes
 } from './shared.svelte.js';
 
 /**
@@ -43,63 +41,50 @@ export function command(id) {
 			...get_remote_request_headers()
 		};
 
-		/** @type {Promise<any> & { updates: (...args: RemoteQueryUpdate[]) => Promise<any> }} */
-		const promise = (async () => {
-			try {
-				// Wait a tick to give room for the `updates` method to be called
-				await Promise.resolve();
+		const promise =
+			/** @type {Promise<any> & { updates: (...args: RemoteQueryUpdate[]) => Promise<any> }} */ (
+				(async () => {
+					try {
+						// Wait a tick to give room for the `updates` method to be called
+						await Promise.resolve();
 
-				if (updates_error) {
-					throw updates_error;
-				}
+						if (updates_error) {
+							throw updates_error;
+						}
 
-				const response = await fetch(`${base}/${app_dir}/remote/${id}`, {
-					method: 'POST',
-					body: JSON.stringify({
-						payload: stringify_remote_arg(arg, app.hooks.transport, false),
-						refreshes: Array.from(refreshes ?? [])
-					}),
-					headers
-				});
+						const response = await remote_request(
+							`${base}/${app_dir}/remote/${id}`,
+							{
+								method: 'POST',
+								body: JSON.stringify({
+									payload: await stringify_command_arg(arg),
+									refreshes: Array.from(refreshes ?? [])
+								}),
+								headers
+							},
+							refreshes
+						);
 
-				if (!response.ok) {
-					// We only end up here in case of a network error or if the server has an internal error
-					// (which shouldn't happen because we handle errors on the server and always send a 200 response)
-					throw new Error('Failed to execute remote function');
-				}
+						if (response.redirect) {
+							e.remote_command_redirect();
+						}
 
-				const result = /** @type {RemoteFunctionResponse} */ (await response.json());
-				if (result.type === 'redirect') {
-					throw new Error(
-						'Redirects are not allowed in commands. Return a result instead and use goto on the client'
-					);
-				} else if (result.type === 'error') {
-					throw new HttpError(result.status ?? 500, result.error);
-				} else {
-					if (result.refreshes) {
-						apply_refreshes(result.refreshes);
+						fail_unhandled_refreshes(refreshes);
+
+						return response._;
+					} finally {
+						overrides?.forEach((fn) => fn());
+
+						// Decrement pending count when command completes
+						pending_count--;
 					}
-
-					if (result.reconnects) {
-						apply_reconnections(result.reconnects);
-					}
-
-					return devalue.parse(result.result, app.decoders);
-				}
-			} finally {
-				overrides?.forEach((fn) => fn());
-
-				// Decrement pending count when command completes
-				pending_count--;
-			}
-		})();
+				})()
+			);
 
 		let updates_called = false;
 		promise.updates = (...args) => {
 			if (updates_called) {
-				console.warn(
-					'Updates can only be sent once per command invocation. Ignoring additional updates.'
-				);
+				w.remote_updates_repeated({ invocation: 'command invocation' });
 				return promise;
 			}
 			updates_called = true;

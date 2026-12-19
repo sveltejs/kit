@@ -1,12 +1,15 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
-	"compilerOptions": {
-		"allowJs": true,
-		"checkJs": true,
-		"esModuleInterop": true,
-		"forceConsistentCasingInFileNames": true,
-		"resolveJsonModule": true,
-		"sourceMap": true,
-		"noEmit": true
-	}
+	"extends": "$app/tsconfig",
+	"include": [
+		"src",
+		"*.js"
+	],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": [
+				"src/**/*"
+			]
+		}
+	]
 }

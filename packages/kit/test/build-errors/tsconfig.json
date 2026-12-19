@@ -8,5 +8,16 @@
 		"moduleResolution": "node16",
 		"types": ["node"]
 	},
-	"include": ["./*"]
+	"include": [
+		"./*",
+		"../vitest-matchers.d.ts"
+	],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": [
+				"src/**/*"
+			]
+		}
+	]
 }

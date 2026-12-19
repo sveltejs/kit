@@ -1,5 +1,6 @@
 import { form, query } from '$app/server';
 import * as v from 'valibot';
+import { per_session } from '../../per-session.js';
 
 const ValueSchema = v.object({
 	id: v.string(),
@@ -8,10 +9,16 @@ const ValueSchema = v.object({
 	select_field: v.string(),
 	color_field: v.string(),
 	range_field: v.number(),
-	checkbox_field: v.optional(v.boolean(), false)
+	checkbox_field: v.optional(v.boolean(), false),
+
+	hidden: v.object({
+		string: v.string(),
+		number: v.number(),
+		boolean: v.optional(v.boolean(), false)
+	})
 });
 
-const default_values: Array<v.InferOutput<typeof ValueSchema>> = [
+const default_values: Array<Omit<v.InferOutput<typeof ValueSchema>, 'hidden'>> = [
 	{
 		id: '1',
 		text_field: 'Example text',
@@ -32,12 +39,16 @@ const default_values: Array<v.InferOutput<typeof ValueSchema>> = [
 	}
 ];
 
-let values = structuredClone(default_values);
+const session = per_session(() => ({
+	values: structuredClone(default_values),
+	hidden_values: {} as { string?: string; number?: number; boolean?: boolean }
+}));
 
-export const get_values = query(() => values);
+export const get_values = query(() => session().values);
 
 export const as_value_form = form(ValueSchema, async (data) => {
-	const element = values.find((v) => v.id === data.id);
+	const state = session();
+	const element = state.values.find((v) => v.id === data.id);
 	if (element) {
 		element.text_field = data.text_field;
 		element.number_field = data.number_field;
@@ -47,8 +58,7 @@ export const as_value_form = form(ValueSchema, async (data) => {
 		element.checkbox_field = data.checkbox_field;
 		await get_values().refresh();
 	}
+	state.hidden_values = data.hidden;
 });
 
-export const reset_values = form(async () => {
-	values = structuredClone(default_values);
-});
+export const get_hidden_values = query(() => session().hidden_values);

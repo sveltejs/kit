@@ -1,5 +1,103 @@
 # @sveltejs/enhanced-img
 
+## 1.0.1
+
+### Patch Changes
+
+- fix: compute the missing `width` or `height` at runtime for images imported in the script, instead of outputting `NaN` ([#17499](https://github.com/sveltejs/kit/pull/17499))
+
+## 1.0.0
+
+### Major Changes
+
+- breaking: require Node 22 or newer ([#12548](https://github.com/sveltejs/kit/pull/12548))
+
+- breaking: require `vite@^8.0.12`, the first Vite 8 release bundling stable `rolldown` 1.0.0 ([#16134](https://github.com/sveltejs/kit/pull/16134))
+
+### Minor Changes
+
+- breaking: require Vite 8 and `vite-plugin-svelte` 7 ([#15542](https://github.com/sveltejs/kit/pull/15542))
+
+### Patch Changes
+
+- chore: replace the `$lib` alias with `#lib` in docs ([#16360](https://github.com/sveltejs/kit/pull/16360))
+
+- chore: bump `magic-string` to 1.1.0 ([#16745](https://github.com/sveltejs/kit/pull/16745))
+
+- chore: bump `vite-imagetools` to v12 ([#16630](https://github.com/sveltejs/kit/pull/16630))
+
+- fix: evaluate dynamic image source expressions once ([#16900](https://github.com/sveltejs/kit/pull/16900))
+
+- chore: bump `zimmerframe` to 1.1.4 ([#16745](https://github.com/sveltejs/kit/pull/16745))
+
+## 1.0.0-next.5
+
+### Patch Changes
+
+- chore: bump `magic-string` to 1.1.0 ([#16745](https://github.com/sveltejs/kit/pull/16745))
+
+- chore: bump `zimmerframe` to 1.1.4 ([#16745](https://github.com/sveltejs/kit/pull/16745))
+
+## 1.0.0-next.4
+
+### Major Changes
+
+- breaking: require Node 22 or newer
+
+- breaking: require `vite@^8.0.12`, the first Vite 8 release bundling stable `rolldown` 1.0.0
+
+### Minor Changes
+
+- breaking: require Vite 8 and `vite-plugin-svelte` 7
+
+### Patch Changes
+
+- chore: replace the `$lib` alias with `#lib` in docs
+
+- chore: bump `vite-imagetools` to v11
+
+## 1.0.0-next.3
+
+### Patch Changes
+
+- chore: bump `vite-imagetools` to v11 ([#16630](https://github.com/sveltejs/kit/pull/16630))
+
+## 1.0.0-next.2
+
+### Patch Changes
+
+- chore: replace the `$lib` alias with `#lib` in docs ([#16360](https://github.com/sveltejs/kit/pull/16360))
+
+## 1.0.0-next.1
+### Major Changes
+
+
+- breaking: require `vite@^8.0.12`, the first Vite 8 release bundling stable `rolldown` 1.0.0 ([#16134](https://github.com/sveltejs/kit/pull/16134))
+
+## 1.0.0-next.0
+### Major Changes
+
+
+- breaking: require Node 22 or newer ([#12548](https://github.com/sveltejs/kit/pull/12548))
+
+
+### Minor Changes
+
+
+- breaking: require Vite 8 and `vite-plugin-svelte` 7 ([#15542](https://github.com/sveltejs/kit/pull/15542))
+
+## 0.11.0
+### Minor Changes
+
+
+- feat: export `EnhancedImgAttributes` type ([#15649](https://github.com/sveltejs/kit/pull/15649))
+
+
+### Patch Changes
+
+
+- fix: exclude imports with `?` character from transformation ([#15617](https://github.com/sveltejs/kit/pull/15617))
+
 ## 0.10.4
 ### Patch Changes
 

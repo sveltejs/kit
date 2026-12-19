@@ -1,13 +1,20 @@
-import { beforeAll, describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import * as devalue from 'devalue';
+import { Worker } from 'node:worker_threads';
 import {
 	BINARY_FORM_CONTENT_TYPE,
+	DELETE_KEY,
 	convert_formdata,
+	create_field_proxy,
+	deep_get,
 	deep_set,
 	deserialize_binary_form,
+	flatten_issues,
+	group_formdata,
+	parse_form_key,
 	serialize_binary_form,
 	split_path
 } from './form-utils.js';
-import buffer from 'node:buffer';
 import { text_encoder } from './utils.js';
 
 const POLLUTION_ATTACKS = [
@@ -44,23 +51,89 @@ describe('split_path', () => {
 
 	for (const input of bad) {
 		test(input, () => {
-			expect(() => split_path(input)).toThrowError(`Invalid path ${input}`);
+			expect(() => split_path(input)).toThrowKitError('form_field_invalid_name', {
+				contains: [input]
+			});
 		});
 	}
 });
 
 describe('convert_formdata', () => {
+	test('duplicate single-value fields are diagnosed, while array fields still collect values', () => {
+		const data = new FormData();
+		data.append('name/form', 'first');
+		data.append('name/form', 'second');
+		expect(() => convert_formdata('form', data)).toThrowKitError('form_field_duplicate', {
+			contains: ['name', '2']
+		});
+		const array = new FormData();
+		array.append('name[]/form', 'first');
+		array.append('name[]/form', 'second');
+		expect(convert_formdata('form', array)).toEqual({ name: ['first', 'second'] });
+	});
+	test('normalizes type prefixes and array suffixes', () => {
+		expect(parse_form_key('form', 'n:items[]/form')).toEqual({
+			name: 'items',
+			type: 'number',
+			is_array: true
+		});
+		expect(parse_form_key('form', 'b:enabled/form')).toEqual({
+			name: 'enabled',
+			type: 'boolean',
+			is_array: false
+		});
+	});
+
+	test('normalizes image input coordinates', () => {
+		expect(parse_form_key('form', 'i:position/form.x')).toEqual({
+			name: 'position.x',
+			type: 'number',
+			is_array: false
+		});
+		expect(parse_form_key('form', 'i:position/form.y')).toEqual({
+			name: 'position.y',
+			type: 'number',
+			is_array: false
+		});
+
+		const data = new FormData();
+		data.append('i:position/form.x', '12');
+		data.append('i:position/form.y', '34');
+
+		expect(convert_formdata('form', data)).toEqual({ position: { x: 12, y: 34 } });
+	});
+
+	test('rejects field names without the form id suffix', () => {
+		expect(() => parse_form_key('form', 'foo/other')).toThrowKitError('form_field_unbound', {
+			contains: ['foo/other']
+		});
+	});
+
+	test('coerces typed values after normalizing field names', () => {
+		const data = new FormData();
+		data.append('n:count/form', '42');
+		data.append('n:items[]/form', '1');
+		data.append('n:items[]/form', '2');
+		data.append('b:enabled/form', 'on');
+
+		expect(convert_formdata('form', data)).toEqual({
+			count: 42,
+			items: [1, 2],
+			enabled: true
+		});
+	});
+
 	test('converts a FormData object', () => {
 		const data = new FormData();
 
-		data.append('foo', 'foo');
+		data.append('foo/form', 'foo');
 
-		data.append('object.nested.property', 'property');
-		data.append('array[]', 'a');
-		data.append('array[]', 'b');
-		data.append('array[]', 'c');
+		data.append('object.nested.property/form', 'property');
+		data.append('array[]/form', 'a');
+		data.append('array[]/form', 'b');
+		data.append('array[]/form', 'c');
 
-		const converted = convert_formdata(data);
+		const converted = convert_formdata('form', data);
 
 		expect(converted).toEqual({
 			foo: 'foo',
@@ -76,10 +149,10 @@ describe('convert_formdata', () => {
 	test('handles multiple fields at the same nested level', () => {
 		const data = new FormData();
 
-		data.append('user.name.first', 'first');
-		data.append('user.name.last', 'last');
+		data.append('user.name.first/form', 'first');
+		data.append('user.name.last/form', 'last');
 
-		const converted = convert_formdata(data);
+		const converted = convert_formdata('form', data);
 
 		expect(converted).toEqual({
 			user: {
@@ -91,21 +164,105 @@ describe('convert_formdata', () => {
 		});
 	});
 
+	test('omits empty file inputs', () => {
+		const data = new FormData();
+
+		data.append('file/form', new File([], ''));
+
+		expect(convert_formdata('form', data)).toEqual({});
+	});
+
+	test('keeps real zero-byte files', () => {
+		const data = new FormData();
+		const file = new File([], 'empty.txt');
+
+		data.append('file/form', file);
+
+		expect(convert_formdata('form', data)).toEqual({ file });
+	});
+
+	test('rejects field names without the form id suffix', () => {
+		const data = new FormData();
+		data.append('foo/other/form', 'foo');
+
+		expect(() => convert_formdata('/this/form', data)).toThrowKitError('form_field_unbound', {
+			contains: ['foo/other/form']
+		});
+	});
+
 	test.each(POLLUTION_ATTACKS)('prevents prototype pollution: %s', (attack) => {
 		const data = new FormData();
-		data.append(attack, 'bad');
-		expect(() => convert_formdata(data)).toThrow(/Invalid key "/);
+		data.append(attack + '/form', 'bad');
+		expect(() => convert_formdata('form', data)).toThrowKitError('form_field_forbidden_key');
+	});
+
+	// a quadratic implementation takes many seconds to process this many fields. The conversion
+	// is synchronous, so it runs in a worker that can be terminated rather than blocking the suite
+	test('converts many fields in linear time', async () => {
+		const count = 20_000;
+
+		const worker = new Worker(
+			`
+			const { parentPort, workerData } = require('node:worker_threads');
+
+			import(workerData.url).then(({ convert_formdata }) => {
+				const data = new FormData();
+				for (let i = 0; i < workerData.count; i += 1) {
+					data.append('f' + i + '/form', String(i));
+					data.append('items[]/form', String(i));
+				}
+
+				parentPort.postMessage('ready');
+
+				const converted = convert_formdata('form', data);
+				parentPort.postMessage({
+					keys: Object.keys(converted).length,
+					last: converted['f' + (workerData.count - 1)],
+					items: converted.items.length
+				});
+			});
+			`,
+			{ eval: true, workerData: { url: new URL('./form-utils.js', import.meta.url).href, count } }
+		);
+
+		try {
+			const result = await new Promise((fulfil, reject) => {
+				/** @type {ReturnType<typeof setTimeout>} */
+				let timeout;
+
+				worker.on('error', reject);
+				worker.on('message', (message) => {
+					if (message === 'ready') {
+						timeout = setTimeout(() => reject(new Error('Conversion took longer than 1s')), 1000);
+					} else {
+						clearTimeout(timeout);
+						fulfil(message);
+					}
+				});
+			});
+
+			expect(result).toEqual({ keys: count + 1, last: String(count - 1), items: count });
+		} finally {
+			await worker.terminate();
+		}
+	});
+});
+
+describe('group_formdata', () => {
+	test('groups values by name, preserving order', () => {
+		const data = new FormData();
+		data.append('a', '1');
+		data.append('b', '2');
+		data.append('a', '3');
+
+		expect([...group_formdata(data)]).toEqual([
+			['a', ['1', '3']],
+			['b', ['2']]
+		]);
 	});
 });
 
 describe('binary form serializer', () => {
-	beforeAll(() => {
-		// TODO: remove after dropping support for Node 18
-		if (!('File' in globalThis)) {
-			// @ts-ignore
-			globalThis.File = buffer.File;
-		}
-	});
 	test.each([
 		{
 			data: {},
@@ -125,7 +282,8 @@ describe('binary form serializer', () => {
 					'Content-Type': BINARY_FORM_CONTENT_TYPE,
 					'Content-Length': blob.size.toString()
 				}
-			})
+			}),
+			''
 		);
 		expect(res.form_data).toBeNull();
 		expect(res.data).toEqual(input.data);
@@ -163,7 +321,8 @@ describe('binary form serializer', () => {
 					'Content-Type': BINARY_FORM_CONTENT_TYPE,
 					'Content-Length': blob.size.toString()
 				}
-			})
+			}),
+			''
 		);
 		const { small, large, empty } = res.data;
 		expect(empty.name).toBe('empty.txt');
@@ -204,7 +363,8 @@ describe('binary form serializer', () => {
 					'Content-Type': BINARY_FORM_CONTENT_TYPE,
 					'Content-Length': blob.size.toString()
 				}
-			})
+			}),
+			''
 		);
 		/** @type {File} */
 		const file = res.data.file;
@@ -221,93 +381,98 @@ describe('binary form serializer', () => {
 		expect(world_slice.type).toBe(file.type);
 	});
 
-	test('throws when Content-Length is invalid', async () => {
-		await expect(
-			deserialize_binary_form(
-				new Request('http://test', {
-					method: 'POST',
-					body: 'foo',
-					headers: {
-						'Content-Type': BINARY_FORM_CONTENT_TYPE
-					}
-				})
-			)
-		).rejects.toThrow('invalid Content-Length header');
-		await expect(
-			deserialize_binary_form(
-				new Request('http://test', {
-					method: 'POST',
-					body: 'foo',
-					headers: {
-						'Content-Type': BINARY_FORM_CONTENT_TYPE,
-						'Content-Length': 'invalid'
-					}
-				})
-			)
-		).rejects.toThrow('invalid Content-Length header');
-	});
-
-	test('data length check', async () => {
+	test('works without Content-Length header', async () => {
 		const { blob } = serialize_binary_form(
 			{
-				foo: 'bar'
+				foo: 'bar',
+				file: new File(['hello'], 'hello.txt', { type: 'text/plain' })
 			},
-			{}
+			{ validate_only: true }
 		);
-		await expect(
-			deserialize_binary_form(
-				new Request('http://test', {
-					method: 'POST',
-					body: blob,
-					headers: {
-						'Content-Type': BINARY_FORM_CONTENT_TYPE,
-						'Content-Length': (blob.size - 1).toString()
-					}
-				})
-			)
-		).rejects.toThrow('data overflow');
+		const res = await deserialize_binary_form(
+			new Request('http://test', {
+				method: 'POST',
+				body: blob,
+				headers: {
+					'Content-Type': BINARY_FORM_CONTENT_TYPE
+					// No Content-Length — simulates proxy stripping it
+				}
+			}),
+			''
+		);
+		expect(res.data.foo).toBe('bar');
+		expect(res.data.file.name).toBe('hello.txt');
+		expect(res.data.file.size).toBe(5);
+		expect(await res.data.file.text()).toBe('hello');
+		expect(res.meta.validate_only).toBe(true);
 	});
 
-	test('file offset table length check', async () => {
+	test('works with Content-Length header', async () => {
 		const { blob } = serialize_binary_form(
 			{
-				file: new File([''], 'a.txt')
+				foo: 'bar',
+				file: new File(['hello'], 'hello.txt', { type: 'text/plain' })
 			},
-			{}
+			{ validate_only: true }
 		);
-		await expect(
-			deserialize_binary_form(
-				new Request('http://test', {
-					method: 'POST',
-					body: blob,
-					headers: {
-						'Content-Type': BINARY_FORM_CONTENT_TYPE,
-						'Content-Length': (blob.size - 1).toString()
-					}
-				})
-			)
-		).rejects.toThrow('file offset table overflow');
+		const res = await deserialize_binary_form(
+			new Request('http://test', {
+				method: 'POST',
+				body: blob,
+				headers: {
+					'Content-Type': BINARY_FORM_CONTENT_TYPE,
+					'Content-Length': blob.size.toString()
+				}
+			}),
+			''
+		);
+		expect(res.data.foo).toBe('bar');
+		expect(res.data.file.name).toBe('hello.txt');
+		expect(res.data.file.size).toBe(5);
+		expect(await res.data.file.text()).toBe('hello');
+		expect(res.meta.validate_only).toBe(true);
 	});
 
-	test('file length check', async () => {
+	test('combines small body chunks', async () => {
+		const contents = 'x'.repeat(40_000);
 		const { blob } = serialize_binary_form(
-			{
-				file: new File(['a'], 'a.txt')
-			},
+			{ foo: 'bar', file: new File([contents], 'file.txt', { type: 'text/plain' }) },
 			{}
 		);
-		await expect(
-			deserialize_binary_form(
-				new Request('http://test', {
-					method: 'POST',
-					body: blob,
-					headers: {
-						'Content-Type': BINARY_FORM_CONTENT_TYPE,
-						'Content-Length': (blob.size - 1).toString()
-					}
-				})
-			)
-		).rejects.toThrow('file data overflow');
+		const bytes = new Uint8Array(await blob.arrayBuffer());
+
+		let i = 0;
+		const body = new ReadableStream({
+			pull(controller) {
+				if (i < bytes.length) {
+					controller.enqueue(bytes.slice(i, i + 1));
+					i++;
+				} else {
+					controller.close();
+				}
+			}
+		});
+
+		const res = await deserialize_binary_form(
+			new Request('http://test', {
+				method: 'POST',
+				body,
+				// @ts-expect-error
+				duplex: 'half',
+				headers: { 'Content-Type': BINARY_FORM_CONTENT_TYPE }
+			}),
+			''
+		);
+		expect(res.data.foo).toBe('bar');
+
+		/** @type {Uint8Array<ArrayBuffer>[]} */
+		const parts = [];
+		for await (const part of res.data.file.stream()) {
+			parts.push(part);
+		}
+
+		expect(parts.length).toBeLessThanOrEqual(4);
+		expect(await new Blob(parts).text()).toBe(contents);
 	});
 
 	test('does not preallocate large buffers for incomplete bodies', async () => {
@@ -373,7 +538,8 @@ describe('binary form serializer', () => {
 							'Content-Type': BINARY_FORM_CONTENT_TYPE,
 							'Content-Length': (header_bytes + data_length).toString()
 						}
-					})
+					}),
+					''
 				)
 			).rejects.toThrow('data too short');
 		} finally {
@@ -432,7 +598,8 @@ describe('binary form serializer', () => {
 						'Content-Type': BINARY_FORM_CONTENT_TYPE,
 						'Content-Length': total.toString()
 					}
-				})
+				}),
+				''
 			)
 		).rejects.toThrow('invalid file metadata');
 	}, 1000);
@@ -455,7 +622,73 @@ describe('binary form serializer', () => {
 			payload: '[[1,3],{"file":2},["File",4],{},[-2,-2,7],"a.txt","text/plain",0]'
 		}
 	])('rejects invalid file metadata: $name', async ({ payload }) => {
-		await expect(deserialize_binary_form(build_raw_request(payload))).rejects.toThrow(
+		await expect(deserialize_binary_form(build_raw_request(payload), '')).rejects.toThrow(
+			'invalid file metadata'
+		);
+	});
+
+	test('rejects payload with File reference when file offset table is empty', async () => {
+		const file = {};
+		const payload = devalue.stringify([{ file }, {}], {
+			File: (value) => {
+				if (value === file) {
+					return ['f.txt', 'text/plain', 5, 0, 0];
+				}
+			}
+		});
+
+		// Build a raw request with file_offsets_length === 0
+		const data_buf = text_encoder.encode(payload);
+		const body = new Uint8Array(7 + data_buf.length);
+		const view = new DataView(body.buffer);
+		body[0] = 0;
+		view.setUint32(1, data_buf.length, true);
+		view.setUint16(5, 0, true); // file_offsets_length = 0
+		body.set(data_buf, 7);
+
+		const req = new Request('http://test', {
+			method: 'POST',
+			body,
+			headers: {
+				'Content-Type': BINARY_FORM_CONTENT_TYPE,
+				'Content-Length': body.length.toString()
+			}
+		});
+
+		await expect(deserialize_binary_form(req, '')).rejects.toThrow('invalid file metadata');
+	});
+
+	test.each([
+		{ name: 'negative size', size: -1, last_modified: 0, index: 0 },
+		{ name: 'fractional size', size: 0.5, last_modified: 0, index: 0 },
+		{ name: 'NaN size', size: NaN, last_modified: 0, index: 0 },
+		{ name: 'infinite size', size: Infinity, last_modified: 0, index: 0 },
+		{ name: 'unsafe size', size: Number.MAX_SAFE_INTEGER + 1, last_modified: 0, index: 0 },
+		{ name: 'fractional lastModified', size: 0, last_modified: 0.5, index: 0 },
+		{ name: 'NaN lastModified', size: 0, last_modified: NaN, index: 0 },
+		{ name: 'infinite lastModified', size: 0, last_modified: Infinity, index: 0 },
+		{
+			name: 'unsafe lastModified',
+			size: 0,
+			last_modified: Number.MAX_SAFE_INTEGER + 1,
+			index: 0
+		},
+		{ name: 'negative index', size: 0, last_modified: 0, index: -1 },
+		{ name: 'fractional index', size: 0, last_modified: 0, index: 0.5 },
+		{ name: 'NaN index', size: 0, last_modified: 0, index: NaN },
+		{ name: 'infinite index', size: 0, last_modified: 0, index: Infinity },
+		{ name: 'unsafe index', size: 0, last_modified: 0, index: Number.MAX_SAFE_INTEGER + 1 }
+	])('rejects invalid numeric file metadata: $name', async (metadata) => {
+		const file = {};
+		const payload = devalue.stringify([{ file }, {}], {
+			File: (value) => {
+				if (value === file) {
+					return ['a.txt', 'text/plain', metadata.size, metadata.last_modified, metadata.index];
+				}
+			}
+		});
+
+		await expect(deserialize_binary_form(build_raw_request(payload), '')).rejects.toThrow(
 			'invalid file metadata'
 		);
 	});
@@ -493,7 +726,8 @@ describe('binary form serializer', () => {
 						'Content-Type': BINARY_FORM_CONTENT_TYPE,
 						'Content-Length': total.toString()
 					}
-				})
+				}),
+				''
 			)
 		).rejects.toThrow('invalid file offset table');
 	}, 1000);
@@ -525,7 +759,8 @@ describe('binary form serializer', () => {
 				build_raw_request(
 					'[[1,3],{"file":2},["File",4],{},[5,6,7,8,9],"a.txt","text/plain",0,0,0]',
 					offsets
-				)
+				),
+				''
 			)
 		).rejects.toThrow('invalid file offset table');
 	});
@@ -541,6 +776,7 @@ describe('binary form serializer', () => {
 				offset_buffer.fill(255);
 				offset_buffer.set(chunk, 10);
 				controller.enqueue(offset_buffer.subarray(10));
+				controller.close();
 			}
 		});
 
@@ -554,7 +790,8 @@ describe('binary form serializer', () => {
 					'Content-Type': BINARY_FORM_CONTENT_TYPE,
 					'Content-Length': blob.size.toString()
 				}
-			})
+			}),
+			''
 		);
 
 		expect(res.data).toEqual({ a: 1 });
@@ -638,7 +875,7 @@ describe('binary form serializer', () => {
 		// file_offsets: [0, 1] — file a starts at 0, file b starts at 1.
 		// With size=3 each, they overlap (0..3 and 1..4).
 		await expect(
-			deserialize_binary_form(build_raw_request_with_files(payload, '[0,1]', 4))
+			deserialize_binary_form(build_raw_request_with_files(payload, '[0,1]', 4), '')
 		).rejects.toThrow('overlapping file data');
 	});
 
@@ -648,7 +885,7 @@ describe('binary form serializer', () => {
 		const payload =
 			'[[1,3],{"a":2,"b":4},["File",6],{},["File",7],0,[8,9,10,11,12],[8,9,10,11,12],"a.txt","text/plain",1,0,0]';
 		await expect(
-			deserialize_binary_form(build_raw_request_with_files(payload, '[0]', 1))
+			deserialize_binary_form(build_raw_request_with_files(payload, '[0]', 1), '')
 		).rejects.toThrow('duplicate file offset table index');
 	});
 
@@ -659,7 +896,7 @@ describe('binary form serializer', () => {
 			'[[1,3],{"a":2,"b":4},["File",6],{},["File",7],0,[8,9,10,11,12],[8,9,10,11,13],"a.txt","text/plain",1,0,0,1]';
 		// file_offsets: [0, 3] — file a at 0 (size 1), file b at 3 (size 1), gap at 1..3.
 		await expect(
-			deserialize_binary_form(build_raw_request_with_files(payload, '[0,3]', 4))
+			deserialize_binary_form(build_raw_request_with_files(payload, '[0,3]', 4), '')
 		).rejects.toThrow('gaps in file data');
 	});
 
@@ -720,7 +957,7 @@ describe('binary form serializer', () => {
 		const offsets = JSON.stringify(new Array(file_count).fill(0));
 
 		await expect(
-			deserialize_binary_form(build_raw_request_with_files(payload, offsets, file_size))
+			deserialize_binary_form(build_raw_request_with_files(payload, offsets, file_size), '')
 		).rejects.toThrow('overlapping file data');
 	}, 1000);
 
@@ -743,16 +980,173 @@ describe('binary form serializer', () => {
 					'Content-Type': BINARY_FORM_CONTENT_TYPE,
 					'Content-Length': blob.size.toString()
 				}
-			})
+			}),
+			''
 		);
 		expect(res.data.a.size).toBe(0);
 		expect(res.data.b.size).toBe(0);
 		expect(res.data.c.size).toBe(1);
 		expect(await res.data.c.text()).toBe('x');
 	});
+
+	test('reads a zero-length file at the end of the payload', async () => {
+		const { blob } = serialize_binary_form({ empty: new File([], 'empty.txt') }, {});
+		const res = await deserialize_binary_form(
+			new Request('http://test', {
+				method: 'POST',
+				body: blob,
+				headers: {
+					'Content-Type': BINARY_FORM_CONTENT_TYPE,
+					'Content-Length': blob.size.toString()
+				}
+			}),
+			''
+		);
+		expect(res.data.empty.size).toBe(0);
+		expect(await res.data.empty.text()).toBe('');
+	});
+
+	/** @param {Array<[string, string]>} entries */
+	function build_form_data_request(entries) {
+		const body = new FormData();
+		for (const [name, value] of entries) body.append(name, value);
+		return new Request('http://test', { method: 'POST', body });
+	}
+
+	test('accepts array indexes in any order', async () => {
+		const res = await deserialize_binary_form(
+			build_form_data_request([
+				['items[1].name/form', 'b'],
+				['items[0].name/form', 'a'],
+				['b:items[1].done/form', 'on']
+			]),
+			'form'
+		);
+		expect(res.data).toEqual({ items: [{ name: 'a' }, { name: 'b', done: true }] });
+	});
+
+	/** @param {Array<[string, string]>} entries */
+	const convert = (entries) => deserialize_binary_form(build_form_data_request(entries), 'form');
+
+	test('keeps gaps left by controls that submit nothing', async () => {
+		const { data } = await convert([
+			// only the second checkbox is checked, and only the third question is answered
+			['b:flags[1]/form', 'on'],
+			['answers[2]/form', 'c'],
+			['name/form', 'x']
+		]);
+
+		expect(data.flags).toHaveLength(2);
+		expect(0 in data.flags).toBe(false);
+		expect(data.flags[1]).toBe(true);
+		expect(Object.keys(data.answers)).toEqual(['2']);
+		expect(data.answers).toHaveLength(3);
+	});
+
+	test('allows up to 1000 gaps', async () => {
+		const { data } = await convert([['tags[1000]/form', 'x']]);
+		expect(data.tags).toHaveLength(1001);
+
+		const split = await convert([
+			['a[500]/form', 'x'],
+			['b[500]/form', 'x']
+		]);
+		expect(split.data.a).toHaveLength(501);
+		expect(split.data.b).toHaveLength(501);
+	});
+
+	test.each([
+		{ name: 'more gaps than allowed', entries: [['tags[1001]/form', 'x']] },
+		{ name: 'very large index', entries: [['items[99999999]/form', 'x']] },
+		{ name: 'largest array index', entries: [['items[4294967294]/form', 'x']] },
+		{ name: 'gaps in nested arrays', entries: [['list[600].tags[600]/form', 'x']] },
+		{
+			// each array is within the limit, but not both of them combined
+			name: 'gaps across arrays',
+			entries: [
+				['a[600]/form', 'x'],
+				['b[600]/form', 'x']
+			]
+		},
+		{
+			// other submitted values don't raise the limit
+			name: 'more gaps than allowed, alongside other values',
+			entries: [
+				...Array.from({ length: 2000 }, () => ['values[]/form', 'x']),
+				['tags[1001]/form', 'x']
+			]
+		}
+	])('rejects form data with too many gaps: $name', async ({ entries }) => {
+		await expect(convert(/** @type {Array<[string, string]>} */ (entries))).rejects.toThrow(
+			'form_field_too_many_gaps'
+		);
+	});
+
+	test('rejects many huge indexes without iterating over them', async () => {
+		/** @type {Array<[string, string]>} */
+		const entries = [];
+		for (let i = 0; i < 10_000; i += 1) entries.push([`a${i}[99999999]/form`, 'x']);
+
+		await expect(convert(entries)).rejects.toThrow('form_field_too_many_gaps');
+	}, 1000);
+
+	test.each(['tags[01]', 'items[4294967295]', 'items[99999999999999999999]'])(
+		'rejects non-canonical array indexes: %s',
+		async (name) => {
+			await expect(convert([[`${name}/form`, 'x']])).rejects.toThrow('form_field_invalid_name');
+		}
+	);
+
+	/** @param {any} data @param {any} [meta] */
+	const deserialize = (data, meta = {}) =>
+		deserialize_binary_form(build_raw_request(devalue.stringify([data, meta]), ''), '');
+
+	/** @param {number} length @param {number} index */
+	const sparse = (length, index) => Object.assign(new Array(length), { [index]: 'x' });
+
+	test('accepts sparse arrays in binary forms within the limit', async () => {
+		// very sparse arrays use devalue's compact encoding
+		const payload = devalue.stringify([{ flags: sparse(1000, 999) }, {}]);
+		expect(payload).toContain('[-7,');
+
+		const { data } = await deserialize({ flags: sparse(1001, 1000) });
+		expect(data.flags).toHaveLength(1001);
+		expect(Object.keys(data.flags)).toEqual(['1000']);
+
+		// mildly sparse arrays encode each gap as a hole
+		const holes = await deserialize({ flags: sparse(3, 2) });
+		expect(holes.data.flags).toHaveLength(3);
+		expect(Object.keys(holes.data.flags)).toEqual(['2']);
+	});
+
+	test.each([
+		{ name: 'very large length', data: { items: sparse(100_000_000, 99_999_999) }, meta: {} },
+		{ name: 'more gaps than allowed', data: { items: sparse(1002, 1001) }, meta: {} },
+		{
+			name: 'gaps across arrays',
+			data: { a: sparse(600, 0), b: sparse(600, 0) },
+			meta: {}
+		},
+		{
+			name: 'nested in a Map',
+			data: { a: new Map([['k', sparse(100_000_000, 0)]]) },
+			meta: {}
+		},
+		{ name: 'in metadata', data: {}, meta: { remote_refreshes: sparse(100_000_000, 0) } }
+	])('rejects binary forms with too many gaps: $name', async ({ data, meta }) => {
+		await expect(deserialize(data, meta)).rejects.toThrow('too many missing array indexes');
+	});
 });
 
 describe('deep_set', () => {
+	test('conflicting array and object paths reject without changing the existing value', () => {
+		const target = { items: {} };
+		expect(() => deep_set(target, ['items', '0'], 'value')).toThrowKitError(
+			'form_field_array_conflict',
+			{ contains: ['0'] }
+		);
+		expect(target).toEqual({ items: {} });
+	});
 	test('always creates own property', () => {
 		const target = {};
 
@@ -766,12 +1160,249 @@ describe('deep_set', () => {
 
 	test.each(POLLUTION_ATTACKS)('avoids prototype injection', (attack) => {
 		const target = {};
-		expect(() => deep_set(target, attack.split('.'), 'bad')).toThrow(/Invalid key/);
+		expect(() => deep_set(target, attack.split('.'), 'bad')).toThrowKitError(
+			'form_field_forbidden_key'
+		);
+		expect(() => deep_set(target, attack.split('.'), DELETE_KEY)).toThrowKitError(
+			'form_field_forbidden_key'
+		);
 	});
 
 	test.each([null, undefined])('creates nested object when intermediate value is %s', (value) => {
 		const target = { nested: value };
 		deep_set(target, ['nested', 'name'], 'hello');
 		expect(target).toEqual({ nested: { name: 'hello' } });
+	});
+
+	test('deletes a nested value', () => {
+		const target = { nested: { file: 'hello' } };
+
+		deep_set(target, ['nested', 'file'], DELETE_KEY);
+
+		expect(target).toEqual({ nested: {} });
+	});
+});
+
+describe('flatten_issues', () => {
+	test('reuses the result for the same issue array', () => {
+		const issues = [{ name: 'items[0]', path: ['items', 0], message: 'invalid', server: true }];
+		const flattened = flatten_issues(issues);
+
+		expect(flatten_issues(issues)).toBe(flattened);
+	});
+});
+
+describe('prototype property names', () => {
+	test('are treated like ordinary form field names', () => {
+		expect.soft(deep_get({}, ['toString'])).toBeUndefined();
+
+		const issue = { name: 'toString', path: ['toString'], message: 'invalid', server: true };
+		expect(flatten_issues([issue])).toEqual({ $: [issue], toString: [issue] });
+	});
+});
+
+describe('deep_get', () => {
+	test('tracks missing properties on reactive proxies', () => {
+		let tracked = false;
+		const object = new Proxy(
+			{},
+			{
+				has: () => (tracked = true),
+				getOwnPropertyDescriptor: () => {
+					tracked = true;
+					return undefined;
+				}
+			}
+		);
+
+		expect(deep_get(object, ['missing'])).toBeUndefined();
+		expect(tracked).toBe(true);
+	});
+
+	test('walks objects and arrays and stops at anything else', () => {
+		const object = { a: [{ b: 'hello' }] };
+		expect(deep_get(object, [])).toBe(object);
+		expect(deep_get(object, ['a', 0, 'b'])).toBe('hello');
+		expect(deep_get(object, ['a', 1, 'b'])).toBe(undefined);
+		expect(deep_get(object, ['a', 0, 'b', 'length'])).toBe(undefined);
+	});
+});
+
+describe('create_field_proxy', () => {
+	test.each(['hidden', 'submit', 'radio'])('%s inputs require a value in development', (type) => {
+		const proxy = create_field_proxy({
+			form_id: 'form',
+			get: () => ({}),
+			set: () => {},
+			get_issues: () => ({}),
+			get_touched: () => ({}),
+			get_dirty: () => ({})
+		});
+		expect(() => proxy.field.as(type)).toThrowKitError('form_input_missing_value');
+	});
+	test('image inputs use coordinate names and omit value properties', () => {
+		const proxy = create_field_proxy({
+			form_id: 'form',
+			get: () => ({}),
+			set: () => {},
+			get_issues: () => ({}),
+			get_touched: () => ({}),
+			get_dirty: () => ({})
+		});
+
+		expect(proxy.position.as('image')).toEqual({
+			name: 'i:position/form',
+			type: 'image',
+			'aria-invalid': undefined
+		});
+	});
+
+	// Regression test for https://github.com/sveltejs/kit/issues/16165
+	// Before the fix, Date values fell through to the generic object branch
+	// of deep_clone, which iterated Object.keys (empty on Date), producing
+	// an empty plain object {} instead of a Date.
+	test('value() returns a Date clone for Date fields', () => {
+		const original = new Date('2025-06-25T00:00:00Z');
+		const input = { created_at: original };
+
+		const proxy = create_field_proxy({
+			form_id: 'form',
+			get: () => input,
+			set: () => {},
+			get_issues: () => ({}),
+			get_touched: () => ({}),
+			get_dirty: () => ({})
+		});
+
+		const cloned = proxy.created_at.value();
+
+		expect(cloned).toBeInstanceOf(Date);
+		expect(cloned.getTime()).toBe(original.getTime());
+		expect(cloned).not.toBe(original);
+	});
+
+	test('as() returns the props of each input kind in spread order', () => {
+		/** @type {Record<string, unknown>} */
+		let input = {};
+
+		const proxy = create_field_proxy({
+			form_id: 'form',
+			get: () => input,
+			set: () => {},
+			get_issues: () => ({ bad: [] }),
+			get_touched: () => ({}),
+			get_dirty: () => ({})
+		});
+
+		/**
+		 * @param {unknown[]} args
+		 * @param {unknown} [value] the current form value of the field
+		 */
+		const as = (args, value) => {
+			input = value === undefined ? {} : { a: value };
+			return Object.entries(proxy.a.as(...args));
+		};
+
+		const invalid = ['aria-invalid', undefined];
+
+		expect(as(['text', 'x'], 'y')).toEqual([
+			['name', 'a/form'],
+			invalid,
+			['defaultValue', 'x'],
+			['value', 'y']
+		]);
+		expect(as(['hidden', true])).toEqual([
+			['name', 'b:a/form'],
+			invalid,
+			['type', 'hidden'],
+			['value', 'on']
+		]);
+		expect(as(['select multiple', ['x']], ['y'])).toEqual([
+			['name', 'a[]/form'],
+			invalid,
+			['multiple', true],
+			['value', ['y']]
+		]);
+		expect(proxy.a.as('select multiple', ['x']).value).not.toBe(input.a);
+		const file = new File([], 'a.txt');
+		expect(as(['file multiple'], [file])).toEqual([
+			['name', 'a[]/form'],
+			invalid,
+			['type', 'file'],
+			['multiple', true],
+			['files', { 0: file, length: 1 }]
+		]);
+		expect(as(['file'], file)[4]).toEqual(['files', { 0: file, length: 1 }]);
+		expect(as(['checkbox', true], false)).toEqual([
+			['name', 'b:a/form'],
+			invalid,
+			['type', 'checkbox'],
+			['defaultChecked', true],
+			['checked', false]
+		]);
+		expect(as(['checkbox', 'red'])).toEqual([
+			['name', 'a[]/form'],
+			invalid,
+			['type', 'checkbox'],
+			['value', 'red'],
+			['defaultChecked', undefined],
+			['checked', undefined]
+		]);
+		expect(as(['radio', 'x', false], 'x')).toEqual([
+			['name', 'a/form'],
+			invalid,
+			['type', 'radio'],
+			['value', 'x'],
+			['defaultChecked', false],
+			['checked', true]
+		]);
+		expect(Object.entries(proxy.bad.as('text'))[1]).toEqual(['aria-invalid', 'true']);
+	});
+
+	test('the default given to as() only applies until the field is edited', () => {
+		const edited = create_field_proxy({
+			form_id: 'form',
+			get: () => ({}),
+			set: () => {},
+			get_issues: () => ({}),
+			get_touched: () => ({}),
+			get_dirty: () => ({ a: true })
+		});
+
+		expect(edited.a.as('number', 3).value).toBe('');
+		expect(edited.a.as('checkbox', true).checked).toBe(undefined);
+	});
+
+	test('enumerating fields warns once per call site without diagnostic factory frames in the key', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const proxy = create_field_proxy({
+			form_id: 'form',
+			get: () => ({ a: 1 }),
+			set: () => {},
+			get_issues: () => ({}),
+			get_touched: () => ({}),
+			get_dirty: () => ({})
+		});
+
+		expect(Symbol.iterator in proxy).toBe(false);
+		expect(warn).not.toHaveBeenCalled();
+
+		for (let i = 0; i < 2; i++) expect(Object.keys(proxy.a.b)).toEqual([]);
+		expect(warn).toHaveBeenCalledTimes(1);
+
+		expect('a' in proxy).toBe(false);
+		expect(warn).toHaveBeenCalledTimes(2);
+
+		// The same operation at a different user call site must not share the first key.
+		for (let i = 0; i < 2; i++) expect(Object.keys(proxy.a.b)).toEqual([]);
+		expect(warn).toHaveBeenCalledTimes(3);
+
+		expect(warn).toContainKitDiagnostic('form_fields_enumerated');
+		expect(warn.mock.calls[1]).toEqual([
+			expect.stringMatching(/^%c\[sveltekit\] form_fields_enumerated\n%c/),
+			'font-weight: bold',
+			'font-weight: normal'
+		]);
+		warn.mockRestore();
 	});
 });

@@ -1,15 +1,7 @@
-import process from 'node:process';
-import { config } from '../../utils.js';
-import { defineConfig } from '@playwright/test';
+import { configure } from '../../utils.js';
 
-export default defineConfig({
-	...config,
-	webServer: {
-		...config.webServer,
-		command: process.env.DEV ? `pnpm dev` : `pnpm build && pnpm preview`,
-		env: {
-			ROUTER_RESOLUTION: process.env.ROUTER_RESOLUTION ?? 'client',
-			PATHS_ASSETS: process.env.PATHS_ASSETS ?? ''
-		}
-	}
+export default configure({
+	'paths-assets': { PATHS_ASSETS: 'https://cdn.example.com/stuff' },
+	'paths-absolute': { PATHS_RELATIVE: 'false' },
+	resolution: { ROUTER_RESOLUTION: 'server' }
 });

@@ -1,5 +1,17 @@
+/** @import { ParamDefinition, ParamMatcher } from '@sveltejs/kit/params' */
 import { assert, expect, test, describe } from 'vitest';
-import { exec, parse_route_id, resolve_route, find_route } from './routing.js';
+import * as v from 'valibot';
+import {
+	exec,
+	parse_route_id,
+	resolve_route,
+	find_route,
+	validate_route_id_params
+} from './routing.js';
+import { defineParams } from '@sveltejs/kit/params';
+
+/** @type {ParamMatcher} */
+const number = v.pipe(v.string(), v.toNumber());
 
 describe('parse_route_id', () => {
 	const tests = {
@@ -50,6 +62,64 @@ describe('parse_route_id', () => {
 		'/@-symbol/[id]': {
 			pattern: /^\/@-symbol\/([^/]+?)\/?$/,
 			params: [{ name: 'id', matcher: undefined, optional: false, rest: false, chained: false }]
+		},
+		'/blog/[page-slug]': {
+			pattern: /^\/blog\/([^/]+?)\/?$/,
+			params: [
+				{ name: 'page-slug', matcher: undefined, optional: false, rest: false, chained: false }
+			]
+		},
+		'/blog/[page-slug=positive-integer]': {
+			pattern: /^\/blog\/([^/]+?)\/?$/,
+			params: [
+				{
+					name: 'page-slug',
+					matcher: 'positive-integer',
+					optional: false,
+					rest: false,
+					chained: false
+				}
+			]
+		},
+		'/blog/[[page-slug=positive-integer]]/sub': {
+			pattern: /^\/blog(?:\/([^/]+))?\/sub\/?$/,
+			params: [
+				{
+					name: 'page-slug',
+					matcher: 'positive-integer',
+					optional: true,
+					rest: false,
+					chained: true
+				}
+			]
+		},
+		'/[...catch-all]': {
+			pattern: /^(?:\/([^]*))?\/?$/,
+			params: [
+				{ name: 'catch-all', matcher: undefined, optional: false, rest: true, chained: true }
+			]
+		},
+		'/[...catch-all=some-matcher]': {
+			pattern: /^(?:\/([^]*))?\/?$/,
+			params: [
+				{ name: 'catch-all', matcher: 'some-matcher', optional: false, rest: true, chained: true }
+			]
+		},
+		'/[x+5b]': {
+			pattern: /^\/\[\/?$/,
+			params: []
+		},
+		'/[x+5d]': {
+			pattern: /^\/\]\/?$/,
+			params: []
+		},
+		'/[a]-[b]-[c].json': {
+			pattern: /^\/([^/](?:(?!-)[^/])*?)-([^/](?:(?!-)[^/])*?)-([^/]+?)\.json\/?$/,
+			params: [
+				{ name: 'a', matcher: undefined, optional: false, rest: false, chained: false },
+				{ name: 'b', matcher: undefined, optional: false, rest: false, chained: false },
+				{ name: 'c', matcher: undefined, optional: false, rest: false, chained: false }
+			]
 		}
 	};
 
@@ -59,8 +129,22 @@ describe('parse_route_id', () => {
 
 			expect(actual.pattern.toString()).toEqual(expected.pattern.toString());
 			expect(actual.params).toEqual(expected.params);
+			expect(validate_route_id_params(key)).toBeUndefined();
 		});
 	}
+});
+
+describe('validate_route_id_params', () => {
+	test.each([
+		['/blog/[slug]', undefined],
+		['/blog/[slug=my-matcher]', undefined],
+		['/blog/x[x+2f]y', undefined],
+		['/blog/[sl.ug]', 'sl.ug'],
+		['/blog/a[slug=ma.tcher]b', 'slug=ma.tcher'],
+		['/(group)/[a]/[b c]', 'b c']
+	])('%s returns %s', (id, expected) => {
+		expect(validate_route_id_params(id)).toBe(expected);
+	});
 });
 
 describe('exec', () => {
@@ -274,6 +358,31 @@ describe('exec', () => {
 			route: '/[[...catchall]]',
 			path: '/\n',
 			expected: { catchall: '\n' }
+		},
+		{
+			route: '/(group)/[[optional]]',
+			path: '/',
+			expected: {}
+		},
+		{
+			route: '/(group1)/[slug]/(group2)',
+			path: '/123',
+			expected: { slug: '123' }
+		},
+		{
+			route: '/[a]-[b]-[c].json',
+			path: '/x--y-z-w.json',
+			expected: { a: 'x', b: '-y', c: 'z-w' }
+		},
+		{
+			route: '/[a]-x[b]',
+			path: '/q-y-xr',
+			expected: { a: 'q-y', b: 'r' }
+		},
+		{
+			route: '/[a][x+2d][b]-[c]',
+			path: '/1-2-3-4',
+			expected: { a: '1', b: '2', c: '3-4' }
 		}
 	];
 
@@ -283,16 +392,59 @@ describe('exec', () => {
 			const match = pattern.exec(path);
 			if (!match) throw new Error(`Failed to match ${path}`);
 			const actual = exec(match, params, {
-				matches: () => true,
-				doesntmatch: () => false
+				matches: v.string(),
+				doesntmatch: v.never()
 			});
 			expect(actual).toEqual(expected);
 		});
 	}
+
+	test('matches params separated within a segment in linear time', () => {
+		const { pattern } = parse_route_id('/[a]-[b]-[c].json');
+		const start = performance.now();
+		expect(pattern.exec('/' + '-'.repeat(5000) + 'x')).toBeNull();
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
+	test('exec validates and transforms params with a standard schema', () => {
+		const route = '/items/[id=number]';
+		const { pattern, params } = parse_route_id(route);
+		const match = pattern.exec('/items/42');
+		if (!match) throw new Error('Failed to match');
+
+		const actual = exec(match, params, { number });
+
+		expect(actual).toEqual({ id: 42 });
+	});
+
+	test('exec rejects params when a standard schema fails validation', () => {
+		const route = '/items/[id=number]';
+		const { pattern, params } = parse_route_id(route);
+		const match = pattern.exec('/items/abc');
+		if (!match) throw new Error('Failed to match');
+
+		const actual = exec(match, params, { number });
+
+		expect(actual).toBeUndefined();
+	});
 });
 
 describe('resolve_route', () => {
 	const from_params_tests = [
+		{ route: '/', params: {}, expected: '/' },
+		{ route: '/(app)', params: {}, expected: '/' },
+		{ route: '/(app)/', params: {}, expected: '/' },
+		{ route: '/(app)/(nested)', params: {}, expected: '/' },
+		{ route: '/(auth)/login', params: {}, expected: '/login' },
+		{ route: '/(auth)/login/(app)', params: {}, expected: '/login' },
+		{ route: '/(auth)/login/(app)/', params: {}, expected: '/login/' },
+		{ route: '/[[optional]]/', params: {}, expected: '/' },
+		{ route: '/[...rest]/', params: { rest: '' }, expected: '/' },
+		{
+			route: '/[x+3f]/[x+23]/[x+28]app[x+29]/(group)',
+			params: undefined,
+			expected: '/%3F/%23/(app)'
+		},
 		{
 			route: '/blog/[one]/[two]',
 			params: { one: 'one', two: 'two' },
@@ -339,6 +491,21 @@ describe('resolve_route', () => {
 			expected: '/blog'
 		},
 		{
+			route: '/items/[id=number]',
+			params: { id: 42 },
+			expected: '/items/42'
+		},
+		{
+			route: '/flags/[enabled=bool]',
+			params: { enabled: false },
+			expected: '/flags/false'
+		},
+		{
+			route: '/counts/[n=zero]',
+			params: { n: 0 },
+			expected: '/counts/0'
+		},
+		{
 			route: '/blog/[...one]/',
 			params: { one: '' },
 			expected: '/blog/'
@@ -352,6 +519,51 @@ describe('resolve_route', () => {
 			route: '/blog/[one]/[...two]-not-three/',
 			params: { one: 'one', two: 'two/2' },
 			expected: '/blog/one/two/2-not-three/'
+		},
+		{
+			route: '/blog/[page-slug]',
+			params: { 'page-slug': 'hello' },
+			expected: '/blog/hello'
+		},
+		{
+			route: '/blog/[page-slug=positive-integer]',
+			params: { 'page-slug': '42' },
+			expected: '/blog/42'
+		},
+		{
+			route: '/[...catch-all=some-matcher]',
+			params: { 'catch-all': 'a/b' },
+			expected: '/a/b'
+		},
+		{
+			route: '/[x+2e]well-known/[one]',
+			params: { one: 'one' },
+			expected: '/.well-known/one'
+		},
+		{
+			route: '/[u+0041]/[one]',
+			params: { one: 'one' },
+			expected: '/A/one'
+		},
+		{
+			route: '/[u+1f600]/[one]',
+			params: { one: 'one' },
+			expected: '/😀/one'
+		},
+		{
+			route: '/blog/[one]',
+			params: { one: '[x+2f]' },
+			expected: '/blog/[x+2f]'
+		},
+		{
+			route: '/[x+2f]/[one]',
+			params: { one: 'one' },
+			expected: '/%2F/one'
+		},
+		{
+			route: '/[x+23]/[one]',
+			params: { one: 'one' },
+			expected: '/%23/one'
 		}
 	];
 
@@ -362,21 +574,42 @@ describe('resolve_route', () => {
 		});
 	}
 
-	test('resolvePath errors on missing params for required param', () => {
-		expect(() => resolve_route('/blog/[one]/[two]', { one: 'one' })).toThrow(
-			"Missing parameter 'two' in route /blog/[one]/[two]"
-		);
+	test.each([
+		'?a=1',
+		'#top',
+		'?next=/a//(group)/[one]/[x+23]/#top?',
+		'#top?next=/a//(group)/[one]/[x+23]/',
+		'?q=line\n/another-line#top'
+	])('resolvePath leaves suffix %j untouched', (suffix) => {
+		assert.equal(resolve_route('/blog/[slug]/(app)' + suffix, { slug: 'a' }), '/blog/a' + suffix);
+		assert.equal(resolve_route('/(app)/' + suffix), '/' + suffix);
 	});
 
-	test('resolvePath errors on params values starting or ending with slashes', () => {
-		assert.throws(
-			() => resolve_route('/blog/[one]/[two]', { one: 'one', two: '/two' }),
-			"Parameter 'two' in route /blog/[one]/[two] cannot start or end with a slash -- this would cause an invalid route like foo//bar"
-		);
-		assert.throws(
-			() => resolve_route('/blog/[one]/[two]', { one: 'one', two: 'two/' }),
-			"Parameter 'two' in route /blog/[one]/[two] cannot start or end with a slash -- this would cause an invalid route like foo//bar"
-		);
+	test.each([
+		{ id: '/blog/[one]/[two]', params: { one: 'one' }, code: 'route_param_missing', name: 'two' },
+		{ id: '/blog/[page-slug]', params: {}, code: 'route_param_missing', name: 'page-slug' },
+		{
+			id: '/blog/[one]',
+			params: { one: /** @type {any} */ ({ toString: () => 'x' }) },
+			code: 'route_param_value_invalid',
+			name: 'one'
+		},
+		{
+			id: '/blog/[one]/[two]',
+			params: { one: 'one', two: '/two' },
+			code: 'route_param_slash',
+			name: 'two'
+		},
+		{
+			id: '/blog/[one]/[two]',
+			params: { one: 'one', two: 'two/' },
+			code: 'route_param_slash',
+			name: 'two'
+		}
+	])('resolvePath rejects $params for $id with $code', ({ id, params, code, name }) => {
+		expect(() => resolve_route(id, params)).toThrowKitError(code, {
+			contains: [`\`${name}\``, id]
+		});
 	});
 });
 
@@ -411,10 +644,10 @@ describe('find_route', () => {
 
 	test('respects matchers', () => {
 		const routes = [create_route('/blog/[slug=word]'), create_route('/blog/[slug]')];
-		/** @type {Record<string, import('@sveltejs/kit').ParamMatcher>} */
-		const matchers = {
-			word: (param) => /^\w+$/.test(param)
-		};
+		const matchers = defineParams({
+			word: v.pipe(v.string(), v.regex(/^\w+$/))
+		});
+		matchers.word;
 
 		// "hello" matches the word matcher
 		const result1 = find_route('/blog/hello', routes, matchers);
@@ -422,6 +655,73 @@ describe('find_route', () => {
 
 		// "hello-world" doesn't match word matcher, falls through to [slug]
 		const result2 = find_route('/blog/hello-world', routes, matchers);
+		assert.equal(result2?.route.id, '/blog/[slug]');
+	});
+
+	test('validates and transforms params with a standard schema', () => {
+		const routes = [create_route('/items/[id=number]')];
+		const matchers = defineParams({ number });
+
+		const result = find_route('/items/42', routes, matchers);
+		assert.equal(result?.params.id, 42);
+	});
+
+	test('rejects params when a standard schema fails validation', () => {
+		const routes = [create_route('/items/[id=number]')];
+		const matchers = defineParams({ number });
+
+		const result = find_route('/items/abc', routes, matchers);
+		assert.equal(result, null);
+	});
+
+	test('rejects invalid return types', () => {
+		const routes = [
+			create_route('/items1/[id=invalid1]'),
+			create_route('/items2/[id=invalid2]'),
+			create_route('/items3/[id=invalid3]'),
+			create_route('/items4/[id=invalid4]')
+		];
+		const matchers = defineParams({
+			// @ts-expect-error
+			invalid1: () => Promise.resolve(),
+			// @ts-expect-error
+			invalid2: () => ({}),
+			// @ts-expect-error
+			invalid3: v.arrayAsync(),
+			// @ts-expect-error
+			invalid4: v.pipe(
+				v.string(),
+				v.transform(() => ({}))
+			)
+		});
+
+		expect(() => find_route('/items1/abc', routes, matchers)).toThrowKitError(
+			'param_matcher_async'
+		);
+		expect(() => find_route('/items2/abc', routes, matchers)).toThrowKitError(
+			'param_matcher_result_invalid'
+		);
+		expect(() => find_route('/items3/abc', routes, matchers)).toThrowKitError(
+			'param_matcher_async'
+		);
+		expect(() => find_route('/items4/abc', routes, matchers)).toThrowKitError(
+			'param_matcher_result_invalid'
+		);
+	});
+
+	test('respects matchers with hyphenated names', () => {
+		const routes = [create_route('/blog/[slug=positive-integer]'), create_route('/blog/[slug]')];
+		/** @type {ParamDefinition} */
+		const positive_integer = (param) => (/^\d+$/.test(param) ? param : undefined);
+		const matchers = defineParams({ 'positive-integer': positive_integer });
+
+		// "42" matches the positive-integer matcher
+		const result1 = find_route('/blog/42', routes, matchers);
+		assert.equal(result1?.route.id, '/blog/[slug=positive-integer]');
+		assert.deepEqual(result1?.params, { slug: '42' });
+
+		// "hello" doesn't match, falls through to [slug]
+		const result2 = find_route('/blog/hello', routes, matchers);
 		assert.equal(result2?.route.id, '/blog/[slug]');
 	});
 

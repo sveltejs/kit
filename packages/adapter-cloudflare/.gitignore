@@ -1,1 +1,2 @@
-/files
+.wrangler
+worker-configuration.d.ts

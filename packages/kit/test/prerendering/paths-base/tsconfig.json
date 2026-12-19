@@ -4,5 +4,12 @@
 		"checkJs": true,
 		"noEmit": true
 	},
-	"extends": "./.svelte-kit/tsconfig.json"
+	"include": ["src", "test", "vite.config.js"],
+	"extends": "$app/tsconfig",
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

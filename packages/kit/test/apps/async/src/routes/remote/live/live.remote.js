@@ -1,11 +1,16 @@
 import { command, form, getRequestEvent, query, requested } from '$app/server';
+import { per_session } from '../per-session.js';
 
-let count = 0;
-let drop_next = false;
-let active_connections = 0;
-let cleanup_count = 0;
-let finite_connection_count = 0;
-let requested_reconnect_count = 0;
+// all mutable state is per browser session so tests running in parallel against
+// the same server can't clobber each other's counters
+const session = per_session(() => ({
+	count: 0,
+	drop_next: false,
+	active_connections: 0,
+	cleanup_count: 0,
+	finite_connection_count: 0,
+	requested_reconnect_count: 0
+}));
 
 /** @type {Set<() => void>} */
 const listeners = new Set();
@@ -38,11 +43,13 @@ function wait_for_change(signal) {
 
 export const get_count = query.live(async function* () {
 	const signal = getRequestEvent().request.signal;
+	// capture the session once; getRequestEvent() may not be available after awaits
+	const state = session();
 
-	active_connections += 1;
+	state.active_connections += 1;
 
 	try {
-		yield count;
+		yield state.count;
 
 		while (true) {
 			const status = await wait_for_change(signal);
@@ -51,28 +58,30 @@ export const get_count = query.live(async function* () {
 				return;
 			}
 
-			if (drop_next) {
-				drop_next = false;
+			if (state.drop_next) {
+				state.drop_next = false;
 				throw new Error('stream dropped');
 			}
 
-			yield count;
+			yield state.count;
 		}
 	} finally {
-		active_connections -= 1;
-		cleanup_count += 1;
+		state.active_connections -= 1;
+		state.cleanup_count += 1;
 	}
 });
 
 export const get_finite_count = query.live(async function* () {
-	finite_connection_count += 1;
-	yield count;
+	const state = session();
+	state.finite_connection_count += 1;
+	yield state.count;
 });
 
 export const get_duplicate_payload = query.live(async function* () {
 	const signal = getRequestEvent().request.signal;
+	const state = session();
 
-	yield { count };
+	yield { count: state.count };
 
 	while (true) {
 		const status = await wait_for_change(signal);
@@ -81,17 +90,17 @@ export const get_duplicate_payload = query.live(async function* () {
 			return;
 		}
 
-		yield { count };
+		yield { count: state.count };
 	}
 });
 
 export const increment = command(() => {
-	count += 1;
+	session().count += 1;
 	notify();
 });
 
 export const reset = command(() => {
-	count = 0;
+	session().count = 0;
 	notify();
 });
 
@@ -100,7 +109,7 @@ export const notify_only = command(() => {
 });
 
 export const drop = command(() => {
-	drop_next = true;
+	session().drop_next = true;
 	notify();
 });
 
@@ -109,20 +118,13 @@ export const reconnect_live = command(() => {
 });
 
 export const reconnect_requested_live = command(async () => {
+	const state = session();
 	await requested(get_count, 5).reconnectAll();
-	requested_reconnect_count += 1;
+	state.requested_reconnect_count += 1;
 });
 
 export const reconnect_live_form = form('unchecked', async () => {
 	get_count().reconnect();
 });
 
-export const get_stats = query(() => {
-	return {
-		active_connections,
-		cleanup_count,
-		finite_connection_count,
-		requested_reconnect_count,
-		count
-	};
-});
+export const get_stats = query(() => session());

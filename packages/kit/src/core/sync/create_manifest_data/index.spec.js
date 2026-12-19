@@ -1,29 +1,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { assert, expect, test } from 'vitest';
-import create_manifest_data from './index.js';
+import { expect, test, vi } from 'vitest';
+import create_manifest_data, { get_slow_params_reason } from './index.js';
 import { sort_routes } from './sort.js';
 import { validate_config } from '../../config/index.js';
 
-const cwd = fileURLToPath(new URL('./test', import.meta.url));
+const cwd = path.join(import.meta.dirname, 'test');
 
 /**
  * @param {string} dir
- * @param {import('@sveltejs/kit').Config} config
+ * @param {import('@sveltejs/kit/vite').Config} config
  */
 const create = (dir, config = {}) => {
 	const initial = validate_config(config);
 
-	initial.kit.files.assets = path.resolve(cwd, 'static');
-	initial.kit.files.params = path.resolve(cwd, 'params');
-	initial.kit.files.routes = path.resolve(cwd, dir);
+	initial.files.assets = path.resolve(cwd, 'static');
+	initial.files.params = path.resolve(cwd, 'params');
+	initial.files.routes = path.resolve(cwd, dir);
 
-	return create_manifest_data({
-		config: /** @type {import('types').ValidatedConfig} */ (initial),
-		fallback: cwd,
-		cwd
-	});
+	return create_manifest_data(initial, cwd, cwd);
 };
 
 const default_layout = {
@@ -36,8 +31,7 @@ const default_error = {
 
 /** @param {import('types').PageNode} node */
 function simplify_node(node) {
-	/** @type {import('types').PageNode} */
-	const simplified = {};
+	const simplified = /** @type {import('types').PageNode} */ ({});
 
 	if (node.component) simplified.component = node.component;
 	if (node.universal) simplified.universal = node.universal;
@@ -87,7 +81,7 @@ test('creates routes', () => {
 		{
 			id: '/blog.json',
 			pattern: '/^/blog.json/?$/',
-			endpoint: { file: 'samples/basic/blog.json/+server.js', page_options: null }
+			endpoint: { file: 'samples/basic/blog.json/+server.js', page_options: {} }
 		},
 		{
 			id: '/blog',
@@ -99,7 +93,7 @@ test('creates routes', () => {
 			pattern: '/^/blog/([^/]+?).json/?$/',
 			endpoint: {
 				file: 'samples/basic/blog/[slug].json/+server.ts',
-				page_options: null
+				page_options: {}
 			}
 		},
 		{
@@ -108,6 +102,31 @@ test('creates routes', () => {
 			page: { layouts: [0], errors: [1], leaf: 5 }
 		}
 	]);
+});
+
+test('assigns deterministic node indices regardless of readdirSync order', () => {
+	// `readdirSync` order is not guaranteed and differs between runtimes (e.g. Node
+	// returns entries alphabetically, Bun in directory order). Node indices are assigned
+	// from the traversal order, so an unsorted result could make the SSR and client
+	// manifests disagree. Simulate a runtime that returns entries in reverse order and
+	// assert the output matches the normal (sorted) run.
+	const expected = create('samples/basic');
+
+	const actual_readdir = fs.readdirSync;
+	const spy = vi.spyOn(fs, 'readdirSync').mockImplementation((...args) => {
+		const result = /** @type {string[]} */ (
+			/** @type {unknown} */ (actual_readdir(.../** @type {[any, any]} */ (args)))
+		);
+		return /** @type {any} */ ([...result].sort().reverse());
+	});
+
+	try {
+		const actual = create('samples/basic');
+		expect(actual.nodes.map(simplify_node)).toEqual(expected.nodes.map(simplify_node));
+		expect(actual.routes.map(simplify_route)).toEqual(expected.routes.map(simplify_route));
+	} finally {
+		spy.mockRestore();
+	}
 });
 
 const symlink_survived_git = fs
@@ -184,20 +203,28 @@ test('succeeds when routes does not exist', () => {
 test('encodes invalid characters', () => {
 	const { nodes, routes } = create('samples/encoding');
 
+	const emoji = { component: 'samples/encoding/[u+1f600]/+page.svelte' };
 	const quote = { component: 'samples/encoding/[x+22]/+page.svelte' };
 	const hash = { component: 'samples/encoding/[x+23]/+page.svelte' };
 	const question_mark = { component: 'samples/encoding/[x+3f]/+page.svelte' };
+	const open_bracket = { component: 'samples/encoding/[x+5b]/+page.svelte' };
+	const close_bracket = { component: 'samples/encoding/[x+5d]/+page.svelte' };
 
 	expect(nodes.map(simplify_node)).toEqual([
 		default_layout,
 		default_error,
+		emoji,
 		quote,
 		hash,
-		question_mark
+		question_mark,
+		open_bracket,
+		close_bracket
 	]);
 
 	expect(routes.map((p) => p.pattern.toString())).toEqual(
-		[/^\/$/, /^\/%3[Ff]\/?$/, /^\/%23\/?$/, /^\/"\/?$/].map((pattern) => pattern.toString())
+		[/^\/$/, /^\/\]\/?$/, /^\/\[\/?$/, /^\/%3[Ff]\/?$/, /^\/%23\/?$/, /^\/"\/?$/, /^\/😀\/?$/].map(
+			(pattern) => pattern.toString()
+		)
 	);
 });
 
@@ -249,8 +276,14 @@ test('sorts routes with rest correctly', () => {
 		default_layout,
 		default_error,
 		{
+			component: 'samples/rest/a/+page.svelte'
+		},
+		{
 			component: 'samples/rest/a/[...rest]/+page.svelte',
 			server: 'samples/rest/a/[...rest]/+page.server.js'
+		},
+		{
+			component: 'samples/rest/b/+page.svelte'
 		},
 		{
 			component: 'samples/rest/b/[...rest]/+page.svelte',
@@ -265,21 +298,27 @@ test('sorts routes with rest correctly', () => {
 		},
 		{
 			id: '/a',
-			pattern: '/^/a/?$/'
+			pattern: '/^/a/?$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				leaf: 2
+			}
 		},
 		{
 			id: '/a/[...rest]',
 			pattern: '/^/a(?:/([^]*))?/?$/',
-			page: { layouts: [0], errors: [1], leaf: 2 }
+			page: { layouts: [0], errors: [1], leaf: 3 }
 		},
 		{
 			id: '/b',
-			pattern: '/^/b/?$/'
+			pattern: '/^/b/?$/',
+			page: { layouts: [0], errors: [1], leaf: 4 }
 		},
 		{
 			id: '/b/[...rest]',
 			pattern: '/^/b(?:/([^]*))?/?$/',
-			page: { layouts: [0], errors: [1], leaf: 3 }
+			page: { layouts: [0], errors: [1], leaf: 5 }
 		}
 	]);
 });
@@ -310,7 +349,7 @@ test('allows rest parameters inside segments', () => {
 			pattern: '/^/([^]*?).json/?$/',
 			endpoint: {
 				file: 'samples/rest-prefix-suffix/[...rest].json/+server.js',
-				page_options: null
+				page_options: {}
 			}
 		}
 	]);
@@ -333,7 +372,13 @@ test('optional parameters', () => {
 			component: 'samples/optional/[[optional]]/+page.svelte'
 		},
 		{
+			component: 'samples/optional/nested/[[optional]]/+page.svelte'
+		},
+		{
 			component: 'samples/optional/nested/[[optional]]/sub/+page.svelte'
+		},
+		{
+			component: 'samples/optional/nested/+page.svelte'
 		},
 		{
 			component: 'samples/optional/prefix[[suffix]]/+page.svelte'
@@ -348,9 +393,18 @@ test('optional parameters', () => {
 		{
 			id: '/[[foo]]bar',
 			pattern: '/^/([^/]*)?bar/?$/',
-			endpoint: { file: 'samples/optional/[[foo]]bar/+server.js', page_options: null }
+			endpoint: { file: 'samples/optional/[[foo]]bar/+server.js', page_options: {} }
 		},
-		{ id: '/nested', pattern: '/^/nested/?$/' },
+		{
+			id: '/nested',
+			pattern: '/^/nested/?$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				// see above, linux/windows difference -> find the index dynamically
+				leaf: nodes.findIndex((node) => node.component?.includes('nested'))
+			}
+		},
 		{
 			id: '/nested/[[optional]]/sub',
 			pattern: '/^/nested(?:/([^/]+))?/sub/?$/',
@@ -358,10 +412,19 @@ test('optional parameters', () => {
 				layouts: [0],
 				errors: [1],
 				// see above, linux/windows difference -> find the index dynamically
+				leaf: nodes.findIndex((node) => node.component?.includes('nested/[[optional]]/sub'))
+			}
+		},
+		{
+			id: '/nested/[[optional]]',
+			pattern: '/^/nested(?:/([^/]+))?/?$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				// see above, linux/windows difference -> find the index dynamically
 				leaf: nodes.findIndex((node) => node.component?.includes('nested/[[optional]]'))
 			}
 		},
-		{ id: '/nested/[[optional]]', pattern: '/^/nested(?:/([^/]+))?/?$/' },
 		{
 			id: '/prefix[[suffix]]',
 			pattern: '/^/prefix([^/]*)?/?$/',
@@ -390,6 +453,7 @@ test('nested optionals', () => {
 	expect(nodes.map(simplify_node)).toEqual([
 		default_layout,
 		default_error,
+		{ component: 'samples/nested-optionals/[[a]]/+page.svelte' },
 		{ component: 'samples/nested-optionals/[[a]]/[[b]]/+page.svelte' }
 	]);
 
@@ -409,7 +473,12 @@ test('nested optionals', () => {
 		},
 		{
 			id: '/[[a]]',
-			pattern: '/^(?:/([^/]+))?/?$/'
+			pattern: '/^(?:/([^/]+))?/?$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				leaf: nodes.findIndex((node) => node.component?.includes('/[[a]]'))
+			}
 		}
 	]);
 });
@@ -451,7 +520,83 @@ test('group preceding optional parameters', () => {
 		},
 		{
 			id: '/[[optional]]',
-			pattern: '/^(?:/([^/]+))?/?$/'
+			pattern: '/^(?:/([^/]+))?/?$/',
+			endpoint: {
+				file: 'samples/optional-group/[[optional]]/+server.js',
+				page_options: {}
+			}
+		}
+	]);
+});
+
+test('optional parameters adjacent to another route', () => {
+	const { nodes, routes } = create('samples/optional-adjacent');
+
+	expect(nodes.map(simplify_node)).toEqual([
+		default_layout,
+		default_error,
+		{
+			component: 'samples/optional-adjacent/+page.svelte'
+		},
+		{
+			component: 'samples/optional-adjacent/[[optional]]/+page.svelte'
+		}
+	]);
+
+	expect(routes.map(simplify_route)).toEqual([
+		{
+			id: '/',
+			pattern: '/^/$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				leaf: nodes.findIndex((node) => node.component?.includes('/optional-adjacent/+page.svelte'))
+			}
+		},
+		{
+			id: '/[[optional]]',
+			pattern: '/^(?:/([^/]+))?/?$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				leaf: nodes.findIndex((node) => node.component?.includes('/[[optional]]'))
+			}
+		}
+	]);
+});
+
+test('optional parameters inside a group adjacent to another route', () => {
+	const { nodes, routes } = create('samples/group-optional');
+
+	expect(nodes.map(simplify_node)).toEqual([
+		default_layout,
+		default_error,
+		{
+			component: 'samples/group-optional/+page.svelte'
+		},
+		{
+			component: 'samples/group-optional/(group)/[[optional]]/+page.svelte'
+		}
+	]);
+
+	expect(routes.map(simplify_route)).toEqual([
+		{
+			id: '/',
+			pattern: '/^/$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				leaf: nodes.findIndex((node) => node.component?.includes('/group-optional/+page.svelte'))
+			}
+		},
+		{
+			id: '/(group)/[[optional]]',
+			pattern: '/^(?:/([^/]+))?/?$/',
+			page: {
+				layouts: [0],
+				errors: [1],
+				leaf: nodes.findIndex((node) => node.component?.includes('/(group)/[[optional]]'))
+			}
 		}
 	]);
 });
@@ -478,19 +623,88 @@ test('allows multiple slugs', () => {
 	expect(routes.filter((route) => route.endpoint).map(simplify_route)).toEqual([
 		{
 			id: '/[file].[ext]',
-			pattern: '/^/([^/]+?).([^/]+?)/?$/',
+			pattern: '/^/([^/](?:(?!.)[^/])*?).([^/]+?)/?$/',
 			endpoint: {
 				file: 'samples/multiple-slugs/[file].[ext]/+server.js',
-				page_options: null
+				page_options: {}
 			}
 		}
 	]);
 });
 
 test('fails if dynamic params are not separated', () => {
-	assert.throws(() => {
-		create('samples/invalid-params');
-	}, /Invalid route \/\[foo\]\[bar\] — parameters must be separated/);
+	expect(() => create('samples/invalid-params')).toThrowKitError('route_params_adjacent', {
+		contains: ['/[foo][bar]']
+	});
+});
+
+/**
+ * Creates a routes directory containing the given files, which are deleted afterwards
+ * @param {string[]} files
+ * @param {(dir: string) => void} fn
+ */
+function with_routes(files, fn) {
+	const dir = fs.mkdtempSync(path.join(cwd, 'tmp-'));
+
+	try {
+		for (const file of files) {
+			fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+			fs.writeFileSync(path.join(dir, file), '');
+		}
+
+		fn(path.relative(cwd, dir));
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+test.each(
+	/** @type {Array<[string, string, string[]]>} */ ([
+		['[X+3F]/+page.svelte', 'route_escape_uppercase', ['/[X+3F]']],
+		['[x+zz]/+page.svelte', 'route_escape_invalid', ['/[x+zz]']],
+		['[x+3f3]/+page.svelte', 'route_escape_hex_length', ['/[x+3f3]']],
+		['[u+3f]/+page.svelte', 'route_escape_unicode_length', ['/[u+3f]']],
+		['[foo/+page.svelte', 'route_unbalanced_brackets', ['/[foo']],
+		// the suggested name is computed from the route ID
+		['a#b/+page.svelte', 'route_hash_character', ['/a#b', '/a[x+23]b']],
+		[
+			'[...rest]/[[optional]]/+page.svelte',
+			'route_optional_after_rest',
+			['/[...rest]/[[optional]]']
+		],
+		['[[...rest]]/+page.svelte', 'route_optional_rest', ['/[[...rest]]']],
+		['[a.b]/+page.svelte', 'route_param_invalid', ['a.b', '/[a.b]']],
+		['+foo.svelte', 'route_file_reserved', ['DIR/+foo.svelte']],
+		['+foo.js', 'route_file_reserved', ['DIR/+foo.js']],
+		['+page@foo.js', 'route_named_layout_in_module', ['`@foo`', '+page@foo.js', 'DIR/+page@foo.js']]
+	])
+)('rejects invalid route syntax in %s with %s', (file, code, contains) => {
+	with_routes([file], (dir) => {
+		expect(() => create(dir)).toThrowKitError(code, {
+			contains: contains.map((part) => part.replaceAll('DIR', dir))
+		});
+	});
+});
+
+test('rejects server files with the hash router', () => {
+	with_routes(['+page.server.js'], (dir) => {
+		expect(() => create(dir, { router: { type: 'hash' } })).toThrowKitError(
+			'route_server_file_hash_router',
+			{ contains: [`${dir}/+page.server.js`] }
+		);
+	});
+});
+
+test('errors if no routes are found', () => {
+	with_routes(['README.md'], (dir) => {
+		expect(() => create(dir)).toThrowKitError('routes_not_found');
+	});
+});
+
+test('prevents route conflicts between params', () => {
+	expect(() => create('samples/conflicting-params')).toThrowKitError('route_conflict', {
+		contains: ['`/[slug1]` and `/[slug2]`']
+	});
 });
 
 test('ignores things that look like lockfiles', () => {
@@ -506,10 +720,80 @@ test('ignores things that look like lockfiles', () => {
 			pattern: '/^/foo/?$/',
 			endpoint: {
 				file: 'samples/lockfiles/foo/+server.js',
-				page_options: null
+				page_options: {}
 			}
 		}
 	]);
+});
+
+test('warns about routes with params that can be slow to match', () => {
+	const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+	try {
+		const { routes } = create('samples/slow-params');
+
+		const warnings = spy.mock.calls.map((call) => call[0]);
+		expect(warnings).toHaveLength(3);
+		expect(warnings[0]).toContainKitDiagnostic('route_params_slow', {
+			contains: ['/[[a]]-[b]', '`[[a]]` is followed by another parameter in the same directory']
+		});
+		expect(warnings[1]).toContainKitDiagnostic('route_params_slow', {
+			contains: ['/rest/[...a]/x/[...b]', 'more than one rest parameter (`[...a]`, `[...b]`)']
+		});
+		expect(warnings[2]).toContainKitDiagnostic('route_params_slow', {
+			contains: ['/rest/[...a]/x/[...b]/y']
+		});
+
+		// the routes still work
+		expect(routes.map((route) => route.id)).toContain('/[[a]]-[b]');
+		expect(routes.map((route) => route.id)).toContain('/rest/[...a]/x/[...b]');
+	} finally {
+		spy.mockRestore();
+	}
+});
+
+test.each([
+	'/[a]',
+	'/[a]-[b]-[c].json',
+	'/[a]-[b]-[[c]]',
+	'/[a]-[...rest]',
+	'/prefix-[...rest]',
+	'/[[lang]]/[...rest]',
+	'/[[a]]/[[b]]/[c]',
+	'/[a][x+2d][b]'
+])('does not warn about %s', (id) => {
+	expect(get_slow_params_reason(id)).toBeUndefined();
+});
+
+test.each([
+	['/[[a]]-[b]', '`[[a]]` is followed by another parameter in the same directory'],
+	['/[...a]-[b]', '`[...a]` is followed by another parameter in the same directory'],
+	['/[a]-[[b]]-[c]', '`[[b]]` is followed by another parameter in the same directory'],
+	['/[...a]/x/[...b]', 'it has more than one rest parameter (`[...a]`, `[...b]`)'],
+	['/[...a]/[b]-[...c=matcher]', 'it has more than one rest parameter (`[...a]`, `[...c=matcher]`)']
+])('warns about %s', (id, reason) => {
+	expect(get_slow_params_reason(id)).toBe(reason);
+});
+
+test('only suggests a + prefix for names valid with the file extension', () => {
+	const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+	try {
+		const { nodes, routes } = create('samples/missing-prefix');
+
+		expect(spy).toHaveBeenCalledTimes(1);
+		expect(spy.mock.calls[0][0]).toContainKitDiagnostic('route_file_prefix_missing', {
+			contains: ['+page.svelte', path.join(cwd, 'samples/missing-prefix/page.svelte')]
+		});
+		expect(nodes.map(simplify_node)).toEqual([
+			default_layout,
+			default_error,
+			{ component: 'samples/missing-prefix/+page.svelte' }
+		]);
+		expect(routes[0].page).toEqual({ layouts: [0], errors: [1], leaf: 2 });
+	} finally {
+		spy.mockRestore();
+	}
 });
 
 test('works with custom extensions', () => {
@@ -542,7 +826,7 @@ test('works with custom extensions', () => {
 			pattern: '/^/blog.json/?$/',
 			endpoint: {
 				file: 'samples/custom-extension/blog.json/+server.js',
-				page_options: null
+				page_options: {}
 			}
 		},
 		{
@@ -555,7 +839,7 @@ test('works with custom extensions', () => {
 			pattern: '/^/blog/([^/]+?).json/?$/',
 			endpoint: {
 				file: 'samples/custom-extension/blog/[slug].json/+server.js',
-				page_options: null
+				page_options: {}
 			}
 		},
 		{
@@ -572,12 +856,10 @@ test('lists static assets', () => {
 	expect(assets).toEqual([
 		{
 			file: 'bar/baz.txt',
-			size: 14,
 			type: 'text/plain'
 		},
 		{
 			file: 'foo.txt',
-			size: 9,
 			type: 'text/plain'
 		}
 	]);
@@ -741,88 +1023,61 @@ test('handles pages without .svelte file', () => {
 });
 
 test('errors on missing layout', () => {
-	assert.throws(
-		() => create('samples/named-layout-missing'),
-		/samples\/named-layout-missing\/\+page@missing.svelte references missing segment "missing"/
+	expect(() => create('samples/named-layout-missing')).toThrowKitError(
+		'route_layout_segment_missing',
+		{ contains: ['samples/named-layout-missing/+page@missing.svelte', '`missing`'] }
 	);
 });
 
 test('errors on invalid named layout reference', () => {
-	assert.throws(
-		() => create('samples/invalid-named-layout-reference'),
-		/Only Svelte files can reference named layouts. Remove '@' from \+page@.js \(at samples\/invalid-named-layout-reference\/x\/\+page@.js\)/
+	expect(() => create('samples/invalid-named-layout-reference')).toThrowKitError(
+		'route_named_layout_in_module',
+		{ contains: ['`@`', 'samples/invalid-named-layout-reference/x/+page@.js'] }
 	);
 });
 
-test('creates param matchers', () => {
-	const { matchers } = create('samples/basic'); // directory doesn't matter for the test
+test('creates params file path', () => {
+	const { params } = create('samples/basic');
 
-	expect(matchers).toEqual({
-		foo: path.join('params', 'foo.js'),
-		bar: path.join('params', 'bar.js')
-	});
+	expect(params).toBe('params.js');
 });
 
-test('errors on param matchers with bad names', () => {
-	const boogaloo = path.resolve(cwd, 'params', 'boo-galoo.js');
-	fs.writeFileSync(boogaloo, '');
-	try {
-		assert.throws(() => create('samples/basic'), /Matcher names can only have/);
-	} finally {
-		fs.unlinkSync(boogaloo);
-	}
-});
+test('returns null params when file is missing', () => {
+	const params_file = path.resolve(cwd, 'params.js');
 
-test('errors on duplicate matchers', () => {
-	const ts_foo = path.resolve(cwd, 'params', 'foo.ts');
-	fs.writeFileSync(ts_foo, '');
+	fs.renameSync(params_file, params_file + '.bak');
 	try {
-		assert.throws(() => {
-			create('samples/basic', {
-				kit: {
-					moduleExtensions: ['.js', '.ts']
-				}
-			});
-		}, /Duplicate matchers/);
+		expect(create('samples/basic').params).toBeNull();
 	} finally {
-		fs.unlinkSync(ts_foo);
+		fs.renameSync(params_file + '.bak', params_file);
 	}
 });
 
 test('prevents route conflicts between groups', () => {
-	assert.throws(
-		() => create('samples/conflicting-groups'),
-		/The "\/\(x\)\/a" and "\/\(y\)\/a" routes conflict with each other/
-	);
+	expect(() => create('samples/conflicting-groups')).toThrowKitError('route_conflict', {
+		contains: ['`/(x)/a` and `/(y)/a`']
+	});
 });
 
-test('errors with multiple layouts on same directory', () => {
-	assert.throws(
-		() => create('samples/multiple-layouts'),
-		/^Multiple layout component files found in samples\/multiple-layouts\/ : \+layout\.svelte and \+layout@\.svelte/
-	);
+test.each([
+	['multiple-layouts', 'layout component', '`+layout.svelte` and `+layout@.svelte`'],
+	['multiple-pages', 'page component', '`+page.svelte` and `+page@.svelte`'],
+	['conflicting-ts-js-handlers-page', 'universal page module', '`+page.js` and `+page.ts`'],
+	[
+		'conflicting-ts-js-handlers-layout',
+		'server layout module',
+		'`+layout.server.js` and `+layout.server.ts`'
+	],
+	['conflicting-ts-js-handlers-server', 'endpoint', '`+server.js` and `+server.ts`']
+])('errors on duplicate files in samples/%s', (sample, type, files) => {
+	expect(() => create(`samples/${sample}`)).toThrowKitError('route_duplicate_files', {
+		contains: [type, `samples/${sample}/`, files]
+	});
 });
 
-test('errors with multiple pages on same directory', () => {
-	assert.throws(
-		() => create('samples/multiple-pages'),
-		/^Multiple page component files found in samples\/multiple-pages\/ : \+page\.svelte and \+page@\.svelte/
-	);
-});
-
-test('errors with both ts and js handlers for the same route', () => {
-	assert.throws(
-		() => create('samples/conflicting-ts-js-handlers-page'),
-		/^Multiple universal page module files found in samples\/conflicting-ts-js-handlers-page\/ : \+page\.js and \+page\.ts/
-	);
-
-	assert.throws(
-		() => create('samples/conflicting-ts-js-handlers-layout'),
-		/^Multiple server layout module files found in samples\/conflicting-ts-js-handlers-layout\/ : \+layout\.server\.js and \+layout\.server\.ts/
-	);
-
-	assert.throws(
-		() => create('samples/conflicting-ts-js-handlers-server'),
-		/^Multiple endpoint files found in samples\/conflicting-ts-js-handlers-server\/ : \+server\.js and \+server\.ts/
+test('errors on prerenderable dual route', () => {
+	expect(() => create('samples/prerendered-dual-route')).toThrowKitError(
+		'route_prerender_page_and_endpoint',
+		{ contains: ['(`/x`)'] }
 	);
 });

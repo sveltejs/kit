@@ -1,9 +1,6 @@
 import process from 'node:process';
-import { expect } from '@playwright/test';
+import { expect } from '../../../playwright-matchers.js';
 import { test } from '../../../utils.js';
-const is_node18 = process.versions.node.startsWith('18.');
-import { version as vite_version } from 'vite';
-const is_vite5 = vite_version.startsWith('5.');
 
 test.skip(({ javaScriptEnabled }) => !javaScriptEnabled);
 
@@ -13,8 +10,6 @@ test.describe('remote functions', () => {
 		clicknav
 	}) => {
 		test.skip(!process.env.DEV, 'remote functions are only analysed in dev mode');
-		// TODO: remove with SvelteKit 3
-		test.skip(is_node18 && is_vite5, 'vite5 in node18 fails to resolve remote function export');
 		await page.goto('/remote/dev');
 		await page.locator('a[href="/remote/dev/preload"]').hover();
 		await Promise.all([
@@ -26,10 +21,71 @@ test.describe('remote functions', () => {
 		await page.getByRole('button', { name: 'Refresh' }).click();
 		await expect(page.locator('p')).toHaveText('foobaz');
 	});
+
+	test('remote query responses are not cacheable', async ({ page }) => {
+		// the query is kicked off during SSR but fetched by the client after
+		// hydration, so we can observe the response headers on the wire
+		const response_promise = page.waitForResponse((r) => r.url().includes('/_app/remote/'));
+		await page.goto('/remote/query-loading-state');
+		const response = await response_promise;
+		expect(response.headers()['cache-control']).toBe('private, no-store');
+	});
+
+	test('clicking a link to the current page refreshes active queries', async ({ page }) => {
+		await page.goto('/remote/link-refresh');
+		await page.locator('#reset').click();
+
+		const a = page.locator('#count');
+
+		await expect(a).toHaveText('0');
+
+		await page.locator('#increment').click();
+		await expect(a).toHaveText('0');
+
+		await a.click();
+		await expect(a).toHaveText('1');
+	});
+
+	test('packages can re-export remote functions', async ({ page }) => {
+		await page.goto('/remote-lib');
+		await expect(page.locator('h1')).toHaveText('lib says hello');
+		await page.getByRole('button', { name: 'call remote function' }).click();
+		await expect(page.locator('p')).toHaveText('lib says client');
+	});
+
+	test('hydrated data from package remote functions is reused', async ({ page }) => {
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote-lib');
+		await expect(page.locator('h1')).toHaveText('lib says hello');
+		await page.waitForTimeout(100); // allow all requests to finish
+		expect(request_count).toBe(0);
+	});
+
+	test('packages can contain ordinary remote.js files', async ({ page }) => {
+		await page.goto('/plain-lib');
+		await expect(page.locator('p')).toHaveText('key set for https://example.com/jwks');
+	});
+
+	// https://github.com/sveltejs/kit/issues/16854
+	test('deriveds fed by an awaited query stay memoized', async ({ page }) => {
+		await page.goto('/remote/query-derived-memoization');
+		await expect(page.locator('#result')).toHaveText('10');
+
+		await page.evaluate(() => (window.__recomputations = 0));
+		await page.locator('#bump').click();
+		await expect(page.locator('#result')).toHaveText('11');
+
+		// fourteen when memoized, tens of thousands (and climbing with graph depth) when not
+		expect(await page.evaluate(() => window.__recomputations)).toBeLessThan(1000);
+	});
 });
 
 // have to run in serial because commands mutate in-memory data on the server (should fix this at some point)
 test.describe('remote function mutations', () => {
+	test.describe.configure({ mode: 'serial' });
+
 	test.afterEach(async ({ page }) => {
 		if (page.url().endsWith('/remote')) {
 			await page.click('#reset-btn');
@@ -58,6 +114,16 @@ test.describe('remote function mutations', () => {
 		expect(request_count).toBe(0);
 	});
 
+	test('hydrated prerender data is reused', async ({ page }) => {
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote/prerender-inline');
+		await expect(page.locator('#prerender-value')).toHaveText('prerendered: hello');
+		await page.waitForTimeout(100); // allow all requests to finish
+		expect(request_count).toBe(0);
+	});
+
 	test('hydrated batch data is reused', async ({ page }) => {
 		let request_count = 0;
 		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
@@ -67,6 +133,149 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('#ssr-batch-result-2')).toHaveText('Walk the dog');
 		await expect(page.locator('#ssr-batch-result-3')).toHaveText('Not found');
 		expect(request_count).toBe(0);
+	});
+
+	test('query.set from within a query during SSR inlines the set values', async ({ page }) => {
+		await page.goto('/remote/query-set-inline');
+
+		// start counting after navigation, so we only observe requests triggered by
+		// creating the `get_thing(id)` resources — they should reuse the inlined values
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.click('#show');
+		await expect(page.locator('#thing-1')).toHaveText('one');
+		await expect(page.locator('#thing-2')).toHaveText('two');
+		await expect(page.locator('#thing-3')).toHaveText('three');
+		await page.waitForTimeout(100); // allow all requests to finish (there shouldn't be any)
+		expect(request_count).toBe(0);
+	});
+
+	test('query.refresh from within a query during SSR inlines the refreshed values', async ({
+		page
+	}) => {
+		await page.goto('/remote/query-set-inline/refresh');
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.click('#show');
+		await expect(page.locator('#thing-1')).toHaveText('one');
+		await expect(page.locator('#thing-2')).toHaveText('two');
+		await expect(page.locator('#thing-3')).toHaveText('three');
+		await page.waitForTimeout(100); // allow all requests to finish (there shouldn't be any)
+		expect(request_count).toBe(0);
+	});
+
+	test('a lazily-run refreshed query that refreshes another is included in the single-flight response', async ({
+		page
+	}) => {
+		await page.goto('/remote/nested-refresh');
+		await expect(page.locator('#a')).toHaveText('0');
+		await expect(page.locator('#b')).toHaveText('0');
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		// `bump` refreshes `get_a`; when `get_a` runs on the server it refreshes
+		// `get_b`, which is added to the single-flight set mid-collection. Both must
+		// come back in the command response, so `#b` updates without an extra request.
+		await page.click('#bump');
+		await expect(page.locator('#a')).toHaveText('5');
+		await expect(page.locator('#b')).toHaveText('50');
+		await page.waitForTimeout(100); // allow all requests to finish
+		expect(request_count).toBe(1); // only the command itself — no separate refetch of get_b
+	});
+
+	test('a query re-refreshed by another query during collection is cached, not re-run', async ({
+		page
+	}) => {
+		await page.goto('/remote/re-refresh');
+		await expect(page.locator('#value')).toHaveText('0');
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		// `bump` refreshes `get_value` (which sees 10) and `driver`. When `driver`
+		// runs during collection it bumps the value to 11 and re-refreshes `get_value`.
+		// `get_value` has already been processed once this drain, so the re-refresh is
+		// cached rather than re-run — the client keeps the first (10) value. This is
+		// what prevents A → B → A refresh cycles from looping forever.
+		await page.click('#bump');
+		await expect(page.locator('#value')).toHaveText('10');
+		await page.waitForTimeout(100); // allow all requests to finish
+		expect(request_count).toBe(1); // only the command — no separate refetch
+	});
+
+	test('queries that refresh each other in a cycle do not loop forever', async ({ page }) => {
+		await page.goto('/remote/refresh-cycle');
+		await expect(page.locator('#value')).toHaveText('0');
+
+		// `get_a` refreshes `get_b` and `get_b` refreshes `get_a`. Without cycle
+		// detection in the drain phase the command response would never settle, so
+		// `#value` would stay at 0 and this assertion would time out.
+		await page.click('#bump');
+
+		await expect(page.locator('#value')).toHaveText('1');
+	});
+
+	test('hydrated query errors are reused', async ({ page }) => {
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote/error-hydration');
+		await expect(page.locator('#q-error')).toHaveText('418: teapot');
+		await page.waitForTimeout(100); // allow all requests to finish (there shouldn't be any)
+		expect(request_count).toBe(0);
+	});
+
+	test('hydrated batch query errors are reused', async ({ page }) => {
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote/error-hydration/batch');
+		await expect(page.locator('#batch-error')).toHaveText('418: batch teapot');
+		await page.waitForTimeout(100); // allow all requests to finish (there shouldn't be any)
+		expect(request_count).toBe(0);
+	});
+
+	test('hydrated query.live errors are reused', async ({ page }) => {
+		await page.goto(`/remote/live-error-seed/${Date.now()}${Math.random()}`);
+
+		// the SSR HTML shows no error (server-side getters are static), but the
+		// hydrated client must seed the failed state from the payload — the
+		// reconnection attempt never settles, so this is the only way the error can appear
+		await expect(page.locator('#live-error')).toHaveText('418: live teapot');
+	});
+
+	test('server-initiated updates for inactive queries are reused when the resource is created', async ({
+		page
+	}) => {
+		await page.goto(`/remote/sidechannel-store/${Date.now()}${Math.random()}`);
+
+		await page.click('#update');
+		await page.waitForTimeout(100); // allow the command roundtrip to finish
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.click('#show');
+		await expect(page.locator('#value')).toHaveText('updated');
+		await page.waitForTimeout(100); // allow all requests to finish (there shouldn't be any)
+		expect(request_count).toBe(0);
+	});
+
+	test('over-limit requested() refreshes fail the client query', async ({ page }) => {
+		await page.goto(`/remote/requested-limit/${Date.now()}${Math.random()}`);
+
+		await expect(page.locator('#value')).toHaveText('0');
+		await expect(page.locator('#error')).toHaveText('none');
+
+		await page.click('button');
+
+		await expect(page.locator('#error')).toHaveText(
+			'400: Requested update was not handled by the remote function'
+		);
 	});
 
 	test('command returns correct sum but does not refresh data by default', async ({ page }) => {
@@ -123,6 +332,36 @@ test.describe('remote function mutations', () => {
 		await page.click('#multiply-server-refresh-after-read-btn');
 		await expect(page.locator('#command-result')).toHaveText('6');
 		await expect(page.locator('#count-result')).toHaveText('6 / 6 (false)');
+		await page.waitForTimeout(100); // allow all requests to finish (in case there are query refreshes which shouldn't happen)
+		expect(request_count).toBe(1);
+	});
+
+	test('command refresh before mutation defers the query until after the mutation', async ({
+		page
+	}) => {
+		await page.goto('/remote');
+		await expect(page.locator('#count-result')).toHaveText('0 / 0 (false)');
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.click('#multiply-server-refresh-before-mutation-btn');
+		await expect(page.locator('#command-result')).toHaveText('12');
+		await expect(page.locator('#count-result')).toHaveText('12 / 12 (false)');
+		await page.waitForTimeout(100); // allow all requests to finish (in case there are query refreshes which shouldn't happen)
+		expect(request_count).toBe(1);
+	});
+
+	test('command refresh then re-await uses the fresh cache entry', async ({ page }) => {
+		await page.goto('/remote');
+		await expect(page.locator('#count-result')).toHaveText('0 / 0 (false)');
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.click('#multiply-server-refresh-then-reawait-btn');
+		await expect(page.locator('#command-result')).toHaveText('13');
+		await expect(page.locator('#count-result')).toHaveText('13 / 13 (false)');
 		await page.waitForTimeout(100); // allow all requests to finish (in case there are query refreshes which shouldn't happen)
 		expect(request_count).toBe(1);
 	});
@@ -219,8 +458,8 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('#result')).toHaveText('action: hello');
 	});
 
-	test('command inside handle hook works with POST', async ({ request }) => {
-		const response = await request.post('/remote/hook-command');
+	test('command inside handle hook works with POST', async ({ request, baseURL }) => {
+		const response = await request.post('/remote/hook-command', { headers: { origin: baseURL } });
 		expect(response.status()).toBe(200);
 		const data = await response.json();
 		expect(data.result).toBe('action: from-hook');
@@ -229,14 +468,16 @@ test.describe('remote function mutations', () => {
 	test('command is blocked inside load functions', async ({ page }) => {
 		const response = await page.goto('/remote/server-load-command');
 		expect(response?.status()).toBe(500);
-		await expect(page.locator('#message')).toContainText('Cannot call a command');
+		await expect(page.locator('#message')).toContainText('remote_command_method');
 	});
 
 	test('command is blocked inside handle hook with GET', async ({ request }) => {
 		const response = await request.get('/remote/hook-command');
 		expect(response.status()).toBe(500);
 		const data = await response.json();
-		expect(data.error).toContain('Cannot call a command');
+		expect(String(data.error)).toContainKitDiagnostic('remote_command_method', {
+			contains: ['GET']
+		});
 	});
 
 	test('prerendered entries use prerender cache while live entries refetch', async ({ page }) => {
@@ -267,20 +508,6 @@ test.describe('remote function mutations', () => {
 		await page.click('#refresh-all');
 		await page.waitForTimeout(100); // allow things to rerun
 		expect(request_count).toBe(5);
-	});
-
-	test('refreshAll({ includeLoadFunctions: false }) reloads remote functions only', async ({
-		page
-	}) => {
-		await page.goto('/remote');
-		await expect(page.locator('#count-result')).toHaveText('0 / 0 (false)');
-
-		let request_count = 0;
-		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
-
-		await page.click('#refresh-remote-only');
-		await page.waitForTimeout(100); // allow things to rerun
-		expect(request_count).toBe(4);
 	});
 
 	test('command tracks pending state', async ({ page }) => {
@@ -319,10 +546,18 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('p')).toHaveText('success');
 	});
 
+	test('reserved words can be used as remote function export names', async ({ page }) => {
+		await page.goto('/remote/reserved');
+		await expect(page.locator('#reserved-result')).toHaveText('pending');
+
+		await page.click('#reserved-run');
+		await expect(page.locator('#reserved-result')).toHaveText('deleted/classy/42');
+	});
+
 	test('fields.set updates DOM before validate', async ({ page }) => {
 		await page.goto('/remote/form/imperative');
 
-		const input = page.locator('input[name="message"]');
+		const input = page.locator('input[name^="message"]');
 		await input.fill('123');
 
 		await page.locator('#set-and-validate').click();
@@ -372,6 +607,7 @@ test.describe('remote function mutations', () => {
 	// TODO once we have async SSR adjust the test and move this into test.js
 	test('query.batch works', async ({ page }) => {
 		await page.goto('/remote/batch');
+		await page.click('#batch-reset-btn');
 
 		await expect(page.locator('#batch-result-1')).toHaveText('Buy groceries');
 		await expect(page.locator('#batch-result-2')).toHaveText('Walk the dog');
@@ -440,6 +676,34 @@ test.describe('remote function mutations', () => {
 		expect(request_count).toBe(1);
 	});
 
+	test('query.batch redirect settles batched promises', async ({ page }) => {
+		await page.goto('/remote/batch-redirect');
+
+		await page.click('#trigger');
+
+		// the redirect must both navigate and settle the awaited query
+		await expect(page.locator('#status')).toHaveText('resolved');
+		expect(page.url()).toContain('#redirected');
+	});
+
+	test('non-exported remote functions are never serialized into responses', async ({ page }) => {
+		await page.goto('/remote/private-query');
+
+		const [response] = await Promise.all([
+			page.waitForResponse((r) => r.url().includes('/_app/remote')),
+			page.click('#reveal')
+		]);
+
+		const body = await response.text();
+
+		// the command's own (transformed) result is present...
+		expect(body).toContain('PRIVATE-DATA');
+		// ...but the private query's raw value must not leak
+		expect(body).not.toContain('private-data');
+
+		await expect(page.locator('#result')).toHaveText('PRIVATE-DATA');
+	});
+
 	test('query.batch resolver function always receives validated arguments', async ({ page }) => {
 		await page.goto('/remote/batch-validation');
 
@@ -449,7 +713,11 @@ test.describe('remote function mutations', () => {
 	});
 
 	test('query.live streams updates and reconnects after disconnect', async ({ page, context }) => {
+		const response = page.waitForResponse(
+			(r) => r.headers()['content-type'] === 'text/event-stream'
+		);
 		await page.goto('/remote/live');
+		expect((await response).request().headers()['accept']).toBe('text/event-stream');
 		await page.click('#reset');
 
 		await expect(page.locator('#first-value')).toHaveText('0');
@@ -595,30 +863,23 @@ test.describe('remote function mutations', () => {
 	}) => {
 		await page.goto('/remote/live');
 		await page.click('#reset');
+		await expect(page.locator('#connected')).toHaveText('true');
 
-		await page.click('#stats');
-		await expect(page.locator('#stats-value')).not.toHaveText('pending');
-		const before = JSON.parse((await page.locator('#stats-value').textContent()) ?? '{}');
+		let live_connections = 0;
+		let finite_connections = 0;
+		page.on('request', (request) => {
+			const pathname = new URL(request.url()).pathname;
+			if (pathname.endsWith('/get_count')) live_connections += 1;
+			if (pathname.endsWith('/get_finite_count')) finite_connections += 1;
+		});
 
-		await page.click('#reconnect-live-form');
+		await Promise.all([
+			page.waitForResponse((response) => response.url().includes('reconnect_live_form')),
+			page.click('#reconnect-live-form')
+		]);
 
-		await expect
-			.poll(async () => {
-				await page.click('#stats');
-				const value = (await page.locator('#stats-value').textContent()) ?? '{}';
-				if (value === 'pending') return before.cleanup_count;
-				return JSON.parse(value).cleanup_count;
-			})
-			.toBeGreaterThan(before.cleanup_count);
-
-		await expect
-			.poll(async () => {
-				await page.click('#stats');
-				const value = (await page.locator('#stats-value').textContent()) ?? '{}';
-				if (value === 'pending') return before.finite_connection_count;
-				return JSON.parse(value).finite_connection_count;
-			})
-			.toBe(before.finite_connection_count);
+		await expect.poll(() => live_connections).toBe(1);
+		expect(finite_connections).toBe(0);
 	});
 
 	test('query.live can be detached from the page', async ({ page }) => {
@@ -643,6 +904,67 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('#duplicate-updates')).toHaveText(String(before));
 	});
 
+	test('query.live is async-iterable and joins the shared cache stream', async ({ page }) => {
+		await page.goto('/remote/live');
+		await page.click('#reset');
+		await expect(page.locator('#count')).toHaveText('0');
+
+		await page.click('#start-for-await');
+
+		// the first value should be the current value (0) — emitted synchronously
+		// from the shared LiveQuery's cache rather than via a fresh connection.
+		await expect(page.locator('#for-await-count')).toHaveText('1');
+		await expect(page.locator('#for-await-values')).toHaveText('0');
+
+		await page.click('#increment');
+		await expect(page.locator('#for-await-count')).toHaveText('2');
+		await expect(page.locator('#for-await-values')).toHaveText('0,1');
+
+		await page.click('#increment');
+		// iteration breaks after 3 values
+		await expect(page.locator('#for-await-count')).toHaveText('3');
+		await expect(page.locator('#for-await-values')).toHaveText('0,1,2');
+	});
+
+	test('for await consumers continue receiving values across refreshAll-triggered reconnects', async ({
+		page
+	}) => {
+		await page.goto('/remote/live');
+		await page.click('#reset');
+		await expect(page.locator('#count')).toHaveText('0');
+
+		await page.click('#start-stream-log');
+		// the first value should be the current value (0)
+		await expect(page.locator('#stream-log')).toHaveText(/0/);
+
+		// refreshAll() calls reconnect(), which keeps the existing fan-out
+		// open so active `for await` consumers continue receiving values from
+		// the new connection without interruption.
+		await page.click('#run-refresh-all');
+		await expect(page.locator('#refresh-state')).toHaveText('resolved');
+
+		// Trigger a new value — the still-attached consumer must see it.
+		// Before the fix the fan-out was replaced, orphaning the subscriber so
+		// this value never arrived and the loop hung.
+		await page.click('#increment');
+		await expect(page.locator('#stream-log')).toContainText('1');
+	});
+
+	test('refreshAll resolves while a live query is offline', async ({ page, context }) => {
+		await page.goto('/remote/live');
+		await page.click('#reset');
+		await expect(page.locator('#connected')).toHaveText('true');
+
+		await context.setOffline(true);
+
+		// reconnect()'s handshake must settle on every #main exit path (here:
+		// offline) so that awaiting refreshAll() doesn't deadlock.
+		await page.click('#run-refresh-all');
+		await expect(page.locator('#refresh-state')).toHaveText(/resolved|rejected/);
+
+		await context.setOffline(false);
+	});
+
 	test('query.live cleans up server iterator on reload', async ({ page }) => {
 		await page.goto('/remote/live');
 		await page.click('#stats');
@@ -665,6 +987,43 @@ test.describe('remote function mutations', () => {
 			.toBeGreaterThan(before_cleanup);
 	});
 
+	test('query.live surfaces mid-stream HttpError and does not reconnect', async ({ page }) => {
+		await page.goto('/remote/live-terminal');
+
+		await expect(page.locator('#value')).toHaveText('0');
+		await expect(page.locator('#connected')).toHaveText('true');
+
+		await page.click('#refresh-connections');
+		await expect(page.locator('#connections')).not.toHaveText('pending');
+		const before = Number(await page.locator('#connections').textContent());
+
+		await page.click('#trigger-error');
+
+		await expect(page.locator('#error')).toHaveText('418 terminal teapot');
+		await expect(page.locator('#connected')).toHaveText('false');
+		await expect(page.locator('#done')).toHaveText('true');
+
+		// A terminal HttpError must not trigger a reconnect — the connection count
+		// should not increase after the failure.
+		await page.waitForTimeout(500);
+		await page.click('#refresh-connections');
+		await expect
+			.poll(async () => Number(await page.locator('#connections').textContent()))
+			.toBe(before);
+	});
+
+	test('query.live navigates on mid-stream redirect', async ({ page }) => {
+		await page.goto('/remote/live-terminal');
+
+		await expect(page.locator('#value')).toHaveText('0');
+		await expect(page.locator('#connected')).toHaveText('true');
+
+		await page.click('#trigger-redirect');
+
+		await expect(page.locator('#redirect-target')).toBeVisible();
+		expect(page.url()).toMatch(/\/remote\/live-terminal\/target$/);
+	});
+
 	test('refreshAll works with schema transforms (number to string)', async ({ page }) => {
 		await page.goto('/remote/form/transform');
 
@@ -684,7 +1043,7 @@ test.describe('remote function mutations', () => {
 	});
 
 	test.describe('query runtime guardrails', () => {
-		test('query created outside tracking context can run but cannot expose reactive state', async ({
+		test('query created outside tracking context can be awaited and access reactive state', async ({
 			page
 		}) => {
 			await page.goto('/remote/query-runtime-errors/not-tracked');
@@ -692,45 +1051,22 @@ test.describe('remote function mutations', () => {
 			await page.click('#create');
 			await expect(page.locator('#status')).toHaveText('query created');
 
-			await page.click('#run');
+			await page.click('#await');
 			await expect(page.locator('#result')).toHaveText('0');
 
 			await page.click('#read-current');
-			await expect(page.locator('#result')).toContainText(
-				'This query was not created in a reactive context'
-			);
+			await expect(page.locator('#result')).toHaveText('0');
 		});
+	});
 
-		test('query becomes inactive after its tracking context is destroyed', async ({ page }) => {
-			await page.goto('/remote/query-runtime-errors/inactive');
+	test.describe('isomorphic query caching', () => {
+		test('await in event handler shares cache with simultaneous awaits', async ({ page }) => {
+			await page.goto('/remote/isomorphic-caching');
 
-			await expect(page.locator('#tracked-child')).toHaveText('tracked query ready');
-			await page.click('#unmount');
-			await expect(page.locator('#status')).toHaveText('child unmounted');
-			await expect(page.locator('#tracked-child')).toHaveCount(0);
-
-			await page.click('#read-current');
-			await expect(page.locator('#result')).toContainText(
-				'This query instance is no longer active'
-			);
-		});
-
-		test('run is blocked during client render', async ({ page, app }) => {
-			await page.goto('/remote');
-			await app.goto('/remote/query-runtime-errors/run-in-render');
-
-			await expect(page.locator('#error')).toContainText(
-				'On the client, .run() can only be called outside render'
-			);
-		});
-
-		test('non-reactive query can still access non-awaited properties', async ({ page }) => {
-			await page.goto('/remote/query-non-reactive');
-
-			await expect(page.locator('#current')).toContainText('undefined');
-			await expect(page.locator('#error')).toContainText('undefined');
-			await expect(page.locator('#ready')).toContainText('false');
-			await expect(page.locator('#loading')).toContainText('false');
+			await page.click('#await-dedupe');
+			await expect(page.locator('#dedupe')).toHaveText('dedupe ok');
+			// All three awaits should have deduped to a single network request
+			await expect(page.locator('#call-count')).toHaveText('1');
 		});
 	});
 
@@ -739,6 +1075,21 @@ test.describe('remote function mutations', () => {
 		await page.goto('/remote/transport');
 
 		await expect(page.locator('h1')).toHaveText('hello from remote function!');
+	});
+
+	test('denied by hook: transport 403 surfaces as error.status 403 on query resource', async ({
+		page
+	}) => {
+		await page.goto('/remote/transport-status');
+
+		// initial load should succeed and show the value
+		await expect(page.locator('#value')).toHaveText('ok');
+
+		// set the cookie and trigger a refresh; the handle hook blocks remote requests
+		await page.click('#deny-btn');
+
+		// the query resource should report the 403 status from the hook
+		await expect(page.locator('#status')).toHaveText('403');
 	});
 
 	test('form.for() with enhance does not duplicate requests', async ({ page }) => {
@@ -755,8 +1106,8 @@ test.describe('remote function mutations', () => {
 
 		const form1 = page.locator('form').nth(0);
 
-		const text = form1.locator('input[name="text_field"]');
-		const checkbox = form1.locator('input[name="b:checkbox_field"]');
+		const text = form1.locator('input[name^="text_field"]');
+		const checkbox = form1.locator('input[name^="b:checkbox_field"]');
 
 		// initial values rendered correctly
 		await expect(text).toHaveValue('Example text');
@@ -774,9 +1125,6 @@ test.describe('remote function mutations', () => {
 		// the input value should reflect the updated data
 		await expect(text).toHaveValue('Updated text');
 		await expect(checkbox).not.toBeChecked();
-
-		// reset the values for the client tests
-		await page.click('#reset-values');
 	});
 
 	test('.as(type, value) updates when field.set() is called', async ({ page }) => {
@@ -796,6 +1144,124 @@ test.describe('remote function mutations', () => {
 		// the value display should also show the updated value
 		await expect(page.locator('#set-value-display')).toHaveText('Set via method');
 	});
+	test('form does refresh queries when a remote request', async ({ page }) => {
+		await page.goto(`/remote/form/noop-refresh-non-enhanced/${Date.now()}${Math.random()}`);
+
+		const count = page.locator('#count');
+		await expect(count).toHaveText('Count: 0');
+
+		await page.click('button');
+
+		// Should have refreshed
+		await expect(count).toHaveText('Count: 1');
+	});
+
+	test('submit field value is available in the enhance callback', async ({ page }) => {
+		await page.goto('/remote/form/submit-field-value');
+
+		await page.click('#one');
+		await expect(page.locator('#captured')).toHaveText('1');
+		await expect(page.locator('#result')).toHaveText('1');
+
+		await page.click('#five');
+		await expect(page.locator('#captured')).toHaveText('5');
+		await expect(page.locator('#result')).toHaveText('5');
+
+		await page.click('#no-value');
+		await expect(page.locator('#captured')).toBeEmpty();
+		await expect(page.locator('#result')).toBeEmpty();
+
+		await page.click('a');
+
+		await page.locator('#input').fill('100');
+		await page.click('#submit');
+		await expect(page.locator('#captured')).toHaveText('100');
+		await expect(page.locator('#result')).toHaveText('100');
+	});
+
+	test('form result from a native (non-enhanced) submission survives hydration', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/native-result');
+		await page.locator('#plain input[name^="message"]').fill('hello');
+		await page.click('#plain button');
+
+		// wait for the page resulting from the full-page POST to hydrate
+		await expect(page.locator('#hydrated')).toHaveText('true');
+		await expect(page.locator('#result')).toHaveText('echo: hello');
+	});
+
+	test('form issues and input from a native (non-enhanced) submission survive hydration', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/native-result');
+		await page.locator('#plain input[name^="message"]').fill('ab');
+		await page.click('#plain button');
+
+		// wait for the page resulting from the full-page POST to hydrate
+		await expect(page.locator('#hydrated')).toHaveText('true');
+		await expect(page.locator('#issue')).toHaveText('too short');
+		await expect(page.locator('#plain input[name^="message"]')).toHaveValue('ab');
+	});
+
+	test('keyed form result from a native (non-enhanced) submission survives hydration', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/native-result');
+		await page.locator('#keyed input[name^="message"]').fill('hello');
+		await page.click('#keyed button');
+
+		// wait for the page resulting from the full-page POST to hydrate
+		await expect(page.locator('#hydrated')).toHaveText('true');
+		await expect(page.locator('#keyed-result')).toHaveText('echo: hello');
+		// the result must not leak to the unkeyed instance
+		await expect(page.locator('#result')).toHaveText('none');
+	});
+
+	test('form keys containing slashes work with native (non-enhanced) submissions', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/native-result');
+		await page.locator('#keyed-slash input[name^="message"]').fill('hello');
+		await page.click('#keyed-slash button');
+
+		// wait for the page resulting from the full-page POST to hydrate
+		await expect(page.locator('#hydrated')).toHaveText('true');
+		await expect(page.locator('#keyed-slash-result')).toHaveText('echo: hello');
+	});
+
+	test('form submission with .updates() does not trigger invalidateAll', async ({ page }) => {
+		await page.goto(`/remote/form/updates-no-invalidate/${Date.now()}${Math.random()}`);
+
+		const count = page.locator('#count');
+		await expect(count).toHaveText('Count: 0');
+
+		await page.click('button');
+		await expect(page.locator('#result')).toHaveText('Result: done');
+
+		await page.waitForTimeout(100); // allow all requests to finish (in case there are query refreshes which shouldn't happen)
+
+		// the developer took control of updates via `.updates()`, so the query
+		// must not have been refreshed by an implicit invalidateAll
+		await expect(count).toHaveText('Count: 0');
+	});
+
+	test('form submission with element id `reset` resets the form', async ({ page }) => {
+		await page.goto('/remote/form/reset-id');
+		await page.locator('[name^="message"]').fill('short');
+		await page.click('button');
+
+		await expect(page.locator('.error')).toHaveText('too short');
+
+		await page.click('[type="reset"]');
+		await expect(page.locator('.error')).toHaveCount(0);
+
+		await page.locator('[name^="message"]').fill('long enough');
+		await page.click('button');
+
+		await expect(page.locator('#result')).toHaveText('long enough');
+		await expect(page.locator('[name^="message"]')).toBeEmpty();
+	});
 });
 
 test.describe('client error boundaries', () => {
@@ -805,6 +1271,7 @@ test.describe('client error boundaries', () => {
 		await expect(page.locator('#message')).toContainText(
 			'render error (500 Internal Error, on /server-error-boundary)'
 		);
+		await expect(page.locator('#nested-layout')).toHaveCount(0);
 	});
 
 	test('catches nested server render error and shows nested +error.svelte', async ({
@@ -819,6 +1286,78 @@ test.describe('client error boundaries', () => {
 		// The nested layout should still be visible
 		await expect(page.locator('#nested-layout')).toBeVisible();
 	});
+
+	test('layout render error renders the same +error.svelte as SSR', async ({ page, app }) => {
+		await page.goto('/');
+		await app.goto('/server-error-boundary/layout-throws');
+		await expect(page.locator('#message')).toContainText(
+			'layout render error (500 Internal Error, on /server-error-boundary/layout-throws)'
+		);
+		await expect(page.locator('#layout-throws-error-message')).toHaveCount(0);
+		await expect(page.locator('#nested-layout')).toHaveCount(0);
+	});
+
+	test('client navigation away from a render error tears down the stale +error.svelte', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/');
+		await app.goto('/server-error-boundary');
+		await expect(page.locator('#message')).toContainText(
+			'render error (500 Internal Error, on /server-error-boundary)'
+		);
+
+		await app.goto('/');
+		await expect(page.locator('#message')).toHaveCount(0);
+		await expect(page.locator('h3')).toHaveText('Tests');
+	});
+
+	test('client navigation away from a nested render error tears down the stale +error.svelte', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/');
+		await app.goto('/server-error-boundary/nested');
+		await expect(page.locator('#nested-error-message')).toBeVisible();
+
+		await app.goto('/');
+		await expect(page.locator('#nested-error-message')).toHaveCount(0);
+		await expect(page.locator('#nested-layout')).toHaveCount(0);
+		await expect(page.locator('h3')).toHaveText('Tests');
+	});
+
+	test('client navigation away from an async render error tears down the stale +error.svelte', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/');
+		await app.goto('/server-error-boundary/async');
+		// the awaited throw surfaces as a 404 through the root error boundary
+		await expect(page.locator('h1')).toHaveText('404');
+
+		await app.goto('/');
+		await expect(page.locator('#message')).toHaveCount(0);
+		await expect(page.locator('h3')).toHaveText('Tests');
+	});
+
+	test('client navigation using preloaded data away from a render error tears down the stale +error.svelte', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/');
+		await app.goto('/server-error-boundary');
+		await expect(page.locator('#message')).toContainText('render error');
+
+		// preloading the home route creates a fork (forkPreloads is enabled);
+		// navigating via that fork must still tear down the failed boundary (#15694)
+		await app.preloadData('/');
+		await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+		await page.locator('#error-home').click();
+		await expect(page).toHaveURL('/');
+		await expect(page.locator('#message')).toHaveCount(0);
+		await expect(page.locator('h3')).toHaveText('Tests');
+	});
+
 	test('redirecting from form clears result', async ({ page }) => {
 		await page.goto('/remote/form/reset-on-redirect');
 
@@ -828,6 +1367,17 @@ test.describe('client error boundaries', () => {
 		await expect(result).toHaveText('hello world');
 		await page.locator('#redirect').click();
 		await expect(result).not.toHaveText('hello world');
+	});
+
+	test('remote form submit resolves after redirect navigation', async ({ page }) => {
+		await page.goto('/remote/form/reset-on-redirect');
+
+		await page.locator('#redirect-other').click();
+		await page.waitForURL('/remote/form/redirect-target/destination');
+
+		await expect
+			.poll(() => page.evaluate(() => sessionStorage.getItem('submit-resolved-pathname')))
+			.toBe('/remote/form/redirect-target/destination');
 	});
 });
 

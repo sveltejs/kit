@@ -1,2 +1,7 @@
-export { BROWSER as browser, DEV as dev } from 'esm-env';
-export { building, version } from '__sveltekit/environment';
+import { DEV } from 'esm-env';
+import * as w from '../../../messages/shared-warnings.js';
+export * from '../env/index.js';
+
+if (DEV) {
+	w.app_environment_deprecated();
+}

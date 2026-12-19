@@ -1,14 +1,15 @@
 {
-	"name": "~TODO~",
+	"name": "test-static-spa",
 	"version": "0.0.1",
 	"private": true,
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build --mode staging",
-		"preview": "sirv -p 5173 -s 200.html build",
+		"preview": "sirv -p 5174 -s 200.html build",
 		"test": "playwright test"
 	},
 	"devDependencies": {
+		"@sveltejs/adapter-static": "workspace:*",
 		"@sveltejs/kit": "workspace:^",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"sirv-cli": "catalog:",

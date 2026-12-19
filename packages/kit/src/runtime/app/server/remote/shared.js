@@ -1,17 +1,17 @@
 /** @import { RequestEvent } from '@sveltejs/kit' */
-/** @import { ServerHooks, MaybePromise, RequestState, RemoteInternals, RequestStore, RemoteLiveQueryUserFunctionReturnType } from 'types' */
-import { parse } from 'devalue';
+/** @import { MaybePromise, RequestState, RemoteInternals, RequestStore, RemoteLiveQueryUserFunctionReturnType } from 'types' */
 import { error } from '@sveltejs/kit';
-import { with_request_store, get_request_store } from '@sveltejs/kit/internal/server';
-import { noop } from '../../../../utils/functions.js';
-import { create_remote_key, stringify, unfriendly_hydratable } from '../../../shared.js';
+import { ValidationError } from '@sveltejs/kit/internal';
+import { with_request_store } from '@sveltejs/kit/internal/server';
+import * as e from '../../../../messages/server-errors.js';
 
 /**
  * @param {any} validate_or_fn
  * @param {((arg?: any) => any) | undefined} [maybe_fn]
+ * @param {(() => import('types').BaseRemoteInternals | undefined) | undefined} [get_internals]
  * @returns {(arg?: any) => MaybePromise<any>}
  */
-export function create_validator(validate_or_fn, maybe_fn) {
+export function create_validator(validate_or_fn, maybe_fn, get_internals) {
 	// prevent functions without validators being called with arguments
 	if (!maybe_fn) {
 		return (arg) => {
@@ -29,20 +29,15 @@ export function create_validator(validate_or_fn, maybe_fn) {
 	// use https://standardschema.dev validator if provided
 	if ('~standard' in validate_or_fn) {
 		return async (arg) => {
-			// Get event before async validation to ensure it's available in server environments without AsyncLocalStorage, too
-			const { event, state } = get_request_store();
-
 			// access property and call method in one go to preserve potential this context
 			const result = await validate_or_fn['~standard'].validate(arg);
 
 			// if the `issues` field exists, the validation failed
 			if (result.issues) {
-				error(
-					400,
-					await state.handleValidationError({
-						issues: result.issues,
-						event
-					})
+				const internals = get_internals?.();
+				throw new ValidationError(
+					result.issues,
+					internals?.name ? { name: internals.name, file: internals.file } : undefined
 				);
 			}
 
@@ -50,9 +45,7 @@ export function create_validator(validate_or_fn, maybe_fn) {
 		};
 	}
 
-	throw new Error(
-		'Invalid validator passed to remote function. Expected "unchecked" or a Standard Schema (https://standardschema.dev)'
-	);
+	e.remote_invalid_validator();
 }
 
 /**
@@ -75,38 +68,14 @@ export async function get_response(internals, payload, state, get_result) {
 	await 0;
 
 	const cache = get_cache(internals, state);
-	const entry = (cache[payload] ??= {
-		serialize: false,
-		data: get_result()
-	});
 
-	entry.serialize ||= !!state.is_in_universal_load;
-
-	if (state.is_in_render && internals.id) {
-		const remote_key = create_remote_key(internals.id, payload);
-
-		Promise.resolve(entry.data)
-			.then((value) => {
-				void unfriendly_hydratable(remote_key, () => stringify(value, state.transport));
-			})
-			.catch(noop);
+	// if this is a top-level (not nested) `await myQuery()`, include it in the serialized response,
+	// unless it's in a server `load` — only what `load` returns should reach the client
+	if (!state.is_in_remote_query && !state.is_in_server_load) {
+		get_implicit_lookup(internals, state)[payload] = get_result;
 	}
 
-	return entry.data;
-}
-
-/**
- * @param {any} data
- * @param {ServerHooks['transport']} transport
- */
-export function parse_remote_response(data, transport) {
-	/** @type {Record<string, any>} */
-	const revivers = {};
-	for (const key in transport) {
-		revivers[key] = transport[key].decode;
-	}
-
-	return parse(data, revivers);
+	return (cache[payload] ??= get_result());
 }
 
 /**
@@ -116,38 +85,53 @@ export function parse_remote_response(data, transport) {
  * @returns {RequestStore}
  */
 function derive_remote_function_event(event, state, allow_cookies) {
-	return {
-		event: {
-			...event,
-			setHeaders: () => {
-				throw new Error('setHeaders is not allowed in remote functions');
-			},
-			cookies: {
-				...event.cookies,
-				set: (name, value, opts) => {
-					if (!allow_cookies) {
-						throw new Error('Cannot set cookies in `query` or `prerender` functions');
-					}
-
-					if (opts.path && !opts.path.startsWith('/')) {
-						throw new Error('Cookies set in remote functions must have an absolute path');
-					}
-
-					return event.cookies.set(name, value, opts);
-				},
-				delete: (name, opts) => {
-					if (!allow_cookies) {
-						throw new Error('Cannot delete cookies in `query` or `prerender` functions');
-					}
-
-					if (opts.path && !opts.path.startsWith('/')) {
-						throw new Error('Cookies deleted in remote functions must have an absolute path');
-					}
-
-					return event.cookies.delete(name, opts);
-				}
-			}
+	/** @type {RequestEvent} */
+	const derived = {
+		...event,
+		setHeaders: () => {
+			e.remote_headers_forbidden();
 		},
+		cookies: {
+			...event.cookies,
+			set: (name, value, opts) => {
+				if (!allow_cookies) {
+					e.remote_cookie_forbidden({ operation: 'set' });
+				}
+
+				if (opts?.path && !opts.path.startsWith('/')) {
+					e.remote_cookie_path_relative({ operation: 'set' });
+				}
+
+				return event.cookies.set(name, value, opts);
+			},
+			delete: (name, opts) => {
+				if (!allow_cookies) {
+					e.remote_cookie_forbidden({ operation: 'delete' });
+				}
+
+				if (opts?.path && !opts.path.startsWith('/')) {
+					e.remote_cookie_path_relative({ operation: 'deleted' });
+				}
+
+				return event.cookies.delete(name, opts);
+			}
+		}
+	};
+
+	if (state.is_in_remote_query) {
+		for (const property of ['url', 'params', 'route']) {
+			// non-enumerable so spreading for a nested derivation doesn't invoke the getter
+			Object.defineProperty(derived, property, {
+				enumerable: false,
+				get() {
+					return e.remote_request_property({ property });
+				}
+			});
+		}
+	}
+
+	return {
+		event: derived,
 		state: {
 			...state,
 			is_in_remote_function: true
@@ -190,6 +174,7 @@ export async function* run_remote_generator(event, state, allow_cookies, get_inp
 	const source = await with_request_store(store, () => fn(input));
 	const iterator = to_iterator(source, name);
 	let done = false;
+	let next_store = store;
 
 	try {
 		while (true) {
@@ -198,11 +183,19 @@ export async function* run_remote_generator(event, state, allow_cookies, get_inp
 			// access to the request context in generator functions, we have to
 			// provide it to every invocation of `.next`. (It's more obvious that
 			// this is necessary with plain iterators.)
-			const result = await with_request_store(store, () => iterator.next());
+			const result = await with_request_store(next_store, () => iterator.next());
 			if (result.done) {
 				done = true;
 				return result.value;
 			}
+
+			// give each subsequent iteration its own query cache, otherwise
+			// nested queries would keep returning the first iteration's value
+			next_store = {
+				...store,
+				state: { ...store.state, remote: { ...store.state.remote, data: null } }
+			};
+
 			yield result.value;
 		}
 	} finally {
@@ -232,21 +225,39 @@ function to_iterator(source, name) {
 		return source[Symbol.iterator]();
 	}
 
-	throw new Error(
-		`query.live '${name}' must return an Iterator, Iterable, AsyncIterator or AsyncIterable`
-	);
+	e.remote_query_live_not_iterable({ name });
+}
+
+/**
+ * Note that `state` is deliberately not optional: resources that capture the request
+ * state at creation must pass it explicitly, because reading it from the request store
+ * at call time is only equivalent on runtimes with `AsyncLocalStorage` support.
+ * Callers without a captured state (such as the module-level `form` instance getters)
+ * should pass `get_request_store().state` themselves.
+ * @param {RemoteInternals} internals
+ * @param {RequestState} state
+ */
+export function get_cache(internals, state) {
+	let cache = state.remote.data?.get(internals);
+
+	if (cache === undefined) {
+		cache = {};
+		(state.remote.data ??= new Map()).set(internals, cache);
+	}
+
+	return cache;
 }
 
 /**
  * @param {RemoteInternals} internals
  * @param {RequestState} state
  */
-export function get_cache(internals, state = get_request_store().state) {
-	let cache = state.remote.data?.get(internals);
+export function get_implicit_lookup(internals, state) {
+	let cache = state.remote.implicit?.get(internals);
 
 	if (cache === undefined) {
 		cache = {};
-		(state.remote.data ??= new Map()).set(internals, cache);
+		(state.remote.implicit ??= new Map()).set(internals, cache);
 	}
 
 	return cache;
