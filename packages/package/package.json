@@ -63,6 +63,6 @@
 		"./package.json": "./package.json"
 	},
 	"engines": {
-		"node": ">=22"
+		"node": ">=24"
 	}
 }
