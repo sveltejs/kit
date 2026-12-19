@@ -72,7 +72,7 @@ The output directory. It defaults to `build`.
 
 ### precompress
 
-Set `precompress: true` to generate `.br` and `.gz` variants of client and prerendered assets during the build. The server negotiates `Accept-Encoding` per request, preferring brotli over gzip, and each variant carries its own ETag. The option is ignored when `buildOptions.compile` is set, because embedded assets are imported by identity path.
+Set `precompress: true` to generate `.br` and `.gz` variants of client and prerendered assets during the build. The server negotiates `Accept-Encoding` per request, preferring brotli over gzip, and each variant carries its own ETag. With `buildOptions.compile`, the variants are embedded in the executable next to the files they encode.
 
 ### envPrefix
 

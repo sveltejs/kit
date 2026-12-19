@@ -364,15 +364,28 @@ describe('generated routes', () => {
 		);
 	});
 
-	test('warns when precompress is combined with compile', async () => {
-		const builder = create_builder();
+	test('embeds precompressed variants in compiled executables', async () => {
+		const builder = create_builder({ client_files: ['app.js'] });
 
 		await adapter({ precompress: true, buildOptions: { compile: true } }).adapt(builder);
 
-		expect(builder.log.warn).toHaveBeenCalledWith(
-			expect.stringContaining('precompress is ignored')
+		expect(builder.log.warn).not.toHaveBeenCalled();
+		expect(builder.compress).toHaveBeenCalledWith('.svelte-kit/adapter-bun/client');
+		expect(builder.compress).toHaveBeenCalledWith('.svelte-kit/adapter-bun/prerendered');
+		const source = handoff_source();
+		const staged = `${process.cwd()}/.svelte-kit/adapter-bun/client/app.js`;
+		for (const [asset, file] of [
+			['asset_0', staged],
+			['asset_1', `${staged}.br`],
+			['asset_2', `${staged}.gz`]
+		]) {
+			expect(source).toContain(
+				`import ${asset} from ${JSON.stringify(file)} with { type: 'file' };`
+			);
+		}
+		expect(source).toContain(
+			'["client_asset", "app.js", asset_0, {"hash":"abc","mtime":0,"br":true,"gz":true}, { br: asset_1, gz: asset_2 }]'
 		);
-		expect(builder.compress).not.toHaveBeenCalled();
 	});
 
 	test('fails when a server-readable asset is absent from compiled build output', async () => {

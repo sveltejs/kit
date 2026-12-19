@@ -20,13 +20,17 @@ declare module '#@sveltejs/adapter-bun' {
 		| 'unix'
 		| 'ipv6Only'
 	>;
-	/** `[helper, url, file, meta]`, where `file` is an embedded asset or a path below `dir` */
+	/**
+	 * `[helper, url, file, meta, variants]`, where `file` is an embedded asset or a path below
+	 * `dir`, and `variants` the embedded precompressed variants of an embedded `file`
+	 */
 	export const assets: Array<
 		[
 			'client_asset' | 'prerendered_asset' | 'prerendered_page',
 			string,
 			string,
-			{ hash: string; mtime: number; br?: boolean; gz?: boolean }
+			{ hash: string; mtime: number; br?: boolean; gz?: boolean },
+			{ br?: string; gz?: string }?
 		]
 	>;
 	/** `[url, status, location]` */

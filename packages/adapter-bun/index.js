@@ -73,12 +73,6 @@ export default function (opts = {}) {
 
 			fs.rmSync(out, { recursive: true, force: true });
 
-			if (precompress && embed) {
-				builder.log.warn(
-					'precompress is ignored with buildOptions.compile: embedded assets are imported by identity path'
-				);
-			}
-
 			builder.log.minor('Building server');
 
 			const server = builder.getServerDirectory();
@@ -99,7 +93,7 @@ export default function (opts = {}) {
 					`export const env_prefix = ${JSON.stringify(envPrefix)};`,
 					`export const origin = ${JSON.stringify(builder.config.paths.origin)};`,
 					`export const server_options = ${JSON.stringify(serverOptions)};`,
-					...(await create_assets({ builder, out, embed, precompress: precompress && !embed }))
+					...(await create_assets({ builder, out, embed, precompress }))
 				].join('\n')
 			);
 
@@ -198,6 +192,13 @@ async function create_assets({ builder, out, embed, precompress }) {
 	/** @type {Map<string, string>} */
 	const embedded = new Map();
 
+	/** @param {string} file */
+	const embed_file = (file) => {
+		const asset = `asset_${embedded.size}`;
+		embedded.set(file, asset);
+		return asset;
+	};
+
 	/**
 	 * @param {string} kind
 	 * @param {string} url
@@ -206,8 +207,18 @@ async function create_assets({ builder, out, embed, precompress }) {
 	 */
 	const entry = async (kind, url, dir, filename = url) => {
 		const file = `${dest}/${dir}/${filename}`;
-		if (embed) embedded.set(file, `asset_${embedded.size}`);
-		return `[${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${embedded.get(file) ?? JSON.stringify(filename)}, ${JSON.stringify(await asset_meta(file, precompress))}]`;
+		const meta = await asset_meta(file, precompress);
+		const head = `[${JSON.stringify(kind)}, ${JSON.stringify(url)}`;
+		if (!embed) return `${head}, ${JSON.stringify(filename)}, ${JSON.stringify(meta)}]`;
+
+		// a variant's identity path is not its file's with an extension, so each is imported too
+		const asset = embed_file(file);
+		const variants = /** @type {const} */ (['br', 'gz'])
+			.filter((encoding) => meta[encoding])
+			.map((encoding) => `${encoding}: ${embed_file(`${file}.${encoding}`)}`);
+		return variants.length > 0
+			? `${head}, ${asset}, ${JSON.stringify(meta)}, { ${variants.join(', ')} }]`
+			: `${head}, ${asset}, ${JSON.stringify(meta)}]`;
 	};
 
 	const pages = [...builder.prerendered.pages];

@@ -224,6 +224,31 @@ test('embedded builds use the imported asset instead of a filesystem path', asyn
 	expect(module.server_assets.get('asset.txt')?.name).toBe('/embedded/server.txt');
 });
 
+test('embedded builds serve precompressed variants from their imported assets', async () => {
+	const { get, file } = await load({
+		embed: true,
+		assets: [
+			[
+				'client_asset',
+				'app.js',
+				'/embedded/app.js',
+				{ ...meta, br: true, gz: true },
+				{ br: '/embedded/app.js.br-1', gz: '/embedded/app.js.gz-2' }
+			]
+		]
+	});
+
+	const br = get('/app.js', { headers: { 'accept-encoding': 'br' } });
+	expect(br?.headers.get('content-encoding')).toBe('br');
+	expect(br?.headers.get('etag')).toBe('"abc-br"');
+	expect(file).toHaveBeenCalledWith('/embedded/app.js.br-1');
+
+	const gzip = get('/app.js', { headers: { 'accept-encoding': 'gzip' } });
+	expect(gzip?.headers.get('content-encoding')).toBe('gzip');
+	expect(file).toHaveBeenCalledWith('/embedded/app.js.gz-2');
+	expect(file).not.toHaveBeenCalledWith('/embedded/app.js.br');
+});
+
 test('server assets resolve from the client output in regular builds', async () => {
 	const { module } = await load({ server_assets: [['nested/read.txt']] });
 

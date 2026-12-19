@@ -14,6 +14,7 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 /**
  * @typedef {(request: Request) => Response} Serve
  * @typedef {{ hash: string, mtime: number, br?: boolean, gz?: boolean }} AssetMeta
+ * @typedef {{ br?: string, gz?: string }} Variants embedded variants, by encoding
  */
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
@@ -70,12 +71,15 @@ function is_fresh(request, etag, mtime) {
  * Serves one file with its build-time validator and precompressed variants. Everything
  * that does not depend on the request is created once, here, including the `Headers`
  * (Bun copies them into each response).
- * @param {string} file
+ * @param {string} subdir
+ * @param {string} filename
  * @param {AssetMeta} meta
+ * @param {Variants} variants
  * @param {boolean} [immutable]
  * @returns {{ serve: Serve, native?: Response }}
  */
-function file_entry(file, meta, immutable = false) {
+function file_entry(subdir, filename, meta, variants = {}, immutable = false) {
+	const file = resolve_file(subdir, filename);
 	const source = Bun.file(file);
 	const compressed = Boolean(meta.br || meta.gz);
 
@@ -95,7 +99,9 @@ function file_entry(file, meta, immutable = false) {
 		return {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
-			body: encoding ? Bun.file(`${file}.${encoding}`) : source,
+			body: encoding
+				? Bun.file(resolve_file(subdir, variants[encoding] ?? `${filename}.${encoding}`))
+				: source,
 			ok: {
 				headers: new Headers(
 					encoding ? { ...headers, 'content-encoding': CONTENT_ENCODING[encoding] } : headers
@@ -166,11 +172,11 @@ function redirect_to_canonical(request) {
 	});
 }
 
-for (const [kind, url, filename, meta] of assets) {
+for (const [kind, url, filename, meta, variants] of assets) {
 	if (kind === 'prerendered_page') {
 		// url already contains base, with reserved characters kept percent-encoded
 		const pathname = decode(url);
-		add(pathname, file_entry(resolve_file('prerendered', filename), meta));
+		add(pathname, file_entry('prerendered', filename, meta, variants));
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
 		if (inverted) add(inverted, { serve: redirect_to_canonical });
@@ -180,13 +186,15 @@ for (const [kind, url, filename, meta] of assets) {
 	const pathname = path.posix.join(base, url);
 
 	if (kind === 'prerendered_asset') {
-		add(decode(pathname), file_entry(resolve_file('prerendered', filename), meta));
+		add(decode(pathname), file_entry('prerendered', filename, meta, variants));
 		continue;
 	}
 
 	const entry = file_entry(
-		resolve_file('client', filename),
+		'client',
+		filename,
 		meta,
+		variants,
 		url.startsWith(`${app_dir}/immutable/`)
 	);
 	add(pathname, entry);
