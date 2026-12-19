@@ -39,6 +39,8 @@
 	>replace state</button
 >
 
-<output>{page.shallow?.url.href}</output>
+<output data-rendered-url={page.url.href}>{page.shallow?.url.href}</output>
+<a href="#one">one</a>
+<a href="#two">two</a>
 <p>active: {page.state.active ?? false}</p>
 <span>{data.now}</span>
