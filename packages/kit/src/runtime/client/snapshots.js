@@ -54,12 +54,13 @@ export function enter_navigation_snapshot(index) {
 			continue;
 		}
 
-		registration.has_value = has_value;
+		// until it mounts, remember that it had a value: it may have used it already
+		registration.has_value = has_value || (!registration.mounted && registration.has_value);
 	}
 }
 
 /**
- * Whether a component that hasn't mounted yet, such as one in a fork, has got a saved value.
+ * Whether a component that hasn't mounted yet, such as one in a fork, has ever got a saved value.
  * @returns {boolean}
  */
 export function has_unmounted_value() {

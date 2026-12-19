@@ -1429,6 +1429,27 @@ test.describe('fork', () => {
 		await expect(page.locator('input')).toHaveValue('');
 	});
 
+	test('a preloaded page that awaits first does not see an old snapshot after a shallow navigation', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/fork/snapshot/three');
+		await page.locator('input').fill('saved');
+		await page.locator('a[href="/fork/snapshot/four"]').click();
+		await expect(page.locator('h1')).toHaveText('four');
+		await page.evaluate(() => (/** @type {any} */ (window).prepared = []));
+		await page.goBack();
+		await expect(page.locator('input')).toHaveValue('saved');
+
+		await app.preloadData('/fork/snapshot/four');
+		await page.waitForFunction(() => /** @type {any} */ (window).prepared.includes('four'));
+		await page.getByRole('button', { name: 'shallow' }).click();
+		await page.locator('a[href="/fork/snapshot/four"]').click();
+		await expect(page.locator('h1')).toHaveText('four');
+		await expect(page.locator('#seen')).toHaveText('script: , onMount:');
+		await expect(page.locator('input')).toHaveValue('');
+	});
+
 	test('going back to a preloaded page restores its snapshot', async ({ page, app }) => {
 		await page.goto('/fork/snapshot/one');
 		await page.locator('input').fill('saved');
