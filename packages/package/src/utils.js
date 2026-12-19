@@ -78,8 +78,10 @@ export function adjust_imports(content, adjust) {
 	const replace_import_path = (match, quote, import_path) => {
 		const adjusted = adjust(import_path);
 		if (adjusted !== import_path) {
-			// a replacer function, so `$` in the path isn't read as a replacement pattern
-			return match.replace(quote + import_path + quote, () => quote + adjusted + quote);
+			// the specifier is the last quoted occurrence, as a leading comment may quote the same path
+			const quoted = quote + import_path + quote;
+			const index = match.lastIndexOf(quoted);
+			return match.slice(0, index) + quote + adjusted + quote + match.slice(index + quoted.length);
 		}
 		return match;
 	};

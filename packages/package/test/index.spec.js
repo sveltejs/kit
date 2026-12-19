@@ -601,6 +601,7 @@ import $default_export from '$lib/utils.js';
 import $default_export, { named } from '$lib/utils.js';
 import $default_export, * as $all_exports from '$lib/utils.js';
 import dollars from '$lib/$$dollars.js';
+import { '$lib/named.js' as stringNamed } from '$lib/named.js';
 import { foo } from '@/foo.js';
 
 // Import types
@@ -627,7 +628,7 @@ const dynamicWithAwait = await import('$lib/async.js');
 const dynamicInFunction = () => import('$lib/function.js');
 const dynamicTemplates = [import(\`$lib/template1.js\`), import(\`$lib/template2.js\`)];
 const dynamicQuoted = import('$lib/\${literal}-\`literal\`.js');
-const dynamicCommented = import(/* webpackChunkName: "chunk" */ /* @vite-ignore */ '$lib/commented.js');
+const dynamicCommented = import(/* webpackChunkName: "chunk" */ /* '$lib/commented.js' */ '$lib/commented.js');
 const dynamicWithOptions = import('$lib/data.json', { with: { type: 'json' } });
 
 // False positives that should NOT be replaced
@@ -656,6 +657,7 @@ import $default_export from './utils.js';
 import $default_export, { named } from './utils.js';
 import $default_export, * as $all_exports from './utils.js';
 import dollars from './$$dollars.js';
+import { '$lib/named.js' as stringNamed } from './named.js';
 import { foo } from '../../foo.js';
 
 // Import types
@@ -682,7 +684,7 @@ const dynamicWithAwait = await import('./async.js');
 const dynamicInFunction = () => import('./function.js');
 const dynamicTemplates = [import(\`./template1.js\`), import(\`./template2.js\`)];
 const dynamicQuoted = import('./\${literal}-\`literal\`.js');
-const dynamicCommented = import(/* webpackChunkName: "chunk" */ /* @vite-ignore */ './commented.js');
+const dynamicCommented = import(/* webpackChunkName: "chunk" */ /* '$lib/commented.js' */ './commented.js');
 const dynamicWithOptions = import('./data.json', { with: { type: 'json' } });
 
 // False positives that should NOT be replaced
