@@ -2792,16 +2792,20 @@ declare module '$app/navigation' {
 	 *
 	 * By default, the snapshot `id` is generated from the call site. Pass an explicit `id` to keep snapshots stable across deployments or distinguish multiple uses of a shared helper.
 	 *
-	 * The optional `reset` callback runs on navigations where there is no captured value to restore, such as when a new history entry is created. Captured values are serialized with the app's transport hook.
+	 * The captured value is returned as `current`. It is available from the start when the component is created by going back or forward, before anything renders, and it updates together with the page if the component stays. It is `undefined` if there is nothing to restore, and while the page hydrates. The optional `restore` callback gets the same value, after `afterNavigate` callbacks.
+	 *
+	 * A component that stays during a navigation keeps its state if there is no captured value to restore, such as when a new history entry is created. Pass `reset: true` to make `current` `undefined` then, or a callback to be called. Captured values are serialized with the app's transport hook.
 	 *
 	 * `snapshot` must be called during a component initialization. It remains active as long as the component is mounted.
 	 * */
 	export function snapshot<T>(options: {
 		id?: string;
 		capture: () => T;
-		restore: (value: T) => void;
-		reset?: () => void;
-	}): void;
+		restore?: (value: T) => void;
+		reset?: true | (() => void);
+	}): {
+		readonly current: T | undefined;
+	};
 	/**
 	 * A lifecycle function that runs the supplied `callback` when the current component mounts, and also whenever we navigate to a URL.
 	 *
