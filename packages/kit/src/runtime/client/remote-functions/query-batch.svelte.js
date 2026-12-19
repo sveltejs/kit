@@ -19,9 +19,13 @@ export function query_batch(id) {
 			return await new Promise((resolve, reject) => {
 				// create_remote_function caches identical calls, but in case a refresh to the same query is called multiple times this function
 				// is invoked multiple times with the same payload, so we need to deduplicate here
-				const entry = batching.get(payload) ?? [];
-				entry.push({ resolve, reject });
-				batching.set(payload, entry);
+				const entry = batching.get(payload);
+				if (entry) {
+					entry.push({ resolve, reject });
+					return;
+				}
+
+				batching.set(payload, [{ resolve, reject }]);
 
 				if (batching.size > 1) return;
 

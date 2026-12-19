@@ -622,6 +622,23 @@ test.describe('remote function mutations', () => {
 		expect(request_count).toBe(1);
 	});
 
+	test('query.batch refreshing the same query twice sends a single request', async ({ page }) => {
+		await page.goto('/remote/batch');
+		await page.click('#batch-reset-btn');
+		await expect(page.locator('#batch-result-1')).toHaveText('Buy groceries');
+
+		/** @type {string[]} */
+		const bodies = [];
+		page.on('request', (r) => {
+			if (r.url().includes('/_app/remote')) bodies.push(r.postData() ?? '');
+		});
+
+		await page.click('#batch-refresh-twice-btn');
+		await page.waitForTimeout(100); // allow all requests to finish
+		expect(bodies.length).toBe(1);
+		expect(JSON.parse(bodies[0]).payloads).toHaveLength(1);
+	});
+
 	test('query.batch set updates cache without extra request', async ({ page }) => {
 		await page.goto('/remote/batch');
 		await page.click('#batch-reset-btn');

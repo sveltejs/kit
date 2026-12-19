@@ -33,6 +33,15 @@
 
 <button onclick={() => todoIds.forEach((id) => get_todo(id).refresh())}>refresh</button>
 <button
+	onclick={() => {
+		get_todo('1').refresh();
+		get_todo('1').refresh();
+	}}
+	id="batch-refresh-twice-btn"
+>
+	refresh first todo twice
+</button>
+<button
 	onclick={async () => {
 		await set_todo_title({ id: '1', title: 'Buy cat food' });
 	}}
