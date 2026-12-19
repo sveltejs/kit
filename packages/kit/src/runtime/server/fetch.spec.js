@@ -9,7 +9,7 @@ import { create_request_state } from './state.js';
 vi.mock(import('./page/render.js'), () => ({ render_response: vi.fn() }));
 vi.mock('<sveltekit:generated>/env/config.js', () => ({}));
 vi.mock('<sveltekit:generated>/server.js', () => ({
-	options: { csrf_trusted_origins: [] }
+	options: { csrf_trusted_origins: [], paths_additional_origins: [] }
 }));
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);

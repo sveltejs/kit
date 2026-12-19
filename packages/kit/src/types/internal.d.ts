@@ -545,6 +545,7 @@ export interface SSROptions {
 	app_template_contains_nonce: boolean;
 	csp: ValidatedConfig['csp'];
 	csrf_trusted_origins: string[];
+	paths_additional_origins: string[];
 	service_worker_options: RegistrationOptions;
 	templates: {
 		app(values: {
