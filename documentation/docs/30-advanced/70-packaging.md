@@ -10,8 +10,8 @@ A component library has the exact same structure as a SvelteKit app, except that
 
 Running the `svelte-package` command from `@sveltejs/package` will take the contents of `src/lib` and generate a `dist` directory (which can be [configured](#Options)) containing the following:
 
-- All the files in `src/lib`. Svelte components will be preprocessed, TypeScript files will be transpiled to JavaScript.
-- [Type definitions](#TypeScript) for Svelte, JavaScript and TypeScript files. You can [disable generation](#Options), but we recommend publishing types even if you write your library in JavaScript.
+- `dist/src` - contains the files people use at runtime. Svelte components are preprocessed, TypeScript files are transpiled to JavaScript and assets are copied as-is.
+- `dist/types` - contains [type definitions](#TypeScript) and their [declaration maps](#Source-maps). You can [disable generation](#Options), but we recommend publishing types even if you write your library in JavaScript.
 
 `svelte-package` also checks your `package.json` for common mistakes. If you're upgrading an existing library, see [Migrating from version 3 to 4](#Migrating-from-version-3-to-4).
 
@@ -65,8 +65,8 @@ The `"exports"` field contains the package's entry points. If you set up a new l
 {
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
-			"svelte": "./dist/index.js"
+			"types": "./dist/types/index.d.ts",
+			"svelte": "./dist/src/index.js"
 		}
 	}
 }
@@ -81,7 +81,7 @@ import { Something } from 'your-library';
 
 The `types` and `svelte` keys are [export conditions](https://nodejs.org/api/packages.html#conditional-exports). They tell tooling what file to import when they look up the `your-library` import:
 
-- TypeScript sees the `types` condition and looks up the type definition file. If you don't publish type definitions, omit this condition.
+- TypeScript sees the `types` condition and looks up the type declarations in `dist/types`. Put `types` before the runtime conditions. If you don't publish type definitions, omit this condition.
 - Svelte-aware tooling sees the `svelte` condition and knows this is a Svelte component library. If you publish a library that does not export any Svelte components and that could also work in non-Svelte projects (for example a Svelte store library), you can replace this condition with `default`.
 
 You don't need to export `./package.json` explicitly.
@@ -92,8 +92,8 @@ You can adjust `exports` to your liking and provide more entry points. For examp
 {
 	"exports": {
 		"./Foo.svelte": {
-			"types": "./dist/Foo.d.svelte.ts",
-			"svelte": "./dist/Foo.svelte"
+			"types": "./dist/types/Foo.d.svelte.ts",
+			"svelte": "./dist/src/Foo.svelte"
 		}
 	}
 }
@@ -120,7 +120,7 @@ This is a legacy field that enabled tooling to recognise Svelte component librar
 
 ```json
 {
-	"svelte": "./dist/index.js"
+	"svelte": "./dist/src/index.js"
 }
 ```
 
@@ -132,13 +132,13 @@ Install `typescript` 7.1 or newer as a dev dependency to transpile TypeScript an
 
 ### Declaration files
 
-`svelte-package` places each declaration next to its implementation in `dist`. When setting up the `types` condition in your [exports](#Anatomy-of-a-package.json-exports), use the filename that matches the entry point:
+`svelte-package` places each declaration of its implementation in `dist/types`, which mirrors `dist/src`. When setting up the `types` condition in your [exports](#Anatomy-of-a-package.json-exports), use the filename that matches the entry point:
 
-- `index.js` or `index.ts` → `index.d.ts`
-- `Foo.svelte` → `Foo.d.svelte.ts`
-- `Foo.svelte.js` or `Foo.svelte.ts` → `Foo.svelte.d.ts`
+- `dist/src/index.js` → `dist/types/index.d.ts`
+- `dist/src/Foo.svelte` → `dist/types/Foo.d.svelte.ts`
+- `dist/src/Foo.svelte.js` → `dist/types/Foo.svelte.d.ts`
 
-The placement of `.d` distinguishes a Svelte component from a JavaScript module that uses runes. If you write a declaration yourself, put it next to the source file using the same naming convention. `svelte-package` copies it instead of generating one.
+The placement of `.d` distinguishes a Svelte component from a JavaScript module that uses runes. If you write a declaration yourself, put it next to the source file using the same naming convention. `svelte-package` copies it to `dist/types`, even if you pass `--no-types`.
 
 ### Svelte content mapper
 
@@ -158,22 +158,22 @@ You should think carefully about whether or not the changes you make to your pac
 {
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
+			"types": "./dist/types/index.d.ts",
 // changing `svelte` to `default` is a breaking change:
----			"svelte": "./dist/index.js"---
-+++			"default": "./dist/index.js"+++
+---			"svelte": "./dist/src/index.js"---
++++			"default": "./dist/src/index.js"+++
 		},
 // removing this is a breaking change:
 ---		"./foo": {
-			"types": "./dist/foo.d.ts",
-			"svelte": "./dist/foo.js",
-			"default": "./dist/foo.js"
+			"types": "./dist/types/foo.d.ts",
+			"svelte": "./dist/src/foo.js",
+			"default": "./dist/src/foo.js"
 		},---
 // adding this is ok:
 +++		"./bar": {
-			"types": "./dist/bar.d.ts",
-			"svelte": "./dist/bar.js",
-			"default": "./dist/bar.js"
+			"types": "./dist/types/bar.d.ts",
+			"svelte": "./dist/src/bar.js",
+			"default": "./dist/src/bar.js"
 		}+++
 	}
 }
@@ -226,31 +226,36 @@ import { something } from './something+++/index.js+++';
 
 For a TypeScript file like `src/lib/helper.ts`, import `./helper.js` so the path matches the published file. Alternatively, set `"rewriteRelativeImportExtensions": true` in your `tsconfig.json` to have `svelte-package` rewrite relative imports like `./helper.ts` to `./helper.js`.
 
-All files except Svelte files (preprocessed) and TypeScript files (transpiled to JavaScript) are copied across as-is.
-
 ## Migrating from version 3 to 4
 
 ### Upgrade TypeScript
 
 Version 4 of `@sveltejs/package` drops support for TypeScript 6. Update your library's `typescript` dev dependency to 7.1 or newer. This also applies to JavaScript libraries that generate type definitions.
 
-### Update component exports
+### Update your package.json
 
-If you [export components directly](#Anatomy-of-a-package.json-exports), change their `types` paths in `package.json` from `Foo.svelte.d.ts` to `Foo.d.svelte.ts`. The `svelte` paths and the imports people use to access your components stay the same.
+Version 3 wrote everything directly to `dist`. In version 4, update **every entry point**, including the package root, to point to `dist/src` for runtime files and `dist/types` for declarations. When exporting a Svelte component, change their `types` paths in `package.json` from `Foo.svelte.d.ts` to `Foo.d.svelte.ts`.
 
 ```json
 {
 	"exports": {
+		".": {
+---			"types": "./dist/index.d.ts",
+			"svelte": "./dist/index.js"---
++++			"types": "./dist/types/index.d.ts",
+			"svelte": "./dist/src/index.js"+++
+		},
 		"./Foo.svelte": {
----			"types": "./dist/Foo.svelte.d.ts",---
-+++			"types": "./dist/Foo.d.svelte.ts",+++
-			"svelte": "./dist/Foo.svelte"
+---			"types": "./dist/Foo.svelte.d.ts",
+			"svelte": "./dist/Foo.svelte"---
++++			"types": "./dist/types/Foo.d.svelte.ts",
+			"svelte": "./dist/src/Foo.svelte"+++
 		}
 	}
 }
 ```
 
-Apply the same change to wildcard exports for components and rename any handwritten component declarations. Don't rename declarations for `.svelte.js` or `.svelte.ts` modules. If you only re-export components through `index.js` or `index.ts`, your `./dist/index.d.ts` export needs no change.
+Apply the same change to wildcard exports and any top-level `types`, `svelte`, `main` or `module` fields.
 
 ### Check your preprocessor
 

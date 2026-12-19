@@ -4,6 +4,7 @@ import process from 'node:process';
 import { createRequire, SourceMap } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { afterAll, expect, test } from 'vitest';
+import { walk } from '../src/filesystem.js';
 import { write } from '../src/utils.js';
 
 const require = createRequire(import.meta.url);
@@ -38,7 +39,7 @@ function project(files) {
 			private: true,
 			type: 'module',
 			imports: { '#lib/*': './src/lib/*' },
-			exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
+			exports: { '.': { types: './dist/types/index.d.ts', default: './dist/src/index.js' } },
 			peerDependencies: { svelte: '^5.0.0' }
 		}),
 		'tsconfig.json': tsconfig
@@ -52,7 +53,7 @@ function project(files) {
 /**
  * @param {string} cwd
  * @param {string} [config]
- * @param {'build' | 'emit' | 'build-twice' | 'watch-lifecycle' | 'watch-pending' | 'watch-inflight' | 'compiler-concurrent'} [action]
+ * @param {'build' | 'emit' | 'build-twice' | 'watch-lifecycle' | 'watch-unlink' | 'watch-pending' | 'watch-inflight' | 'compiler-concurrent'} [action]
  */
 function build(cwd, config, action = 'build') {
 	const worker = path.join(import.meta.dirname, 'typescript-worker.js');
@@ -154,7 +155,7 @@ function marked_position(text, pattern) {
  * @returns {void}
  */
 function expect_declaration_map(cwd, declaration, original, positions) {
-	const filename = path.join(cwd, 'dist', declaration);
+	const filename = path.join(cwd, 'dist/types', declaration);
 	const text = fs.readFileSync(filename, 'utf8');
 	const map = JSON.parse(fs.readFileSync(filename + '.map', 'utf8'));
 	const source = path.join(cwd, 'src/lib', original);
@@ -199,11 +200,13 @@ test('uses one compiler per build across declarations and many files', () => {
 	expect_success(result);
 	const [first, finished] = lifecycle_reports(result);
 	expect_closed(first);
-	expect(first.outputs['value.d.ts']).toMatch(/value\s*=\s*1/);
+	expect(first.outputs['types/value.d.ts']).toMatch(/value\s*=\s*1/);
 	expect_closed(finished, 2);
-	expect(finished.outputs['value.d.ts']).toMatch(/value\s*=\s*['"]updated['"]/);
-	expect(finished.outputs['value.js']).toMatch(/value\s*=\s*['"]updated['"]/);
-	expect(fs.readFileSync(path.join(cwd, 'dist/part7.js'), 'utf8')).toContain('return value + 7');
+	expect(finished.outputs['types/value.d.ts']).toMatch(/value\s*=\s*['"]updated['"]/);
+	expect(finished.outputs['src/value.js']).toMatch(/value\s*=\s*['"]updated['"]/);
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/part7.js'), 'utf8')).toContain(
+		'return value + 7'
+	);
 });
 
 test('shares one lazy compiler across concurrent config, transpile and emit calls', () => {
@@ -213,7 +216,7 @@ test('shares one lazy compiler across concurrent config, transpile and emit call
 	const [created, finished] = lifecycle_reports(result);
 	expect_closed(created, 0);
 	expect_closed(finished);
-	expect(fs.existsSync(path.join(cwd, 'dist/index.d.ts'))).toBe(true);
+	expect(fs.existsSync(path.join(cwd, 'dist/types/index.d.ts'))).toBe(true);
 });
 
 test.each(['build', 'watch'])(
@@ -250,13 +253,35 @@ export const read = (value?: { answer?: number }) => value?.answer ?? 0;
 	for (const report of [initial, updated, failed, recovered, configured]) {
 		expect(report).toMatchObject({ instances: 1, closed: 0 });
 	}
-	expect(initial.outputs['index.js']).toContain('?.');
-	expect(updated.outputs['value.d.ts']).toMatch(/value\s*=\s*['"]watch-updated['"]/);
-	expect(failed.outputs['value.d.ts']).toBe(updated.outputs['value.d.ts']);
-	expect(recovered.outputs['value.d.ts']).toMatch(/value\s*=\s*['"]watch-recovered['"]/);
-	expect(configured.outputs['index.js']).not.toContain('?.');
-	expect(configured.outputs['index.js']).toContain('after_config');
-	expect(configured.outputs['value.d.ts']).toBe(recovered.outputs['value.d.ts']);
+	expect(initial.outputs['src/index.js']).toContain('?.');
+	expect(updated.outputs['types/value.d.ts']).toMatch(/value\s*=\s*['"]watch-updated['"]/);
+	expect(failed.outputs['types/value.d.ts']).toBe(updated.outputs['types/value.d.ts']);
+	expect(recovered.outputs['types/value.d.ts']).toMatch(/value\s*=\s*['"]watch-recovered['"]/);
+	expect(configured.outputs['src/index.js']).not.toContain('?.');
+	expect(configured.outputs['src/index.js']).toContain('after_config');
+	expect(configured.outputs['types/value.d.ts']).toBe(recovered.outputs['types/value.d.ts']);
+	expect_closed(finished);
+});
+
+test('removes runtime files, declarations and maps together in watch mode', () => {
+	const config = JSON.parse(tsconfig);
+	config.compilerOptions.declarationMap = true;
+	const cwd = project({
+		'tsconfig.json': JSON.stringify(config),
+		'src/lib/index.ts': 'export const keep = true;',
+		'src/lib/value.ts': 'export const value = 1;'
+	});
+	const result = build(cwd, undefined, 'watch-unlink');
+	expect_success(result);
+	const [initial, finished] = lifecycle_reports(result);
+	expect(initial.outputs['src/value.js']).toBeDefined();
+	expect(initial.outputs['types/value.d.ts']).toBeDefined();
+	expect(initial.outputs['types/value.d.ts.map']).toBeDefined();
+	expect(walk(path.join(cwd, 'dist')).sort()).toEqual([
+		'src/index.js',
+		'types/index.d.ts',
+		'types/index.d.ts.map'
+	]);
 	expect_closed(finished);
 });
 
@@ -278,8 +303,8 @@ test.each(/** @type {const} */ (['watch-pending', 'watch-inflight']))(
 			expect(finished.outputs).toEqual(initial.outputs);
 		} else {
 			expect(reports[1]).toMatchObject({ stage: 'watch-closing', instances: 1, closed: 0 });
-			expect(finished.outputs['value.js']).toMatch(/value\s*=\s*['"]shutdown-updated['"]/);
-			expect(finished.outputs['value.d.ts']).toMatch(/value\s*=\s*['"]shutdown-updated['"]/);
+			expect(finished.outputs['src/value.js']).toMatch(/value\s*=\s*['"]shutdown-updated['"]/);
+			expect(finished.outputs['types/value.d.ts']).toMatch(/value\s*=\s*['"]shutdown-updated['"]/);
 		}
 	}
 );
@@ -339,25 +364,25 @@ export type { Handwritten } from './handwritten.js';
 		fs.readFileSync(path.join(cwd, 'dist', name), 'utf8');
 	expect(fs.readFileSync(path.join(cwd, 'tsconfig.json'), 'utf8')).toBe(tsconfig);
 	for (const name of ['Legacy', 'JavaScript', 'Runes', 'Generic', 'NoScript']) {
-		expect(fs.existsSync(path.join(cwd, 'dist', `${name}.d.svelte.ts`))).toBe(true);
-		expect(fs.existsSync(path.join(cwd, 'dist', `${name}.svelte.d.ts`))).toBe(false);
+		expect(fs.existsSync(path.join(cwd, 'dist/types', `${name}.d.svelte.ts`))).toBe(true);
+		expect(fs.existsSync(path.join(cwd, 'dist/types', `${name}.svelte.d.ts`))).toBe(false);
 	}
-	expect(read('utility.js')).not.toMatch(/value:\s*Value|:\s*number/);
-	expect(read('index.js')).toContain('./alias.js');
-	expect(read('index.d.ts')).toContain('./alias.js');
-	expect(read('alias.d.ts')).toContain('./utility.js');
-	expect(read('alias.d.ts')).toContain('./types.js');
-	expect(read('utility.d.ts')).toContain('./types.js');
+	expect(read('src/utility.js')).not.toMatch(/value:\s*Value|:\s*number/);
+	expect(read('src/index.js')).toContain('./alias.js');
+	expect(read('types/index.d.ts')).toContain('./alias.js');
+	expect(read('types/alias.d.ts')).toContain('./utility.js');
+	expect(read('types/alias.d.ts')).toContain('./types.js');
+	expect(read('types/utility.d.ts')).toContain('./types.js');
 	for (const name of ['index.d.ts', 'alias.d.ts', 'utility.d.ts']) {
-		expect(read(name)).not.toMatch(/\$lib|#lib/);
+		expect(read(`types/${name}`)).not.toMatch(/\$lib|#lib/);
 	}
-	expect(read('handwritten.d.ts')).toBe(handwritten);
-	expect(fs.existsSync(path.join(cwd, 'dist', 'app.d.ts'))).toBe(false);
+	expect(read('types/handwritten.d.ts')).toBe(handwritten);
+	expect(fs.existsSync(path.join(cwd, 'dist/types', 'app.d.ts'))).toBe(false);
 
 	// Only the published declarations are inputs. There are no content mappers or shim roots.
 	check_consumer(
 		cwd,
-		`import { Legacy, JavaScript, Runes, Generic, NoScript, twice, type Handwritten } from './dist/index.js';
+		`import { Legacy, JavaScript, Runes, Generic, NoScript, twice, type Handwritten } from 'typescript-test';
 import type { ComponentProps } from 'svelte';
 const legacy: ComponentProps<typeof Legacy> = { name: 'ok', count: 1 };
 // @ts-expect-error required legacy prop
@@ -414,8 +439,8 @@ test.each(['closest', 'explicit'])(
 		const config = kind === 'explicit' ? 'configs/tsconfig.build.json' : undefined;
 		expect_success(build(cwd, config));
 		expect(fs.readFileSync(path.join(cwd, 'tsconfig.base.json'), 'utf8')).toBe(base);
-		expect(fs.readFileSync(path.join(cwd, 'dist/index.js'), 'utf8')).not.toContain('?.');
-		expect(fs.existsSync(path.join(cwd, 'dist/index.d.ts'))).toBe(true);
+		expect(fs.readFileSync(path.join(cwd, 'dist/src/index.js'), 'utf8')).not.toContain('?.');
+		expect(fs.existsSync(path.join(cwd, 'dist/types/index.d.ts'))).toBe(true);
 	}
 );
 
@@ -425,7 +450,7 @@ test.each(['Node18', 'Node20'])('uses TypeScript’s default module resolution f
 		'src/lib/index.ts': 'export const answer = 42;'
 	});
 	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('answer = 42');
+	expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain('answer = 42');
 });
 
 test('prefers a nearby jsconfig over an ancestor tsconfig for both emit and transpilation', () => {
@@ -436,8 +461,56 @@ test('prefers a nearby jsconfig over an ancestor tsconfig for both emit and tran
 		'src/lib/Widget.svelte': '<p>hello</p>'
 	});
 	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/index.js'), 'utf8')).not.toContain('?.');
-	expect(fs.existsSync(path.join(cwd, 'dist/Widget.d.svelte.ts.map'))).toBe(true);
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/index.js'), 'utf8')).not.toContain('?.');
+	expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts.map'))).toBe(true);
+});
+
+test('suggests the new locations of exports from a flat output directory', () => {
+	const cwd = project({
+		'package.json': JSON.stringify({
+			name: 'library',
+			type: 'module',
+			peerDependencies: { svelte: '*' },
+			exports: {
+				'.': { types: './dist/index.d.ts', default: './dist/index.js' },
+				'./Widget.svelte': { types: './dist/Widget.svelte.d.ts', svelte: './dist/Widget.svelte' },
+				'./nested/*.svelte': {
+					types: './dist/nested/*.svelte.d.ts',
+					svelte: './dist/nested/*.svelte'
+				},
+				'./types-only/*': { types: './dist/types/nested/*.svelte.d.ts' }
+			}
+		}),
+		'src/lib/index.ts': "export { default as Widget } from './Widget.svelte';",
+		'src/lib/Widget.svelte': '<p>Widget</p>',
+		'src/lib/Widget.svelte.ts': 'export const state = 1;',
+		'src/lib/nested/Other.svelte': '<p>Other</p>',
+		'src/lib/nested/state.svelte.ts': 'export const state = 2;'
+	});
+	const result = build(cwd);
+	expect(result.status).not.toBe(0);
+	expect(result.stderr).toContain('./dist/index.d.ts -> ./dist/types/index.d.ts');
+	expect(result.stderr).toContain('./dist/index.js -> ./dist/src/index.js');
+	expect(result.stderr).toContain('./dist/Widget.svelte.d.ts -> ./dist/types/Widget.d.svelte.ts');
+	expect(result.stderr).not.toContain('-> ./dist/types/Widget.svelte.d.ts');
+	expect(result.stderr).toContain('./dist/Widget.svelte -> ./dist/src/Widget.svelte');
+	expect(result.stderr).toContain('./dist/nested/*.svelte -> ./dist/src/nested/*.svelte');
+	expect(result.stderr).toContain(
+		'./dist/nested/*.svelte.d.ts -> ./dist/types/nested/*.d.svelte.ts'
+	);
+	expect(result.stderr).toContain(
+		'./dist/types/nested/*.svelte.d.ts -> ./dist/types/nested/*.d.svelte.ts'
+	);
+});
+
+test('leaves wildcard exports that already match packaged files alone', () => {
+	const cwd = project({
+		'package.json': JSON.stringify({ exports: { './dist/*': './dist/*' } }),
+		'src/lib/index.js': 'export const value = 42;'
+	});
+	const result = build(cwd);
+	expect_success(result);
+	expect(result.stdout + result.stderr).not.toContain('./dist/*');
 });
 
 test('reports mismatched component exports only after writing the package', () => {
@@ -446,10 +519,13 @@ test('reports mismatched component exports only after writing the package', () =
 		type: 'module',
 		peerDependencies: { svelte: '*' },
 		exports: {
-			'./Widget.svelte': { types: './dist/Widget.svelte.d.ts', svelte: './dist/Widget.svelte' },
+			'./Widget.svelte': {
+				types: './dist/types/Widget.svelte.d.ts',
+				svelte: './dist/src/Widget.svelte'
+			},
 			'./nested/*.svelte': {
-				types: './dist/nested/*.svelte.d.ts',
-				svelte: './dist/nested/*.svelte'
+				types: './dist/types/nested/*.svelte.d.ts',
+				svelte: './dist/src/nested/*.svelte'
 			}
 		}
 	};
@@ -461,19 +537,23 @@ test('reports mismatched component exports only after writing the package', () =
 	});
 	const result = build(cwd);
 	expect(result.status).not.toBe(0);
-	expect(result.stderr).toContain('./dist/Widget.svelte.d.ts -> ./dist/Widget.d.svelte.ts');
-	expect(result.stderr).toContain('./dist/nested/*.svelte.d.ts -> ./dist/nested/*.d.svelte.ts');
+	expect(result.stderr).toContain(
+		'./dist/types/Widget.svelte.d.ts -> ./dist/types/Widget.d.svelte.ts'
+	);
+	expect(result.stderr).toContain(
+		'./dist/types/nested/*.svelte.d.ts -> ./dist/types/nested/*.d.svelte.ts'
+	);
 	for (const file of [
-		'index.js',
-		'index.d.ts',
-		'Widget.svelte',
-		'Widget.d.svelte.ts',
-		'nested/Other.d.svelte.ts'
+		'src/index.js',
+		'types/index.d.ts',
+		'src/Widget.svelte',
+		'types/Widget.d.svelte.ts',
+		'types/nested/Other.d.svelte.ts'
 	]) {
 		expect(fs.existsSync(path.join(cwd, 'dist', file))).toBe(true);
 	}
-	manifest.exports['./Widget.svelte'].types = './dist/Widget.d.svelte.ts';
-	manifest.exports['./nested/*.svelte'].types = './dist/nested/*.d.svelte.ts';
+	manifest.exports['./Widget.svelte'].types = './dist/types/Widget.d.svelte.ts';
+	manifest.exports['./nested/*.svelte'].types = './dist/types/nested/*.d.svelte.ts';
 	write(path.join(cwd, 'package.json'), JSON.stringify(manifest));
 	expect_success(build(cwd));
 	check_consumer(
@@ -493,16 +573,16 @@ test('validates component and rune module wildcards against their own runtime fi
 			type: 'module',
 			peerDependencies: { svelte: '*' },
 			exports: {
-				'./*.svelte': { types: './dist/*.d.svelte.ts', svelte: './dist/*.svelte' },
-				'./*.svelte.js': { types: './dist/*.svelte.d.ts', default: './dist/*.svelte.js' }
+				'./*.svelte': { types: './dist/types/*.d.svelte.ts', svelte: './dist/src/*.svelte' },
+				'./*.svelte.js': { types: './dist/types/*.svelte.d.ts', default: './dist/src/*.svelte.js' }
 			}
 		}),
 		'src/lib/Button.svelte': '<p>Hi</p>',
 		'src/lib/state.svelte.ts': 'export const state = $state({ count: 0 });'
 	});
 	expect_success(build(cwd));
-	expect(fs.existsSync(path.join(cwd, 'dist/Button.d.svelte.ts'))).toBe(true);
-	expect(fs.existsSync(path.join(cwd, 'dist/state.svelte.d.ts'))).toBe(true);
+	expect(fs.existsSync(path.join(cwd, 'dist/types/Button.d.svelte.ts'))).toBe(true);
+	expect(fs.existsSync(path.join(cwd, 'dist/types/state.svelte.d.ts'))).toBe(true);
 });
 
 test.each(['js', 'ts'])(
@@ -516,10 +596,10 @@ test.each(['js', 'ts'])(
 		const result = build(cwd);
 		expect_success(result);
 		expect(result.stderr).not.toContain('should be named');
-		expect(fs.readFileSync(path.join(cwd, 'dist/Widget.d.svelte.ts'), 'utf8')).toContain(
+		expect(fs.readFileSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts'), 'utf8')).toContain(
 			'name: string'
 		);
-		expect(fs.readFileSync(path.join(cwd, 'dist/Widget.svelte.d.ts'), 'utf8')).toContain(
+		expect(fs.readFileSync(path.join(cwd, 'dist/types/Widget.svelte.d.ts'), 'utf8')).toContain(
 			'state: number'
 		);
 	}
@@ -560,11 +640,11 @@ export { double } from './ordinary.js';
 	expect_success(build(cwd));
 	expect(fs.readFileSync(path.join(cwd, 'tsconfig.json'), 'utf8')).toBe(JSON.stringify(config));
 	for (const name of ['Legacy', 'Inline', 'Generic', 'Empty']) {
-		expect(fs.existsSync(path.join(cwd, 'dist', `${name}.d.svelte.ts`))).toBe(true);
+		expect(fs.existsSync(path.join(cwd, 'dist/types', `${name}.d.svelte.ts`))).toBe(true);
 	}
 	check_consumer(
 		cwd,
-		`import { Legacy, Inline, Generic, Empty, double } from './dist/index.js';
+		`import { Legacy, Inline, Generic, Empty, double } from 'typescript-test';
 import type { ComponentProps } from 'svelte';
 const legacy: ComponentProps<typeof Legacy> = { name: 'ok' };
 // @ts-expect-error isolated declaration emit must retain required legacy props
@@ -630,11 +710,11 @@ export function double(value) { return value * 2; }
 			return;
 		}
 		expect_success(result);
-		expect(fs.readFileSync(path.join(cwd, 'dist/ordinary.js'), 'utf8')).toBe(source);
-		expect(fs.readFileSync(path.join(cwd, 'dist/ordinary.d.ts'), 'utf8')).toBe(declaration);
+		expect(fs.readFileSync(path.join(cwd, 'dist/src/ordinary.js'), 'utf8')).toBe(source);
+		expect(fs.readFileSync(path.join(cwd, 'dist/types/ordinary.d.ts'), 'utf8')).toBe(declaration);
 		check_consumer(
 			cwd,
-			`import { double } from './dist/index.js';
+			`import { double } from 'typescript-test';
 const doubled: number = double(1);
 // @ts-expect-error the handwritten parameter type remains precise
 const wrongInput = double('wrong');
@@ -680,14 +760,14 @@ test('accepts sourceMap-dependent options without emitting runtime source maps',
 	});
 	expect_success(build(cwd));
 	const dist = path.join(cwd, 'dist');
-	expect(fs.readdirSync(dist).sort()).toEqual([
-		'Widget.d.svelte.ts',
-		'Widget.svelte',
-		'index.d.ts',
-		'index.js'
+	expect(walk(dist).sort()).toEqual([
+		'src/Widget.svelte',
+		'src/index.js',
+		'types/Widget.d.svelte.ts',
+		'types/index.d.ts'
 	]);
 	for (const file of ['Widget.svelte', 'index.js']) {
-		expect(fs.readFileSync(path.join(dist, file), 'utf8')).not.toContain('sourceMappingURL');
+		expect(fs.readFileSync(path.join(dist, 'src', file), 'utf8')).not.toContain('sourceMappingURL');
 	}
 });
 
@@ -722,8 +802,8 @@ export { double, type Value } from './ordinary.js';
 		['function |double', 'function |double'],
 		['value: |Value', 'value: |Value']
 	]);
-	expect(fs.existsSync(path.join(cwd, 'dist/ordinary.js.map'))).toBe(false);
-	expect(fs.readFileSync(path.join(cwd, 'dist/ordinary.js'), 'utf8')).not.toContain(
+	expect(fs.existsSync(path.join(cwd, 'dist/src/ordinary.js.map'))).toBe(false);
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/ordinary.js'), 'utf8')).not.toContain(
 		'sourceMappingURL'
 	);
 });
@@ -750,12 +830,14 @@ test.each([false, true])(
 		expect_success(build(cwd));
 		const dist = path.join(cwd, 'dist');
 		for (const name of ['Story.svelte', 'Guide.svelte']) {
-			expect(fs.readFileSync(path.join(dist, name), 'utf8')).toBe('<p>Preprocessed</p>');
+			expect(fs.readFileSync(path.join(dist, 'src', name), 'utf8')).toBe('<p>Preprocessed</p>');
 		}
-		expect(fs.readdirSync(dist).sort()).toEqual([
-			'Guide.svelte',
-			'Story.svelte',
-			...(mixed ? ['Widget.d.svelte.ts', 'Widget.svelte', 'index.d.ts', 'index.js'] : [])
+		expect(walk(dist).sort()).toEqual([
+			'src/Guide.svelte',
+			'src/Story.svelte',
+			...(mixed
+				? ['src/Widget.svelte', 'src/index.js', 'types/Widget.d.svelte.ts', 'types/index.d.ts']
+				: [])
 		]);
 	}
 );
@@ -777,7 +859,7 @@ test('uses custom extensions explicitly configured on the project mapper', () =>
 		'src/lib/Story.svx': '<script lang="ts">export let title: string;</script>'
 	});
 	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/Story.d.svelte.ts'), 'utf8')).toContain(
+	expect(fs.readFileSync(path.join(cwd, 'dist/types/Story.d.svelte.ts'), 'utf8')).toContain(
 		'title: string'
 	);
 });
@@ -820,12 +902,12 @@ export { default as External } from 'fixture-svelte-dependency/External.svelte';
 `
 	});
 	expect_success(build(cwd));
-	expect(fs.existsSync(path.join(cwd, 'dist/Local.d.svelte.ts'))).toBe(true);
-	expect(fs.existsSync(path.join(cwd, 'dist/Excluded.svelte'))).toBe(true);
-	expect(fs.existsSync(path.join(cwd, 'dist/Excluded.d.svelte.ts'))).toBe(false);
+	expect(fs.existsSync(path.join(cwd, 'dist/types/Local.d.svelte.ts'))).toBe(true);
+	expect(fs.existsSync(path.join(cwd, 'dist/src/Excluded.svelte'))).toBe(true);
+	expect(fs.existsSync(path.join(cwd, 'dist/types/Excluded.d.svelte.ts'))).toBe(false);
 	check_consumer(
 		cwd,
-		`import { Local, External } from './dist/index.js';
+		`import { Local, External } from 'typescript-test';
 import type { ComponentProps } from 'svelte';
 const local: ComponentProps<typeof Local> = { dependency: { published: 'ok' } };
 // @ts-expect-error the included component's prop is required
@@ -875,9 +957,9 @@ export { default as External } from 'fixture-nested/External.svelte';
 		}
 		// Exercise only declaration emission, not the runtime walker's packaging of nested dependencies.
 		expect_success(build(cwd, undefined, 'emit'));
-		expect(fs.existsSync(path.join(cwd, 'dist/Local.d.svelte.ts'))).toBe(components);
-		expect(fs.existsSync(path.join(cwd, 'dist/index.d.ts'))).toBe(true);
-		expect(fs.existsSync(path.join(cwd, 'dist/node_modules'))).toBe(false);
+		expect(fs.existsSync(path.join(cwd, 'dist/types/Local.d.svelte.ts'))).toBe(components);
+		expect(fs.existsSync(path.join(cwd, 'dist/types/index.d.ts'))).toBe(true);
+		expect(fs.existsSync(path.join(cwd, 'dist/types/node_modules'))).toBe(false);
 	}
 );
 
@@ -896,7 +978,7 @@ export const literal = 'import.meta.glob("./*.ts")';
 `
 	});
 	expect_success(build(cwd));
-	const output = fs.readFileSync(path.join(cwd, 'dist/index.js'), 'utf8');
+	const output = fs.readFileSync(path.join(cwd, 'dist/src/index.js'), 'utf8');
 	expect(output).toMatch(/from\s+['"]\.\/helper\.js['"]/);
 	expect(output).toMatch(/import\.meta\.glob\(['"]\.\/\*\.js['"]\)/);
 	expect(output).toContain('!../*.js');
@@ -938,7 +1020,7 @@ test('changes only the inherited mapper mode and preserves relative includes', (
 	expect(fs.readFileSync(path.join(cwd, 'configs/base.json'), 'utf8')).toBe(base);
 	check_consumer(
 		cwd,
-		`import { Widget, JavaScript } from './dist/index.js';
+		`import { Widget, JavaScript } from 'typescript-test';
 import type { ComponentProps } from 'svelte';
 const widget: ComponentProps<typeof Widget> = { name: 'ok' };
 // @ts-expect-error inherited mapper options must not lose component prop types
@@ -977,11 +1059,11 @@ export default Widget;
 		let result = build(cwd);
 		expect_success(result);
 		if (kind === 'incremental emit') {
-			expect(fs.existsSync(path.join(cwd, 'dist/Widget.d.svelte.ts'))).toBe(true);
-			expect(fs.existsSync(path.join(cwd, 'dist/Widget.d.svelte.ts.map'))).toBe(true);
+			expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts'))).toBe(true);
+			expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts.map'))).toBe(true);
 			write(path.join(cwd, 'src/lib', filename), handwritten);
 			// Watch copies the handwritten file before invoking declaration emission again.
-			write(path.join(cwd, 'dist', filename), handwritten);
+			write(path.join(cwd, 'dist/types', filename), handwritten);
 			write(path.join(cwd, 'dist/untouched.txt'), 'not a clean build\n');
 			result = build(cwd, undefined, 'emit');
 			expect_success(result);
@@ -999,15 +1081,15 @@ export default Widget;
 		const [finished] = lifecycle_reports(result);
 		expect(finished.project_emits).toBe(0);
 		expect(finished.selective_emits).toBe(1);
-		expect(fs.readFileSync(path.join(cwd, 'dist', filename), 'utf8')).toBe(handwritten);
+		expect(fs.readFileSync(path.join(cwd, 'dist/types', filename), 'utf8')).toBe(handwritten);
 		const other = filename === 'Widget.svelte.d.ts' ? 'Widget.d.svelte.ts' : 'Widget.svelte.d.ts';
-		expect(fs.existsSync(path.join(cwd, 'dist', other))).toBe(false);
-		expect(fs.existsSync(path.join(cwd, 'dist/Widget.d.svelte.js'))).toBe(false);
-		expect(fs.existsSync(path.join(cwd, 'dist/Widget.d.svelte.ts.map'))).toBe(false);
-		expect(fs.existsSync(path.join(cwd, 'dist/index.d.ts.map'))).toBe(true);
+		expect(fs.existsSync(path.join(cwd, 'dist/types', other))).toBe(false);
+		expect(fs.existsSync(path.join(cwd, 'dist/src/Widget.d.svelte.js'))).toBe(false);
+		expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts.map'))).toBe(false);
+		expect(fs.existsSync(path.join(cwd, 'dist/types/index.d.ts.map'))).toBe(true);
 		check_consumer(
 			cwd,
-			`import { Widget } from './dist/index.js';
+			`import { Widget } from 'typescript-test';
 import type { ComponentProps } from 'svelte';
 const manual: ComponentProps<typeof Widget> = { manual: 'ok' };
 // @ts-expect-error the handwritten declaration replaces the generated component props
@@ -1030,8 +1112,10 @@ test.each(['types.d.ts', 'types.d.mts', 'types.d.cts', 'styles.d.css.ts'])(
 		const [finished] = lifecycle_reports(result);
 		expect(finished.project_emits).toBe(1);
 		expect(finished.selective_emits).toBe(0);
-		expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('answer = 42');
-		expect(fs.readFileSync(path.join(cwd, 'dist', filename), 'utf8')).toBe(handwritten);
+		expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain(
+			'answer = 42'
+		);
+		expect(fs.readFileSync(path.join(cwd, 'dist/types', filename), 'utf8')).toBe(handwritten);
 	}
 );
 
@@ -1046,11 +1130,11 @@ test('skips serialization only for implementations with handwritten declarations
 		'src/lib/index.ts': "export { Box } from './box.js';"
 	});
 	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/box.js'), 'utf8')).toBe(box);
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/box.js'), 'utf8')).toBe(box);
 	for (const name of ['box.d.ts', 'Widget.svelte.d.ts']) {
-		expect(fs.readFileSync(path.join(cwd, 'dist', name), 'utf8')).toBe(declaration);
+		expect(fs.readFileSync(path.join(cwd, 'dist/types', name), 'utf8')).toBe(declaration);
 	}
-	expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('./box.js');
+	expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain('./box.js');
 
 	write(path.join(cwd, 'src/lib/Widget.svelte.ts'), 'export const state = 1;');
 	// The legacy declaration now belongs to the module, not the component.
@@ -1070,8 +1154,10 @@ test('selective declaration emit does not generate declarations for imported JSO
 		'src/lib/index.ts': "import data from './data.json'; export const answer = data.answer;"
 	});
 	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/index.d.ts'), 'utf8')).toContain('answer: number');
-	expect(fs.existsSync(path.join(cwd, 'dist/data.d.json.ts'))).toBe(false);
+	expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain(
+		'answer: number'
+	);
+	expect(fs.existsSync(path.join(cwd, 'dist/types/data.d.json.ts'))).toBe(false);
 });
 
 test('still checks syntax in implementations with handwritten declarations', () => {
@@ -1101,8 +1187,8 @@ test('builds an assets-only library without no-input diagnostics or declarations
 	expect_success(result);
 	const [finished] = lifecycle_reports(result);
 	expect_closed(finished, 0);
-	expect(fs.readdirSync(path.join(cwd, 'dist'))).toEqual(['asset.txt']);
-	expect(fs.readFileSync(path.join(cwd, 'dist/asset.txt'), 'utf8')).toBe('unchanged\n');
+	expect(walk(path.join(cwd, 'dist'))).toEqual(['src/asset.txt']);
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/asset.txt'), 'utf8')).toBe('unchanged\n');
 });
 
 test.each([

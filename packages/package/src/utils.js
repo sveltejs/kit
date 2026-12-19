@@ -165,8 +165,6 @@ export function analyze(file, extensions) {
 
 	const svelte_extension = extensions.find((ext) => name.endsWith(ext));
 
-	const base = svelte_extension ? name : name.slice(0, -path.extname(name).length);
-
 	const dest = svelte_extension
 		? name.slice(0, -svelte_extension.length) + '.svelte'
 		: is_declaration_file(name)
@@ -175,10 +173,13 @@ export function analyze(file, extensions) {
 				? name.slice(0, -3) + '.js'
 				: name;
 
-	return {
-		name,
-		dest,
-		base,
-		is_svelte: !!svelte_extension
-	};
+	// Use the same declaration name for selective emit and watch cleanup.
+	let declaration;
+	if (svelte_extension) {
+		declaration = dest.replace(/\.svelte$/, '.d.svelte.ts');
+	} else if (/\.[cm]?[jt]sx?$/.test(name) && !is_declaration_file(name)) {
+		declaration = name.replace(/\.([cm]?)[jt]sx?$/, '.d.$1ts');
+	}
+
+	return { name, dest, declaration, is_svelte: !!svelte_extension };
 }

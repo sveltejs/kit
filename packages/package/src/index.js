@@ -145,7 +145,7 @@ export async function watch(options) {
 
 			for (const { file, type } of events) {
 				if (type === 'unlink') {
-					remove_file(output, file, files);
+					remove_file(output, file, files, options.types);
 				} else if (type === 'add' || type === 'change') {
 					console.log(`Processing ${file.name}`);
 					try {
@@ -228,23 +228,35 @@ export async function watch(options) {
 }
 
 /**
+ * Keep paths relative to the input until we write or remove files, so alias
+ * resolution works the same way in the two parallel output directories.
+ * @param {string} output
+ * @param {string} file
+ * @returns {string}
+ */
+function output_path(output, file) {
+	const types = is_declaration_file(file.replace(/\.map$/, ''));
+	return path.join(output, types ? 'types' : 'src', file);
+}
+
+/**
  * @param {string} output
  * @param {import('./types.js').File} file
  * @param {import('./types.js').File[]} files
+ * @param {boolean} types
  * @returns {void}
  */
-function remove_file(output, file, files) {
-	const candidates = [file.dest, `${file.base}.d.ts`, `${file.base}.d.mts`, `${file.base}.d.cts`];
-	if (file.is_svelte) {
-		const declaration = file.dest.replace(/\.svelte$/, '.d.svelte.ts');
-		candidates.push(declaration, `${declaration}.map`);
+function remove_file(output, file, files, types) {
+	const candidates = [file.dest];
+	if (types && file.declaration) {
+		candidates.push(file.declaration, `${file.declaration}.map`);
 	}
 
 	for (const candidate of candidates) {
 		// if foo.ts was renamed to foo.js, avoid deleting the transformed file with the same name
 		if (files.some((current) => current.dest === candidate)) continue;
 
-		const resolved = path.join(output, candidate);
+		const resolved = output_path(output, candidate);
 
 		if (fs.existsSync(resolved)) {
 			fs.unlinkSync(resolved);
@@ -350,7 +362,7 @@ async function process_file(
 	compiler
 ) {
 	const filename = path.join(input, file.name);
-	const dest = path.join(output, file.dest);
+	const dest = output_path(output, file.dest);
 
 	if (file.is_svelte || file.name.endsWith('.ts') || file.name.endsWith('.js')) {
 		let contents = fs.readFileSync(filename, 'utf-8');

@@ -23,7 +23,7 @@ export interface Options {
 export interface File {
 	name: string;
 	dest: string;
-	base: string;
+	declaration: string | undefined;
 	is_svelte: boolean;
 }
 

@@ -42,8 +42,8 @@ export function create_validator(options) {
 				}
 			}
 
-			if (options.types && pkg.exports) {
-				validate_declaration_exports(options, pkg.exports);
+			if (pkg.exports) {
+				validate_exports(options, pkg.exports);
 			}
 		}
 	};
@@ -51,18 +51,20 @@ export function create_validator(options) {
 
 /**
  * Check the finished output, including handwritten declarations and preserved files.
- * Only flag a missing target when the other TS version's naming convention matches.
+ * Only flag a missing target when we can point to its replacement.
  * @param {import('./types.js').Options} options
  * @param {Record<string, any> | string} exports_map
  * @returns {void}
  */
-function validate_declaration_exports({ cwd, output }, exports_map) {
+function validate_exports({ cwd, output, types }, exports_map) {
 	// Keep each subpath's type and runtime conditions together. A .svelte.d.ts
 	// wildcard may describe rune modules (.svelte.js), not components.
 	const entries = Object.keys(exports_map).some((key) => key.startsWith('.'))
 		? Object.values(exports_map)
 		: [exports_map];
 	const directory = path.resolve(cwd, output);
+	const prefix = './' + posixify(path.relative(cwd, directory)) + '/';
+	const src = prefix + 'src/';
 	const errors = new Set();
 	const legacy = '.svelte.d.ts';
 	const native = '.d.svelte.ts';
@@ -71,48 +73,72 @@ function validate_declaration_exports({ cwd, output }, exports_map) {
 	for (const entry of entries) {
 		const { exports } = traverse_exports({ '.': entry });
 		for (const target of exports) {
-			if (!target.endsWith(legacy) && !target.endsWith(native)) continue;
-			const [from, to] = target.endsWith(legacy) ? [legacy, native] : [native, legacy];
-			const replacement = target.slice(0, -from.length) + to;
-			files ??= new Set(
-				walk(directory).map(
-					(file) => './' + posixify(path.relative(cwd, path.join(directory, file)))
-				)
-			);
-			if (
-				target.includes('*')
-					? mismatched_wildcard(files, exports, replacement, from, to)
-					: !files.has(target) && files.has(replacement)
-			) {
-				errors.add(`- ${target} -> ${replacement}`);
+			if (!target.startsWith(prefix)) continue;
+			const declaration = is_declaration_file(target);
+			if (declaration && !types) continue;
+
+			const folder = declaration ? prefix + 'types/' : src;
+			const moved = target.startsWith(folder) ? target : folder + target.slice(prefix.length);
+			const component = target.endsWith(legacy) || target.endsWith(native);
+			if (moved === target && !component) continue;
+
+			files ??= new Set(walk(directory).map((file) => prefix + file));
+
+			let candidates = [moved];
+			let runtimes;
+			if (component) {
+				const suffix = target.endsWith(legacy) ? legacy : native;
+				const base = moved.slice(folder.length, -suffix.length);
+				// The runtime target may still use the flat layout too.
+				runtimes = [...exports]
+					.filter((value) => !is_declaration_file(value))
+					.map((value) =>
+						value.startsWith(prefix) && !value.startsWith(src)
+							? src + value.slice(prefix.length)
+							: value
+					);
+				if (!runtimes.length) runtimes.push(src + base + '.svelte');
+
+				// Prefer the component declaration over a sibling .svelte.js module's types.
+				if (runtimes.some((runtime) => runtime.endsWith('.svelte'))) {
+					candidates = [folder + base + native, folder + base + legacy];
+				}
+			}
+
+			// A wildcard like ./dist/* can intentionally expose the output directories.
+			if (matches_export(files, target, runtimes)) continue;
+			for (const candidate of candidates) {
+				if (candidate !== target && matches_export(files, candidate, runtimes)) {
+					errors.add(`- ${target} -> ${candidate}`);
+					break;
+				}
 			}
 		}
 	}
 	if (errors.size) {
 		throw new Error(
-			`The following package.json exports do not match the generated component declarations. Update the paths in package.json:\n${[...errors].join('\n')}`
+			`The following package.json exports do not match the packaged files. Update the paths in package.json:\n${[...errors].join('\n')}`
 		);
 	}
 }
 
 /**
  * @param {Set<string>} files
- * @param {Set<string>} targets
- * @param {string} replacement
- * @param {string} from
- * @param {string} to
+ * @param {string} target
+ * @param {string[]} [runtimes] Match declaration wildcards against the same runtime subpath.
+ * @returns {boolean}
  */
-function mismatched_wildcard(files, targets, replacement, from, to) {
-	const runtimes = [...targets].filter((target) => !is_declaration_file(target));
-	// For types-only exports, look for the component next to its declaration.
-	if (!runtimes.length) runtimes.push(replacement.slice(0, -to.length) + '.svelte');
-	const matches = export_to_regex(replacement);
+function matches_export(files, target, runtimes) {
+	if (!target.includes('*')) return files.has(target);
+	const matches = export_to_regex(target);
 	for (const file of files) {
 		const match = matches.exec(file);
-		if (!match || files.has(file.slice(0, -to.length) + from)) continue;
-		for (const runtime of runtimes) {
-			const component = runtime.replaceAll('*', () => match[1]);
-			if (component.endsWith('.svelte') && files.has(component)) return true;
+		if (!match) continue;
+		if (
+			!runtimes ||
+			runtimes.some((runtime) => files.has(runtime.replaceAll('*', () => match[1])))
+		) {
+			return true;
 		}
 	}
 	return false;

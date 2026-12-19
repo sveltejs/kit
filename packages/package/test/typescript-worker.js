@@ -46,7 +46,7 @@ function report(stage) {
 	}
 	/** @type {Record<string, string>} */
 	const outputs = {};
-	for (const name of ['value.js', 'value.d.ts', 'index.js']) {
+	for (const name of ['src/value.js', 'types/value.d.ts', 'types/value.d.ts.map', 'src/index.js']) {
 		const file = path.join(output, name);
 		if (fs.existsSync(file)) outputs[name] = fs.readFileSync(file, 'utf8');
 	}
@@ -100,6 +100,14 @@ async function run_watch() {
 		// Drive batches deterministically instead of waiting for OS notifications.
 		session.watcher.unwatch(input);
 		report('watch-initial');
+
+		if (action === 'watch-unlink') {
+			const finished = session.settled();
+			fs.unlinkSync(value);
+			session.watcher.emit('all', 'unlink', value);
+			await finished;
+			return;
+		}
 
 		if (action === 'watch-lifecycle') {
 			await change(value, "export const value = 'watch-updated';\n");

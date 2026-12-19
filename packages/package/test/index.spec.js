@@ -148,10 +148,10 @@ test('respects handwritten arbitrary-extension declarations', async () => {
 			preserve_output: false,
 			config: {}
 		});
-		expect(fs.readFileSync(join(cwd, 'dist/Widget.d.svelte.ts'), 'utf8')).toBe(
+		expect(fs.readFileSync(join(cwd, 'dist/types/Widget.d.svelte.ts'), 'utf8')).toBe(
 			'export default class Widget {}'
 		);
-		expect(fs.existsSync(join(cwd, 'dist/Widget.svelte.d.ts'))).toBe(false);
+		expect(fs.existsSync(join(cwd, 'dist/types/Widget.svelte.d.ts'))).toBe(false);
 		expect(warn).toHaveBeenCalledWith(
 			expect.stringContaining('should be named style.d.css.ts instead of style.css.d.ts')
 		);
@@ -208,6 +208,42 @@ test('create package and assets are not tampered', async () => {
 
 test('create package with emitTypes settings disabled', async () => {
 	await test_make_package('emitTypes-false', { types: false });
+});
+
+test('keeps handwritten declarations and their maps under types even with --no-types', async () => {
+	const cwd = fs.mkdtempSync(join(import.meta.dirname, '.declarations-'));
+	try {
+		const input = join(cwd, 'lib', 'nested');
+		fs.mkdirSync(input, { recursive: true });
+		fs.writeFileSync(
+			join(cwd, 'package.json'),
+			JSON.stringify({ exports: { '.': './out/src/nested/index.js' } })
+		);
+		fs.writeFileSync(join(input, 'index.js'), 'export const value = 1;');
+		fs.writeFileSync(join(input, 'index.js.map'), '{}');
+		fs.writeFileSync(join(input, 'index.d.ts'), 'export declare const value: number;');
+		fs.writeFileSync(join(input, 'index.d.ts.map'), '{}');
+		fs.writeFileSync(join(input, 'style.css'), 'body {}');
+		fs.writeFileSync(join(input, 'style.d.css.ts'), 'export {};');
+		await build({
+			cwd,
+			input: 'lib',
+			output: 'out',
+			types: false,
+			config: {},
+			preserve_output: false
+		});
+		expect(walk(join(cwd, 'out')).sort()).toEqual([
+			'src/nested/index.js',
+			'src/nested/index.js.map',
+			'src/nested/style.css',
+			'types/nested/index.d.ts',
+			'types/nested/index.d.ts.map',
+			'types/nested/style.d.css.ts'
+		]);
+	} finally {
+		fs.rmSync(cwd, { recursive: true, force: true });
+	}
 });
 
 test('Custom lib folder with #lib import', async () => {
@@ -277,56 +313,56 @@ if (!process.env.CI) {
 			await ready;
 
 			// completes initial build
-			compare('index.js');
+			compare('src/index.js');
 
 			// processes a .js file
 			write('src/lib/a.js', "export const a = 'a';");
 			await settled();
-			compare('a.js');
-			compare('a.d.ts');
+			compare('src/a.js');
+			compare('types/a.d.ts');
 
 			// processes a .ts file
 			write('src/lib/b.ts', "export const b = 'b';");
 			await settled();
-			compare('b.js');
-			compare('b.d.ts');
+			compare('src/b.js');
+			compare('types/b.d.ts');
 
 			// removes the compiled module and its declaration
 			remove('src/lib/b.ts');
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/b.d.ts'))).toBe(false);
-			expect(fs.existsSync(join(cwd, 'package/b.js'))).toBe(false);
+			expect(fs.existsSync(join(cwd, 'package/types/b.d.ts'))).toBe(false);
+			expect(fs.existsSync(join(cwd, 'package/src/b.js'))).toBe(false);
 
 			// keeps the output when a .ts file is renamed to .js
 			write('src/lib/c.ts', "export const c = 'c';");
 			await settled();
 			fs.renameSync(join(cwd, 'src/lib/c.ts'), join(cwd, 'src/lib/c.js'));
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/c.js'))).toBe(true);
+			expect(fs.existsSync(join(cwd, 'package/src/c.js'))).toBe(true);
 			remove('src/lib/c.js');
 			await settled();
 
 			// processes a Svelte file
 			write('src/lib/Test.svelte', '<script lang="ts">export let answer: number</script>');
 			await settled();
-			compare('Test.svelte');
-			compare('Test.d.svelte.ts');
+			compare('src/Test.svelte');
+			compare('types/Test.d.svelte.ts');
 
 			// processes custom extensions, including nested directory renames
 			fs.mkdirSync(join(cwd, 'src/lib/nested'));
 			write('src/lib/nested/Custom.svx', '<p>custom extension</p>');
 			await settled();
-			expect(read('package/nested/Custom.svelte')).toBe('<p>custom extension</p>');
+			expect(read('package/src/nested/Custom.svelte')).toBe('<p>custom extension</p>');
 
 			fs.renameSync(join(cwd, 'src/lib/nested'), join(cwd, 'src/lib/renamed'));
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/nested'))).toBe(false);
-			expect(read('package/renamed/Custom.svelte')).toBe('<p>custom extension</p>');
+			expect(fs.existsSync(join(cwd, 'package/src/nested'))).toBe(false);
+			expect(read('package/src/renamed/Custom.svelte')).toBe('<p>custom extension</p>');
 
 			remove('src/lib/renamed/Custom.svx');
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/renamed'))).toBe(false);
-			compare('index.js');
+			expect(fs.existsSync(join(cwd, 'package/src/renamed'))).toBe(false);
+			compare('src/index.js');
 
 			// doesn't crash on an error
 			write('src/lib/post-error.svelte', '<button on:={foo}>click me</button>');
@@ -335,7 +371,7 @@ if (!process.env.CI) {
 			// recovers on subsequent change
 			write('src/lib/post-error.svelte', '<button on:click={foo}>click me</button>');
 			await settled();
-			compare('post-error.svelte');
+			compare('src/post-error.svelte');
 		} finally {
 			await close();
 
@@ -393,7 +429,7 @@ test('validates package (2)', () => {
 	});
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
-		exports: { '.': './dist/C.svelte' },
+		exports: { '.': './dist/src/C.svelte' },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -413,7 +449,7 @@ test('validates package (all ok 1)', () => {
 	});
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/C.svelte' } },
+		exports: { '.': { svelte: './dist/src/C.svelte' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -431,9 +467,9 @@ test('validates package (all ok 2)', () => {
 	});
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/C.svelte' } },
+		exports: { '.': { svelte: './dist/src/C.svelte' } },
 		peerDependencies: { svelte: '^3.55.0' },
-		svelte: './dist/C.svelte'
+		svelte: './dist/src/C.svelte'
 	});
 
 	expect(warnings.length).toEqual(0);
@@ -450,7 +486,7 @@ test('warns about .server. files that do not import $app/server', () => {
 	});
 	analyse_code('utils.server.js', 'export const x = 1;');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -471,7 +507,7 @@ test('warns about files in a server directory that do not import $app/server', (
 	});
 	analyse_code('server/db.js', 'export const db = null;');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -492,7 +528,7 @@ test('does not warn about server files that import $app/server', () => {
 	});
 	analyse_code('utils.server.js', `import '$app/server';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -510,7 +546,7 @@ test('does not warn about server files that import $app/env/private', () => {
 	});
 	analyse_code('server/db.js', `import { env } from '$app/env/private';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -527,7 +563,7 @@ test('does not warn about server files when there are none', () => {
 		types: true
 	});
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -549,7 +585,7 @@ test('does not warn about server files that transitively import $app/env/private
 		`import { DATABASE_URL } from '$app/env/private';\nimport { createClient } from 'database-library';\nexport const db = createClient(DATABASE_URL);`
 	);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -569,7 +605,7 @@ test('does not warn about .server. files that transitively import $app/server', 
 	analyse_code('b.js', `import { c } from './c.js';`);
 	analyse_code('c.js', `import '$app/server';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -588,7 +624,7 @@ test('warns about server files whose transitive imports do not reach a guard imp
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code('server/db.js', `import { createClient } from 'database-library';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -610,7 +646,7 @@ test('does not warn about server files that import a .ts file which imports $app
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code('server/db.ts', `import '$app/server';\nexport const db = 1;`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 

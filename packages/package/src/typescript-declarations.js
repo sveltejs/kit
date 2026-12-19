@@ -18,6 +18,9 @@ export async function emit_dts(
 	{ input, output, final_output, alias, files, tsconfig },
 	get_session
 ) {
+	output = path.join(output, 'types');
+	final_output = path.join(final_output, 'types');
+
 	const names = new Set(files.map((file) => file.name));
 	// Both naming conventions can describe a component. But Widget.svelte.d.ts
 	// belongs to Widget.svelte.js if there's also a module with that name.
@@ -38,10 +41,7 @@ export async function emit_dts(
 	}
 
 	files = files.filter((file) => !file.name.split('/').includes('node_modules'));
-	const has_sources = files.some(
-		(file) =>
-			file.is_svelte || (/\.[cm]?[jt]sx?$/.test(file.name) && !is_declaration_file(file.name))
-	);
+	const has_sources = files.some((file) => file.declaration);
 	// TypeScript emits to memory. Use the final output path so declaration maps already
 	// point to the original sources even when the build is staged in a temporary directory.
 	const declarations = has_sources
@@ -104,11 +104,8 @@ async function generate_declarations(input, output, files, handwritten, tsconfig
 		let has_overrides = false;
 		for (const file of files) {
 			// Unlike project emit, getDeclarationEmit will even generate types for imported JSON.
-			if (is_declaration_file(file.name) || file.name.endsWith('.json')) continue;
-			const declaration = file.is_svelte
-				? file.dest.replace(/\.svelte$/, '.d.svelte.ts')
-				: file.name.replace(/\.([cm]?)[jt]sx?$/, '.d.$1ts');
-			if (handwritten.has(declaration)) {
+			if (!file.declaration) continue;
+			if (handwritten.has(file.declaration)) {
 				has_overrides = true;
 				continue;
 			}
