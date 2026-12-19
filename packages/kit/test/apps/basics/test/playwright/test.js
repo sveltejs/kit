@@ -176,6 +176,16 @@ test.describe('Encoded paths', () => {
 });
 
 test.describe('$app/env', () => {
+	test('initializes dynamic env before instrumentation', async ({ request }) => {
+		const response = await request.get('/env/instrumentation');
+		const expected = {
+			PRIVATE_DYNAMIC: 'accessible to server-side code/evaluated at run time',
+			PUBLIC_DYNAMIC: 'accessible anywhere/evaluated at run time'
+		};
+
+		expect(await response.json()).toEqual({ instrumentation: expected, app: expected });
+	});
+
 	test('includes environment variables', async ({ page, clicknav }) => {
 		await page.goto('/env/includes');
 
