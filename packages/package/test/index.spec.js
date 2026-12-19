@@ -9,7 +9,7 @@ import { build, watch } from '../src/index.js';
 import { load_config } from '../src/config.js';
 import { create_compiler } from '../src/typescript.js';
 import { _create_validator } from '../src/validate.js';
-import { resolve_aliases } from '../src/utils.js';
+import { resolve_imports } from '../src/utils.js';
 import { walk } from '../src/filesystem.js';
 
 const original_cwd = process.cwd();
@@ -210,8 +210,9 @@ test('create package with emitTypes settings disabled', async () => {
 	await test_make_package('emitTypes-false', { types: false });
 });
 
-test('keeps handwritten declarations and their maps under types even with --no-types', async () => {
+test('watches handwritten declarations and their JSON imports even with --no-types', async () => {
 	const cwd = fs.mkdtempSync(join(import.meta.dirname, '.declarations-'));
+	let session;
 	try {
 		const input = join(cwd, 'lib', 'nested');
 		fs.mkdirSync(input, { recursive: true });
@@ -221,11 +222,12 @@ test('keeps handwritten declarations and their maps under types even with --no-t
 		);
 		fs.writeFileSync(join(input, 'index.js'), 'export const value = 1;');
 		fs.writeFileSync(join(input, 'index.js.map'), '{}');
-		fs.writeFileSync(join(input, 'index.d.ts'), 'export declare const value: number;');
+		fs.writeFileSync(join(input, 'data.json'), '{}');
+		fs.writeFileSync(join(input, 'index.d.ts'), "export type Data = typeof import('./data.json');");
 		fs.writeFileSync(join(input, 'index.d.ts.map'), '{}');
 		fs.writeFileSync(join(input, 'style.css'), 'body {}');
 		fs.writeFileSync(join(input, 'style.d.css.ts'), 'export {};');
-		await build({
+		session = await watch({
 			cwd,
 			input: 'lib',
 			output: 'out',
@@ -233,7 +235,12 @@ test('keeps handwritten declarations and their maps under types even with --no-t
 			config: {},
 			preserve_output: false
 		});
+		await session.ready;
+		session.watcher.unwatch(join(cwd, 'lib'));
+		const read = () => fs.readFileSync(join(cwd, 'out/types/nested/index.d.ts'), 'utf8');
+		expect(read()).toContain("import('../../src/nested/data.json')");
 		expect(walk(join(cwd, 'out')).sort()).toEqual([
+			'src/nested/data.json',
 			'src/nested/index.js',
 			'src/nested/index.js.map',
 			'src/nested/style.css',
@@ -241,7 +248,19 @@ test('keeps handwritten declarations and their maps under types even with --no-t
 			'types/nested/index.d.ts.map',
 			'types/nested/style.d.css.ts'
 		]);
+
+		const override = join(input, 'data.d.json.ts');
+		fs.writeFileSync(override, 'export {};');
+		session.watcher.emit('all', 'add', override);
+		await session.settled();
+		expect(read()).toContain("import('./data.json')");
+
+		fs.unlinkSync(override);
+		session.watcher.emit('all', 'unlink', override);
+		await session.settled();
+		expect(read()).toContain("import('../../src/nested/data.json')");
 	} finally {
+		await session?.close();
 		fs.rmSync(cwd, { recursive: true, force: true });
 	}
 });
@@ -749,6 +768,6 @@ import{named3}from'./utils2.js';
 import(  './dynamic2.js'  );
 `;
 
-	const resolved = resolve_aliases(input, file, source, alias);
+	const resolved = resolve_imports(input, file, source, alias);
 	expect(resolved.trim()).toBe(expectedResolved.trim());
 });

@@ -57,11 +57,11 @@ export function create_compiler(cwd) {
 		 * @param {string} output
 		 * @param {string} final_output
 		 * @param {Record<string, string>} alias
-		 * @param {import('./types.js').File[]} files
+		 * @param {import('./types.js').Scan} scanned
 		 * @param {string | undefined} tsconfig
 		 */
-		emit_dts(input, output, final_output, alias, files, tsconfig) {
-			return emit_dts({ input, output, final_output, alias, files, tsconfig }, get_session);
+		emit_dts(input, output, final_output, alias, scanned, tsconfig) {
+			return emit_dts({ input, output, final_output, alias, scanned, tsconfig }, get_session);
 		},
 		/**
 		 * @param {string | undefined} tsconfig

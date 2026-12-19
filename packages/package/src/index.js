@@ -6,7 +6,7 @@ import { preprocess } from 'svelte/compiler';
 import {
 	analyze,
 	is_declaration_file,
-	resolve_aliases,
+	resolve_imports,
 	resolve_ts_endings,
 	scan,
 	strip_lang_tags,
@@ -44,17 +44,18 @@ async function do_build(options, analyse_code, compiler) {
 	fs.rmSync(temp, { force: true, recursive: true });
 	fs.mkdirSync(temp, { recursive: true });
 
-	const files = scan(input, extensions);
+	const scanned = scan(input, extensions);
 
 	if (options.types) {
-		await compiler.emit_dts(input, temp, output, alias, files, tsconfig);
+		await compiler.emit_dts(input, temp, output, alias, scanned, tsconfig);
 	}
 
-	for (const file of files) {
+	for (const file of scanned.files) {
 		await process_file(
 			input,
 			temp,
 			file,
+			scanned.names,
 			options.config.preprocess,
 			alias,
 			tsconfig,
@@ -140,8 +141,26 @@ export async function watch(options) {
 		async function process_batch(events) {
 			// Configs (including extends) may have changed outside the watched input directory.
 			compiler.clear_cache();
-			const files = scan(input, extensions);
+			const scanned = scan(input, extensions);
+			const { files, names } = scanned;
 			let errored = false;
+
+			// Adding or removing JSON or its types can change imports in other handwritten
+			// declarations. Generated declarations are already refreshed below.
+			if (
+				events.some(
+					({ file, type }) =>
+						(type === 'add' || type === 'unlink') &&
+						/\.(?:json(?:\.d\.ts)?|d\.json\.ts)$/.test(file.name)
+				)
+			) {
+				const changed = new Set(events.map(({ file }) => file.name));
+				for (const file of files) {
+					if (is_declaration_file(file.name) && !changed.has(file.name)) {
+						events.push({ file, type: 'change' });
+					}
+				}
+			}
 
 			for (const { file, type } of events) {
 				if (type === 'unlink') {
@@ -153,6 +172,7 @@ export async function watch(options) {
 							input,
 							output,
 							file,
+							names,
 							options.config.preprocess,
 							alias,
 							tsconfig,
@@ -168,7 +188,7 @@ export async function watch(options) {
 
 			if (!errored && options.types) {
 				try {
-					await compiler.emit_dts(input, output, output, alias, files, tsconfig);
+					await compiler.emit_dts(input, output, output, alias, scanned, tsconfig);
 					console.log('Updated .d.ts files');
 				} catch (e) {
 					errored = true;
@@ -345,7 +365,8 @@ function normalize_import_value(value) {
  * @param {string} input
  * @param {string} output
  * @param {import('./types.js').File} file
- * @param {import('svelte/types/compiler/preprocess').PreprocessorGroup | undefined} preprocessor
+ * @param {Set<string>} names
+ * @param {import('svelte/compiler').PreprocessorGroup | undefined} preprocessor
  * @param {Record<string, string>} aliases
  * @param {string | undefined} tsconfig
  * @param {(name: string, code: string) => void} analyse_code
@@ -355,6 +376,7 @@ async function process_file(
 	input,
 	output,
 	file,
+	names,
 	preprocessor,
 	aliases,
 	tsconfig,
@@ -364,7 +386,8 @@ async function process_file(
 	const filename = path.join(input, file.name);
 	const dest = output_path(output, file.dest);
 
-	if (file.is_svelte || file.name.endsWith('.ts') || file.name.endsWith('.js')) {
+	const declaration = is_declaration_file(file.name);
+	if (file.is_svelte || declaration || file.name.endsWith('.ts') || file.name.endsWith('.js')) {
 		let contents = fs.readFileSync(filename, 'utf-8');
 
 		if (file.is_svelte) {
@@ -374,11 +397,16 @@ async function process_file(
 			}
 		}
 
-		// _before_ transpilining TS, that way TS will apply rewriteRelativeImportExtensions
-		// to these now-resolved path aliases, too
-		contents = resolve_aliases(input, file.name, contents, aliases);
+		// Resolve aliases before transpiling so TypeScript can rewrite their extensions too.
+		contents = resolve_imports(
+			input,
+			file.name,
+			contents,
+			aliases,
+			declaration ? names : undefined
+		);
 
-		if (file.name.endsWith('.ts') && !is_declaration_file(file.name)) {
+		if (file.name.endsWith('.ts') && !declaration) {
 			contents = await compiler.transpile_ts(tsconfig, filename, contents);
 		} else if (file.is_svelte) {
 			const options = await compiler.load_tsconfig(tsconfig, filename);

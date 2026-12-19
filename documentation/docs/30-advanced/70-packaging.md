@@ -228,9 +228,9 @@ For a TypeScript file like `src/lib/helper.ts`, import `./helper.js` so the path
 
 ## Migrating from version 3 to 4
 
-### Upgrade TypeScript
+### Upgrade Svelte and TypeScript
 
-Version 4 of `@sveltejs/package` drops support for TypeScript 6. Update your library's `typescript` dev dependency to 7.1 or newer. This also applies to JavaScript libraries that generate type definitions.
+Version 4 of `@sveltejs/package` requires Svelte 5 and drops support for TypeScript 6. Update your library's `typescript` dev dependency to 7.1 or newer. This also applies to JavaScript libraries that generate type definitions.
 
 ### Update your package.json
 

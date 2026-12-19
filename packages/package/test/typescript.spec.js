@@ -1143,6 +1143,37 @@ test('skips serialization only for implementations with handwritten declarations
 	expect(result.stderr).toMatch(/Widget\.svelte.*TS4094/);
 });
 
+test('resolves JSON re-exports from declarations without bypassing handwritten types', () => {
+	const cwd = project({
+		'src/lib/index.ts': `export { default as data } from './data.json' with { type: 'json' };
+export * from './nested/values.js';`,
+		'src/lib/nested/values.ts': `export { default as aliased } from '#lib/data.json';
+export { default as legacy } from '../legacy.json';
+export { default as native } from './native.json';`,
+		'src/lib/data.json': '{ "answer": 42 }',
+		'src/lib/legacy.json': '{}',
+		'src/lib/legacy.json.d.ts': 'declare const value: { legacy: true }; export default value;',
+		'src/lib/nested/native.json': '{}',
+		'src/lib/nested/native.d.json.ts':
+			'declare const value: { native: true }; export default value;'
+	});
+	expect_success(build(cwd));
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/index.js'), 'utf8')).toContain('./data.json');
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/nested/values.js'), 'utf8')).toContain(
+		'../data.json'
+	);
+	check_consumer(
+		cwd,
+		`import { data, aliased, legacy, native } from 'typescript-test';
+const answer: number = data.answer;
+const other: number = aliased.answer;
+// @ts-expect-error the JSON import must not degrade to any
+const wrong: string = data.answer;
+const a: true = legacy.legacy;
+const b: true = native.native;`
+	);
+});
+
 test('selective declaration emit does not generate declarations for imported JSON', () => {
 	const config = JSON.parse(tsconfig);
 	config.compilerOptions.resolveJsonModule = true;
@@ -1151,12 +1182,14 @@ test('selective declaration emit does not generate declarations for imported JSO
 		'src/lib/box.js': 'export const box = 1;',
 		'src/lib/box.d.ts': 'export declare const box: number;',
 		'src/lib/data.json': '{ "answer": 42 }',
-		'src/lib/index.ts': "import data from './data.json'; export const answer = data.answer;"
+		'src/lib/index.ts': `import data from './data.json';
+export const answer = data.answer;
+export type Data = typeof import('./data.json', { with: { type: 'json' } });`
 	});
 	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain(
-		'answer: number'
-	);
+	const declaration = fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8');
+	expect(declaration).toContain('answer: number');
+	expect(declaration).toContain('../src/data.json');
 	expect(fs.existsSync(path.join(cwd, 'dist/types/data.d.json.ts'))).toBe(false);
 });
 

@@ -1,22 +1,18 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { VERSION } from 'svelte/compiler';
 import { posixify, walk } from './filesystem.js';
 
-const svelte_major = Number(VERSION.split('.')[0]);
-const is_svelte_5_plus = svelte_major >= 5;
-export const predates_svelte_4 = svelte_major < 4;
-
 /**
- * Resolves aliases
+ * Resolve aliases and point declarations at JSON assets in the runtime output.
  *
  * @param {string} input
  * @param {string} file Relative to the input
  * @param {string} content
  * @param {Record<string, string>} aliases
+ * @param {Set<string>} [names] Input files, when rewriting a declaration
  * @returns {string}
  */
-export function resolve_aliases(input, file, content, aliases) {
+export function resolve_imports(input, file, content, aliases, names) {
 	return adjust_imports(content, (import_path) => {
 		for (const [alias, value] of Object.entries(aliases)) {
 			if (
@@ -28,9 +24,22 @@ export function resolve_aliases(input, file, content, aliases) {
 
 			const full_path = path.join(input, file);
 			const full_import_path = path.join(value, import_path.slice(alias.length));
-			let resolved = posixify(path.relative(path.dirname(full_path), full_import_path));
-			resolved = resolved.startsWith('.') ? resolved : './' + resolved;
-			return resolved;
+			const resolved = posixify(path.relative(path.dirname(full_path), full_import_path));
+			import_path = resolved.startsWith('.') ? resolved : './' + resolved;
+			break;
+		}
+
+		// TypeScript leaves JSON imports in declarations but doesn't emit types for the JSON.
+		if (names && import_path.endsWith('.json') && /^\.{1,2}\//.test(import_path)) {
+			const dir = path.posix.dirname(file);
+			const json = path.posix.join(dir, import_path);
+			if (
+				names.has(json) &&
+				!names.has(`${json}.d.ts`) &&
+				!names.has(json.replace(/\.json$/, '.d.json.ts'))
+			) {
+				return path.posix.relative(`types/${dir}`, `src/${json}`);
+			}
 		}
 		return import_path;
 	});
@@ -96,7 +105,7 @@ export function adjust_imports(content, adjust) {
 
 	// import(...)
 	content = content.replace(
-		/\bimport\s*\(\s*(['"])([^'";]+)\1\s*\)/g,
+		/\bimport\s*\(\s*(['"])([^'";]+)\1(?=\s*[,)])/g,
 		(match, quote, import_path) => replace_import_path(match, quote, import_path)
 	);
 
@@ -127,10 +136,9 @@ export function strip_lang_tags(content) {
 		.replace(
 			/(<!--[^]*?-->)|(<script[^>]*?)\s(?:type|lang)=(["'])(.*?)\3/g,
 			// Things like application/ld+json should be kept as-is. Preprocessed languages are "ts" etc.
-			// Svelte 5 deals with TypeScript natively, and in the template, too, therefore keep it in.
-			// Not removing it would mean Svelte parses without its TS plugin and then runs into errors.
+			// Keep lang="ts" so Svelte also parses TypeScript in the template.
 			(match, comment, tag_open, _, type) =>
-				type?.startsWith('application/') || (is_svelte_5_plus && type === 'ts')
+				type?.startsWith('application/') || type === 'ts'
 					? match
 					: (comment ?? '') + (tag_open ?? '')
 		)
@@ -149,10 +157,11 @@ export function write(file, contents) {
 /**
  * @param {string} input
  * @param {string[]} extensions
- * @returns {import('./types.js').File[]}
+ * @returns {import('./types.js').Scan}
  */
 export function scan(input, extensions) {
-	return walk(input).map((file) => analyze(file, extensions));
+	const names = walk(input);
+	return { names: new Set(names), files: names.map((file) => analyze(file, extensions)) };
 }
 
 /**

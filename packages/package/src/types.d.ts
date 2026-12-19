@@ -1,4 +1,4 @@
-import { PreprocessorGroup } from 'svelte/types/compiler/preprocess';
+import type { PreprocessorGroup } from 'svelte/compiler';
 
 export interface Options {
 	cwd: string;
@@ -18,6 +18,11 @@ export interface Options {
 		outDir?: string;
 		preprocess?: PreprocessorGroup;
 	};
+}
+
+export interface Scan {
+	names: Set<string>;
+	files: File[];
 }
 
 export interface File {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { posixify } from './filesystem.js';
-import { is_declaration_file, predates_svelte_4, resolve_aliases, write } from './utils.js';
+import { is_declaration_file, resolve_imports, write } from './utils.js';
 import { find_config, read_config } from './typescript-config.js';
 import { check_diagnostics, get_syntactic_diagnostics } from './typescript-diagnostics.js';
 
@@ -10,18 +10,18 @@ const require = createRequire(import.meta.url);
 const mapper_package = '@sveltejs/ts-content-mapper';
 
 /**
- * @param {{ input: string, output: string, final_output: string, alias: Record<string, string>, files: import('./types.js').File[], tsconfig?: string }} options
+ * @param {{ input: string, output: string, final_output: string, alias: Record<string, string>, scanned: import('./types.js').Scan, tsconfig?: string }} options
  * @param {() => Promise<import('./typescript.js').Session>} get_session
  * @returns {Promise<void>}
  */
 export async function emit_dts(
-	{ input, output, final_output, alias, files, tsconfig },
+	{ input, output, final_output, alias, scanned, tsconfig },
 	get_session
 ) {
 	output = path.join(output, 'types');
 	final_output = path.join(final_output, 'types');
 
-	const names = new Set(files.map((file) => file.name));
+	const { names } = scanned;
 	// Both naming conventions can describe a component. But Widget.svelte.d.ts
 	// belongs to Widget.svelte.js if there's also a module with that name.
 	const handwritten = new Set([...names].filter(is_declaration_file));
@@ -40,7 +40,7 @@ export async function emit_dts(
 		}
 	}
 
-	files = files.filter((file) => !file.name.split('/').includes('node_modules'));
+	const files = scanned.files.filter((file) => !file.name.split('/').includes('node_modules'));
 	const has_sources = files.some((file) => file.declaration);
 	// TypeScript emits to memory. Use the final output path so declaration maps already
 	// point to the original sources even when the build is staged in a temporary directory.
@@ -73,7 +73,7 @@ export async function emit_dts(
 		if (!is_declaration_file(name) || handwritten.has(name)) continue;
 		const source = file.endsWith('.map')
 			? declaration.text
-			: resolve_aliases(input, file, declaration.text, alias);
+			: resolve_imports(input, file, declaration.text, alias, names);
 		write(path.join(output, file), source);
 	}
 }
@@ -92,9 +92,7 @@ async function generate_declarations(input, output, files, handwritten, tsconfig
 	const config_filename = find_config(tsconfig, input);
 	const directory = path.dirname(config_filename);
 	const { createFileSystemLayer } = await import('typescript/fs');
-	const shims = require.resolve(
-		predates_svelte_4 ? 'svelte2tsx/svelte-shims.d.ts' : 'svelte2tsx/svelte-shims-v4.d.ts'
-	);
+	const shims = require.resolve('svelte2tsx/svelte-shims-v4.d.ts');
 	/** @type {import('typescript/async').Snapshot | undefined} */
 	let snapshot;
 
