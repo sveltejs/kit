@@ -8,6 +8,7 @@ import {
 	redirects,
 	server_assets as server_files
 } from '#@sveltejs/adapter-bun';
+import fs from 'node:fs';
 import path from 'node:path';
 import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-server/runtime';
 
@@ -167,10 +168,25 @@ function redirect_to_canonical(request) {
 }
 
 for (const [kind, url, filename, meta] of assets) {
+	const file = resolve_file(kind === 'client_asset' ? 'client' : 'prerendered', filename);
+	// Upload plugins can remove files after adaptation. Check once at startup, before
+	// registering native routes, lookup entries or aliases. Embedded files cannot disappear.
+	if (!embed && !fs.existsSync(file)) continue;
+
+	const entry = file_entry(
+		file,
+		{
+			...meta,
+			br: meta.br && (embed || fs.existsSync(`${file}.br`)),
+			gz: meta.gz && (embed || fs.existsSync(`${file}.gz`))
+		},
+		kind === 'client_asset' && url.startsWith(`${app_dir}/immutable/`)
+	);
+
 	if (kind === 'prerendered_page') {
 		// url already contains base, with reserved characters kept percent-encoded
 		const pathname = decode(url);
-		add(pathname, file_entry(resolve_file('prerendered', filename), meta));
+		add(pathname, entry);
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
 		if (inverted) add(inverted, { serve: redirect_to_canonical });
@@ -180,15 +196,10 @@ for (const [kind, url, filename, meta] of assets) {
 	const pathname = path.posix.join(base, url);
 
 	if (kind === 'prerendered_asset') {
-		add(decode(pathname), file_entry(resolve_file('prerendered', filename), meta));
+		add(decode(pathname), entry);
 		continue;
 	}
 
-	const entry = file_entry(
-		resolve_file('client', filename),
-		meta,
-		url.startsWith(`${app_dir}/immutable/`)
-	);
 	add(pathname, entry);
 
 	// sirv also serves `dir/index.html` at `dir/` and `dir`, and `page.html` at `page`
