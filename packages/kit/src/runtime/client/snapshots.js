@@ -59,6 +59,18 @@ export function enter_navigation_snapshot(index) {
 }
 
 /**
+ * Whether a component that hasn't mounted yet, such as one in a fork, has got a saved value.
+ * @returns {boolean}
+ */
+export function has_unmounted_value() {
+	for (const registration of snapshot_values) {
+		if (!registration.mounted && registration.has_value) return true;
+	}
+
+	return false;
+}
+
+/**
  * Runs `fn`, which creates components for an entry that doesn't exist yet. Without this they
  * would see the values of the current one.
  * @template T

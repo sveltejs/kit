@@ -39,6 +39,7 @@ import {
 	delete_navigation_snapshot,
 	enter_navigation_snapshot,
 	has_navigation_snapshot,
+	has_unmounted_value,
 	init_snapshots,
 	persist_navigation_snapshots,
 	restore_navigation_snapshot,
@@ -2202,9 +2203,13 @@ async function navigate({
 
 		let fork = load_cache_fork && (await load_cache_fork);
 
-		// The fork was prepared as a new entry. If this one has saved values, its components
-		// have to see them from the start, so create them anew
-		if (fork && popped && has_navigation_snapshot(current_history_index)) {
+		// The fork was prepared as a new entry. If this one has saved values, its components have
+		// to see them from the start, so create them anew. The same goes for components that
+		// called `snapshot` after an `await`, and got a value of the entry we are leaving
+		if (
+			fork &&
+			((popped && has_navigation_snapshot(current_history_index)) || has_unmounted_value())
+		) {
 			fork.discard();
 			fork = null;
 		}
@@ -3479,6 +3484,7 @@ function _start_router() {
 				location.href
 			);
 			set_history_options(current_history_index, history_metadata);
+			clear_onward_history(current_history_index, current_navigation_index);
 			enter_navigation_snapshot(current_history_index);
 		}
 	});

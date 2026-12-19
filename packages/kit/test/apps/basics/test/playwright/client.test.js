@@ -1700,6 +1700,22 @@ test.describe('Snapshots', () => {
 		await expect(text).toHaveValue('two');
 	});
 
+	test('keeps what was typed when a hash link replaces an abandoned entry', async ({ page }) => {
+		await page.goto('/snapshot/value');
+		const text = page.getByTestId('text');
+
+		await page.getByRole('button', { name: 'shallow', exact: true }).click();
+		await text.fill('abandoned');
+		await page.goBack();
+		await text.fill('typed');
+
+		await page.locator('[href="#hash"]').click();
+		await expect(page).toHaveURL(/#hash$/);
+		await page.waitForFunction(() => history.state?.['sveltekit:metadata']);
+		await page.evaluate(() => new Promise((fulfil) => requestAnimationFrame(fulfil)));
+		await expect(text).toHaveValue('typed');
+	});
+
 	test('has no saved value for a component that mounts after a hash link', async ({ page }) => {
 		await page.goto('/snapshot/value');
 		const late = page.getByTestId('late');
