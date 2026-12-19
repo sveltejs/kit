@@ -1,4 +1,4 @@
-/** @import { CloudflareWorkersModule } from '@cloudflare/workers-types/experimental/index.js'; */
+/** @import { CloudflareWorkersModule, Span as CfSpan } from '@cloudflare/workers-types/experimental/index.js'; */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const als = new AsyncLocalStorage();
@@ -126,8 +126,13 @@ export function waitUntil() {}
 export const cache = {
 	purge() {
 		return Promise.resolve({ success: true, errors: [] });
+	},
+	invalidate() {
+		return Promise.resolve({ success: true, errors: [] });
 	}
 };
+
+/** @implements {CfSpan}  */
 class Span {
 	get isTraced() {
 		return false;
@@ -144,9 +149,19 @@ class Span {
 	updateName() {
 		return this;
 	}
+	addLink() {
+		return this;
+	}
+	addLinks() {
+		return this;
+	}
 	end() {}
 	recordException() {}
+	spanContext() {
+		return { traceId: '', spanId: '', traceFlags: 0 };
+	}
 }
+
 /** @type {Module['tracing']} */
 export const tracing = {
 	enterSpan(_, callback, ...args) {
@@ -159,5 +174,34 @@ export const tracing = {
 		return new Span();
 	},
 	getActiveSpan() {},
-	Span
+	Span,
+	withActiveSpan(_, callback, ...args) {
+		return callback(...args);
+	}
 };
+
+// inert, so that code which extends them can be imported
+export class DurableObject {}
+export class WorkerEntrypoint {}
+export class WorkflowEntrypoint {}
+export class RpcTarget {}
+export class RpcPromise {}
+export class RpcProperty {}
+export class ServiceStub {}
+export class RpcStub {}
+
+/** @type {Module['withExports']} */
+export function withExports(_, fn) {
+	if (!proxy) {
+		throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
+	}
+	return fn();
+}
+
+export function abortIsolate() {
+	throw new Error('Cannot use abortIsolate outside the Workers runtime');
+}
+
+export function restore() {
+	throw new Error('Cannot use restore outside the Workers runtime');
+}

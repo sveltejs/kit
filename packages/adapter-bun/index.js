@@ -1,22 +1,7 @@
 /** @import { Builder } from '@sveltejs/kit' */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-// posix so it matches the module ids Vite reports on every platform
-const files = fileURLToPath(new URL('./src', import.meta.url)).replaceAll('\\', '/');
-const handoff = '#@sveltejs/adapter-bun';
-
-/**
- * Matches sirv's default behaviour in adapter-node: dotfiles are not served,
- * with an exception for the `.well-known` directory.
- * @param {string} file
- */
-function is_dotfile(file) {
-	return file
-		.split('/')
-		.some((segment, i) => segment.startsWith('.') && !(i === 0 && segment === '.well-known'));
-}
+import { bundleRuntime, isHidden } from '@sveltejs/adapter-server';
 
 // bounds open file handles while every asset hashes concurrently
 const MAX_OPEN_FILES = 64;
@@ -69,15 +54,9 @@ async function asset_meta(file, precompress = false) {
 	return meta;
 }
 
-/** @type {import('./index.js').default} */
+/** @type {typeof import('./index.js').default} */
 export default function (opts = {}) {
-	const {
-		out = 'build',
-		envPrefix = '',
-		precompress = false,
-		serverOptions = {},
-		buildOptions = {}
-	} = opts;
+	const { envPrefix = '', precompress = false, serverOptions = {}, buildOptions = {} } = opts;
 	const embed = !!buildOptions.compile;
 
 	return {
@@ -88,6 +67,9 @@ export default function (opts = {}) {
 					'adapter-bun requires running the SvelteKit build with Bun. Use `bun run --bun build`.'
 				);
 			}
+
+			// `builder.root` is undefined before SvelteKit 3.6
+			const out = path.resolve(builder.root ?? '', opts.out ?? 'build');
 
 			fs.rmSync(out, { recursive: true, force: true });
 
@@ -174,51 +156,11 @@ export default function (opts = {}) {
 		vite: {
 			plugins: {
 				post: [
-					{
-						name: 'vite-plugin-sveltejs-adapter-bun',
-						apply: 'build',
-						config(config) {
-							const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-							// vite-plugin-svelte lists Svelte libraries here so their export conditions resolve at build time
-							const no_external = Array.isArray(config.ssr?.noExternal)
-								? config.ssr.noExternal
-								: [];
-
-							return {
-								ssr: {
-									// Vite doesn't bundle dependencies for SSR by default. Bundle everything
-									// except production dependencies that don't need the build's export conditions
-									external: Object.keys(pkg.dependencies || {}).filter(
-										(dep) =>
-											!no_external.some((rule) =>
-												typeof rule === 'string' ? rule === dep : rule.test(dep)
-											)
-									),
-									noExternal: true
-								},
-								environments: {
-									ssr: {
-										build: {
-											rolldownOptions: {
-												// bundled with the app's server code so shared modules aren't duplicated
-												input: { 'adapter-index': `${files}/index.js` },
-												// generated after the Vite build and rewritten to an output-relative path
-												external: [handoff],
-												output: {
-													paths: { [handoff]: '../adapter-bun.js' },
-													// the hand-off path only holds at the output root, so adapter chunks may not nest
-													chunkFileNames: (chunk) =>
-														chunk.moduleIds.some((id) => id.startsWith(files))
-															? 'adapter-bun-[name].js'
-															: 'chunks/[name].js'
-												}
-											}
-										}
-									}
-								}
-							};
-						}
-					}
+					bundleRuntime({
+						name: '@sveltejs/adapter-bun',
+						src: new URL('./src', import.meta.url),
+						input: { 'adapter-index': 'index.js' }
+					})
 				]
 			}
 		}
@@ -242,7 +184,7 @@ async function create_assets({ builder, out, embed, precompress }) {
 	// sorted so an exact file precedes the aliases derived from it, as in adapter-node's table
 	const client_files = builder
 		.writeClient(`${dest}/client`)
-		.filter((file) => !is_dotfile(file))
+		.filter((file) => !isHidden(file))
 		.sort();
 	const prerendered_files = builder.writePrerendered(`${dest}/prerendered`);
 

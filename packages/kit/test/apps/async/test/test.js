@@ -114,10 +114,43 @@ test.describe('remote functions', () => {
 		expect(body).not.toContain('private-data');
 	});
 
+	test('queries awaited in server load functions are not serialized into the page', async ({
+		page,
+		request,
+		javaScriptEnabled
+	}) => {
+		const html = await (await request.get('/remote/server-load')).text();
+
+		expect(html).toContain('from server load');
+		expect(html).not.toContain('server-load-secret');
+
+		// universal loads and components re-run on hydration, so their queries are still serialized
+		expect(html).toContain('from universal load');
+		expect(html).toContain('from component');
+
+		if (!javaScriptEnabled) return;
+
+		let request_count = 0;
+		page.on('request', (r) => (request_count += r.url().includes('/_app/remote') ? 1 : 0));
+
+		await page.goto('/remote/server-load');
+		await expect(page.locator('#server-load')).toHaveText('from server load');
+		await expect(page.locator('#universal-load')).toHaveText('from universal load');
+		await expect(page.locator('#component')).toHaveText('from component');
+		await page.waitForTimeout(100); // allow all requests to finish (there shouldn't be any)
+		expect(request_count).toBe(0);
+	});
+
 	test('private (non-exported) query.batch functions do not share a batch', async ({ page }) => {
 		await page.goto('/remote/batch-private');
 
 		await expect(page.locator('#results')).toHaveText('a:one, b:TWO, a:same, b:SAME');
+	});
+
+	test('private (non-exported) query.live functions do not share an iterator', async ({ page }) => {
+		await page.goto('/remote/live-private');
+
+		await expect(page.locator('#results')).toHaveText('a:same, b:same');
 	});
 
 	test('queries cannot access the route/url of the page they were called from', async ({
@@ -418,6 +451,10 @@ test.describe('remote functions', () => {
 	});
 
 	test('form error falls through a throwing +error.svelte to the one above', async ({ page }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
 		await page.goto('/remote/form/throwing-error-page');
 
 		await page.fill('input', 'unexpected error');
@@ -428,6 +465,8 @@ test.describe('remote functions', () => {
 				'This is your custom error page saying: "error page render error (500 Internal Error, on /remote/form/throwing-error-page)"'
 			)
 			.waitFor();
+
+		expect(errors).toEqual([]);
 	});
 
 	test('form redirects', async ({ page }) => {
@@ -827,6 +866,36 @@ test.describe('remote functions', () => {
 		await expect(page.locator('input[name^="user._password"]')).toHaveValue('');
 	});
 
+	test('form fills gaps from unchecked checkboxes and unselected radios', async ({ page }) => {
+		await page.goto('/remote/form/gaps');
+
+		await page.fill('input[name^="name"]', 'abc');
+		await page.locator('input[data-flag="1"]').check();
+		await page.locator('input[data-answer="1-b"]').check();
+		await page.locator('button').click();
+
+		await expect(page.locator('#result')).toHaveText(
+			'{"name":"abc","flags":[false,true],"answers":[null,"b"]}'
+		);
+	});
+
+	test('form keeps gaps from unchecked checkboxes and unselected radios when validation fails', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/gaps');
+
+		await page.fill('input[name^="name"]', 'ab');
+		await page.locator('input[data-flag="1"]').check();
+		await page.locator('input[data-answer="1-b"]').check();
+		await page.locator('button').click();
+
+		await expect(page.locator('#issue')).toHaveText('too short');
+		await expect(page.locator('#result')).toHaveText('none');
+		await expect(page.locator('input[data-flag="0"]')).not.toBeChecked();
+		await expect(page.locator('input[data-flag="1"]')).toBeChecked();
+		await expect(page.locator('input[data-answer="1-b"]')).toBeChecked();
+	});
+
 	test('prerendered entries not called in prod', async ({ page, clicknav }) => {
 		await page.goto('/remote/prerender');
 		await clicknav('[href="/remote/prerender/whole-page"]');
@@ -983,6 +1052,10 @@ test.describe('remote functions', () => {
 
 		await page.click('#reset-btn');
 		await expect(ageTouched).toHaveText('Age touched: false');
+
+		await page.locator('#name-input').focus();
+		await page.locator('#name-input').blur();
+		await expect(page.locator('#touched-on-focusout')).toHaveText('Name touched on focusout: true');
 	});
 
 	test('selects are not nuked when unrelated controls change', async ({
