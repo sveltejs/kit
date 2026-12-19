@@ -1179,6 +1179,33 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('#result')).toHaveText('100');
 	});
 
+	test('controls changed without an input event are available in the enhance callback', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/bound-group');
+
+		await page.click('#all');
+		await page.click('#submit');
+		await expect(page.locator('#captured')).toHaveText('["a","b"]');
+		await expect(page.locator('#result')).toHaveText('["a","b"]');
+
+		await page.click('#none');
+		await page.click('#submit');
+		await expect(page.locator('#captured')).toHaveText('[]');
+		await expect(page.locator('#result')).toHaveText('[]');
+	});
+
+	test('a disabled control keeps its value when the form is submitted', async ({ page }) => {
+		await page.goto('/remote/form/disabled-control');
+
+		await page.fill('input', 'hello');
+		await page.click('#disable');
+		await page.click('#submit');
+
+		await expect(page.locator('#result')).toHaveText('submitted');
+		await expect(page.locator('input')).toHaveValue('hello');
+	});
+
 	test('form result from a native (non-enhanced) submission survives hydration', async ({
 		page
 	}) => {
