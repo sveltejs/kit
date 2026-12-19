@@ -4,6 +4,7 @@ window.PUBLIC_DYNAMIC = PUBLIC_DYNAMIC;
 
 /** @type{import("@sveltejs/kit/hooks").HandleClientError} */
 export function handleError(input) {
+	sessionStorage.setItem('client-error', input.event.url.pathname);
 	const { kind } = input;
 
 	if (input.event.url.pathname.startsWith('/errors/kind/')) {
