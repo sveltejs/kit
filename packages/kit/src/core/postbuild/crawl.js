@@ -68,10 +68,10 @@ export function crawl(html, base) {
 				}
 
 				// skip cdata
-				if (html.slice(i, i + CDATA_OPEN.length) === CDATA_OPEN) {
+				if (html.startsWith(CDATA_OPEN, i)) {
 					i += CDATA_OPEN.length;
 					while (i < html.length) {
-						if (html.slice(i, i + CDATA_CLOSE.length) === CDATA_CLOSE) {
+						if (html.startsWith(CDATA_CLOSE, i)) {
 							i += CDATA_CLOSE.length;
 							continue main;
 						}
@@ -81,10 +81,10 @@ export function crawl(html, base) {
 				}
 
 				// skip comments
-				if (html.slice(i, i + COMMENT_OPEN.length) === COMMENT_OPEN) {
+				if (html.startsWith(COMMENT_OPEN, i)) {
 					i += COMMENT_OPEN.length;
 					while (i < html.length) {
-						if (html.slice(i, i + COMMENT_CLOSE.length) === COMMENT_CLOSE) {
+						if (html.startsWith(COMMENT_CLOSE, i)) {
 							i += COMMENT_CLOSE.length;
 							continue main;
 						}

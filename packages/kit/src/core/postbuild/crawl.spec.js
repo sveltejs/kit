@@ -11,3 +11,23 @@ test.each(fs.readdirSync(fixtures))('%s', (fixture) => {
 	const output = crawl(input, '/');
 	expect(output).toEqual(expected);
 });
+
+test('skips comments and CDATA sections', () => {
+	const html =
+		'<!--[--><a href="/a"></a><!--]--><!----><!-- <a href="/comment"></a> -->' +
+		'<![CDATA[ <a href="/cdata"></a> ]]><a href="/b"></a>';
+
+	expect(crawl(html, '/').hrefs).toEqual(['/a', '/b']);
+
+	// unterminated, or cut off inside a delimiter, at the very end of the document
+	for (const end of [
+		'<!',
+		'<!-',
+		'<!--',
+		'<!-- <a href="/comment"></a> --',
+		'<![CDATA',
+		'<![CDATA[ <a href="/cdata"></a> ]]'
+	]) {
+		expect(crawl(html + end, '/').hrefs).toEqual(['/a', '/b']);
+	}
+});
