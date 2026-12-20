@@ -105,6 +105,10 @@ async function analyse({
 		};
 	}
 
+	// a route can only use a feature (such as `read` from `$app/server`) that is in `tracked_features`,
+	// which is empty unless the app uses one, so there's nothing to look for otherwise
+	const has_tracked_features = Object.keys(tracked_features).length > 0;
+
 	// analyse routes
 	for (const route of manifest.routes) {
 		const page =
@@ -136,7 +140,7 @@ async function analyse({
 		const route_config = page?.config ?? endpoint?.config ?? {};
 		const prerender = page?.prerender ?? endpoint?.prerender;
 
-		if (prerender !== true) {
+		if (prerender !== true && has_tracked_features) {
 			for (const feature of list_features(
 				route,
 				manifest_data,
