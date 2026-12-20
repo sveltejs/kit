@@ -57,11 +57,9 @@ export function create_validator(options) {
  * @returns {void}
  */
 function validate_exports({ cwd, output, types }, exports_map) {
-	// Keep each subpath's type and runtime conditions together. A .svelte.d.ts
-	// wildcard may describe rune modules (.svelte.js), not components.
-	const entries = Object.keys(exports_map).some((key) => key.startsWith('.'))
-		? Object.values(exports_map)
-		: [exports_map];
+	const entries = Object.entries(
+		Object.keys(exports_map).some((key) => key.startsWith('.')) ? exports_map : { '.': exports_map }
+	);
 	const directory = path.resolve(cwd, output);
 	const prefix = './' + posixify(path.relative(cwd, directory)) + '/';
 	const src = prefix + 'src/';
@@ -70,60 +68,69 @@ function validate_exports({ cwd, output, types }, exports_map) {
 	const native = '.d.svelte.ts';
 	/** @type {Set<string> | undefined} */
 	let output_files;
-	for (const entry of entries) {
+
+	for (const [key, entry] of entries) {
+		// Exact subpaths win, then patterns with longer prefixes, then longer suffixes.
+		// A null target also shadows less specific patterns.
+		const star = key.indexOf('*');
+		const overrides =
+			star === -1
+				? []
+				: entries
+						.filter(([other]) => {
+							const index = other.indexOf('*');
+							return index === -1 || index > star || (index === star && other.length > key.length);
+						})
+						.map(([other]) => export_to_regex(other));
 		const { exports } = traverse_exports({ '.': entry });
-		for (const target of exports) {
-			if (!target.startsWith(prefix)) continue;
-			const declaration = is_declaration_file(target);
-			if (declaration && !types) continue;
+		const targets = [...exports].filter((target) => target.startsWith(prefix));
+		const runtimes = targets.filter((target) => !is_declaration_file(target));
+		const declarations = types ? targets.filter(is_declaration_file) : [];
+		const components = !runtimes.length || runtimes.some((runtime) => runtime.endsWith('.svelte'));
 
-			const folder = declaration ? prefix + 'types/' : src;
-			const moved = target.startsWith(folder) ? target : folder + target.slice(prefix.length);
-			const component = target.endsWith(legacy) || target.endsWith(native);
-			if (moved === target && !component) continue;
+		/** @param {string} target */
+		function replacements(target) {
+			const folder = is_declaration_file(target) ? prefix + 'types/' : src;
+			const value = target.startsWith(folder) ? target : folder + target.slice(prefix.length);
+			if (components && (value.endsWith(legacy) || value.endsWith(native))) {
+				const suffix = value.endsWith(legacy) ? legacy : native;
+				const base = value.slice(folder.length, -suffix.length);
+				return {
+					candidates: [folder + base + native, folder + base + legacy],
+					runtime: src + base + '.svelte'
+				};
+			}
+			return { candidates: [value] };
+		}
 
+		for (const target of [...runtimes, ...declarations]) {
+			const { candidates, runtime } = replacements(target);
+			if (!runtime && candidates[0] === target) continue;
 			const files = (output_files ??= new Set(walk(directory).map((file) => prefix + file)));
+			const siblings = is_declaration_file(target) ? runtimes : declarations;
+			// Also consider the original paths, e.g. with --preserve-output.
+			const counterparts = siblings.flatMap((other) => [other, ...replacements(other).candidates]);
 
-			let candidates = [moved];
-			/** @type {string[] | undefined} */
-			let runtimes;
-			if (component) {
-				const suffix = target.endsWith(legacy) ? legacy : native;
-				const base = moved.slice(folder.length, -suffix.length);
-				// The runtime target may still use the flat layout too.
-				runtimes = [...exports]
-					.filter((value) => !is_declaration_file(value))
-					.map((value) =>
-						value.startsWith(prefix) && !value.startsWith(src)
-							? src + value.slice(prefix.length)
-							: value
-					);
-				const runtime = src + base + '.svelte';
-				const preferred = folder + base + native;
-				// If both runtimes exist, the .svelte.d.ts file belongs to the module.
-				// Only infer a mismatch when the export explicitly points to the component.
+			if (runtime) {
+				// If both runtimes exist, .svelte.d.ts belongs to the module, not the component.
 				if (
-					suffix === legacy &&
-					runtimes.includes(runtime) &&
-					matches_export(files, target, runtime, runtime + '.js', preferred)
+					target.endsWith(legacy) &&
+					counterparts.includes(runtime) &&
+					matches_export(files, key, overrides, target, runtime, runtime + '.js', candidates[0])
 				) {
-					errors.add(`- ${target} -> ${preferred}`);
+					errors.add(`- ${target} -> ${candidates[0]}`);
 					continue;
 				}
-
-				if (!runtimes.length) runtimes.push(runtime);
-				if (runtimes.some((value) => value.endsWith('.svelte'))) {
-					candidates = [preferred, folder + base + legacy];
-				}
+				if (!runtimes.length) counterparts.push(runtime);
 			}
 
+			// Check paired wildcards with the same substitution. Otherwise ./dist/*.js
+			// can match src/foo while ./dist/*.d.ts matches types/foo.
 			/** @param {string} value */
 			const matches = (value) =>
-				runtimes && value.includes('*')
-					? runtimes.some((runtime) => matches_export(files, value, runtime))
-					: matches_export(files, value);
-
-			// A wildcard like ./dist/* can intentionally expose the output directories.
+				value.includes('*') && counterparts.length
+					? counterparts.some((other) => matches_export(files, key, overrides, value, other))
+					: matches_export(files, key, overrides, value);
 			if (matches(target)) continue;
 			const replacement = candidates.find(matches);
 			if (replacement) errors.add(`- ${target} -> ${replacement}`);
@@ -138,16 +145,20 @@ function validate_exports({ cwd, output, types }, exports_map) {
 
 /**
  * @param {Set<string>} files
+ * @param {string} key
+ * @param {RegExp[]} overrides
  * @param {string} target
  * @param {...string} siblings Additional files that must exist for the same wildcard match.
  * @returns {boolean}
  */
-function matches_export(files, target, ...siblings) {
+function matches_export(files, key, overrides, target, ...siblings) {
 	if (!target.includes('*')) return files.has(target) && siblings.every((file) => files.has(file));
 	const matches = export_to_regex(target);
 	for (const file of files) {
 		const match = matches.exec(file);
 		if (!match) continue;
+		const subpath = key.replace('*', () => match[1]);
+		if (overrides.some((pattern) => pattern.test(subpath))) continue;
 		if (siblings.every((sibling) => files.has(sibling.replaceAll('*', () => match[1])))) {
 			return true;
 		}
@@ -211,14 +222,12 @@ export function _create_validator(options) {
 		const resolved = path.posix.join(path.posix.dirname(importer), import_path);
 		if (analysed_files.has(resolved)) return resolved;
 		const ext = path.posix.extname(resolved);
-		if (ext === '.js' || ext === '.ts') {
-			const base = resolved.slice(0, -ext.length);
-			for (const candidate of ['.js', '.ts']) {
-				const candidate_path = base + candidate;
-				if (analysed_files.has(candidate_path)) return candidate_path;
-			}
-		} else {
-			return analysed_files.has(resolved) ? resolved : undefined;
+		if (ext !== '.js' && ext !== '.ts' && ext !== '.svelte') return;
+		const extensions = ext === '.svelte' ? options.config.extensions : ['.js', '.ts'];
+		const base = resolved.slice(0, -ext.length);
+		for (const candidate of extensions ?? []) {
+			const candidate_path = base + candidate;
+			if (analysed_files.has(candidate_path)) return candidate_path;
 		}
 	}
 
@@ -387,6 +396,6 @@ function traverse_exports(exports_map) {
 /** @param {string} _export */
 function export_to_regex(_export) {
 	// $& means the whole matched string
-	const regex_str = _export.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '(.*)');
+	const regex_str = _export.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '(.+)');
 	return new RegExp(`^${regex_str}$`);
 }

@@ -472,6 +472,10 @@ test('suggests the new locations of exports from a flat output directory', () =>
 			exports: {
 				'.': { types: './dist/index.d.ts', default: './dist/index.js' },
 				'./Widget.svelte': { types: './dist/Widget.svelte.d.ts', svelte: './dist/Widget.svelte' },
+				'./*.js': { types: './dist/*.d.ts', default: './dist/*.js' },
+				'./*.svelte': { types: './dist/types/*.d.svelte.ts', svelte: './dist/*.svelte' },
+				// Node requires non-empty captures, so this doesn't hide Other.svelte.
+				'./Other*.svelte': null,
 				'./nested/*.svelte': {
 					types: './dist/nested/*.svelte.d.ts',
 					svelte: './dist/nested/*.svelte'
@@ -482,6 +486,7 @@ test('suggests the new locations of exports from a flat output directory', () =>
 		'src/lib/index.ts': "export { default as Widget } from './Widget.svelte';",
 		'src/lib/Widget.svelte': '<p>Widget</p>',
 		'src/lib/Widget.svelte.ts': 'export const state = 1;',
+		'src/lib/Other.svelte': '<p>Other</p>',
 		'src/lib/nested/Other.svelte': '<p>Other</p>',
 		'src/lib/nested/state.svelte.ts': 'export const state = 2;'
 	});
@@ -489,6 +494,9 @@ test('suggests the new locations of exports from a flat output directory', () =>
 	expect(result.status).not.toBe(0);
 	expect(result.stderr).toContain('./dist/index.d.ts -> ./dist/types/index.d.ts');
 	expect(result.stderr).toContain('./dist/index.js -> ./dist/src/index.js');
+	expect(result.stderr).toContain('./dist/*.js -> ./dist/src/*.js');
+	expect(result.stderr).toContain('./dist/*.d.ts -> ./dist/types/*.d.ts');
+	expect(result.stderr).toContain('./dist/*.svelte -> ./dist/src/*.svelte');
 	expect(result.stderr).toContain('./dist/Widget.svelte.d.ts -> ./dist/types/Widget.d.svelte.ts');
 	expect(result.stderr).not.toContain('-> ./dist/types/Widget.svelte.d.ts');
 	expect(result.stderr).toContain('./dist/Widget.svelte -> ./dist/src/Widget.svelte');
@@ -600,6 +608,28 @@ import { state } from 'library/Button.svelte.js';`
 		);
 	}
 );
+
+test('ignores wildcard matches governed by more specific exports', () => {
+	const cwd = project({
+		'package.json': JSON.stringify({
+			exports: {
+				'./*.svelte': { types: './dist/types/*.svelte.d.ts', svelte: './dist/src/*.svelte' },
+				'./Button.svelte': {
+					types: './dist/types/Button.d.svelte.ts',
+					svelte: './dist/src/Button.svelte'
+				},
+				'./private/*': null
+			}
+		}),
+		'src/lib/Button.svelte': '<p>Button</p>',
+		'src/lib/Button.svelte.ts': 'export const state = 1;',
+		'src/lib/private/Icon.svelte': '<p>Icon</p>',
+		'src/lib/private/Icon.svelte.ts': 'export const state = 2;',
+		'src/lib/Manual.svelte': '<p>Manual</p>',
+		'src/lib/Manual.svelte.d.ts': 'export default class Manual {}'
+	});
+	expect_success(build(cwd));
+});
 
 test('validates component and rune module wildcards against their own runtime files', () => {
 	const cwd = project({
@@ -875,12 +905,39 @@ test('uses custom extensions explicitly configured on the project mapper', () =>
 	const cwd = project({
 		'tsconfig.json': JSON.stringify(config),
 		'svelte.config.js': "export default { extensions: ['.svelte', '.svx'] };",
+		'src/lib/index.ts': "export { default as Story } from './Story.svx';",
 		'src/lib/Story.svx': '<script lang="ts">export let title: string;</script>'
 	});
 	expect_success(build(cwd));
+	expect(fs.readFileSync(path.join(cwd, 'dist/src/index.js'), 'utf8')).toContain('./Story.svelte');
 	expect(fs.readFileSync(path.join(cwd, 'dist/types/Story.d.svelte.ts'), 'utf8')).toContain(
 		'title: string'
 	);
+});
+
+test('preserves a mapper selected by path in an extended config', () => {
+	const cwd = project({
+		'tsconfig.json': '{"extends":"./config/base.json"}',
+		'config/shared/tsconfig.json': '{"contentMappers":[{"package":"@sveltejs/ts-content-mapper"}]}',
+		'src/lib/Included.svelte': '<script>export let label;</script>',
+		'src/lib/Excluded.svelte': '<svelte:element />'
+	});
+	const directory = path.join(cwd, 'config');
+	const mapper = path.dirname(require.resolve('@sveltejs/ts-content-mapper/package.json'));
+	write(
+		path.join(directory, 'base.json'),
+		JSON.stringify({
+			extends: './shared/tsconfig.json',
+			contentMappers: [
+				{
+					package: path.relative(directory, mapper).replaceAll('\\', '/'),
+					include: ['../src/lib/Included.svelte']
+				}
+			]
+		})
+	);
+	expect_success(build(cwd));
+	expect(walk(path.join(cwd, 'dist/types'))).toEqual(['Included.d.svelte.ts']);
 });
 
 test('respects the project mapper include and uses dependency declarations', () => {
@@ -1126,7 +1183,11 @@ test('handwritten declarations do not suppress declaration generation errors', (
 
 test('resolves JSON re-exports from declarations without bypassing handwritten types', () => {
 	const cwd = project({
-		'src/lib/index.ts': `export { default as data } from './data.json' with { type: 'json' };
+		'src/lib/index.ts': `import my_data from './data.json' with { type: 'json' };
+import * as $data from './data.json' with { type: 'json' };
+export type Data = typeof my_data;
+export type Namespace = typeof $data;
+export { default as data } from './data.json' with { type: 'json' };
 export * from './nested/values.js';`,
 		'src/lib/nested/values.ts': `export { default as aliased } from '#lib/data.json';
 export { default as legacy } from '../legacy.json';
