@@ -10,6 +10,11 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    # @sveltejs/package requires Node 24 and the playground depends on it via workspace:*
+    - name: Exclude svelte-package and its playground on Node 22
+      if: inputs.node-version == '22'
+      shell: bash
+      run: yq -i '.packages += ["!packages/package", "!playgrounds/basic"]' pnpm-workspace.yaml
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
       with:
         runtime: node@${{ inputs.node-version }}
