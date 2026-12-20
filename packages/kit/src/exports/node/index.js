@@ -132,10 +132,20 @@ function get_raw_body(req, body_size_limit) {
  * @returns {Request}
  */
 export function getRequest({ request, response, base, bodySizeLimit }) {
-	let headers = /** @type {Record<string, string>} */ (request.headers);
+	// Copy the own enumerable string keys (what `Object.entries` would read) into a plain object:
+	// `Request` converts a record of headers far more cheaply than a list of pairs, and the copy
+	// leaves out symbol keys like HTTP/2's `sensitiveHeaders`, which the record conversion rejects.
+	// A `__proto__` key sets the copy's prototype instead of adding a header. Node only gives it a
+	// string, which is ignored, so it's dropped as the record conversion would; only an array put
+	// there by app code would make `Request` read the copy as a list of pairs
+	/** @type {Record<string, string>} */
+	const headers = {};
+	for (const key of Object.keys(request.headers)) {
+		headers[key] = /** @type {string} */ (request.headers[key]);
+	}
+
 	if (request.httpVersionMajor >= 2) {
 		// the Request constructor rejects headers with ':' in the name
-		headers = Object.assign({}, headers);
 		// https://www.rfc-editor.org/rfc/rfc9113.html#section-8.3.1-2.3.5
 		if (headers[':authority']) {
 			headers.host = headers[':authority'];
@@ -167,7 +177,7 @@ export function getRequest({ request, response, base, bodySizeLimit }) {
 		// @ts-expect-error
 		duplex: 'half',
 		method: request.method,
-		headers: Object.entries(headers),
+		headers,
 		signal: controller.signal,
 		body:
 			request.method === 'GET' || request.method === 'HEAD'

@@ -1,5 +1,6 @@
 import { EventEmitter, once } from 'node:events';
 import { createServer, validateHeaderValue } from 'node:http';
+import * as http2 from 'node:http2';
 import { connect } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { expect, test, vi } from 'vitest';
@@ -294,6 +295,99 @@ test('errors an unfinished request body when the connection closes after the res
 		const timeout = new Promise((fulfil) => setTimeout(() => fulfil('pending'), 1000));
 		expect(await Promise.race([result, timeout])).toBe('errored');
 	} finally {
+		server.close();
+	}
+});
+
+test('passes request headers through, including repeated and array-valued ones', () => {
+	const req = new PassThrough();
+	const incoming = /** @type {import('http').IncomingMessage} */ (/** @type {unknown} */ (req));
+	// Node joins repeated headers into one string, except `set-cookie`, which is an array
+	incoming.headers = {
+		host: 'localhost',
+		cookie: 'a=1; b=2',
+		'x-forwarded-for': '1.1.1.1, 2.2.2.2',
+		'set-cookie': ['a=1', 'b=2'],
+		'x-empty': '',
+		123: 'numeric'
+	};
+	incoming.method = 'GET';
+	incoming.url = '/';
+	incoming.httpVersionMajor = 1;
+
+	const request = getRequest({ request: incoming, base: 'http://localhost' });
+
+	expect([...request.headers]).toEqual([
+		['123', 'numeric'],
+		['cookie', 'a=1; b=2'],
+		['host', 'localhost'],
+		['set-cookie', 'a=1,b=2'],
+		['x-empty', ''],
+		['x-forwarded-for', '1.1.1.1, 2.2.2.2']
+	]);
+});
+
+test('drops HTTP/2 pseudo-headers and the sensitive headers symbol', async () => {
+	/** @type {http2.IncomingHttpHeaders} */
+	let raw = {};
+	/** @type {(request: Request) => void} */
+	let on_request = () => {};
+	/** @type {(error: unknown) => void} */
+	let on_error = () => {};
+	/** @type {Promise<Request>} */
+	const received = new Promise((fulfil, reject) => {
+		on_request = fulfil;
+		on_error = reject;
+	});
+
+	const server = http2.createServer((req, res) => {
+		raw = req.headers;
+		try {
+			on_request(
+				getRequest({
+					request: /** @type {import('http').IncomingMessage} */ (/** @type {unknown} */ (req)),
+					response: /** @type {import('http').ServerResponse} */ (/** @type {unknown} */ (res)),
+					base: 'http://localhost'
+				})
+			);
+		} catch (error) {
+			on_error(error);
+		}
+		res.end('ok');
+	});
+
+	await new Promise((fulfil) => server.listen(0, '127.0.0.1', () => fulfil(undefined)));
+
+	const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+	const client = http2.connect(`http://127.0.0.1:${port}`);
+
+	try {
+		const stream = client.request({
+			':path': '/foo',
+			cookie: ['a=1', 'b=2'],
+			'x-multi': ['1', '2'],
+			authorization: 'secret',
+			[http2.sensitiveHeaders]: ['authorization']
+		});
+		stream.resume();
+		stream.end();
+
+		const request = await received;
+		await once(stream, 'end');
+
+		// Node's headers object has the pseudo-headers and a `Symbol(sensitiveHeaders)` key,
+		// which `Request` would reject in a headers record
+		expect(Object.keys(raw)).toContain(':authority');
+		expect(Object.getOwnPropertySymbols(raw)).toContain(http2.sensitiveHeaders);
+
+		expect([...request.headers]).toEqual([
+			['authorization', 'secret'],
+			['cookie', 'a=1; b=2'],
+			['host', `127.0.0.1:${port}`],
+			['x-multi', '1, 2']
+		]);
+	} finally {
+		client.close();
 		server.close();
 	}
 });
