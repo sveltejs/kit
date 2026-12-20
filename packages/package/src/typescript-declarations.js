@@ -78,64 +78,63 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 	const directory = path.dirname(config_filename);
 	const { createFileSystemLayer } = await import('typescript/fs');
 	const shims = require.resolve('svelte2tsx/svelte-shims-v4.d.ts');
-	/** @type {import('typescript/async').Snapshot | undefined} */
-	let snapshot;
 
-	try {
-		const { config, options, mappers } = await read_config(api, ts, config_filename);
-		// TypeScript rejects allowJs with isolatedDeclarations and would silently omit JS files.
-		if (options.isolatedDeclarations) {
-			const js = files.find((file) => /\.[cm]?jsx?$/.test(file.name));
-			if (js) {
-				throw new Error(
-					`Cannot generate declarations for ${js.name} with isolatedDeclarations enabled. Disable isolatedDeclarations or pass --no-types.`
-				);
+	const relative_input = posixify(path.relative(directory, input));
+	const { config, options, raw } = await read_config(api, ts, config_filename, !relative_input);
+	const mapper_directory = path.dirname(require.resolve(`${mapper_package}/package.json`));
+	const configs = await get_mapper_configs(api, config_filename, config, raw.contentMappers ?? []);
+	const mapper_names = [mapper_package, mapper_directory];
+	for (const [filename, { contentMappers }] of configs) {
+		const dir = path.dirname(filename);
+		let configured = false;
+		for (const mapper of contentMappers) {
+			const name = mapper.package;
+			if (
+				name === mapper_package ||
+				((name.startsWith('.') || path.isAbsolute(name)) &&
+					load_pkg_json(path.resolve(dir, name)).name === mapper_package)
+			) {
+				// Keep the project's mapper resolution, file selection and other options.
+				mapper.options = { ...mapper.options, mode: 'dts' };
+				mapper_names.push(name);
+				configured = true;
 			}
 		}
+		if (configured) continue;
 
-		const relative_input = posixify(path.relative(directory, input));
-		const mapper_directory = path.dirname(require.resolve(`${mapper_package}/package.json`));
-		const configs = await get_mapper_configs(api, config_filename, config, mappers);
-		const mapper_names = [mapper_package, mapper_directory];
-		for (const [filename, { contentMappers }] of configs) {
-			const dir = path.dirname(filename);
-			let configured = false;
-			for (const mapper of contentMappers) {
-				const name = mapper.package;
-				if (
-					name === mapper_package ||
-					((name.startsWith('.') || path.isAbsolute(name)) &&
-						load_pkg_json(path.resolve(dir, name)).name === mapper_package)
-				) {
-					// Keep the project's mapper resolution, file selection and other options.
-					mapper.options = { ...mapper.options, mode: 'dts' };
-					mapper_names.push(name);
-					configured = true;
-				}
-			}
-			if (configured) continue;
-
-			// The mapper sees sources before preprocessing. Don't opt custom extensions
-			// into mapping by default, since they may not contain valid Svelte.
-			const components = files.filter((file) => file.is_svelte && file.name === file.dest);
-			if (components.length) {
-				contentMappers.unshift({
-					package: mapper_directory,
-					include: components.map((file) =>
-						posixify(path.relative(dir, path.join(input, file.name)))
-					),
-					options: { mode: 'dts' }
-				});
-			}
+		// The mapper sees sources before preprocessing. Don't opt custom extensions
+		// into mapping by default, since they may not contain valid Svelte.
+		const components = files.filter((file) => file.is_svelte && file.name === file.dest);
+		if (components.length) {
+			contentMappers.unshift({
+				package: mapper_directory,
+				include: components.map((file) =>
+					posixify(path.relative(dir, path.join(input, file.name)))
+				),
+				options: { mode: 'dts' }
+			});
 		}
-		const emit_config = {
+	}
+
+	/**
+	 * @template T
+	 * @param {boolean} isolated
+	 * @param {(program: import('typescript/async').Program) => Promise<T>} run
+	 */
+	async function with_program(isolated, run) {
+		configs.set(config_filename, {
 			...config,
-			files: [shims],
-			include: [`${relative_input ? relative_input + '/' : ''}**/*`],
+			// Preserve the library's own roots (including inherited ones). Adding the shim
+			// to `files` would otherwise suppress TypeScript's implicit **/* include.
+			files: [...(raw.files ?? []), shims],
+			include: relative_input
+				? [`${relative_input}/**/*`]
+				: (raw.include ?? (raw.files ? [] : ['**/*'])),
 			references: [],
 			compilerOptions: {
 				...config.compilerOptions,
-				allowJs: !options.isolatedDeclarations,
+				allowJs: !isolated,
+				isolatedDeclarations: isolated,
 				noEmit: false,
 				noEmitOnError: false,
 				noCheck: true,
@@ -149,21 +148,47 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 				outDir: output,
 				declarationDir: output
 			}
-		};
-
-		configs.set(config_filename, emit_config);
-		snapshot = await api.createSnapshot({
+		});
+		const snapshot = await api.createSnapshot({
 			openProjects: [config_filename],
 			fileSystem: createFileSystemLayer(
 				Array.from(configs, ([file, value]) => [file, JSON.stringify(value)])
 			)
 		});
-		const project = snapshot.getConfiguredProject(config_filename);
-		if (!project) throw new Error(`Failed to load ${config_filename}`);
-		const program = project.program;
+		try {
+			const project = snapshot.getConfiguredProject(config_filename);
+			if (!project) throw new Error(`Failed to load ${config_filename}`);
+			return await run(project.program);
+		} finally {
+			await snapshot.dispose();
+		}
+	}
+
+	// TypeScript rejects allowJs with isolatedDeclarations. Check the JS-enabled
+	// project first: excluded files don't participate unless imported.
+	if (options.isolatedDeclarations) {
+		const candidates = files.filter((file) => /\.[cm]?jsx?$/.test(file.name));
+		if (candidates.length) {
+			const sources = await with_program(false, (program) => program.getSourceFileNames());
+			const canonical = (/** @type {string} */ name) => api.getCanonicalFileName(posixify(name));
+			const names = new Set(sources.map(canonical));
+			const js = candidates.find((file) => names.has(canonical(path.join(input, file.name))));
+			if (js) {
+				throw new Error(
+					`Cannot generate declarations for ${js.name} with isolatedDeclarations enabled. Disable isolatedDeclarations or pass --no-types.`
+				);
+			}
+		}
+	}
+
+	return with_program(!!options.isolatedDeclarations, async (program) => {
 		check_diagnostics(api, ts, [
 			...(await program.getConfigFileParsingDiagnostics()),
-			...(await program.getProgramDiagnostics())
+			// An input-local project can inherit roots outside our overridden rootDir.
+			// Ignore only the project-level rootDir error: emit_dts discards their outputs.
+			...(await program.getProgramDiagnostics()).filter(
+				(d) => d.code !== 6059 || !!relative_input || !!d.fileName
+			)
 		]);
 
 		check_diagnostics(api, ts, await get_syntactic_diagnostics(api, ts, program, mapper_names));
@@ -172,7 +197,5 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 		check_diagnostics(api, ts, result.diagnostics);
 		if (result.emitSkipped) throw new Error('TypeScript skipped declaration emission');
 		return result.outputFiles;
-	} finally {
-		await snapshot?.dispose();
-	}
+	});
 }

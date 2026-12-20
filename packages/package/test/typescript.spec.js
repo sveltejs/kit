@@ -463,6 +463,25 @@ test('prefers a nearby jsconfig over an ancestor tsconfig for both emit and tran
 	expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts.map'))).toBe(true);
 });
 
+test('keeps an input-local project’s files and inherited includes when adding the shims', () => {
+	const cwd = project({
+		'src/lib/tsconfig.json': JSON.stringify({
+			extends: '../base.json',
+			files: ['../ambient.d.ts']
+		}),
+		'src/base.json': JSON.stringify({ include: ['lib/index.ts', 'lib/Button.svelte', 'app.ts'] }),
+		'src/app.ts': 'export const app = 1;',
+		'src/ambient.d.ts': 'declare const BUILD_TAG: string;',
+		'src/lib/index.ts': 'export const tag = BUILD_TAG;',
+		'src/lib/Button.svelte': '<script lang="ts">export let label: string;</script>',
+		'src/lib/fixture.ts': 'export const fixture = 1;'
+	});
+	expect_success(build(cwd));
+	const types = path.join(cwd, 'dist/types');
+	expect(fs.readFileSync(path.join(types, 'index.d.ts'), 'utf8')).toContain('tag: string');
+	expect(walk(types).sort()).toEqual(['Button.d.svelte.ts', 'index.d.ts']);
+});
+
 test('suggests the new locations of exports from a flat output directory', () => {
 	const cwd = project({
 		'package.json': JSON.stringify({
@@ -728,6 +747,24 @@ const doubled: number = double(1);
 const wrongDouble: string = double(1);
 `
 	);
+});
+
+test('isolatedDeclarations ignores excluded JavaScript unless it is imported', () => {
+	const cwd = project({
+		'tsconfig.json': JSON.stringify({
+			compilerOptions: { declaration: true, isolatedDeclarations: true },
+			exclude: ['**/*.test.js']
+		}),
+		'src/lib/index.ts': 'export const answer: number = 42;',
+		'src/lib/example.test.js': 'export const value = 1;'
+	});
+	expect_success(build(cwd));
+	expect(walk(path.join(cwd, 'dist/types'))).toEqual(['index.d.ts']);
+
+	write(path.join(cwd, 'src/lib/index.ts'), "export { value } from './example.test.js';");
+	const result = build(cwd);
+	expect(result.status).not.toBe(0);
+	expect(result.stderr).toContain('Cannot generate declarations for example.test.js');
 });
 
 test('reports ordinary TypeScript isolated declaration errors instead of disabling the option', () => {
