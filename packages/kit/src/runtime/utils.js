@@ -57,8 +57,10 @@ export function base64_encode(bytes) {
 
 	let binary = '';
 
-	for (let i = 0; i < bytes.length; i++) {
-		binary += String.fromCharCode(bytes[i]);
+	// one string per 0x8000 bytes instead of one per byte. that many arguments
+	// per call is within every engine's limit (devalue uses the same chunk size)
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		binary += String.fromCharCode.apply(null, /** @type {any} */ (bytes.subarray(i, i + 0x8000)));
 	}
 
 	return btoa(binary);

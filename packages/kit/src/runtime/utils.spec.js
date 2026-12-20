@@ -27,6 +27,17 @@ describe('base64_encode', () => {
 		const actual = base64_encode(text_encoder.encode(input));
 		assert.equal(actual, expected);
 	});
+
+	// the browser branch converts 0x8000 bytes at a time
+	test.each([0x7fff, 0x8000, 0x8001, 0x10001])('%i bytes', (length) => {
+		const bytes = new Uint8Array(length);
+		for (let i = 0; i < length; i++) bytes[i] = (i * 7919) % 256;
+
+		const expected = buffer.from(bytes).toString('base64');
+
+		const actual = base64_encode(bytes);
+		assert.equal(actual, expected);
+	});
 });
 
 describe('base64_decode', () => {
