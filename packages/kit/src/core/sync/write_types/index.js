@@ -35,9 +35,9 @@ const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
 function remove_empty_directories(dir, root = dir) {
 	if (!fs.existsSync(dir)) return;
 
-	for (const name of fs.readdirSync(dir)) {
-		const child = path.join(dir, name);
-		if (fs.statSync(child).isDirectory()) {
+	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+		const child = path.join(dir, entry.name);
+		if (entry.isSymbolicLink() ? fs.statSync(child).isDirectory() : entry.isDirectory()) {
 			remove_empty_directories(child, root);
 		}
 	}
