@@ -124,7 +124,7 @@ export function generate_manifest({
 				}).filter(Boolean).join(',\n')}
 			],
 			prerendered_routes: new Set(${s(prerendered)}),
-			matchers: async () => {
+			matchers: __memo(async () => {
 				${
 					uses_matchers && build_data.manifest_data.params
 						? dedent`
@@ -133,7 +133,7 @@ export function generate_manifest({
 						`
 						: 'return {};'
 				}
-			},
+			}),
 			server_assets: ${s(files)}
 		}
 	`;
