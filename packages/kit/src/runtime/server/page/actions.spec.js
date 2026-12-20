@@ -8,8 +8,12 @@ import { init_transport } from '#app/internal/transport';
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
 init_transport({});
 
-const { get_action_location, handle_action_request, uneval_action_response } =
-	await import('./actions.js');
+const {
+	get_action_location,
+	handle_action_request,
+	is_action_json_request,
+	uneval_action_response
+} = await import('./actions.js');
 
 /** @param {string} [search] */
 function create_event(search = '') {
@@ -27,6 +31,26 @@ function create_event(search = '') {
 }
 
 const state = /** @type {RequestState} */ (/** @type {unknown} */ ({}));
+
+test.each([
+	['POST', 'application/json', true],
+	['POST', 'application/json, text/html;q=0.9', true],
+	['POST', undefined, true],
+	['POST', 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', false],
+	['GET', 'application/json', false],
+	['HEAD', undefined, false]
+])('is_action_json_request: %s with accept %s is %s', (method, accept, expected) => {
+	const event = /** @type {RequestEvent} */ (
+		/** @type {unknown} */ ({
+			request: new Request('http://localhost/a', {
+				method,
+				headers: accept ? { accept } : {}
+			})
+		})
+	);
+
+	expect(is_action_json_request(event)).toBe(expected);
+});
 
 test('action locations with leading double slashes remain same-origin', () => {
 	const url = new URL('https://example.com//attacker.example/path?/action&foo=bar');
