@@ -21,6 +21,7 @@ export interface Options {
 }
 
 export interface Scan {
+	extensions: string[];
 	names: Set<string>;
 	files: File[];
 }

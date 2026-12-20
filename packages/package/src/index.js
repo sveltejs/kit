@@ -51,7 +51,7 @@ async function do_build(options, analyse_code, compiler) {
 			input,
 			temp,
 			file,
-			scanned.names,
+			scanned,
 			options.config.preprocess,
 			alias,
 			tsconfig,
@@ -179,7 +179,7 @@ export async function watch(options) {
 							input,
 							output,
 							file,
-							names,
+							scanned,
 							options.config.preprocess,
 							alias,
 							tsconfig,
@@ -372,7 +372,7 @@ function normalize_import_value(value) {
  * @param {string} input
  * @param {string} output
  * @param {import('./types.js').File} file
- * @param {Set<string>} names
+ * @param {import('./types.js').Scan} scanned
  * @param {import('svelte/compiler').PreprocessorGroup | undefined} preprocessor
  * @param {Record<string, string>} aliases
  * @param {string | undefined} tsconfig
@@ -383,7 +383,7 @@ async function process_file(
 	input,
 	output,
 	file,
-	names,
+	scanned,
 	preprocessor,
 	aliases,
 	tsconfig,
@@ -405,13 +405,7 @@ async function process_file(
 		}
 
 		// Resolve aliases before transpiling so TypeScript can rewrite their extensions too.
-		contents = resolve_imports(
-			input,
-			file.name,
-			contents,
-			aliases,
-			declaration ? names : undefined
-		);
+		contents = resolve_imports(input, file.name, contents, aliases, scanned);
 
 		if (file.name.endsWith('.ts') && !declaration) {
 			contents = await compiler.transpile_ts(tsconfig, filename, contents);

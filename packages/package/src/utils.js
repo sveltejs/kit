@@ -3,16 +3,18 @@ import * as path from 'node:path';
 import { posixify, walk } from './filesystem.js';
 
 /**
- * Resolve aliases and point declarations at JSON assets in the runtime output.
+ * Resolve aliases and rewrite paths to match the packaged files.
  *
  * @param {string} input
  * @param {string} file Relative to the input
  * @param {string} content
  * @param {Record<string, string>} aliases
- * @param {Set<string>} [names] Input files, when rewriting a declaration
+ * @param {import('./types.js').Scan} [scanned]
  * @returns {string}
  */
-export function resolve_imports(input, file, content, aliases, names) {
+export function resolve_imports(input, file, content, aliases, scanned) {
+	const dir = path.posix.dirname(file);
+	const declaration = is_declaration_file(file);
 	return adjust_imports(content, (import_path) => {
 		for (const [alias, value] of Object.entries(aliases)) {
 			if (
@@ -29,10 +31,12 @@ export function resolve_imports(input, file, content, aliases, names) {
 			break;
 		}
 
+		if (!scanned || !/^\.{1,2}\//.test(import_path)) return import_path;
+
 		// TypeScript leaves JSON imports in declarations but doesn't emit types for the JSON.
-		if (names && import_path.endsWith('.json') && /^\.{1,2}\//.test(import_path)) {
-			const dir = path.posix.dirname(file);
+		if (declaration && import_path.endsWith('.json')) {
 			const json = path.posix.join(dir, import_path);
+			const { names } = scanned;
 			if (
 				names.has(json) &&
 				!names.has(`${json}.d.ts`) &&
@@ -40,6 +44,16 @@ export function resolve_imports(input, file, content, aliases, names) {
 			) {
 				return path.posix.relative(`types/${dir}`, `src/${json}`);
 			}
+		}
+
+		// transpileModule doesn't know about custom component extensions.
+		const component = component_dest(import_path, scanned.extensions);
+		if (
+			component &&
+			component !== import_path &&
+			!path.posix.join(dir, import_path).startsWith('../')
+		) {
+			return component;
 		}
 		return import_path;
 	});
@@ -64,6 +78,13 @@ export function resolve_ts_endings(content) {
 	});
 }
 
+const identifier = /[$_\p{ID_Start}][$\p{ID_Continue}\u200c\u200d]*/u.source;
+// Default imports, optionally followed by named or namespace bindings, and re-exports.
+const static_import = new RegExp(
+	String.raw`\b(?:import|export)(?:\s+type)?(?:\s+${identifier}\s+|(?:\s+${identifier}\s*,)?\s*(?:\{[^}]*\}\s*|\*\s*as\s+${identifier}\s+))from\s*(['"])([^'";]+)\1`,
+	'gu'
+);
+
 /**
  * Adjust import paths
  *
@@ -85,34 +106,19 @@ export function adjust_imports(content, adjust) {
 		return match;
 	};
 
-	// import/export (type) (xxx | xxx,) { ... } from ...
-	content = content.replace(
-		/\b(?:import|export)(?:\s+type)?(?:(?:\s+\p{L}[\p{L}0-9]*\s+)|(?:(?:\s+\p{L}[\p{L}0-9]*\s*,\s*)?\s*\{[^}]*\}\s*))from\s*(['"])([^'";]+)\1/gmu,
-		(match, quote, import_path) => replace_import_path(match, quote, import_path)
-	);
-
-	// import/export (type) * as xxx from ...
-	content = content.replace(
-		/\b(?:import|export)(?:\s+type)?\s*\*\s*as\s+\p{L}[\p{L}0-9]*\s+from\s*(['"])([^'";]+)\1/gmu,
-		(match, quote, import_path) => replace_import_path(match, quote, import_path)
-	);
+	content = content.replace(static_import, replace_import_path);
 
 	// export (type) * from ...
 	content = content.replace(
 		/\b(?:export)(?:\s+type)?\s*\*\s*from\s*(['"])([^'";]+)\1/gmu,
-		(match, quote, import_path) => replace_import_path(match, quote, import_path)
+		replace_import_path
 	);
 
 	// import(...)
-	content = content.replace(
-		/\bimport\s*\(\s*(['"])([^'";]+)\1(?=\s*[,)])/g,
-		(match, quote, import_path) => replace_import_path(match, quote, import_path)
-	);
+	content = content.replace(/\bimport\s*\(\s*(['"])([^'";]+)\1(?=\s*[,)])/g, replace_import_path);
 
 	// import '...'
-	content = content.replace(/\bimport\s+(['"])([^'";]+)\1/g, (match, quote, import_path) =>
-		replace_import_path(match, quote, import_path)
-	);
+	content = content.replace(/\bimport\s+(['"])([^'";]+)\1/g, replace_import_path);
 
 	return content;
 }
@@ -161,7 +167,20 @@ export function write(file, contents) {
  */
 export function scan(input, extensions) {
 	const names = walk(input);
-	return { names: new Set(names), files: names.map((file) => analyze(file, extensions)) };
+	return {
+		extensions,
+		names: new Set(names),
+		files: names.map((file) => analyze(file, extensions))
+	};
+}
+
+/**
+ * @param {string} name
+ * @param {string[]} extensions
+ */
+function component_dest(name, extensions) {
+	const extension = extensions.find((ext) => name.endsWith(ext));
+	if (extension) return name.slice(0, -extension.length) + '.svelte';
 }
 
 /**
@@ -172,23 +191,18 @@ export function scan(input, extensions) {
 export function analyze(file, extensions) {
 	const name = posixify(file);
 
-	const svelte_extension = extensions.find((ext) => name.endsWith(ext));
-
-	const dest = svelte_extension
-		? name.slice(0, -svelte_extension.length) + '.svelte'
-		: is_declaration_file(name)
-			? name
-			: name.endsWith('.ts')
-				? name.slice(0, -3) + '.js'
-				: name;
+	const component = component_dest(name, extensions);
+	const dest =
+		component ??
+		(name.endsWith('.ts') && !is_declaration_file(name) ? name.slice(0, -3) + '.js' : name);
 
 	// Track the declaration and its map for watch cleanup.
 	let declaration;
-	if (svelte_extension) {
+	if (component) {
 		declaration = dest.replace(/\.svelte$/, '.d.svelte.ts');
 	} else if (/\.[cm]?[jt]sx?$/.test(name) && !is_declaration_file(name)) {
 		declaration = name.replace(/\.([cm]?)[jt]sx?$/, '.d.$1ts');
 	}
 
-	return { name, dest, declaration, is_svelte: !!svelte_extension };
+	return { name, dest, declaration, is_svelte: !!component };
 }

@@ -58,7 +58,7 @@ export function find_config(tsconfig, directory) {
  * @param {import('typescript/async').API} api
  * @param {typeof import('typescript/async')} ts
  * @param {string} filename
- * @returns {Promise<{ config: any, options: import('typescript/async').CompilerOptions }>}
+ * @returns {Promise<{ config: any, mappers: Array<Record<string, any>>, options: import('typescript/async').CompilerOptions }>}
  */
 export async function read_config(api, ts, filename) {
 	const { config, error } = await api.readConfigFile(filename);
@@ -75,10 +75,44 @@ export async function read_config(api, ts, filename) {
 		parsed.errors.filter((d) => d.code !== 18002 && d.code !== 18003 && d.code !== 18068)
 	);
 	return {
-		config: {
-			.../** @type {any} */ (config),
-			contentMappers: /** @type {any} */ (parsed.raw)?.contentMappers
-		},
+		config,
+		mappers: /** @type {any} */ (parsed.raw)?.contentMappers ?? [],
 		options: parsed.options
 	};
+}
+
+/**
+ * TS rebases inherited include patterns but not relative mapper package paths.
+ * In that case overlay the declaring configs in place and let TS apply extends
+ * precedence. getConfigFileNames() doesn't report configs in precedence order.
+ * @param {import('typescript/async').API} api
+ * @param {string} filename
+ * @param {any} config
+ * @param {Array<Record<string, any>>} mappers
+ */
+export async function get_mapper_configs(api, filename, config, mappers) {
+	if (config.contentMappers || !mappers.some((mapper) => mapper.package.startsWith('.'))) {
+		config.contentMappers = mappers;
+		return new Map([[filename, config]]);
+	}
+
+	const { createFileSystemLayer } = await import('typescript/fs');
+	const empty = { extends: config.extends, files: [], include: [], contentMappers: [] };
+	const snapshot = await api.createSnapshot({
+		openProjects: [filename],
+		fileSystem: createFileSystemLayer([[filename, JSON.stringify(empty)]])
+	});
+	try {
+		const program = snapshot.getConfiguredProject(filename)?.program;
+		if (!program) throw new Error(`Failed to load ${filename}`);
+		/** @type {Map<string, any>} */
+		const configs = new Map();
+		for (const base of await program.getConfigFileNames()) {
+			const { config } = await api.readConfigFile(base);
+			if (/** @type {any} */ (config)?.contentMappers) configs.set(base, config);
+		}
+		return configs;
+	} finally {
+		await snapshot.dispose();
+	}
 }

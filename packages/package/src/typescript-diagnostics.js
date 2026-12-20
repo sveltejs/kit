@@ -9,15 +9,15 @@ const generated_js_diagnostics = new Set([8004, 8006, 8008, 8009, 8010, 8017]);
  * @param {import('typescript/async').API} api
  * @param {typeof import('typescript/async')} ts
  * @param {import('typescript/async').Program} program
- * @param {string} mapper_directory
+ * @param {string[]} mapper_names
  * @returns {Promise<import('typescript/async').Diagnostic[]>}
  */
-export async function get_syntactic_diagnostics(api, ts, program, mapper_directory) {
+export async function get_syntactic_diagnostics(api, ts, program, mapper_names) {
 	const syntax = await program.getSyntacticDiagnostics();
 	/** @type {import('typescript/async').Diagnostic[]} */
 	const diagnostics = [];
 	const checked = new Set();
-	const mappers = ['@sveltejs/ts-content-mapper', posixify(mapper_directory)];
+	const mappers = mapper_names.map(posixify);
 	for (const diagnostic of syntax) {
 		const { fileName: filename } = diagnostic;
 		if (

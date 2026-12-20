@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { load_pkg_json } from './config.js';
 import { posixify } from './filesystem.js';
 import { is_declaration_file, resolve_imports, write } from './utils.js';
-import { find_config, read_config } from './typescript-config.js';
+import { find_config, get_mapper_configs, read_config } from './typescript-config.js';
 import { check_diagnostics, get_syntactic_diagnostics } from './typescript-diagnostics.js';
 
 const require = createRequire(import.meta.url);
@@ -58,7 +59,7 @@ export async function emit_dts(
 		}
 		const source = file.endsWith('.map')
 			? declaration.text
-			: resolve_imports(input, file, declaration.text, alias, names);
+			: resolve_imports(input, file, declaration.text, alias, scanned);
 		write(path.join(output, file), source);
 	}
 }
@@ -81,7 +82,7 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 	let snapshot;
 
 	try {
-		const { config, options } = await read_config(api, ts, config_filename);
+		const { config, options, mappers } = await read_config(api, ts, config_filename);
 		// TypeScript rejects allowJs with isolatedDeclarations and would silently omit JS files.
 		if (options.isolatedDeclarations) {
 			const js = files.find((file) => /\.[cm]?jsx?$/.test(file.name));
@@ -94,21 +95,35 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 
 		const relative_input = posixify(path.relative(directory, input));
 		const mapper_directory = path.dirname(require.resolve(`${mapper_package}/package.json`));
-		const mappers = /** @type {Array<Record<string, any>>} */ (config.contentMappers ?? []);
-		const configured = mappers.filter((mapper) => mapper.package === mapper_package);
-		if (configured.length) {
-			// Keep the project's mapper resolution, file selection and other options.
-			for (const mapper of configured) {
-				mapper.options = { ...mapper.options, mode: 'dts' };
+		const configs = await get_mapper_configs(api, config_filename, config, mappers);
+		const mapper_names = [mapper_package, mapper_directory];
+		for (const [filename, { contentMappers }] of configs) {
+			const dir = path.dirname(filename);
+			let configured = false;
+			for (const mapper of contentMappers) {
+				const name = mapper.package;
+				if (
+					name === mapper_package ||
+					((name.startsWith('.') || path.isAbsolute(name)) &&
+						load_pkg_json(path.resolve(dir, name)).name === mapper_package)
+				) {
+					// Keep the project's mapper resolution, file selection and other options.
+					mapper.options = { ...mapper.options, mode: 'dts' };
+					mapper_names.push(name);
+					configured = true;
+				}
 			}
-		} else {
+			if (configured) continue;
+
 			// The mapper sees sources before preprocessing. Don't opt custom extensions
 			// into mapping by default, since they may not contain valid Svelte.
 			const components = files.filter((file) => file.is_svelte && file.name === file.dest);
 			if (components.length) {
-				mappers.unshift({
+				contentMappers.unshift({
 					package: mapper_directory,
-					include: components.map((file) => posixify(path.join(relative_input, file.name))),
+					include: components.map((file) =>
+						posixify(path.relative(dir, path.join(input, file.name)))
+					),
 					options: { mode: 'dts' }
 				});
 			}
@@ -118,7 +133,6 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 			files: [shims],
 			include: [`${relative_input ? relative_input + '/' : ''}**/*`],
 			references: [],
-			contentMappers: mappers,
 			compilerOptions: {
 				...config.compilerOptions,
 				allowJs: !options.isolatedDeclarations,
@@ -137,9 +151,12 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 			}
 		};
 
+		configs.set(config_filename, emit_config);
 		snapshot = await api.createSnapshot({
 			openProjects: [config_filename],
-			fileSystem: createFileSystemLayer([[config_filename, JSON.stringify(emit_config)]])
+			fileSystem: createFileSystemLayer(
+				Array.from(configs, ([file, value]) => [file, JSON.stringify(value)])
+			)
 		});
 		const project = snapshot.getConfiguredProject(config_filename);
 		if (!project) throw new Error(`Failed to load ${config_filename}`);
@@ -149,7 +166,7 @@ async function generate_declarations(input, output, files, tsconfig, { api, ts }
 			...(await program.getProgramDiagnostics())
 		]);
 
-		check_diagnostics(api, ts, await get_syntactic_diagnostics(api, ts, program, mapper_directory));
+		check_diagnostics(api, ts, await get_syntactic_diagnostics(api, ts, program, mapper_names));
 
 		const result = await program.emitToString(ts.EmitOnly.OnlyDts);
 		check_diagnostics(api, ts, result.diagnostics);

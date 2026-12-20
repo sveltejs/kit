@@ -693,17 +693,20 @@ test('warns about server files whose transitive imports do not reach a guard imp
 	]);
 });
 
-test('does not warn about server files that import a .ts file which imports $app/server', () => {
+test.each([
+	['.js', '.ts', `import '$app/server';\nexport const db = 1;`],
+	['.svelte', '.svx', `<script module>import '$app/server'; export const db = 1;</script>`]
+])('follows rewritten %s imports to %s sources that import $app/server', (dest, source, code) => {
 	const { analyse_code, validate } = _create_validator({
-		config: {},
+		config: { extensions: ['.svelte', '.svx'] },
 		cwd: '',
 		input: '',
 		output: '',
 		preserve_output: false,
 		types: true
 	});
-	analyse_code('server/api.js', `import { db } from './db.js';`);
-	analyse_code('server/db.ts', `import '$app/server';\nexport const db = 1;`);
+	analyse_code('server/api.js', `import { db } from './db${dest}';`);
+	analyse_code(`server/db${source}`, code);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
