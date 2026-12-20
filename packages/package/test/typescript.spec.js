@@ -564,6 +564,43 @@ const missing: ComponentProps<typeof Widget> = {};`
 	);
 });
 
+test.each(['Button', '*'])(
+	"rejects a component export that points to its sibling module's types (%s.svelte)",
+	(name) => {
+		const component = {
+			types: `./dist/types/${name}.svelte.d.ts`,
+			svelte: `./dist/src/${name}.svelte`
+		};
+		const manifest = {
+			name: 'library',
+			type: 'module',
+			peerDependencies: { svelte: '*' },
+			exports: {
+				[`./${name}.svelte`]: component,
+				[`./${name}.svelte.js`]: { types: component.types, default: `${component.svelte}.js` }
+			}
+		};
+		const cwd = project({
+			'package.json': JSON.stringify(manifest),
+			'src/lib/Button.svelte': '<script module lang="ts">export const marker = "ok";</script>',
+			'src/lib/Button.svelte.ts': 'export const state = 1;'
+		});
+		const result = build(cwd);
+		const expected = `./dist/types/${name}.d.svelte.ts`;
+		expect(result.status).not.toBe(0);
+		expect(result.stderr).toContain(`${component.types} -> ${expected}`);
+
+		component.types = expected;
+		write(path.join(cwd, 'package.json'), JSON.stringify(manifest));
+		expect_success(build(cwd));
+		check_consumer(
+			cwd,
+			`import { marker } from 'library/Button.svelte';
+import { state } from 'library/Button.svelte.js';`
+		);
+	}
+);
+
 test('validates component and rune module wildcards against their own runtime files', () => {
 	const cwd = project({
 		'package.json': JSON.stringify({

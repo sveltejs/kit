@@ -51,7 +51,7 @@ export function create_validator(options) {
 
 /**
  * Check the finished output, including handwritten declarations and preserved files.
- * Only flag a missing target when we can point to its replacement.
+ * Only flag a mismatched target when we can point to its replacement.
  * @param {import('./types.js').Options} options
  * @param {Record<string, any> | string} exports_map
  * @returns {void}
@@ -69,7 +69,7 @@ function validate_exports({ cwd, output, types }, exports_map) {
 	const legacy = '.svelte.d.ts';
 	const native = '.d.svelte.ts';
 	/** @type {Set<string> | undefined} */
-	let files;
+	let output_files;
 	for (const entry of entries) {
 		const { exports } = traverse_exports({ '.': entry });
 		for (const target of exports) {
@@ -82,9 +82,10 @@ function validate_exports({ cwd, output, types }, exports_map) {
 			const component = target.endsWith(legacy) || target.endsWith(native);
 			if (moved === target && !component) continue;
 
-			files ??= new Set(walk(directory).map((file) => prefix + file));
+			const files = (output_files ??= new Set(walk(directory).map((file) => prefix + file)));
 
 			let candidates = [moved];
+			/** @type {string[] | undefined} */
 			let runtimes;
 			if (component) {
 				const suffix = target.endsWith(legacy) ? legacy : native;
@@ -97,22 +98,35 @@ function validate_exports({ cwd, output, types }, exports_map) {
 							? src + value.slice(prefix.length)
 							: value
 					);
-				if (!runtimes.length) runtimes.push(src + base + '.svelte');
+				const runtime = src + base + '.svelte';
+				const preferred = folder + base + native;
+				// If both runtimes exist, the .svelte.d.ts file belongs to the module.
+				// Only infer a mismatch when the export explicitly points to the component.
+				if (
+					suffix === legacy &&
+					runtimes.includes(runtime) &&
+					matches_export(files, target, runtime, runtime + '.js', preferred)
+				) {
+					errors.add(`- ${target} -> ${preferred}`);
+					continue;
+				}
 
-				// Prefer the component declaration over a sibling .svelte.js module's types.
-				if (runtimes.some((runtime) => runtime.endsWith('.svelte'))) {
-					candidates = [folder + base + native, folder + base + legacy];
+				if (!runtimes.length) runtimes.push(runtime);
+				if (runtimes.some((value) => value.endsWith('.svelte'))) {
+					candidates = [preferred, folder + base + legacy];
 				}
 			}
+
+			/** @param {string} value */
+			const matches = (value) =>
+				runtimes && value.includes('*')
+					? runtimes.some((runtime) => matches_export(files, value, runtime))
+					: matches_export(files, value);
 
 			// A wildcard like ./dist/* can intentionally expose the output directories.
-			if (matches_export(files, target, runtimes)) continue;
-			for (const candidate of candidates) {
-				if (candidate !== target && matches_export(files, candidate, runtimes)) {
-					errors.add(`- ${target} -> ${candidate}`);
-					break;
-				}
-			}
+			if (matches(target)) continue;
+			const replacement = candidates.find(matches);
+			if (replacement) errors.add(`- ${target} -> ${replacement}`);
 		}
 	}
 	if (errors.size) {
@@ -125,19 +139,16 @@ function validate_exports({ cwd, output, types }, exports_map) {
 /**
  * @param {Set<string>} files
  * @param {string} target
- * @param {string[]} [runtimes] Match declaration wildcards against the same runtime subpath.
+ * @param {...string} siblings Additional files that must exist for the same wildcard match.
  * @returns {boolean}
  */
-function matches_export(files, target, runtimes) {
-	if (!target.includes('*')) return files.has(target);
+function matches_export(files, target, ...siblings) {
+	if (!target.includes('*')) return files.has(target) && siblings.every((file) => files.has(file));
 	const matches = export_to_regex(target);
 	for (const file of files) {
 		const match = matches.exec(file);
 		if (!match) continue;
-		if (
-			!runtimes ||
-			runtimes.some((runtime) => files.has(runtime.replaceAll('*', () => match[1])))
-		) {
+		if (siblings.every((sibling) => files.has(sibling.replaceAll('*', () => match[1])))) {
 			return true;
 		}
 	}
