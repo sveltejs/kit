@@ -121,13 +121,69 @@ test('requests a manifest rebuild if static analysis encounters a missing route 
 	});
 
 	const updated = update(
-		/** @type {import('types').ValidatedConfig} */ (/** @type {unknown} */ ({})),
+		/** @type {import('types').ValidatedConfig} */ (
+			/** @type {unknown} */ ({ extensions: ['.svelte'] })
+		),
 		manifest_data,
 		'missing/+page.server.js',
 		import.meta.dirname
 	);
 
 	expect(updated).toBe(false);
+});
+
+test('does not analyse route modules when a component changes', () => {
+	const manifest_data = /** @type {import('types').ManifestData} */ ({
+		assets: [],
+		hooks: { client: null, server: null, universal: null },
+		nodes: [{ depth: 0, server: 'missing/+page.server.js' }],
+		params: null,
+		routes: []
+	});
+
+	const updated = update(
+		/** @type {import('types').ValidatedConfig} */ (
+			/** @type {unknown} */ ({ extensions: ['.svelte'] })
+		),
+		manifest_data,
+		'missing/+page.svelte',
+		import.meta.dirname
+	);
+
+	expect(updated).toBe(true);
+});
+
+test('regenerates route types when a route module changes, not when a component does', () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-sync-'));
+	const route = path.join(root, 'src/routes/blog');
+
+	fs.mkdirSync(route, { recursive: true });
+	fs.writeFileSync(path.join(route, '+page.svelte'), '');
+	fs.writeFileSync(path.join(route, '+page.js'), 'export const load = () => ({ answer: 42 });');
+	fs.writeFileSync(
+		path.join(root, 'src/app.html'),
+		'<!doctype html><html><head>%sveltekit.head%</head><body>%sveltekit.body%</body></html>'
+	);
+
+	try {
+		const config = process_config(validate_config({}), root);
+		const manifest_data = create_manifest_data(config, root);
+		create(config, root, manifest_data, false);
+
+		const types = path.join(config.outDir, 'types/src/routes/blog/$types.d.ts');
+		expect(fs.existsSync(types)).toBe(true);
+
+		// e.g. deleted by hand while the dev server runs
+		fs.rmSync(types);
+
+		expect(update(config, manifest_data, path.join(route, '+page.svelte'), root)).toBe(true);
+		expect(fs.existsSync(types)).toBe(false);
+
+		expect(update(config, manifest_data, path.join(route, '+page.js'), root)).toBe(true);
+		expect(fs.existsSync(types)).toBe(true);
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test('requests a manifest rebuild if type generation encounters a missing route file', () => {
@@ -137,6 +193,7 @@ test('requests a manifest rebuild if type generation encounters a missing route 
 
 	const config = /** @type {import('types').ValidatedConfig} */ (
 		/** @type {unknown} */ ({
+			extensions: ['.svelte'],
 			files: { params: path.join(root, 'src/params'), routes },
 			outDir: path.join(root, '.svelte-kit')
 		})

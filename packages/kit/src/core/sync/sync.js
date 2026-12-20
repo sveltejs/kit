@@ -42,6 +42,10 @@ export function create(config, root, manifest_data, is_build) {
  * @returns {boolean} Whether the update completed, or a full manifest rebuild is needed
  */
 export function update(config, manifest_data, file, root) {
+	// page options and types are generated from `+page/+layout(.server)` modules and `+server`
+	// endpoints, never from components, so a component edit doesn't change anything written here
+	if (config.extensions.some((ext) => file.endsWith(ext))) return true;
+
 	try {
 		const node_analyser = create_node_analyser(root);
 
