@@ -4,12 +4,14 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import MagicString from 'magic-string';
 import sharp from 'sharp';
-import { parse, VERSION } from 'svelte/compiler';
+import { compile, parse, VERSION } from 'svelte/compiler';
 import { walk } from 'zimmerframe';
 
-// Svelte 5.62 deprecated `{@const}` in runes mode. Older compilers warn about unknown ignore codes.
+const [major, minor] = VERSION.split('.').map(Number);
+const supports_declaration_tags = major > 5 || (major === 5 && minor >= 56);
+// Older compilers warn about unknown ignore codes.
 const ignore_const_deprecation =
-	Number(VERSION.split('.')[1]) >= 62 ? '<!-- svelte-ignore const_tag_deprecated -->' : '';
+	major === 5 && minor >= 62 ? '<!-- svelte-ignore const_tag_deprecated -->' : '';
 
 // TODO: expose this in vite-imagetools rather than duplicating it
 const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/;
@@ -22,6 +24,8 @@ const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/;
 export function image_plugin(imagetools_plugin) {
 	/** @type {import('vite').ResolvedConfig} */
 	let vite_config;
+	/** @type {import('@sveltejs/vite-plugin-svelte').Options} */
+	let svelte_options = {};
 
 	const name = 'vite-plugin-enhanced-img-markup';
 
@@ -37,6 +41,7 @@ export function image_plugin(imagetools_plugin) {
 				);
 			}
 			const api = svelteConfigPlugin.api;
+			svelte_options = api.options;
 			const id_filter = api.filter.id;
 			// @ts-expect-error plugin.transform is defined below before configResolved is called
 			plugin.transform.filter.id = {
@@ -73,6 +78,40 @@ export function image_plugin(imagetools_plugin) {
 					}
 				});
 
+				// Decide once, and only for components that need a declaration. Introducing
+				// `$derived` in a legacy component would switch it to runes mode.
+				/** @type {'modern' | 'legacy' | 'fallback'} */
+				let declaration;
+
+				function get_declaration() {
+					if (!supports_declaration_tags) return 'legacy';
+					// `$derived` can be a store subscription rather than a rune.
+					if (identifiers.has('derived')) return 'fallback';
+
+					let runes = ast.options?.runes;
+					if (runes === undefined) {
+						// Dynamic options are resolved later, with the transformed code.
+						if (svelte_options.dynamicCompileOptions) return 'fallback';
+						const option = svelte_options.compilerOptions?.runes;
+						runes = typeof option === 'function' ? option({ filename }) : option;
+					}
+
+					if (runes === undefined) {
+						try {
+							runes = compile(content, {
+								filename,
+								generate: false,
+								experimental: { async: svelte_options.compilerOptions?.experimental?.async }
+							}).metadata.runes;
+						} catch {
+							// Some markup (e.g. bind:naturalWidth) is only valid after transformation.
+							return 'fallback';
+						}
+					}
+
+					return runes ? 'modern' : 'legacy';
+				}
+
 				function generate_name() {
 					while (true) {
 						const index = generated_name_index++;
@@ -100,19 +139,26 @@ export function image_plugin(imagetools_plugin) {
 						if (typeof start !== 'number' || typeof end !== 'number') {
 							throw new Error('ExpressionTag has no range');
 						}
-						const src_expression = content.substring(start, end).trim();
-						const should_declare = !is_reference(src_attribute.expression);
-						const src_var_name = should_declare ? generate_name() : src_expression;
+						let src_expression = content.substring(start, end).trim();
+						if (src_attribute.expression.type === 'SequenceExpression') {
+							src_expression = `(${src_expression})`;
+						}
+						if (is_reference(src_attribute.expression)) {
+							s.update(node.start, node.end, dynamic_img_to_picture(content, node, src_expression));
+							return;
+						}
 
+						// Evaluate computed sources once per update, not once per template position.
+						const name = generate_name();
+						const picture = dynamic_img_to_picture(content, node, name);
+						declaration ??= get_declaration();
+						const ignore = declaration === 'fallback' ? ignore_const_deprecation : '';
 						s.update(
 							node.start,
 							node.end,
-							dynamic_img_to_picture(
-								content,
-								node,
-								should_declare ? src_expression : undefined,
-								src_var_name
-							)
+							declaration === 'modern'
+								? `{const ${name} = $derived(${src_expression})}${picture}`
+								: `{#if true}${ignore}{@const ${name} = ${src_expression}}\n${picture}\n{/if}`
 						);
 						return;
 					}
@@ -404,10 +450,9 @@ function to_value(src) {
  * For images like `<img src={manually_imported} />`
  * @param {string} content
  * @param {import('svelte/compiler').AST.RegularElement} node
- * @param {string | undefined} src_expression
  * @param {string} src_var_name
  */
-function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
+function dynamic_img_to_picture(content, node, src_var_name) {
 	const attributes = node.attributes;
 	/**
 	 * @param attribute_name {string}
@@ -427,7 +472,7 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 		attributes.splice(size_index, 1);
 	}
 
-	const picture = `{#if typeof ${src_var_name} === 'string'}
+	return `{#if typeof ${src_var_name} === 'string'}
 	{#if import.meta.env.DEV && ${!width_index && !height_index}}
 		{${src_var_name}} was not enhanced. Cannot determine dimensions.
 	{:else}
@@ -447,18 +492,4 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 		})} />
 	</picture>
 {/if}`;
-
-	// When the source is a computed expression we cache it in a variable to avoid evaluating it
-	// multiple times (e.g. calling a function once per template position). We use a reactive
-	// `{@const}` — wrapped in an `{#if true}` block so it's valid at this position — rather than a
-	// plain `{const}` declaration tag. Declaration tags cannot be used in legacy-mode components
-	// (they throw a compile error) and are only evaluated once, breaking reactivity when the
-	// expression depends on reactive state. `{@const}` is reactive, memoized, and works in both
-	// legacy and runes mode since Svelte 5.0.
-	// TODO use `{const ...}` when we switch to Svelte 6
-	if (src_expression) {
-		return `{#if true}${ignore_const_deprecation}{@const ${src_var_name} = ${src_expression}}\n${picture}\n{/if}`;
-	}
-
-	return picture;
 }
