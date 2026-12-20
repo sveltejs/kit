@@ -54,17 +54,18 @@ export function find_config(tsconfig, directory) {
 }
 
 /**
- * Read options without traversing an application's source files.
+ * Skip traversing the application's sources unless this is the library's own project.
  * @param {import('typescript/async').API} api
  * @param {typeof import('typescript/async')} ts
  * @param {string} filename
- * @returns {Promise<{ config: any, mappers: Array<Record<string, any>>, options: import('typescript/async').CompilerOptions }>}
+ * @param {boolean} [preserve_inputs]
+ * @returns {Promise<{ config: any, raw: any, options: import('typescript/async').CompilerOptions }>}
  */
-export async function read_config(api, ts, filename) {
+export async function read_config(api, ts, filename, preserve_inputs = false) {
 	const { config, error } = await api.readConfigFile(filename);
 	if (error) check_diagnostics(api, ts, [error]);
 	const parsed = await api.parseJsonConfigFileContent(
-		{ .../** @type {any} */ (config), include: [], files: [] },
+		preserve_inputs ? config : { .../** @type {any} */ (config), include: [], files: [] },
 		{ configFileName: filename }
 	);
 	// Empty inputs are intentional here. The config-only API also reports the external-code
@@ -74,11 +75,7 @@ export async function read_config(api, ts, filename) {
 		ts,
 		parsed.errors.filter((d) => d.code !== 18002 && d.code !== 18003 && d.code !== 18068)
 	);
-	return {
-		config,
-		mappers: /** @type {any} */ (parsed.raw)?.contentMappers ?? [],
-		options: parsed.options
-	};
+	return { config, raw: parsed.raw ?? {}, options: parsed.options };
 }
 
 /**
