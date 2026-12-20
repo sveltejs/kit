@@ -129,14 +129,11 @@ test('create package with the only jsconfig above the package root', async () =>
 	await test_make_package('config-above-root/lib');
 });
 
-test('respects handwritten arbitrary-extension declarations', async () => {
+test('warns about legacy declaration names for assets without renaming them', async () => {
 	const cwd = fs.mkdtempSync(join(import.meta.dirname, '.declarations-'));
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 	try {
 		fs.mkdirSync(join(cwd, 'lib'));
-		fs.writeFileSync(join(cwd, 'tsconfig.json'), '{}');
-		fs.writeFileSync(join(cwd, 'lib/Widget.svelte'), '<p>Hello</p>');
-		fs.writeFileSync(join(cwd, 'lib/Widget.d.svelte.ts'), 'export default class Widget {}');
 		fs.writeFileSync(join(cwd, 'lib/style.css'), 'p { color: blue; }');
 		fs.writeFileSync(join(cwd, 'lib/style.css.d.ts'), 'export {};');
 		fs.writeFileSync(join(cwd, 'lib/missing.css.d.ts'), 'export {};');
@@ -148,15 +145,58 @@ test('respects handwritten arbitrary-extension declarations', async () => {
 			preserve_output: false,
 			config: {}
 		});
-		expect(fs.readFileSync(join(cwd, 'dist/types/Widget.d.svelte.ts'), 'utf8')).toBe(
-			'export default class Widget {}'
-		);
-		expect(fs.existsSync(join(cwd, 'dist/types/Widget.svelte.d.ts'))).toBe(false);
+		expect(fs.readFileSync(join(cwd, 'dist/types/style.css.d.ts'), 'utf8')).toBe('export {};');
 		expect(warn).toHaveBeenCalledWith(
 			expect.stringContaining('should be named style.d.css.ts instead of style.css.d.ts')
 		);
 		expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('missing.css'));
 	} finally {
+		warn.mockRestore();
+		fs.rmSync(cwd, { recursive: true, force: true });
+	}
+});
+
+test('watch restores handwritten declarations and maps when an implementation is removed', async () => {
+	const cwd = fs.mkdtempSync(join(import.meta.dirname, '.declarations-'));
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	let session;
+	try {
+		const input = join(cwd, 'lib');
+		const source = join(input, 'index.ts');
+		const declaration = join(input, 'index.d.ts');
+		const output = join(cwd, 'dist/types/index.d.ts');
+		fs.mkdirSync(input);
+		fs.writeFileSync(join(cwd, 'tsconfig.json'), '{"compilerOptions":{"declarationMap":true}}');
+		fs.writeFileSync(join(cwd, 'package.json'), '{"exports":{".":"./dist/src/index.js"}}');
+		fs.writeFileSync(source, 'export const generated = 1;');
+		fs.writeFileSync(declaration, 'export type Manual = string;');
+		fs.writeFileSync(`${declaration}.map`, '{}');
+		session = await watch({
+			cwd,
+			input,
+			output: 'dist',
+			types: true,
+			preserve_output: false,
+			config: {}
+		});
+		await session.ready;
+		session.watcher.unwatch(input);
+		expect(fs.readFileSync(output, 'utf8')).toContain('generated = 1');
+		expect(fs.readFileSync(`${output}.map`, 'utf8')).toContain('index.ts');
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining('Generated index.d.ts overwrites'));
+
+		fs.writeFileSync(declaration, 'export type Manual = number;');
+		session.watcher.emit('all', 'change', declaration);
+		await session.settled();
+		expect(fs.readFileSync(output, 'utf8')).toContain('generated = 1');
+
+		fs.unlinkSync(source);
+		session.watcher.emit('all', 'unlink', source);
+		await session.settled();
+		expect(fs.readFileSync(output, 'utf8')).toBe('export type Manual = number;');
+		expect(fs.readFileSync(`${output}.map`, 'utf8')).toBe('{}');
+	} finally {
+		await session?.close();
 		warn.mockRestore();
 		fs.rmSync(cwd, { recursive: true, force: true });
 	}

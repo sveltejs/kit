@@ -138,7 +138,9 @@ Install `typescript` 7.1 or newer as a dev dependency to transpile TypeScript an
 - `dist/src/Foo.svelte` → `dist/types/Foo.d.svelte.ts`
 - `dist/src/Foo.svelte.js` → `dist/types/Foo.svelte.d.ts`
 
-The placement of `.d` distinguishes a Svelte component from a JavaScript module that uses runes. If you write a declaration yourself, put it next to the source file using the same naming convention. `svelte-package` copies it to `dist/types`, even if you pass `--no-types`.
+The placement of `.d` distinguishes a Svelte component from a JavaScript module that uses runes.
+
+`svelte-package` also copies your handwritten declarations to `dist/types`, even if you pass `--no-types`. If TypeScript generates a file at the same path, the generated file takes precedence and `svelte-package` prints a warning.
 
 ### Svelte content mapper
 
@@ -256,6 +258,12 @@ Version 3 wrote everything directly to `dist`. In version 4, update **every entr
 ```
 
 Apply the same change to wildcard exports and any top-level `types`, `svelte`, `main` or `module` fields.
+
+### Check handwritten declarations
+
+In version 4, generated files take precedence over handwritten [declarations](#TypeScript-Declaration-files) at the same path. If you previously used `src/lib/index.d.ts` to override the types generated for `src/lib/index.js`, rename it to `src/lib/public.d.ts` and set the root export's `types` condition to `./dist/types/public.d.ts`. You can re-export the generated types from that file with `export * from './index.js'`.
+
+If you supply all your own declarations, pass `--no-types` to disable generation.
 
 ### Check your preprocessor
 

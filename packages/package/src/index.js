@@ -46,10 +46,6 @@ async function do_build(options, analyse_code, compiler) {
 
 	const scanned = scan(input, extensions);
 
-	if (options.types) {
-		await compiler.emit_dts(input, temp, output, alias, scanned, tsconfig);
-	}
-
 	for (const file of scanned.files) {
 		await process_file(
 			input,
@@ -62,6 +58,11 @@ async function do_build(options, analyse_code, compiler) {
 			analyse_code,
 			compiler
 		);
+	}
+
+	// As in watch mode, copy handwritten files first so generated declarations win.
+	if (options.types) {
+		await compiler.emit_dts(input, temp, output, alias, scanned, tsconfig);
 	}
 
 	if (!options.preserve_output) {
@@ -165,6 +166,12 @@ export async function watch(options) {
 			for (const { file, type } of events) {
 				if (type === 'unlink') {
 					remove_file(output, file, files, options.types);
+					// Restore any handwritten files that the previous emit overwrote.
+					if (options.types && file.declaration) {
+						for (const name of [file.declaration, `${file.declaration}.map`]) {
+							if (names.has(name)) events.push({ file: analyze(name, extensions), type: 'change' });
+						}
+					}
 				} else if (type === 'add' || type === 'change') {
 					console.log(`Processing ${file.name}`);
 					try {

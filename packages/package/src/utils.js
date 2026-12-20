@@ -182,7 +182,7 @@ export function analyze(file, extensions) {
 				? name.slice(0, -3) + '.js'
 				: name;
 
-	// Use the same declaration name for selective emit and watch cleanup.
+	// Track the declaration and its map for watch cleanup.
 	let declaration;
 	if (svelte_extension) {
 		declaration = dest.replace(/\.svelte$/, '.d.svelte.ts');

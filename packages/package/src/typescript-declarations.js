@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { posixify } from './filesystem.js';
@@ -22,55 +21,41 @@ export async function emit_dts(
 	final_output = path.join(final_output, 'types');
 
 	const { names } = scanned;
-	// Both naming conventions can describe a component. But Widget.svelte.d.ts
-	// belongs to Widget.svelte.js if there's also a module with that name.
-	const handwritten = new Set([...names].filter(is_declaration_file));
-	for (const name of names) {
+	const files = scanned.files.filter((file) => !file.name.split('/').includes('node_modules'));
+
+	// Only suggest renaming declarations for assets, never to a generated filename.
+	for (const { name, declaration } of files) {
+		if (declaration || !names.has(`${name}.d.ts`)) continue;
 		const extension = path.posix.extname(name);
 		if (!extension || names.has(`${name}.ts`) || names.has(`${name}.js`)) continue;
-		const legacy = `${name}.d.ts`;
-		const declaration = `${name.slice(0, -extension.length)}.d${extension}.ts`;
-		if (names.has(legacy)) {
-			console.warn(
-				`The declaration for ${name} should be named ${declaration} instead of ${legacy}.`
-			);
-			handwritten.add(declaration);
-		} else if (names.has(declaration)) {
-			handwritten.add(legacy);
-		}
+		const suggested = `${name.slice(0, -extension.length)}.d${extension}.ts`;
+		console.warn(
+			`The declaration for ${name} should be named ${suggested} instead of ${name}.d.ts.`
+		);
 	}
 
-	const files = scanned.files.filter((file) => !file.name.split('/').includes('node_modules'));
-	const has_sources = files.some((file) => file.declaration);
+	if (!files.some((file) => file.declaration)) return;
+
 	// TypeScript emits to memory. Use the final output path so declaration maps already
 	// point to the original sources even when the build is staged in a temporary directory.
-	const declarations = has_sources
-		? await generate_declarations(
-				input,
-				final_output,
-				files,
-				handwritten,
-				tsconfig,
-				await get_session()
-			)
-		: [];
-
-	// A handwritten declaration may replace an earlier watch emit, even if the
-	// compiler no longer emits the overridden declaration or its map.
-	if (output === final_output) {
-		for (const declaration of handwritten) {
-			for (const file of [declaration, `${declaration}.map`]) {
-				if (!names.has(file)) fs.rmSync(path.join(output, file), { force: true });
-			}
-		}
-	}
-
+	const declarations = await generate_declarations(
+		input,
+		final_output,
+		files,
+		tsconfig,
+		await get_session()
+	);
 	for (const [filename, declaration] of declarations) {
 		const relative = path.relative(final_output, filename);
 		if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) continue;
 		const file = posixify(relative);
 		const name = file.replace(/\.map$/, '');
-		if (!is_declaration_file(name) || handwritten.has(name)) continue;
+		if (!is_declaration_file(name)) continue;
+		if (names.has(file)) {
+			console.warn(
+				`Generated ${file} overwrites the handwritten file of the same name. Use a different filename or pass --no-types.`
+			);
+		}
 		const source = file.endsWith('.map')
 			? declaration.text
 			: resolve_imports(input, file, declaration.text, alias, names);
@@ -84,11 +69,10 @@ export async function emit_dts(
  * @param {string} input
  * @param {string} output
  * @param {import('./types.js').File[]} files
- * @param {Set<string>} handwritten
  * @param {string | undefined} tsconfig
  * @param {import('./typescript.js').Session} session
  */
-async function generate_declarations(input, output, files, handwritten, tsconfig, { api, ts }) {
+async function generate_declarations(input, output, files, tsconfig, { api, ts }) {
 	const config_filename = find_config(tsconfig, input);
 	const directory = path.dirname(config_filename);
 	const { createFileSystemLayer } = await import('typescript/fs');
@@ -98,23 +82,16 @@ async function generate_declarations(input, output, files, handwritten, tsconfig
 
 	try {
 		const { config, options } = await read_config(api, ts, config_filename);
-		const inputs = new Set();
-		let has_overrides = false;
-		for (const file of files) {
-			// Unlike project emit, getDeclarationEmit will even generate types for imported JSON.
-			if (!file.declaration) continue;
-			if (handwritten.has(file.declaration)) {
-				has_overrides = true;
-				continue;
-			}
-			// With isolatedDeclarations, allowJs: false silently excludes ordinary JS.
-			if (options.isolatedDeclarations && /\.[cm]?jsx?$/.test(file.name)) {
+		// TypeScript rejects allowJs with isolatedDeclarations and would silently omit JS files.
+		if (options.isolatedDeclarations) {
+			const js = files.find((file) => /\.[cm]?jsx?$/.test(file.name));
+			if (js) {
 				throw new Error(
-					`Cannot generate declarations for ${file.name} with isolatedDeclarations enabled. Provide a handwritten declaration or disable isolatedDeclarations.`
+					`Cannot generate declarations for ${js.name} with isolatedDeclarations enabled. Disable isolatedDeclarations or pass --no-types.`
 				);
 			}
-			inputs.add(file.name);
 		}
+
 		const relative_input = posixify(path.relative(directory, input));
 		const mapper_directory = path.dirname(require.resolve(`${mapper_package}/package.json`));
 		const mappers = /** @type {Array<Record<string, any>>} */ (config.contentMappers ?? []);
@@ -144,7 +121,6 @@ async function generate_declarations(input, output, files, handwritten, tsconfig
 			contentMappers: mappers,
 			compilerOptions: {
 				...config.compilerOptions,
-				// TypeScript rejects allowJs together with isolatedDeclarations.
 				allowJs: !options.isolatedDeclarations,
 				noEmit: false,
 				noEmitOnError: false,
@@ -175,15 +151,7 @@ async function generate_declarations(input, output, files, handwritten, tsconfig
 
 		check_diagnostics(api, ts, await get_syntactic_diagnostics(api, ts, program, mapper_directory));
 
-		// Keep overridden sources in the program for syntax checks and inference, but
-		// don't ask TypeScript to serialize declarations that will never be used.
-		const result = has_overrides
-			? await program.getDeclarationEmit(
-					(await program.getSourceFileNames()).filter((name) =>
-						inputs.has(posixify(path.relative(input, name)))
-					)
-				)
-			: await program.emitToString(ts.EmitOnly.OnlyDts);
+		const result = await program.emitToString(ts.EmitOnly.OnlyDts);
 		check_diagnostics(api, ts, result.diagnostics);
 		if (result.emitSkipped) throw new Error('TypeScript skipped declaration emission');
 		return result.outputFiles;

@@ -5,7 +5,7 @@ import process from 'node:process';
 import { mock } from 'node:test';
 import { EventEmitter, once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
-import { API, Program } from 'typescript/async';
+import { API } from 'typescript/async';
 import { load_config } from '../src/config.js';
 import { build, watch } from '../src/index.js';
 import { create_compiler } from '../src/typescript.js';
@@ -35,8 +35,6 @@ const snapshot = mock.method(API.prototype, 'createSnapshot');
 const original_transpile = API.prototype.transpileModule;
 const transpile = mock.method(API.prototype, 'transpileModule');
 const close = mock.method(API.prototype, 'close');
-const project_emit = mock.method(Program.prototype, 'emitToString');
-const selective_emit = mock.method(Program.prototype, 'getDeclarationEmit');
 
 /** @param {string} stage */
 function report(stage) {
@@ -54,8 +52,6 @@ function report(stage) {
 		stage,
 		instances: instances.size,
 		closed: close.mock.callCount(),
-		project_emits: project_emit.mock.callCount(),
-		selective_emits: selective_emit.mock.callCount(),
 		outputs
 	};
 	console.log('COMPILER_LIFECYCLE=' + JSON.stringify(data));

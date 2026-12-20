@@ -78,8 +78,6 @@ function expect_success(result) {
  *   stage: string;
  *   instances: number;
  *   closed: number;
- *   project_emits: number;
- *   selective_emits: number;
  *   outputs: Record<string, string>;
  * }} LifecycleReport
  */
@@ -586,7 +584,7 @@ test('validates component and rune module wildcards against their own runtime fi
 });
 
 test.each(['js', 'ts'])(
-	'does not mistake a declaration for a sibling .svelte.%s module for a component declaration',
+	'generates distinct declarations for a component and its sibling .svelte.%s module',
 	(ext) => {
 		const cwd = project({
 			'src/lib/Widget.svelte': '<script lang="ts">export let name: string;</script>',
@@ -595,12 +593,12 @@ test.each(['js', 'ts'])(
 		});
 		const result = build(cwd);
 		expect_success(result);
-		expect(result.stderr).not.toContain('should be named');
+		expect(result.stderr).toContain('Generated Widget.svelte.d.ts overwrites');
 		expect(fs.readFileSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts'), 'utf8')).toContain(
 			'name: string'
 		);
 		expect(fs.readFileSync(path.join(cwd, 'dist/types/Widget.svelte.d.ts'), 'utf8')).toContain(
-			'state: number'
+			'state = 1'
 		);
 	}
 );
@@ -681,7 +679,7 @@ test('reports ordinary TypeScript isolated declaration errors instead of disabli
 });
 
 test.each([false, true])(
-	'handles ordinary JSDoc JavaScript under isolatedDeclarations (handwritten declaration: %s)',
+	'rejects ordinary JSDoc JavaScript under isolatedDeclarations (handwritten declaration: %s)',
 	(handwritten) => {
 		const config = JSON.parse(tsconfig);
 		config.compilerOptions.isolatedDeclarations = true;
@@ -701,27 +699,11 @@ export function double(value) { return value * 2; }
 			'src/lib/index.ts': "export { double } from './ordinary.js';\n"
 		});
 		const result = build(cwd);
-		if (!handwritten) {
-			expect(result.status).not.toBe(0);
-			expect(result.stdout + result.stderr).toMatch(
-				/Cannot generate declarations for ordinary\.js with isolatedDeclarations enabled/
-			);
-			expect(fs.existsSync(path.join(cwd, 'dist'))).toBe(false);
-			return;
-		}
-		expect_success(result);
-		expect(fs.readFileSync(path.join(cwd, 'dist/src/ordinary.js'), 'utf8')).toBe(source);
-		expect(fs.readFileSync(path.join(cwd, 'dist/types/ordinary.d.ts'), 'utf8')).toBe(declaration);
-		check_consumer(
-			cwd,
-			`import { double } from 'typescript-test';
-const doubled: number = double(1);
-// @ts-expect-error the handwritten parameter type remains precise
-const wrongInput = double('wrong');
-// @ts-expect-error the handwritten return type remains precise
-const wrongOutput: string = double(1);
-`
+		expect(result.status).not.toBe(0);
+		expect(result.stderr).toContain(
+			'Cannot generate declarations for ordinary.js with isolatedDeclarations enabled'
 		);
+		expect(fs.existsSync(path.join(cwd, 'dist'))).toBe(false);
 	}
 );
 
@@ -890,6 +872,8 @@ export default External;
 		[`${dependency}/External.svelte`]: '<svelte:element />\n',
 		[`${dependency}/External.d.svelte.ts`]: declaration,
 		'src/lib/Excluded.svelte': '<p>Not mapped</p>',
+		'src/lib/Manual.svelte': '<p>Also not mapped</p>',
+		'src/lib/Manual.d.svelte.ts': declaration,
 		'src/lib/Local.svelte': `<script lang="ts">
 	import type { ComponentProps } from 'svelte';
 	import type External from 'fixture-svelte-dependency/External.svelte';
@@ -905,6 +889,9 @@ export { default as External } from 'fixture-svelte-dependency/External.svelte';
 	expect(fs.existsSync(path.join(cwd, 'dist/types/Local.d.svelte.ts'))).toBe(true);
 	expect(fs.existsSync(path.join(cwd, 'dist/src/Excluded.svelte'))).toBe(true);
 	expect(fs.existsSync(path.join(cwd, 'dist/types/Excluded.d.svelte.ts'))).toBe(false);
+	expect(fs.readFileSync(path.join(cwd, 'dist/types/Manual.d.svelte.ts'), 'utf8')).toBe(
+		declaration
+	);
 	check_consumer(
 		cwd,
 		`import { Local, External } from 'typescript-test';
@@ -1035,72 +1022,44 @@ const wrongJs: ComponentProps<typeof JavaScript> = { title: 1 };
 	);
 });
 
-test.each([
-	['clean build', 'Widget.svelte.d.ts'],
-	['clean build', 'Widget.d.svelte.ts'],
-	['incremental emit', 'Widget.svelte.d.ts'],
-	['incremental emit', 'Widget.d.svelte.ts']
-])(
-	'honors handwritten Svelte declarations without competing outputs or maps (%s, %s)',
-	(kind, filename) => {
-		const handwritten = `import type { Component } from 'svelte';
-declare const Widget: Component<{ manual: string }>;
+test('generated declarations and maps win only at matching output paths', () => {
+	const config = JSON.parse(tsconfig);
+	config.compilerOptions.declarationMap = true;
+	const handwritten = `declare const Widget: import('svelte').Component<{ manual: string }>;
 export default Widget;
 `;
-		const config = JSON.parse(tsconfig);
-		config.compilerOptions.declarationMap = true;
-		const cwd = project({
-			'tsconfig.json': JSON.stringify(config),
-			'src/lib/Widget.svelte':
-				'<script lang="ts">export let generated: number;</script>\n<p>{generated}</p>\n',
-			...(kind === 'clean build' ? { [`src/lib/${filename}`]: handwritten } : {}),
-			'src/lib/index.ts': "export { default as Widget } from './Widget.svelte';\n"
-		});
-		let result = build(cwd);
-		expect_success(result);
-		if (kind === 'incremental emit') {
-			expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts'))).toBe(true);
-			expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts.map'))).toBe(true);
-			write(path.join(cwd, 'src/lib', filename), handwritten);
-			// Watch copies the handwritten file before invoking declaration emission again.
-			write(path.join(cwd, 'dist/types', filename), handwritten);
-			write(path.join(cwd, 'dist/untouched.txt'), 'not a clean build\n');
-			result = build(cwd, undefined, 'emit');
-			expect_success(result);
-			expect(fs.readFileSync(path.join(cwd, 'dist/untouched.txt'), 'utf8')).toBe(
-				'not a clean build\n'
-			);
-		}
-		if (filename === 'Widget.svelte.d.ts') {
-			expect(result.stderr).toContain(
-				'should be named Widget.d.svelte.ts instead of Widget.svelte.d.ts'
-			);
-		} else {
-			expect(result.stderr).not.toContain('should be named');
-		}
-		const [finished] = lifecycle_reports(result);
-		expect(finished.project_emits).toBe(0);
-		expect(finished.selective_emits).toBe(1);
-		expect(fs.readFileSync(path.join(cwd, 'dist/types', filename), 'utf8')).toBe(handwritten);
-		const other = filename === 'Widget.svelte.d.ts' ? 'Widget.d.svelte.ts' : 'Widget.svelte.d.ts';
-		expect(fs.existsSync(path.join(cwd, 'dist/types', other))).toBe(false);
-		expect(fs.existsSync(path.join(cwd, 'dist/src/Widget.d.svelte.js'))).toBe(false);
-		expect(fs.existsSync(path.join(cwd, 'dist/types/Widget.d.svelte.ts.map'))).toBe(false);
-		expect(fs.existsSync(path.join(cwd, 'dist/types/index.d.ts.map'))).toBe(true);
-		check_consumer(
-			cwd,
-			`import { Widget } from 'typescript-test';
+	const cwd = project({
+		'tsconfig.json': JSON.stringify(config),
+		'src/lib/Widget.svelte': '<script lang="ts">export let generated: number;</script>',
+		'src/lib/Widget.d.svelte.ts': handwritten,
+		'src/lib/Widget.d.svelte.ts.map': '{}',
+		'src/lib/Widget.svelte.d.ts': handwritten,
+		'src/lib/index.js': "export { default as Widget } from './Widget.svelte';",
+		'src/lib/index.d.ts': 'export type Manual = string;'
+	});
+	const result = build(cwd);
+	expect_success(result);
+	expect(result.stderr).toContain('Generated index.d.ts overwrites');
+	expect(result.stderr).toContain('Generated Widget.d.svelte.ts overwrites');
+	expect(result.stderr).not.toContain('Widget.svelte.d.ts');
+	const types = path.join(cwd, 'dist/types');
+	expect(fs.readFileSync(path.join(types, 'Widget.svelte.d.ts'), 'utf8')).toBe(handwritten);
+	expect(fs.readFileSync(path.join(types, 'Widget.d.svelte.ts.map'), 'utf8')).toContain(
+		'Widget.svelte'
+	);
+	expect(fs.readFileSync(path.join(cwd, 'src/lib/Widget.d.svelte.ts'), 'utf8')).toBe(handwritten);
+	check_consumer(
+		cwd,
+		`import { Widget } from 'typescript-test';
 import type { ComponentProps } from 'svelte';
-const manual: ComponentProps<typeof Widget> = { manual: 'ok' };
-// @ts-expect-error the handwritten declaration replaces the generated component props
 const generated: ComponentProps<typeof Widget> = { generated: 1 };
-`
-		);
-	}
-);
+// @ts-expect-error the generated props take precedence
+const manual: ComponentProps<typeof Widget> = { manual: 'ok' };`
+	);
+});
 
 test.each(['types.d.ts', 'types.d.mts', 'types.d.cts', 'styles.d.css.ts'])(
-	'uses project emit when %s does not override an implementation',
+	'copies %s when no declaration is generated at its path',
 	(filename) => {
 		const handwritten = 'export interface Manual { value: string }';
 		const cwd = project({
@@ -1109,9 +1068,6 @@ test.each(['types.d.ts', 'types.d.mts', 'types.d.cts', 'styles.d.css.ts'])(
 		});
 		const result = build(cwd);
 		expect_success(result);
-		const [finished] = lifecycle_reports(result);
-		expect(finished.project_emits).toBe(1);
-		expect(finished.selective_emits).toBe(0);
 		expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain(
 			'answer = 42'
 		);
@@ -1119,28 +1075,16 @@ test.each(['types.d.ts', 'types.d.mts', 'types.d.cts', 'styles.d.css.ts'])(
 	}
 );
 
-test('skips serialization only for implementations with handwritten declarations', () => {
-	const box = 'export const Box = class { #x = 1; get() { return this.#x; } };';
-	const declaration = 'export declare const Box: new () => { get(): number };';
+test('handwritten declarations do not suppress declaration generation errors', () => {
 	const cwd = project({
-		'src/lib/box.js': box,
-		'src/lib/box.d.ts': declaration,
-		'src/lib/Widget.svelte': `<script module lang="ts">${box}</script>`,
-		'src/lib/Widget.svelte.d.ts': declaration,
-		'src/lib/index.ts': "export { Box } from './box.js';"
+		'src/lib/Widget.svelte':
+			'<script module lang="ts">export const Box = class { private value = 1; };</script>',
+		'src/lib/Widget.d.svelte.ts': 'export declare const Box: new () => {};'
 	});
-	expect_success(build(cwd));
-	expect(fs.readFileSync(path.join(cwd, 'dist/src/box.js'), 'utf8')).toBe(box);
-	for (const name of ['box.d.ts', 'Widget.svelte.d.ts']) {
-		expect(fs.readFileSync(path.join(cwd, 'dist/types', name), 'utf8')).toBe(declaration);
-	}
-	expect(fs.readFileSync(path.join(cwd, 'dist/types/index.d.ts'), 'utf8')).toContain('./box.js');
-
-	write(path.join(cwd, 'src/lib/Widget.svelte.ts'), 'export const state = 1;');
-	// The legacy declaration now belongs to the module, not the component.
 	const result = build(cwd);
 	expect(result.status).not.toBe(0);
 	expect(result.stderr).toMatch(/Widget\.svelte.*TS4094/);
+	expect(fs.existsSync(path.join(cwd, 'dist'))).toBe(false);
 });
 
 test('resolves JSON re-exports from declarations without bypassing handwritten types', () => {
@@ -1174,13 +1118,11 @@ const b: true = native.native;`
 	);
 });
 
-test('selective declaration emit does not generate declarations for imported JSON', () => {
+test('does not generate declarations for imported JSON', () => {
 	const config = JSON.parse(tsconfig);
 	config.compilerOptions.resolveJsonModule = true;
 	const cwd = project({
 		'tsconfig.json': JSON.stringify(config),
-		'src/lib/box.js': 'export const box = 1;',
-		'src/lib/box.d.ts': 'export declare const box: number;',
 		'src/lib/data.json': '{ "answer": 42 }',
 		'src/lib/index.ts': `import data from './data.json';
 export const answer = data.answer;
