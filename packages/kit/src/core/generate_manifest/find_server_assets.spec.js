@@ -105,3 +105,50 @@ test('includes assets imported by param matchers', () => {
 
 	expect(find_server_assets(build_data, [], [], '.')).toEqual(['_app/immutable/assets/params.txt']);
 });
+
+test('includes the assets of entries that share chunks, in the order they are imported', () => {
+	/** @param {string} id */
+	const route = (id) =>
+		/** @type {import('types').RouteData} */ ({
+			...endpoint_route,
+			id,
+			endpoint: { file: `src/routes${id}/+server.js`, page_options: null }
+		});
+	const routes = [route('/a'), route('/b')];
+
+	const build_data = create_build_data(
+		{ routes },
+		{
+			'src/routes/a/+server.js': {
+				file: 'entries/endpoints/a/_server.js',
+				isEntry: true,
+				assets: ['a.txt'],
+				imports: ['_shared.js'],
+				dynamicImports: ['src/lazy.js']
+			},
+			'src/routes/b/+server.js': {
+				file: 'entries/endpoints/b/_server.js',
+				isEntry: true,
+				assets: ['b.txt'],
+				imports: ['src/lazy.js', '_shared.js', '_own.js']
+			},
+			'_shared.js': { file: 'chunks/shared.js', assets: ['shared.txt'], imports: ['_deep.js'] },
+			'_deep.js': { file: 'chunks/deep.js', assets: ['deep.txt'] },
+			'_own.js': {
+				file: 'chunks/own.js',
+				assets: ['own.txt', 'shared.txt'],
+				imports: ['_shared.js']
+			},
+			'src/lazy.js': { file: 'chunks/lazy.js', isDynamicEntry: true, assets: ['lazy.txt'] }
+		}
+	);
+
+	expect(find_server_assets(build_data, routes, [], '.')).toEqual([
+		'a.txt',
+		'shared.txt',
+		'deep.txt',
+		'lazy.txt',
+		'b.txt',
+		'own.txt'
+	]);
+});

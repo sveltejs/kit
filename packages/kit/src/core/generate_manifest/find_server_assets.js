@@ -1,4 +1,4 @@
-import { find_deps } from '../../exports/vite/build/utils.js';
+import { resolve_symlinks } from '../../exports/vite/build/utils.js';
 
 /**
  * Finds all the assets that are imported by server files associated with `routes`,
@@ -19,15 +19,28 @@ export function find_server_assets(build_data, routes, remotes, root) {
 	/** @type {Set<string>} */
 	const server_assets = new Set();
 
+	/** @type {Set<string>} */
+	const seen = new Set();
+
+	/**
+	 * Adds the assets of a chunk and of every chunk it imports. One walk is shared by all entries:
+	 * a chunk that was already visited has had its assets, and those of its imports, added.
+	 * @param {string} id
+	 */
+	function walk(id) {
+		if (seen.has(id)) return;
+		seen.add(id);
+
+		const { chunk } = resolve_symlinks(build_data.server_manifest, id, root);
+		chunk.assets?.forEach((asset) => server_assets.add(asset));
+		chunk.imports?.forEach(walk);
+		// follow dynamic imports too, since server code can `read` assets it imports lazily
+		chunk.dynamicImports?.forEach(walk);
+	}
+
 	/** @param {string} id */
 	function add_assets(id) {
-		if (id in build_data.server_manifest) {
-			// follow dynamic imports too, since server code can `read` assets it imports lazily
-			const deps = find_deps(build_data.server_manifest, id, true, root);
-			for (const asset of deps.assets) {
-				server_assets.add(asset);
-			}
-		}
+		if (id in build_data.server_manifest) walk(id);
 	}
 
 	for (const route of routes) {
