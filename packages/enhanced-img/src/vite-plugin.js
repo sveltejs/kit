@@ -4,8 +4,12 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import MagicString from 'magic-string';
 import sharp from 'sharp';
-import { parse } from 'svelte/compiler';
+import { parse, VERSION } from 'svelte/compiler';
 import { walk } from 'zimmerframe';
+
+// Svelte 5.62 deprecated `{@const}` in runes mode. Older compilers warn about unknown ignore codes.
+const ignore_const_deprecation =
+	Number(VERSION.split('.')[1]) >= 62 ? '<!-- svelte-ignore const_tag_deprecated -->' : '';
 
 // TODO: expose this in vite-imagetools rather than duplicating it
 const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/;
@@ -453,7 +457,7 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 	// legacy and runes mode since Svelte 5.0.
 	// TODO use `{const ...}` when we switch to Svelte 6
 	if (src_expression) {
-		return `{#if true}{@const ${src_var_name} = ${src_expression}}\n${picture}\n{/if}`;
+		return `{#if true}${ignore_const_deprecation}{@const ${src_var_name} = ${src_expression}}\n${picture}\n{/if}`;
 	}
 
 	return picture;
