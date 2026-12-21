@@ -90,3 +90,13 @@ test('errors when trying to access non-serialized set-cookie headers on the serv
 		{ contains: ['`set-cookie`'] }
 	);
 });
+
+test('returns an empty string from text() for a null body status', async () => {
+	const fetch = create_fetch({
+		// eslint-disable-next-line @typescript-eslint/require-await
+		fetch: async () => new Response(null, { status: 204 })
+	});
+	const response = await fetch('https://domain-a.com');
+	const text = await response.text();
+	assert.equal(text, '');
+});
