@@ -214,6 +214,14 @@ export function plugin_compile(
 
 				const inline = kit.output.bundleStrategy === 'inline';
 
+				// the server needs the same setting as the client, or it could not tell
+				// which of the client's stylesheets a page uses
+				const css_code_split =
+					!inline &&
+					(initial_config.environments?.client?.build?.cssCodeSplit ??
+						initial_config.build?.cssCodeSplit ??
+						true);
+
 				/** @type {string} */
 				const base = (kit.paths.assets || kit.paths.base) + '/';
 				const root_to_assets = app_immutable + '/assets/';
@@ -234,7 +242,7 @@ export function plugin_compile(
 					// to the current chunk rather than the root.
 					base: relative ? './' : base,
 					build: {
-						...(inline && { cssCodeSplit: false }),
+						cssCodeSplit: inline ? false : initial_config.build?.cssCodeSplit,
 						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
@@ -282,6 +290,7 @@ export function plugin_compile(
 					environments: {
 						ssr: {
 							build: {
+								cssCodeSplit: css_code_split,
 								copyPublicDir: false,
 								outDir: `${out}/server`,
 								target: 'node22',
@@ -303,6 +312,7 @@ export function plugin_compile(
 						},
 						client: {
 							build: {
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/client`,
 								rolldownOptions: {
 									input: inline ? client_input['bundle'] : client_input,
@@ -383,49 +393,6 @@ export function plugin_compile(
 
 				return new_config;
 			}
-		},
-
-		configEnvironment(name, config) {
-			if (
-				config.build?.cssCodeSplit !== false ||
-				kit.output.bundleStrategy === 'inline' ||
-				(name !== 'client' && name !== 'ssr')
-			) {
-				return;
-			}
-
-			return {
-				build: {
-					// if this was `false`, Vite would emit a stylesheet that no chunk
-					// references, so we would not know to load it. Group the CSS instead
-					cssCodeSplit: true,
-					rolldownOptions: {
-						output: {
-							codeSplitting:
-								kit.output.bundleStrategy === 'split'
-									? {
-											groups: [
-												{
-													name: 'style',
-													test: (/** @type {string} */ id) =>
-														vite.isCSSRequest(id) &&
-														!/[?&](url|inline|raw|transform-only)\b/.test(id),
-													// prevent the user's other groups and global
-													// thresholds from splitting the CSS again
-													priority: Number.MAX_SAFE_INTEGER,
-													minSize: 0,
-													maxSize: Infinity,
-													minModuleSize: 0,
-													maxModuleSize: Infinity,
-													minShareCount: 1
-												}
-											]
-										}
-									: undefined
-						}
-					}
-				}
-			};
 		},
 
 		configResolved(resolved_config) {
@@ -537,6 +504,11 @@ export function plugin_compile(
 					})};\n`
 				);
 
+				// without css code splitting the stylesheet is its own manifest entry
+				const ssr_style = builder.environments.ssr.config.build.cssCodeSplit
+					? undefined
+					: vite_server_manifest['style.css']?.file;
+
 				// first, build server nodes without the client manifest so we can analyse it
 				build_server_nodes(
 					out,
@@ -546,7 +518,8 @@ export function plugin_compile(
 					null,
 					assets_path,
 					server_chunks,
-					root
+					root,
+					ssr_style
 				);
 
 				log.info('Analysing routes');
@@ -633,6 +606,8 @@ export function plugin_compile(
 							.map((chunk) => chunk.css ?? [])
 							.flat()
 					);
+
+					if (ssr_style) ssr_stylesheets.add(ssr_style);
 
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
@@ -810,6 +785,14 @@ export function plugin_compile(
 						}
 					}
 
+					// no chunk references the stylesheet when css code splitting is off
+					const client_style =
+						kit.output.bundleStrategy === 'inline' ||
+						builder.environments.client.config.build.cssCodeSplit
+							? undefined
+							: vite_client_manifest['style.css']?.file;
+					if (client_style) build_data.client.stylesheets.push(client_style);
+
 					// regenerate manifest now that we have client entry...
 					fs.writeFileSync(
 						manifest_path,
@@ -832,7 +815,8 @@ export function plugin_compile(
 						vite_client_manifest,
 						assets_path,
 						client_chunks,
-						root
+						root,
+						client_style
 					);
 				}
 

@@ -4,6 +4,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 /** @type {import('vite').UserConfig} */
 const config = {
 	build: {
+		cssCodeSplit: false,
 		minify: false
 	},
 	clearScreen: false,
