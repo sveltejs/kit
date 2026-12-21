@@ -110,6 +110,15 @@ export function build_server_nodes(
 		}
 	}
 
+	// the stylesheet can reference assets imported by any route. File names are
+	// encoded because the names of eager assets are decoded further down
+	const css_bundle_assets =
+		css_bundle && stylesheets_to_inline.has(css_bundle)
+			? chunks
+					.filter((chunk) => chunk.type === 'asset' && chunk.fileName.startsWith(`${assets_path}/`))
+					.map((chunk) => encodeURI(chunk.fileName))
+			: [];
+
 	/** path to the `.svelte-kit` directory */
 	const out_dir = normalizePath(kit.outDir);
 
@@ -226,11 +235,7 @@ export function build_server_nodes(
 
 			if (css_bundle) {
 				stylesheets.push(css_bundle);
-				for (const chunk of chunks) {
-					if (chunk.type === 'asset' && chunk.fileName.startsWith(assets_path)) {
-						eager_assets.add(chunk.fileName);
-					}
-				}
+				css_bundle_assets.forEach((asset) => eager_assets.add(asset));
 			}
 		}
 
