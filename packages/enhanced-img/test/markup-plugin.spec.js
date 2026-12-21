@@ -44,12 +44,14 @@ it('Image preprocess snapshot test', async () => {
 
 	expect(transformed_code.match(/get_image\(i\)/g)).toHaveLength(1);
 	expect(transformed_code.match(/get_image\(j\)/g)).toHaveLength(1);
-	expect(transformed_code).toContain('{@const __img_1 = get_image(i)}');
-	expect(transformed_code).toContain('{@const __img_2 = get_image(j)}');
-	expect(transformed_code).toContain('{@const __img_3 = foo ? manual_image1 : manual_image2}');
-	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = src}/);
-	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = image}/);
-	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = object\.image}/);
+	expect(transformed_code).toContain('{@render __img_1_snippet(get_image(i))}');
+	expect(transformed_code).toContain('{@render __img_2_snippet(get_image(j))}');
+	expect(transformed_code).toContain(
+		'{@render __img_3_snippet(foo ? manual_image1 : manual_image2)}'
+	);
+	expect(transformed_code).not.toContain('_snippet(src)');
+	expect(transformed_code).not.toContain('_snippet(image)');
+	expect(transformed_code).not.toContain('_snippet(object.image)');
 	expect(transformed_code).not.toContain('NaN');
 	expect(() => compile(transformed_code, { filename })).not.toThrow();
 

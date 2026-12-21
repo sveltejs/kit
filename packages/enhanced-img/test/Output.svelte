@@ -75,7 +75,7 @@
 {/each}
 
 {#each images as _, i}
-	{#if true}{@const __img_1 = get_image(i)}
+	{#if true}{#snippet __img_1_snippet(__img_1)}
 {#if typeof __img_1 === 'string'}
 	{#if
 	import.meta.env.DEV && false}
@@ -91,11 +91,11 @@
 		<img src={__img_1.img.src} alt="opt-in test" width={__img_1.img.w} height={__img_1.img.h} />
 	</picture>
 {/if}
-{/if}
+{/snippet}{@render __img_1_snippet(get_image(i))}{/if}
 {/each}
 
 {#each images as _, j}
-	{#if true}{@const __img_2 = get_image(j)}
+	{#if true}{#snippet __img_2_snippet(__img_2)}
 {#if typeof __img_2 === 'string'}
 	{#if
 	import.meta.env.DEV && false}
@@ -111,10 +111,10 @@
 		<img src={__img_2.img.src} alt="collision test" width={__img_2.img.w} height={__img_2.img.h} />
 	</picture>
 {/if}
-{/if}
+{/snippet}{@render __img_2_snippet(get_image(j))}{/if}
 {/each}
 
-{#if true}{@const __img_3 = foo ? manual_image1 : manual_image2}
+{#if true}{#snippet __img_3_snippet(__img_3)}
 {#if typeof __img_3 === 'string'}
 	{#if
 	import.meta.env.DEV && false}
@@ -130,7 +130,7 @@
 		<img src={__img_3.img.src} alt="conditional test" width={__img_3.img.w} height={__img_3.img.h} />
 	</picture>
 {/if}
-{/if}
+{/snippet}{@render __img_3_snippet(foo ? manual_image1 : manual_image2)}{/if}
 
 {#if typeof object.image === 'string'}
 	{#if
@@ -180,7 +180,7 @@
 	</picture>
 {/if}
 
-{#if true}{@const __img_4 = get_image(0)}
+{#if true}{#snippet __img_4_snippet(__img_4)}
 {#if typeof __img_4 === 'string'}
 	{#if
 	import.meta.env.DEV && false}
@@ -196,7 +196,7 @@
 		<img src={__img_4.img.src} alt="dynamic computed width test" width="280" height={Math.round((__img_4.img.h * 280) / __img_4.img.w)} />
 	</picture>
 {/if}
-{/if}
+{/snippet}{@render __img_4_snippet(get_image(0))}{/if}
 
 <picture>
 	<source src="./dev.avif" />

@@ -444,16 +444,11 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 	</picture>
 {/if}`;
 
-	// When the source is a computed expression we cache it in a variable to avoid evaluating it
-	// multiple times (e.g. calling a function once per template position). We use a reactive
-	// `{@const}` — wrapped in an `{#if true}` block so it's valid at this position — rather than a
-	// plain `{const}` declaration tag. Declaration tags cannot be used in legacy-mode components
-	// (they throw a compile error) and are only evaluated once, breaking reactivity when the
-	// expression depends on reactive state. `{@const}` is reactive, memoized, and works in both
-	// legacy and runes mode since Svelte 5.0.
-	// TODO use `{const ...}` when we switch to Svelte 6
+	// a computed source would run at every use in the picture so a snippet caches it in any mode
+	// the if block stops the snippet becoming a prop when the image is the child of a component
 	if (src_expression) {
-		return `{#if true}{@const ${src_var_name} = ${src_expression}}\n${picture}\n{/if}`;
+		const snippet = `${src_var_name}_snippet`;
+		return `{#if true}{#snippet ${snippet}(${src_var_name})}\n${picture}\n{/snippet}{@render ${snippet}(${src_expression})}{/if}`;
 	}
 
 	return picture;
