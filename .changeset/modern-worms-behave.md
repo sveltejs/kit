@@ -2,7 +2,9 @@
 "@sveltejs/package": major
 ---
 
-breaking: require Svelte 5+ and TypeScript 7.1+ for transpilation and declaration generation
+breaking: require Node.js `^24.22.0 || >=26.9.0` and Svelte 5+, and TypeScript 7.1+ for transpilation and declaration generation
+
+The new Node.js minimum ensures watch mode picks up edits after atomic saves on Linux. It only applies to running `svelte-package`, not to consuming a packaged library.
 
 Update `package.json` entry points to use `dist/src` for runtime files and `dist/types` for declarations. For direct component exports, change `./dist/Foo.svelte.d.ts` to `./dist/types/Foo.d.svelte.ts`.
 

@@ -210,7 +210,7 @@ For a TypeScript file like `src/lib/helper.ts`, you can import either `./helper.
 
 ## Migrating from version 3 to 4
 
-- Use Svelte 5 or newer and TypeScript 7.1 or newer. The Node.js requirement (22 or newer) is unchanged.
+- Use Svelte 5 or newer and TypeScript 7.1 or newer. Running `svelte-package` requires Node.js `^24.22.0 || >=26.9.0`. This requirement doesn't apply to consumers of your library.
 - Update every [entry point](#Anatomy-of-a-package.json-exports), including wildcard exports and top-level `main`, `module` and `types` fields. Use the `svelte` export condition instead of relying on the legacy top-level `svelte` field. Runtime files move to `dist/src` and declarations to `dist/types`. For direct component exports, change `./dist/Foo.svelte.d.ts` to `./dist/types/Foo.d.svelte.ts`.
 - If you used `kit.files.lib` to change the input directory, pass `--input` instead. Replace `$lib` and custom SvelteKit aliases with [subpath imports](#Best-practices) in `package.json`, such as `"#lib/*": "./src/lib/*"`.
 - Use the `.svelte` extension for components. `svelte-package` no longer runs preprocessors or supports custom component extensions. If your components require preprocessing, run it before packaging.

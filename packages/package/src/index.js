@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import process from 'node:process';
 import { styleText } from 'node:util';
 import { walk } from './filesystem.js';
 import { create_compiler } from './typescript.js';
@@ -120,28 +119,13 @@ export async function build(options) {
 /** @param {import('./types.js').Options} options */
 export async function watch(options) {
 	const builder = create_builder(options);
-	let watcher = new AbortController();
-	// Node 22's recursive Linux watcher tracks individual inodes and loses edits
-	// after an atomic save. Watch directories instead (nodejs/node#65486).
-	const recursive = process.platform !== 'linux';
-	let refresh = false;
-
-	function observe() {
-		const { signal } = watcher;
-		fs.watch(builder.input, { recursive, signal }, changed);
-		if (recursive) return;
-
-		try {
-			for (const entry of fs.readdirSync(builder.input, { recursive: true, withFileTypes: true })) {
-				if (entry.isDirectory()) {
-					fs.watch(path.join(entry.parentPath, entry.name), { signal }, changed);
-				}
-			}
-		} catch (error) {
-			// A subdirectory disappeared between the scan and fs.watch. Rescan once things settle.
-			if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
-			changed('rename');
-		}
+	let watcher;
+	try {
+		await builder.run();
+		watcher = fs.watch(builder.input, { recursive: true });
+	} catch (error) {
+		await builder.close();
+		throw error;
 	}
 
 	let running = Promise.resolve();
@@ -150,34 +134,17 @@ export async function watch(options) {
 	/** @type {Array<() => void>} */
 	const waiters = [];
 
-	/** @param {string} event */
-	function changed(event) {
-		refresh ||= !recursive && event === 'rename';
+	watcher.on('change', () => {
 		clearTimeout(timeout);
 		timeout = setTimeout(() => {
 			timeout = undefined;
-			if (refresh) {
-				refresh = false;
-				watcher.abort();
-				watcher = new AbortController();
-				observe();
-			}
 			const batch = running.then(builder.run).catch((error) => console.error(error));
 			running = batch;
 			void batch.then(() => {
 				if (!timeout && running === batch) for (const done of waiters.splice(0)) done();
 			});
 		}, 100);
-	}
-
-	try {
-		await builder.run();
-		observe();
-	} catch (error) {
-		watcher.abort();
-		await builder.close();
-		throw error;
-	}
+	});
 
 	console.log(`Watching ${path.relative(options.cwd, builder.input)} for changes...`);
 	return {
@@ -185,7 +152,7 @@ export async function watch(options) {
 		settled: () => new Promise((resolve) => waiters.push(resolve)),
 		async close() {
 			clearTimeout(timeout);
-			watcher.abort();
+			watcher.close();
 			await running;
 			await builder.close();
 		}
