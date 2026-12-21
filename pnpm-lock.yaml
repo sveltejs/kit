@@ -2034,9 +2034,6 @@ importers:
       '@sveltejs/acorn-typescript':
         specifier: ^1.0.13
         version: 1.0.13(acorn@8.18.0)
-      '@sveltejs/load-config':
-        specifier: ^0.2.3
-        version: 0.2.3
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.2
         version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
@@ -2050,12 +2047,6 @@ importers:
         specifier: ^1.1.5
         version: 1.1.5
     devDependencies:
-      '@sveltejs/kit':
-        specifier: workspace:^
-        version: link:../kit
-      '@sveltejs/vite-plugin-svelte':
-        specifier: 'catalog:'
-        version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
       '@types/node':
         specifier: 'catalog:'
         version: 22.20.4
@@ -3441,10 +3432,6 @@ packages:
       eslint-plugin-svelte: '>= 3'
       typescript: '>= 5 < 7'
       typescript-eslint: '>= 8'
-
-  '@sveltejs/load-config@0.2.3':
-    resolution: {integrity: sha512-VT3qmUb8pRV2QrZjd8iAmtg8lf4W0TIjZbvXtz5MKei/q96teWZgGJyyidJzOjzZzvdq616eSRVeMYIQChUTAQ==}
-    engines: {node: '>= 18.0.0'}
 
   '@sveltejs/load-config@0.2.4':
     resolution: {integrity: sha512-7DhNT+Yc8xTaWsMpTRokkpr1WBuI/LGK2EI+s5m2f/5YkfP2IhRP6e6fzf3Q5CeuwFmBD64rNWxPPVdtCpcybQ==}
@@ -6516,8 +6503,6 @@ snapshots:
       globals: 17.12.0
       typescript: 6.0.3
       typescript-eslint: 8.70.1(eslint@10.11.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
-
-  '@sveltejs/load-config@0.2.3': {}
 
   '@sveltejs/load-config@0.2.4': {}
 

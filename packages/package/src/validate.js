@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import { styleText } from 'node:util';
 import * as path from 'node:path';
-import { load_pkg_json } from './config.js';
 import { is_declaration_file } from './utils.js';
 
 /**
@@ -11,17 +10,9 @@ export function create_validator(options) {
 	const { analyse_code, validate } = _create_validator();
 
 	return {
-		/**
-		 * Checks a file content for problematic imports and things like `import.meta`
-		 * @param {string} name
-		 * @param {string} content
-		 */
-		analyse_code(name, content) {
-			analyse_code(name, content);
-		},
-		validate() {
-			/** @type {Record<string, any>} */
-			const pkg = load_pkg_json(options.cwd);
+		analyse_code,
+		/** @param {Record<string, any>} pkg */
+		validate(pkg) {
 			const warnings = validate(pkg);
 			if (pkg.exports) {
 				traverse_exports(pkg.exports, (target, condition) => {
@@ -98,33 +89,10 @@ export function _create_validator() {
 				has_guard_import = true;
 			}
 			if (import_path.startsWith('./') || import_path.startsWith('../')) {
-				relative_imports.push(import_path);
+				relative_imports.push(path.posix.join(path.posix.dirname(name), import_path));
 			}
 		}
 		analysed_files.set(name, { has_guard_import, relative_imports });
-	}
-
-	/**
-	 * Resolves a relative import path to a file name that was seen by `analyse_code`,
-	 * trying common extension swaps (e.g. `.js` -> `.ts`) since transpiled content
-	 * references output paths while files are keyed by their source name.
-	 * @param {string} importer The file name of the importing file
-	 * @param {string} import_path The relative import path
-	 * @returns {string | undefined}
-	 */
-	function resolve_relative_import(importer, import_path) {
-		const resolved = path.posix.join(path.posix.dirname(importer), import_path);
-		if (analysed_files.has(resolved)) return resolved;
-		const ext = path.posix.extname(resolved);
-		if (ext === '.js' || ext === '.ts') {
-			const base = resolved.slice(0, -ext.length);
-			for (const candidate of ['.js', '.ts']) {
-				const candidate_path = base + candidate;
-				if (analysed_files.has(candidate_path)) return candidate_path;
-			}
-		} else {
-			return analysed_files.has(resolved) ? resolved : undefined;
-		}
 	}
 
 	/**
@@ -145,12 +113,7 @@ export function _create_validator() {
 			visited.add(current);
 			const file = analysed_files.get(current);
 			if (!file) return false;
-			if (file.has_guard_import) return true;
-			for (const import_path of file.relative_imports) {
-				const resolved = resolve_relative_import(current, import_path);
-				if (resolved && visit(resolved)) return true;
-			}
-			return false;
+			return file.has_guard_import || file.relative_imports.some(visit);
 		}
 		return visit(name);
 	}

@@ -21,15 +21,12 @@
 	"type": "module",
 	"dependencies": {
 		"@sveltejs/acorn-typescript": "^1.0.13",
-		"@sveltejs/load-config": "^0.2.3",
 		"@sveltejs/ts-content-mapper": "^0.2.2",
 		"acorn": "^8.18.0",
 		"chokidar": "^6.0.0",
 		"zimmerframe": "^1.1.5"
 	},
 	"devDependencies": {
-		"@sveltejs/kit": "workspace:^",
-		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"@types/node": "catalog:",
 		"prettier": "catalog:",
 		"svelte": "catalog:",

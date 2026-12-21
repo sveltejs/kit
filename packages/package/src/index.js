@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { styleText } from 'node:util';
 import chokidar from 'chokidar';
-import { load_pkg_json } from './config.js';
 import { walk } from './filesystem.js';
 import { create_compiler } from './typescript.js';
 import { is_declaration_file, resolve_aliases } from './utils.js';
@@ -21,13 +20,11 @@ function create_builder(options) {
 	async function run() {
 		if (!fs.existsSync(input)) throw new Error(`${path.relative('.', input)} does not exist`);
 		const { analyse_code, validate } = create_validator(options);
-		const aliases = { ...options.config.alias };
-		// Config aliases can also name directories. Package imports are exact unless
-		// they end in /*. Represent prefixes with a trailing slash.
-		for (const [key, value] of Object.entries(aliases)) {
-			if (!key.endsWith('/')) aliases[key + '/'] = value;
-		}
-		for (const [key, target] of Object.entries(load_pkg_json(cwd).imports ?? {})) {
+		const manifest = path.join(cwd, 'package.json');
+		const pkg = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : {};
+		/** @type {Record<string, string>} */
+		const aliases = {};
+		for (const [key, target] of Object.entries(pkg.imports ?? {})) {
 			const value = typeof target === 'string' ? target : target?.default;
 			if (!key.startsWith('#') || typeof value !== 'string' || !value.startsWith('./')) continue;
 			aliases[key.replace(/\/\*$/, '/')] = path.resolve(cwd, value.replace(/\/\*$/, ''));
@@ -97,7 +94,7 @@ function create_builder(options) {
 		console.log(
 			styleText(['bold', 'green'], `${path.relative(cwd, input)} -> ${path.relative(cwd, output)}`)
 		);
-		validate();
+		validate(pkg);
 	}
 
 	return { input, run, close: () => compiler?.close() };

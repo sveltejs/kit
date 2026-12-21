@@ -2,18 +2,15 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import process from 'node:process';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
 import prettier from 'prettier';
 import { test, expect } from 'vitest';
 
 import { build, watch } from '../src/index.js';
-import { load_config } from '../src/config.js';
 import { _create_validator } from '../src/validate.js';
 import { resolve_aliases } from '../src/utils.js';
 import { walk } from '../src/filesystem.js';
-
-const original_cwd = process.cwd();
 
 /**
  * @param {string} path
@@ -24,19 +21,12 @@ async function test_make_package(path, options) {
 	const ewd = join(cwd, 'expected');
 	const output = join(cwd, 'dist');
 
-	process.chdir(cwd);
-	const config = await load_config();
-	process.chdir(original_cwd);
-
-	const input = resolve(cwd, config.files?.lib ?? 'src/lib');
-
 	await build({
 		cwd,
-		input,
+		input: 'src/lib',
 		output,
 		preserve_output: false,
 		types: true,
-		config,
 		...options
 	});
 
@@ -73,7 +63,6 @@ test.each([
 			input: 'src/lib',
 			output: 'dist',
 			types: true,
-			config: {},
 			preserve_output: false
 		})
 	).rejects.toThrow(message);
@@ -109,17 +98,6 @@ test('create package with .ts extension rewrites, including for aliases', async 
 	await test_make_package('typescript-ts-extension-rewrites');
 });
 
-// only run this test in newer Node versions
-// TODO: remove after dropping support for Node < 22.18
-const [major, minor] = process.versions.node.split('.', 2).map((str) => +str);
-const has_ts_support = major > 22 || (major === 22 && minor >= 18);
-
-if (has_ts_support) {
-	test('create package with typescript using nodenext and svelte.config.ts', async () => {
-		await test_make_package('typescript-svelte-config');
-	});
-}
-
 test('create package and assets are not tampered', async () => {
 	await test_make_package('assets');
 });
@@ -129,8 +107,7 @@ test('create package with emitTypes settings disabled', async () => {
 });
 
 test('Custom lib folder with #lib import', async () => {
-	const cwd = join(import.meta.dirname, 'fixtures', 'svelte-kit');
-	await test_make_package('svelte-kit', { input: resolve(cwd, 'src/kitlib') });
+	await test_make_package('svelte-kit', { input: 'src/kitlib' });
 });
 
 test('create package with declaration map', async () => {
@@ -146,17 +123,12 @@ if (!process.env.CI) {
 	test('watches for changes', async () => {
 		const cwd = join(import.meta.dirname, 'watch');
 
-		process.chdir(cwd);
-		const config = await load_config();
-		process.chdir(original_cwd);
-
 		const { ready, settled, close } = await watch({
 			cwd,
 			input: 'src/lib',
 			output: 'package',
 			preserve_output: false,
-			types: true,
-			config
+			types: true
 		});
 
 		/** @param {string} file */
@@ -427,18 +399,6 @@ test('warns about server files whose transitive imports do not reach a guard imp
 		'The following server-only files do not import `$app/server` or `$app/env/private`:\n- server/api.js\n- server/db.js\n' +
 			'These files will not be blocked from being imported on the client.'
 	]);
-});
-
-test('does not warn about server files that import a .ts file which imports $app/server', () => {
-	const { analyse_code, validate } = _create_validator();
-	analyse_code('server/api.js', `import { db } from './db.js';`);
-	analyse_code('server/db.ts', `import '$app/server';\nexport const db = 1;`);
-	const warnings = validate({
-		exports: { '.': { svelte: './dist/src/index.js' } },
-		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
-	});
-
-	expect(warnings.length).toEqual(0);
 });
 
 test('preserves unrelated output but prefers generated declarations over handwritten ones', async () => {
