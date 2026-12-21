@@ -150,11 +150,13 @@ export function image_plugin(imagetools_plugin) {
 						const picture = dynamic_img_to_picture(content, node, name);
 						declaration ??= get_declaration();
 						const ignore = declaration === 'fallback' ? ignore_const_deprecation : '';
+						// TODO only emit the declaration tag once the peer svelte version supports it in every mode
+						// and revisit the if block once svelte runs async declarations in one fragment concurrently
 						s.update(
 							node.start,
 							node.end,
 							declaration === 'modern'
-								? `{const ${name} = $derived(${src_expression})}${picture}`
+								? `{#if true}{const ${name} = $derived(${src_expression})}${picture}{/if}`
 								: `{#if true}${ignore}{@const ${name} = ${src_expression}}\n${picture}\n{/if}`
 						);
 						return;

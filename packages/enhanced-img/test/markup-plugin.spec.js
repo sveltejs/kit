@@ -65,6 +65,14 @@ it('generates a declaration tag in runes mode', async () => {
 	expect_no_deprecation_warning(code);
 });
 
+it('applies a preceding svelte-ignore comment to the generated picture', async () => {
+	const code = await transform_image(
+		'<script>let i = $state(0);</script><!-- svelte-ignore a11y_missing_attribute --><enhanced:img src={images[i]} />'
+	);
+	const { warnings } = compiler.compile(code, {});
+	expect(warnings.map((warning) => warning.code)).not.toContain('a11y_missing_attribute');
+});
+
 it('generates a const tag for Svelte versions without declaration tags', async () => {
 	vi.resetModules();
 	vi.doMock('svelte/compiler', () => ({ ...compiler, VERSION: '5.55.0' }));
