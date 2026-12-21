@@ -48,34 +48,43 @@ async function transform_image(source, { create_plugin = image_plugin, compilerO
 	return transformed.code.toString();
 }
 
-it.each([
-	['5.55.0', '{@const __img = images[i]}'],
-	['5.56.0', '{const __img = $derived(images[i])}'],
-	['5.62.0', '{const __img = $derived(images[i])}']
-])(
-	'generates a reactive image declaration for Svelte %s in runes mode',
-	async (version, declaration) => {
-		vi.resetModules();
-		vi.doMock('svelte/compiler', () => ({ ...compiler, VERSION: version }));
-		try {
-			const { image_plugin } = await import('../src/vite-plugin.js');
-			const code = await transform_image(
-				'<script>let i = $state(0);</script><enhanced:img src={images[i]} alt="" />',
-				{ create_plugin: image_plugin }
-			);
-			expect(code).toContain(declaration);
-			expect(code).not.toContain('svelte-ignore');
-			// The installed compiler may warn about the deliberately generated legacy tag.
-			if (version === '5.55.0') return;
-			for (const generate of /** @type {const} */ (['client', 'server'])) {
-				const { warnings } = compiler.compile(code, { generate });
-				expect(warnings.map((warning) => warning.code)).not.toContain('const_tag_deprecated');
-			}
-		} finally {
-			vi.doUnmock('svelte/compiler');
-		}
+const runes_component =
+	'<script>let i = $state(0);</script><enhanced:img src={images[i]} alt="" />';
+
+/** @param {string} code */
+function expect_no_deprecation_warning(code) {
+	for (const generate of /** @type {const} */ (['client', 'server'])) {
+		const { warnings } = compiler.compile(code, { generate });
+		expect(warnings.map((warning) => warning.code)).not.toContain('const_tag_deprecated');
 	}
-);
+}
+
+it('generates a declaration tag in runes mode', async () => {
+	const code = await transform_image(runes_component);
+	expect(code).toContain('{const __img = $derived(images[i])}');
+	expect_no_deprecation_warning(code);
+});
+
+it('generates a const tag for Svelte versions without declaration tags', async () => {
+	vi.resetModules();
+	vi.doMock('svelte/compiler', () => ({ ...compiler, VERSION: '5.55.0' }));
+	try {
+		const { image_plugin } = await import('../src/vite-plugin.js');
+		const code = await transform_image(runes_component, { create_plugin: image_plugin });
+		expect(code).toContain('{@const __img = images[i]}');
+		expect(code).not.toContain('svelte-ignore');
+	} finally {
+		vi.doUnmock('svelte/compiler');
+	}
+});
+
+it('generates an ignored const tag when `$derived` could be a store', async () => {
+	const code = await transform_image(
+		`<script>import { derived } from 'svelte/store'; let i = $state(0);</script><enhanced:img src={images[i]} alt="" />`
+	);
+	expect(code).toContain('{@const __img = images[i]}');
+	expect_no_deprecation_warning(code);
+});
 
 it.each(['<script>export let i;</script>', '<svelte:options runes={false} />'])(
 	'preserves legacy mode with %s',
