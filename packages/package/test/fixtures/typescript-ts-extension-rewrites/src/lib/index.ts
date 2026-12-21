@@ -14,6 +14,7 @@ import.meta.glob?.('./optional-call.ts');
 import.meta?.glob('./optional-access.ts');
 import.meta['glob']('./element-access.ts');
 
+const sample = "import './helper.ts'";
 const text = "import.meta.glob('./helper*.ts')";
 const glob = { glob: (_pattern: string) => text };
 glob.glob('./helper*.ts');

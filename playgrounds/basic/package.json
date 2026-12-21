@@ -23,19 +23,19 @@
 		"@sveltejs/enhanced-img": "workspace:*",
 		"@sveltejs/kit": "workspace:*",
 		"@sveltejs/package": "workspace:*",
-		"@sveltejs/ts-content-mapper": "^0.2.0",
+		"@sveltejs/ts-content-mapper": "catalog:",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
-		"typescript": "catalog:",
+		"typescript": "7.1.2",
 		"valibot": "catalog:",
 		"vite": "catalog:"
 	},
 	"type": "module",
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
-			"svelte": "./dist/index.js"
+			"types": "./dist/types/index.d.ts",
+			"svelte": "./dist/src/index.js"
 		}
 	},
 	"files": [
@@ -43,8 +43,8 @@
 		"!dist/**/*.test.*",
 		"!dist/**/*.spec.*"
 	],
-	"svelte": "./dist/index.js",
-	"types": "./dist/index.d.ts",
+	"svelte": "./dist/src/index.js",
+	"types": "./dist/types/index.d.ts",
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"

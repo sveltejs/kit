@@ -1,12 +1,14 @@
+import fs from 'node:fs';
 import { styleText } from 'node:util';
 import * as path from 'node:path';
 import { load_pkg_json } from './config.js';
+import { is_declaration_file } from './utils.js';
 
 /**
  * @param {import("./types.js").Options} options
  */
 export function create_validator(options) {
-	const { analyse_code, validate } = _create_validator(options);
+	const { analyse_code, validate } = _create_validator();
 
 	return {
 		/**
@@ -21,6 +23,24 @@ export function create_validator(options) {
 			/** @type {Record<string, any>} */
 			const pkg = load_pkg_json(options.cwd);
 			const warnings = validate(pkg);
+			if (pkg.exports) {
+				traverse_exports(pkg.exports, (target, condition) => {
+					if (target.includes('*')) return;
+					if (
+						!fs.statSync(path.resolve(options.cwd, target), { throwIfNoEntry: false })?.isFile()
+					) {
+						warnings.push(
+							`The package.json export ${target} does not exist. Check your paths: runtime files are in ${options.output}/src and declarations in ${options.output}/types.`
+						);
+					} else if (condition === 'types' && !is_declaration_file(target)) {
+						warnings.push(`The types export ${target} should point to a declaration file.`);
+					} else if (condition === 'svelte' && !/\.(?:svelte|m?js)$/.test(target)) {
+						warnings.push(
+							`The svelte export ${target} should point to a Svelte component or JavaScript module.`
+						);
+					}
+				});
+			}
 			if (Object.keys(pkg).length === 0) {
 				warnings.push(
 					'No package.json found in the current directory. Please create one or run this command in a directory containing one.'
@@ -44,10 +64,8 @@ export function create_validator(options) {
 		}
 	};
 }
-/**
- * @param {import("./types.js").Options} options
- */
-export function _create_validator(options) {
+
+export function _create_validator() {
 	/** @type {Set<string>} */
 	const imports = new Set();
 	let uses_import_meta = false;
@@ -61,9 +79,7 @@ export function _create_validator(options) {
 	 * @param {string} content
 	 */
 	function analyse_code(name, content) {
-		has_svelte_files =
-			has_svelte_files ||
-			(options.config.extensions ?? ['.svelte']).some((ext) => name.endsWith(ext));
+		has_svelte_files ||= name.endsWith('.svelte');
 		uses_import_meta = uses_import_meta || content.includes('import.meta.env');
 
 		const file_imports = [
@@ -239,37 +255,31 @@ export function _create_validator(options) {
 }
 
 /**
- * @param {Record<string, any>} exports_map
- * @returns {{ exports: Set<string>; conditions: Set<string> }}
+ * @param {Record<string, any> | string} exports_map
+ * @param {(target: string, condition: string) => void} [visit]
  */
-function traverse_exports(exports_map) {
+function traverse_exports(exports_map, visit) {
 	/** @type {Set<string>} */
 	const exports = new Set();
 	/** @type {Set<string>} */
 	const conditions = new Set();
 
-	/**
-	 * @param {Record<string, any>} exports_map
-	 * @param {boolean} is_first_level
-	 */
-	function traverse(exports_map, is_first_level) {
-		for (const key of Object.keys(exports_map ?? {})) {
-			if (!is_first_level) {
-				conditions.add(key);
-			}
-
-			const _export = exports_map[key];
-
-			if (typeof _export === 'string') {
-				exports.add(_export);
-			} else {
-				traverse(_export, false);
+	/** @param {any} value @param {string} condition */
+	function traverse(value, condition) {
+		if (typeof value === 'string') {
+			exports.add(value);
+			visit?.(value, condition);
+		} else if (Array.isArray(value)) {
+			for (const entry of value) traverse(entry, condition);
+		} else {
+			for (const [key, entry] of Object.entries(value ?? {})) {
+				if (!key.startsWith('.')) conditions.add(key);
+				traverse(entry, key);
 			}
 		}
 	}
 
-	traverse(exports_map, true);
-
+	traverse(exports_map, '');
 	return { exports, conditions };
 }
 

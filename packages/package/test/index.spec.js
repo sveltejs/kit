@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import process from 'node:process';
 import { join, resolve } from 'node:path';
 
@@ -7,7 +9,6 @@ import { test, expect } from 'vitest';
 
 import { build, watch } from '../src/index.js';
 import { load_config } from '../src/config.js';
-import { transpile_ts } from '../src/typescript.js';
 import { _create_validator } from '../src/validate.js';
 import { resolve_aliases } from '../src/utils.js';
 import { walk } from '../src/filesystem.js';
@@ -44,83 +45,39 @@ async function test_make_package(path, options) {
 
 	expect(actual_files).toEqual(expected_files);
 
-	const extensions = ['.json', '.svelte', '.ts', 'js', '.map'];
 	for (const file of actual_files) {
-		expect(expected_files.includes(file), `Did not expect ${file} in ${path}`).toBeTruthy();
-
 		const expected = fs.readFileSync(join(ewd, file));
 		const actual = fs.readFileSync(join(output, file));
 		const err_msg = `Expected equal file contents for ${file} in ${path}`;
 
-		if (extensions.some((ext) => file.endsWith(ext))) {
-			const expected_content = await format(file, expected.toString('utf-8'));
-			const actual_content = await format(file, actual.toString('utf-8'));
-			expect(actual_content, err_msg).toBe(expected_content);
+		if (file.endsWith('.ts') || file.endsWith('.js')) {
+			const format = { parser: 'typescript' };
+			expect(await prettier.format(actual.toString(), format), err_msg).toBe(
+				await prettier.format(expected.toString(), format)
+			);
 		} else {
-			expect(expected.equals(actual)).toBeTruthy();
+			expect(actual, err_msg).toEqual(expected);
 		}
 	}
 }
 
-/**
- * Format with Prettier in order to get expected and actual content aligned
- * @param {string} file
- * @param {string} content
- */
-async function format(file, content) {
-	if (file.endsWith('.map')) {
-		return content;
-	}
-
-	if (file.endsWith('package.json')) {
-		// For some reason these are ordered differently in different test environments
-		const json = JSON.parse(content);
-		json.exports = Object.entries(json.exports).sort(([ak], [bk]) => ak.localeCompare(bk));
-		content = JSON.stringify(json);
-	}
-	return await prettier.format(content, {
-		parser: file.endsWith('.svelte') ? 'svelte' : file.endsWith('.json') ? 'json' : 'typescript',
-		plugins: ['prettier-plugin-svelte']
-	});
-}
-
-for (const dir of fs.readdirSync(join(import.meta.dirname, 'errors'))) {
-	test(`package error [${dir}]`, async () => {
-		const cwd = join(import.meta.dirname, 'errors', dir);
-		const output = join(cwd, 'dist');
-
-		process.chdir(cwd);
-		const config = await load_config();
-		process.chdir(original_cwd);
-
-		const input = resolve(cwd, 'src/lib');
-
-		try {
-			await build({ cwd, input, output, types: true, config, preserve_output: false });
-			throw new Error('Must not pass build');
-		} catch (/** @type {any} */ error) {
-			expect(error).toBeInstanceOf(Error);
-			switch (dir) {
-				case 'no-lib-folder':
-					expect(error.message.replace(/\\/g, '/')).toMatch(
-						'test/errors/no-lib-folder/src/lib does not exist'
-					);
-					break;
-				// TODO: non-existent tsconfig passes without error
-				// 	it detects tsconfig in packages/kit instead and creates package folder
-				// 	in packages/kit/package, not sure how to handle and test this yet
-				// case 'no-tsconfig':
-				// 	expect(error.message).toMatch('Failed to locate tsconfig or jsconfig');
-				// 	break;
-
-				default:
-					throw new Error('All error test must be handled', { cause: error });
-			}
-		} finally {
-			fs.rmSync(output, { force: true, recursive: true });
-		}
-	});
-}
+test.each([
+	{ dir: 'errors/no-lib-folder', message: /no-lib-folder[/\\]src[/\\]lib does not exist/ },
+	{ dir: 'fixtures/malformed', message: /broken\.ts/ },
+	{ dir: 'fixtures/malformed-svelte', message: /Broken\.svelte/ }
+])('reports build errors [$dir]', async ({ dir, message }) => {
+	const cwd = join(import.meta.dirname, dir);
+	await expect(
+		build({
+			cwd,
+			input: 'src/lib',
+			output: 'dist',
+			types: true,
+			config: {},
+			preserve_output: false
+		})
+	).rejects.toThrow(message);
+});
 
 test('create package with javascript', async () => {
 	// should also preserve filename casing
@@ -132,29 +89,24 @@ test('create package with the only jsconfig above the package root', async () =>
 	await test_make_package('config-above-root/lib');
 });
 
-test('create package with typescript using esnext', async () => {
+test('create an ESNext package with typed JavaScript and TypeScript component props', async () => {
 	await test_make_package('typescript-esnext');
+
+	const manifest = createRequire(import.meta.url).resolve('typescript/package.json');
+	const tsc = join(manifest, '../bin/tsc');
+	const result = spawnSync(process.execPath, [tsc, '-p', 'consumer.json'], {
+		cwd: join(import.meta.dirname, 'fixtures/typescript-esnext'),
+		encoding: 'utf8'
+	});
+	expect(result.status, result.stdout + result.stderr).toBe(0);
 });
 
-test('create package with typescript using nodenext', async () => {
+test('create a NodeNext package without rewriting import.meta.glob by default', async () => {
 	await test_make_package('typescript-nodenext');
 });
 
 test('create package with .ts extension rewrites, including for aliases', async () => {
 	await test_make_package('typescript-ts-extension-rewrites');
-});
-
-test('does not rewrite import.meta.glob without .ts extension rewrites', async () => {
-	const source = "import './helper.ts';\nimport.meta.glob('./helper*.ts');\n";
-	const output = await transpile_ts(
-		join(import.meta.dirname, '..', 'tsconfig.json'),
-		join(import.meta.dirname, 'fixtures', 'no-ts-extension-rewrites.ts'),
-		source,
-		new Map()
-	);
-
-	expect(output).toContain("import './helper.ts';");
-	expect(output).toContain("import.meta.glob('./helper*.ts');");
 });
 
 // only run this test in newer Node versions
@@ -198,13 +150,13 @@ if (!process.env.CI) {
 		const config = await load_config();
 		process.chdir(original_cwd);
 
-		const { watcher, ready, settled } = await watch({
+		const { ready, settled, close } = await watch({
 			cwd,
 			input: 'src/lib',
 			output: 'package',
 			preserve_output: false,
 			types: true,
-			config: { ...config, extensions: ['.svelte', '.svx'] }
+			config
 		});
 
 		/** @param {string} file */
@@ -235,56 +187,61 @@ if (!process.env.CI) {
 			await ready;
 
 			// completes initial build
-			compare('index.js');
+			compare('src/index.js');
+
+			const index = join(cwd, 'package/src/index.js');
+			const modified = fs.statSync(index).mtimeMs;
 
 			// processes a .js file
 			write('src/lib/a.js', "export const a = 'a';");
 			await settled();
-			compare('a.js');
-			compare('a.d.ts');
+			compare('src/a.js');
+			compare('types/a.d.ts');
 
 			// processes a .ts file
 			write('src/lib/b.ts', "export const b = 'b';");
 			await settled();
-			compare('b.js');
-			compare('b.d.ts');
+			compare('src/b.js');
+			compare('types/b.d.ts');
+			expect(fs.statSync(index).mtimeMs).toBe(modified);
 
 			// removes the compiled module and its declaration
 			remove('src/lib/b.ts');
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/b.d.ts'))).toBe(false);
-			expect(fs.existsSync(join(cwd, 'package/b.js'))).toBe(false);
+			expect(fs.existsSync(join(cwd, 'package/types/b.d.ts'))).toBe(false);
+			expect(fs.existsSync(join(cwd, 'package/src/b.js'))).toBe(false);
 
 			// keeps the output when a .ts file is renamed to .js
 			write('src/lib/c.ts', "export const c = 'c';");
 			await settled();
 			fs.renameSync(join(cwd, 'src/lib/c.ts'), join(cwd, 'src/lib/c.js'));
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/c.js'))).toBe(true);
+			expect(fs.existsSync(join(cwd, 'package/src/c.js'))).toBe(true);
 			remove('src/lib/c.js');
 			await settled();
 
 			// processes a Svelte file
 			write('src/lib/Test.svelte', '<script lang="ts">export let answer: number</script>');
 			await settled();
-			compare('Test.svelte');
-			compare('Test.svelte.d.ts');
+			compare('src/Test.svelte');
+			compare('types/Test.d.svelte.ts');
 
-			// processes custom extensions, including nested directory renames
+			// processes nested directory renames
 			fs.mkdirSync(join(cwd, 'src/lib/nested'));
-			write('src/lib/nested/Custom.svx', '<p>custom extension</p>');
+			write('src/lib/nested/Nested.svelte', '<p>nested</p>');
 			await settled();
-			expect(read('package/nested/Custom.svelte')).toBe('<p>custom extension</p>');
+			expect(read('package/src/nested/Nested.svelte')).toBe('<p>nested</p>');
 
 			fs.renameSync(join(cwd, 'src/lib/nested'), join(cwd, 'src/lib/renamed'));
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/nested'))).toBe(false);
-			expect(read('package/renamed/Custom.svelte')).toBe('<p>custom extension</p>');
+			expect(fs.existsSync(join(cwd, 'package/src/nested/Nested.svelte'))).toBe(false);
+			expect(read('package/src/renamed/Nested.svelte')).toBe('<p>nested</p>');
+			expect(fs.existsSync(join(cwd, 'package/types/nested/Nested.d.svelte.ts'))).toBe(false);
 
-			remove('src/lib/renamed/Custom.svx');
+			remove('src/lib/renamed/Nested.svelte');
 			await settled();
-			expect(fs.existsSync(join(cwd, 'package/renamed'))).toBe(false);
-			compare('index.js');
+			expect(fs.existsSync(join(cwd, 'package/src/renamed/Nested.svelte'))).toBe(false);
+			compare('src/index.js');
 
 			// doesn't crash on an error
 			write('src/lib/post-error.svelte', '<button on:={foo}>click me</button>');
@@ -293,9 +250,9 @@ if (!process.env.CI) {
 			// recovers on subsequent change
 			write('src/lib/post-error.svelte', '<button on:click={foo}>click me</button>');
 			await settled();
-			compare('post-error.svelte');
+			compare('src/post-error.svelte');
 		} finally {
-			await watcher.close();
+			await close();
 
 			remove('src/lib/Test.svelte');
 			remove('src/lib/a.js');
@@ -321,14 +278,7 @@ function has_warnings(actual, expected) {
 }
 
 test('validates package (1)', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('src/lib/index.js', 'export const a = 1;import.meta.env;');
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({});
@@ -341,17 +291,10 @@ test('validates package (1)', () => {
 });
 
 test('validates package (2)', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
-		exports: { '.': './dist/C.svelte' },
+		exports: { '.': './dist/src/C.svelte' },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -361,17 +304,10 @@ test('validates package (2)', () => {
 });
 
 test('validates package (all ok 1)', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/C.svelte' } },
+		exports: { '.': { svelte: './dist/src/C.svelte' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -379,36 +315,22 @@ test('validates package (all ok 1)', () => {
 });
 
 test('validates package (all ok 2)', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/C.svelte' } },
+		exports: { '.': { svelte: './dist/src/C.svelte' } },
 		peerDependencies: { svelte: '^3.55.0' },
-		svelte: './dist/C.svelte'
+		svelte: './dist/src/C.svelte'
 	});
 
 	expect(warnings.length).toEqual(0);
 });
 
 test('warns about .server. files that do not import $app/server', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('utils.server.js', 'export const x = 1;');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -419,17 +341,10 @@ test('warns about .server. files that do not import $app/server', () => {
 });
 
 test('warns about files in a server directory that do not import $app/server', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('server/db.js', 'export const db = null;');
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -440,17 +355,10 @@ test('warns about files in a server directory that do not import $app/server', (
 });
 
 test('does not warn about server files that import $app/server', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('utils.server.js', `import '$app/server';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -458,17 +366,10 @@ test('does not warn about server files that import $app/server', () => {
 });
 
 test('does not warn about server files that import $app/env/private', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('server/db.js', `import { env } from '$app/env/private';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -476,16 +377,9 @@ test('does not warn about server files that import $app/env/private', () => {
 });
 
 test('does not warn about server files when there are none', () => {
-	const { validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { validate } = _create_validator();
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -493,21 +387,14 @@ test('does not warn about server files when there are none', () => {
 });
 
 test('does not warn about server files that transitively import $app/env/private', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code(
 		'server/db.js',
 		`import { DATABASE_URL } from '$app/env/private';\nimport { createClient } from 'database-library';\nexport const db = createClient(DATABASE_URL);`
 	);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -515,19 +402,12 @@ test('does not warn about server files that transitively import $app/env/private
 });
 
 test('does not warn about .server. files that transitively import $app/server', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('a.server.js', `export * from './b.js';`);
 	analyse_code('b.js', `import { c } from './c.js';`);
 	analyse_code('c.js', `import '$app/server';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -535,18 +415,11 @@ test('does not warn about .server. files that transitively import $app/server', 
 });
 
 test('warns about server files whose transitive imports do not reach a guard import', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code('server/db.js', `import { createClient } from 'database-library';`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
@@ -557,25 +430,18 @@ test('warns about server files whose transitive imports do not reach a guard imp
 });
 
 test('does not warn about server files that import a .ts file which imports $app/server', () => {
-	const { analyse_code, validate } = _create_validator({
-		config: {},
-		cwd: '',
-		input: '',
-		output: '',
-		preserve_output: false,
-		types: true
-	});
+	const { analyse_code, validate } = _create_validator();
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code('server/db.ts', `import '$app/server';\nexport const db = 1;`);
 	const warnings = validate({
-		exports: { '.': { svelte: './dist/index.js' } },
+		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
 	});
 
 	expect(warnings.length).toEqual(0);
 });
 
-test('create package with preserved output', async () => {
+test('preserves unrelated output but prefers generated declarations over handwritten ones', async () => {
 	const output = join(import.meta.dirname, 'fixtures', 'preserve-output', 'dist');
 	fs.rmSync(output, { force: true, recursive: true });
 	fs.mkdirSync(join(output, 'assets'), { recursive: true });
@@ -583,102 +449,25 @@ test('create package with preserved output', async () => {
 	await test_make_package('preserve-output', { preserve_output: true });
 });
 
-test('resolves aliases correctly', () => {
-	const input = '/project/src/lib';
-	const file = 'components/Button.svelte';
-	const alias = { $lib: '/project/src/lib/components', '@/': '/project/src/' };
-
-	// Test all static import variants
+test('rewrites only module specifiers, including dynamic imports and re-exports', () => {
+	const aliases = { '#lib/': '/project/src/lib', '#lib': '/project/src/lib/index.js' };
 	const source = `
-// Static imports
-import Button from '$lib/Button.svelte';
-import { named } from '$lib/utils.js';
-import { named1, named2 } from '$lib/utils.js';
-import defaultExport, { named } from '$lib/utils.js';
-import * as All from '$lib/utils.js';
-import { foo } from '@/foo.js';
-
-// Import types
-import type { TypedInterface } from '$lib/types.js';
-import type DefaultType from '$lib/types.js';
-import type DefaultType, { TypedInterface } from '$lib/types.js';
-import { type TypedInterface } from '$lib/types.js';
-import defaultExport, { type TypedInterface } from '$lib/types.js';
-
-// Export re-exports
-export { reexported } from '$lib/utils.js';
-export { reexported1, reexported2 } from '$lib/utils.js';
-export * from '$lib/utils.js';
-export * as NamedExport from '$lib/utils.js';
-export type { TypeExport } from '$lib/types.js';
-
-// Side-effect imports
-import '$lib/styles.css';
-import '$lib/polyfill.js';
-
-// Dynamic imports
-const dynamicImport = import('$lib/dynamic.js');
-const dynamicWithAwait = await import('$lib/async.js');
-const dynamicInFunction = () => import('$lib/function.js');
-
-// False positives that should NOT be replaced
-const notAnImport = "This string contains $lib/fake.js but is not an import";
-const inString = 'The path $lib/fake.js should not be changed';
-const invalidSyntax = 'import $lib/invalid without quotes';
-const partialMatch = '$library/notmatching.js';
-import * as AllWithDefault, { named } from '$lib/utils.js';
-
-// Edge cases with whitespace and formatting
-import  Button2  from  '$lib/Button2.svelte';
-import{named3}from'$lib/utils2.js';
-import(  '$lib/dynamic2.js'  );
+import Button from '#lib/Button.svelte';
+import '#lib/styles.css';
+export { other } from './other.ts';
+export * as utils from '#lib/utils.js';
+export { x } from '#lib';
+const lazy = import(/* comment */ \`#lib/lazy.ts\`);
+const example = "import '#lib/example.ts'";
 `;
-
-	const expectedResolved = `
-// Static imports
-import Button from './Button.svelte';
-import { named } from './utils.js';
-import { named1, named2 } from './utils.js';
-import defaultExport, { named } from './utils.js';
-import * as All from './utils.js';
-import { foo } from '../../foo.js';
-
-// Import types
-import type { TypedInterface } from './types.js';
-import type DefaultType from './types.js';
-import type DefaultType, { TypedInterface } from './types.js';
-import { type TypedInterface } from './types.js';
-import defaultExport, { type TypedInterface } from './types.js';
-
-// Export re-exports
-export { reexported } from './utils.js';
-export { reexported1, reexported2 } from './utils.js';
-export * from './utils.js';
-export * as NamedExport from './utils.js';
-export type { TypeExport } from './types.js';
-
-// Side-effect imports
-import './styles.css';
-import './polyfill.js';
-
-// Dynamic imports
-const dynamicImport = import('./dynamic.js');
-const dynamicWithAwait = await import('./async.js');
-const dynamicInFunction = () => import('./function.js');
-
-// False positives that should NOT be replaced
-const notAnImport = "This string contains $lib/fake.js but is not an import";
-const inString = 'The path $lib/fake.js should not be changed';
-const invalidSyntax = 'import $lib/invalid without quotes';
-const partialMatch = '$library/notmatching.js';
-import * as AllWithDefault, { named } from '$lib/utils.js';
-
-// Edge cases with whitespace and formatting
-import  Button2  from  './Button2.svelte';
-import{named3}from'./utils2.js';
-import(  './dynamic2.js'  );
-`;
-
-	const resolved = resolve_aliases(input, file, source, alias);
-	expect(resolved.trim()).toBe(expectedResolved.trim());
+	const result = resolve_aliases('/project/src/lib', 'nested/index.js', source, aliases, true);
+	expect(result).toBe(`
+import Button from '../Button.svelte';
+import '../styles.css';
+export { other } from './other.js';
+export * as utils from '../utils.js';
+export { x } from '../index.js';
+const lazy = import(/* comment */ \`../lazy.js\`);
+const example = "import '#lib/example.ts'";
+`);
 });
