@@ -214,14 +214,6 @@ export function plugin_compile(
 
 				const inline = kit.output.bundleStrategy === 'inline';
 
-				// the server needs the same setting as the client, or it could not tell
-				// which of the client's stylesheets a page uses
-				const css_code_split =
-					!inline &&
-					(initial_config.environments?.client?.build?.cssCodeSplit ??
-						initial_config.build?.cssCodeSplit ??
-						true);
-
 				/** @type {string} */
 				const base = (kit.paths.assets || kit.paths.base) + '/';
 				const root_to_assets = app_immutable + '/assets/';
@@ -290,7 +282,6 @@ export function plugin_compile(
 					environments: {
 						ssr: {
 							build: {
-								cssCodeSplit: css_code_split,
 								copyPublicDir: false,
 								outDir: `${out}/server`,
 								target: 'node22',
@@ -312,7 +303,6 @@ export function plugin_compile(
 						},
 						client: {
 							build: {
-								cssCodeSplit: css_code_split,
 								outDir: `${out}/client`,
 								rolldownOptions: {
 									input: inline ? client_input['bundle'] : client_input,
@@ -399,6 +389,11 @@ export function plugin_compile(
 			vite_config = resolved_config;
 			// read after the `config` hooks so that plugins (e.g. adapters) can populate `process.env`
 			env = vite.loadEnv(resolved_config.mode, kit.env.dir, '');
+
+			// the server needs the same setting as the client, or it could not tell
+			// which of the client's stylesheets a page uses
+			const { client, ssr } = resolved_config.environments;
+			ssr.build.cssCodeSplit = client.build.cssCodeSplit;
 		},
 
 		applyToEnvironment(environment) {
