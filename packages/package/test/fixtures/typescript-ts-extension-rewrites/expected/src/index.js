@@ -1,6 +1,6 @@
 import { helper } from "./helper.js";
 import { helper2 } from "./helper2.js";
-import.meta.glob('./helper*.js');
+import.meta.glob('./helper?.js');
 import.meta.glob(["./helper*.js", '!./helper2.js'], { eager: true });
 import.meta.glob(`../lib/*.js`);
 import.meta.glob('./it\'s.js');

@@ -38,13 +38,6 @@ export async function create_compiler(cwd) {
 		const { config, error } = await api.readConfigFile(filename);
 		if (error) check([error]);
 		const project = /** @type {any} */ (config);
-		// Kit allows .ts imports with noEmit. When emitting JS those paths need rewriting.
-		const { options } = await api.parseJsonConfigFileContent(
-			{ ...project, files: [], include: [], contentMappers: [] },
-			{ configFileName: filename }
-		);
-		const rewrite =
-			options.rewriteRelativeImportExtensions ?? options.allowImportingTsExtensions ?? false;
 
 		// A handwritten declaration that will be overwritten must not influence inference
 		// in other modules either (e.g. importing item.js normally resolves item.d.ts first).
@@ -87,8 +80,10 @@ export async function create_compiler(cwd) {
 		project.compilerOptions = {
 			...project.compilerOptions,
 			allowJs: true,
+			// Our import visitor rewrites extensions. TS would wrap dynamic imports in a
+			// runtime helper, preventing bundlers from analysing them.
 			allowImportingTsExtensions: null,
-			rewriteRelativeImportExtensions: rewrite,
+			rewriteRelativeImportExtensions: false,
 			isolatedDeclarations: false,
 			noCheck: true,
 			noEmit: false,
@@ -135,7 +130,6 @@ export async function create_compiler(cwd) {
 				}
 				current.set(name, text);
 			}
-			return rewrite;
 		} finally {
 			await snapshot.dispose();
 		}

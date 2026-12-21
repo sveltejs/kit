@@ -4,8 +4,8 @@ import { styleText } from 'node:util';
 import chokidar from 'chokidar';
 import { walk } from './filesystem.js';
 import { create_compiler } from './typescript.js';
-import { is_declaration_file, resolve_aliases } from './utils.js';
-import { create_validator } from './validate.js';
+import { analyse_module, is_declaration_file } from './utils.js';
+import { validate } from './validate.js';
 
 /** @param {import('./types.js').Options} options */
 function create_builder(options) {
@@ -19,7 +19,6 @@ function create_builder(options) {
 
 	async function run() {
 		if (!fs.existsSync(input)) throw new Error(`${path.relative('.', input)} does not exist`);
-		const { analyse_code, validate } = create_validator(options);
 		const manifest = path.join(cwd, 'package.json');
 		const pkg = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : {};
 		/** @type {Record<string, string>} */
@@ -51,10 +50,9 @@ function create_builder(options) {
 			}
 		}
 
-		let rewrite = false;
 		if (sources.some((file) => !is_declaration_file(file))) {
 			compiler ??= await create_compiler(cwd);
-			rewrite = await compiler.emit({
+			await compiler.emit({
 				input,
 				output,
 				sources,
@@ -64,13 +62,13 @@ function create_builder(options) {
 			});
 		}
 
+		const modules = new Map();
 		for (const [name, text] of current) {
 			if (typeof text !== 'string' || name.endsWith('.map')) continue;
-			const runtime = name.startsWith('src/');
 			const file = name.slice(name.indexOf('/') + 1);
-			const code = resolve_aliases(input, file, text, aliases, runtime && rewrite);
-			if (runtime) analyse_code(file, code);
-			current.set(name, code);
+			const result = analyse_module(input, file, text, aliases);
+			if (name.startsWith('src/')) modules.set(file, result);
+			current.set(name, result.code);
 		}
 
 		// Only publish successful builds. Compare the actual output sets, not watch events:
@@ -94,7 +92,16 @@ function create_builder(options) {
 		console.log(
 			styleText(['bold', 'green'], `${path.relative(cwd, input)} -> ${path.relative(cwd, output)}`)
 		);
-		validate(pkg);
+		const warnings = validate(pkg, modules, options);
+		if (warnings.length) {
+			console.log(
+				styleText(
+					['bold', 'yellow'],
+					'@sveltejs/package found the following issues while packaging your library:'
+				)
+			);
+			for (const warning of warnings) console.log(styleText('yellow', `${warning}\n`));
+		}
 	}
 
 	return { input, run, close: () => compiler?.close() };

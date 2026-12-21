@@ -1,7 +1,7 @@
 import { helper } from '#lib/helper.ts';
 import { helper2 } from './helper2.ts';
 
-import.meta.glob('./helper*.ts');
+import.meta.glob('./helper?.ts');
 import.meta.glob(["./helper*.ts", '!./helper2.ts'], { eager: true });
 import.meta.glob(`../lib/*.ts`);
 import.meta.glob('./it\'s.ts');

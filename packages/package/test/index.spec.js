@@ -8,8 +8,8 @@ import prettier from 'prettier';
 import { test, expect } from 'vitest';
 
 import { build, watch } from '../src/index.js';
-import { _create_validator } from '../src/validate.js';
-import { resolve_aliases } from '../src/utils.js';
+import { validate as validate_package } from '../src/validate.js';
+import { analyse_module } from '../src/utils.js';
 import { walk } from '../src/filesystem.js';
 
 /**
@@ -90,7 +90,7 @@ test('create an ESNext package with typed JavaScript and TypeScript component pr
 	expect(result.status, result.stdout + result.stderr).toBe(0);
 });
 
-test('create a NodeNext package without rewriting import.meta.glob by default', async () => {
+test('rewrites relative TypeScript imports and glob patterns without tsconfig opt-in', async () => {
 	await test_make_package('typescript-nodenext');
 });
 
@@ -249,8 +249,22 @@ function has_warnings(actual, expected) {
 	).toEqual(expected.length);
 }
 
-test('validates package (1)', () => {
-	const { analyse_code, validate } = _create_validator();
+function validator() {
+	const modules = new Map();
+	return {
+		/** @param {string} name @param {string} source */
+		analyse_code(name, source) {
+			modules.set(name, analyse_module('', name, source, {}));
+		},
+		/** @param {Record<string, any>} pkg */
+		validate(pkg) {
+			return validate_package(pkg, modules);
+		}
+	};
+}
+
+test('warns about missing exports, missing dependencies and import.meta.env', () => {
+	const { analyse_code, validate } = validator();
 	analyse_code('src/lib/index.js', 'export const a = 1;import.meta.env;');
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({});
@@ -262,11 +276,12 @@ test('validates package (1)', () => {
 	]);
 });
 
-test('validates package (2)', () => {
-	const { analyse_code, validate } = _create_validator();
+test('the legacy svelte field does not replace a svelte export condition', () => {
+	const { analyse_code, validate } = validator();
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
 		exports: { '.': './dist/src/C.svelte' },
+		svelte: './dist/src/C.svelte',
 		peerDependencies: { svelte: '^3.55.0' }
 	});
 
@@ -275,8 +290,8 @@ test('validates package (2)', () => {
 	]);
 });
 
-test('validates package (all ok 1)', () => {
-	const { analyse_code, validate } = _create_validator();
+test('accepts a svelte export condition', () => {
+	const { analyse_code, validate } = validator();
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/C.svelte' } },
@@ -286,21 +301,21 @@ test('validates package (all ok 1)', () => {
 	expect(warnings.length).toEqual(0);
 });
 
-test('validates package (all ok 2)', () => {
-	const { analyse_code, validate } = _create_validator();
+test('ignores the legacy svelte field when validating exports', () => {
+	const { analyse_code, validate } = validator();
 	analyse_code('src/lib/C.svelte', '');
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/C.svelte' } },
 		peerDependencies: { svelte: '^3.55.0' },
-		svelte: './dist/src/C.svelte'
+		svelte: './stale.svelte'
 	});
 
 	expect(warnings.length).toEqual(0);
 });
 
 test('warns about .server. files that do not import $app/server', () => {
-	const { analyse_code, validate } = _create_validator();
-	analyse_code('utils.server.js', 'export const x = 1;');
+	const { analyse_code, validate } = validator();
+	analyse_code('utils.server.js', `// import '$app/server'\nexport const x = 1;`);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
@@ -313,7 +328,7 @@ test('warns about .server. files that do not import $app/server', () => {
 });
 
 test('warns about files in a server directory that do not import $app/server', () => {
-	const { analyse_code, validate } = _create_validator();
+	const { analyse_code, validate } = validator();
 	analyse_code('server/db.js', 'export const db = null;');
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/index.js' } },
@@ -327,8 +342,8 @@ test('warns about files in a server directory that do not import $app/server', (
 });
 
 test('does not warn about server files that import $app/server', () => {
-	const { analyse_code, validate } = _create_validator();
-	analyse_code('utils.server.js', `import '$app/server';`);
+	const { analyse_code, validate } = validator();
+	analyse_code('utils.server.js', `import /* guard */ '$app/server';`);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0', '@sveltejs/kit': '^2.0.0' }
@@ -338,7 +353,7 @@ test('does not warn about server files that import $app/server', () => {
 });
 
 test('does not warn about server files that import $app/env/private', () => {
-	const { analyse_code, validate } = _create_validator();
+	const { analyse_code, validate } = validator();
 	analyse_code('server/db.js', `import { env } from '$app/env/private';`);
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/index.js' } },
@@ -349,7 +364,7 @@ test('does not warn about server files that import $app/env/private', () => {
 });
 
 test('does not warn about server files when there are none', () => {
-	const { validate } = _create_validator();
+	const { validate } = validator();
 	const warnings = validate({
 		exports: { '.': { svelte: './dist/src/index.js' } },
 		peerDependencies: { svelte: '^3.55.0' }
@@ -359,7 +374,7 @@ test('does not warn about server files when there are none', () => {
 });
 
 test('does not warn about server files that transitively import $app/env/private', () => {
-	const { analyse_code, validate } = _create_validator();
+	const { analyse_code, validate } = validator();
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code(
 		'server/db.js',
@@ -374,7 +389,7 @@ test('does not warn about server files that transitively import $app/env/private
 });
 
 test('does not warn about .server. files that transitively import $app/server', () => {
-	const { analyse_code, validate } = _create_validator();
+	const { analyse_code, validate } = validator();
 	analyse_code('a.server.js', `export * from './b.js';`);
 	analyse_code('b.js', `import { c } from './c.js';`);
 	analyse_code('c.js', `import '$app/server';`);
@@ -387,7 +402,7 @@ test('does not warn about .server. files that transitively import $app/server', 
 });
 
 test('warns about server files whose transitive imports do not reach a guard import', () => {
-	const { analyse_code, validate } = _create_validator();
+	const { analyse_code, validate } = validator();
 	analyse_code('server/api.js', `import { db } from './db.js';`);
 	analyse_code('server/db.js', `import { createClient } from 'database-library';`);
 	const warnings = validate({
@@ -413,10 +428,10 @@ test('rewrites aliases in JavaScript with decorators preserved by ESNext emit', 
 	const source = `import { tag } from '#lib/tag.js';
 @tag
 export class Item {}`;
-	const result = resolve_aliases('/project/src/lib', 'index.js', source, {
+	const { code } = analyse_module('/project/src/lib', 'index.js', source, {
 		'#lib/': '/project/src/lib'
 	});
-	expect(result).toBe(source.replace('#lib/tag.js', './tag.js'));
+	expect(code).toBe(source.replace('#lib/tag.js', './tag.js'));
 });
 
 test('rewrites only module specifiers, including dynamic imports and re-exports', () => {
@@ -425,19 +440,34 @@ test('rewrites only module specifiers, including dynamic imports and re-exports'
 import Button from '#lib/Button.svelte';
 import '#lib/styles.css';
 export { other } from './other.ts';
+import Worker from './worker.mts?worker';
 export * as utils from '#lib/utils.js';
 export { x } from '#lib';
 const lazy = import(/* comment */ \`#lib/lazy.ts\`,);
 const example = "import '#lib/example.ts'";
 `;
-	const result = resolve_aliases('/project/src/lib', 'nested/index.js', source, aliases, true);
-	expect(result).toBe(`
+	const { code } = analyse_module('/project/src/lib', 'nested/index.js', source, aliases);
+	expect(code).toBe(`
 import Button from '../Button.svelte';
 import '../styles.css';
 export { other } from './other.js';
+import Worker from './worker.mjs?worker';
 export * as utils from '../utils.js';
 export { x } from '../index.js';
 const lazy = import(/* comment */ \`../lazy.js\`,);
 const example = "import '#lib/example.ts'";
 `);
+});
+
+test('analyses rewritten runtime imports but ignores type-only imports and markup', () => {
+	const source = `\uFEFF<script lang="ts">
+		import type { RequestEvent } from '@sveltejs/kit';
+		import { tick } from 'svelte';
+		export { value } from '#lib/value.ts';
+	</script>
+	<pre>import.meta.env</pre>`;
+	const result = analyse_module('/lib', 'Test.svelte', source, { '#lib/': '/lib' });
+	expect(result.code).toBe(source.replace('#lib/value.ts', './value.js'));
+	expect(result.imports).toEqual(['svelte', './value.js']);
+	expect(result.uses_import_meta).toBe(false);
 });

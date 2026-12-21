@@ -43,7 +43,6 @@
 		"!dist/**/*.test.*",
 		"!dist/**/*.spec.*"
 	],
-	"svelte": "./dist/src/index.js",
 	"types": "./dist/types/index.d.ts",
 	"imports": {
 		"#lib": "./src/lib/index.js",
