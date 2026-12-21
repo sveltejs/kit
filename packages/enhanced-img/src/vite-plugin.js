@@ -139,10 +139,7 @@ export function image_plugin(imagetools_plugin) {
 						if (typeof start !== 'number' || typeof end !== 'number') {
 							throw new Error('ExpressionTag has no range');
 						}
-						let src_expression = content.substring(start, end).trim();
-						if (src_attribute.expression.type === 'SequenceExpression') {
-							src_expression = `(${src_expression})`;
-						}
+						const src_expression = content.substring(start, end).trim();
 						if (is_reference(src_attribute.expression)) {
 							s.update(node.start, node.end, dynamic_img_to_picture(content, node, src_expression));
 							return;
