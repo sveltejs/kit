@@ -116,7 +116,9 @@ export function build_server_nodes(
 		css_bundle && stylesheets_to_inline.has(css_bundle)
 			? chunks
 					.filter((chunk) => chunk.type === 'asset' && chunk.fileName.startsWith(`${assets_path}/`))
-					.map((chunk) => encodeURI(chunk.fileName))
+					.map(
+						(chunk) => `${assets_path}/${encodeURI(chunk.fileName.slice(assets_path.length + 1))}`
+					)
 			: [];
 
 	/** path to the `.svelte-kit` directory */
