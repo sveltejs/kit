@@ -78,11 +78,13 @@ export function resolve_aliases(input, file, content, aliases, rewrite = false) 
 			if (node.source) update(node.source);
 			else next();
 		},
-		ImportExpression(node) {
+		ImportExpression(node, { next }) {
 			update(node.source);
+			next();
 		},
-		TSImportType(node) {
+		TSImportType(node, { next }) {
 			update(node.argument);
+			next();
 		},
 		CallExpression(node, { next }) {
 			const callee = node.callee;
