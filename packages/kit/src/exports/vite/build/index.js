@@ -9,7 +9,7 @@ import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
-import { find_css_bundle, find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
+import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
@@ -502,7 +502,7 @@ export function plugin_compile(
 				// without css code splitting the stylesheet is its own manifest entry
 				const ssr_style = builder.environments.ssr.config.build.cssCodeSplit
 					? undefined
-					: find_css_bundle(vite_server_manifest);
+					: vite_server_manifest['style.css']?.file;
 
 				// first, build server nodes without the client manifest so we can analyse it
 				build_server_nodes(
@@ -785,7 +785,7 @@ export function plugin_compile(
 						kit.output.bundleStrategy === 'inline' ||
 						builder.environments.client.config.build.cssCodeSplit
 							? undefined
-							: find_css_bundle(vite_client_manifest);
+							: vite_client_manifest['style.css']?.file;
 					if (client_style) build_data.client.stylesheets.push(client_style);
 
 					// regenerate manifest now that we have client entry...

@@ -204,20 +204,6 @@ export function generate_placeholder(content, key) {
 }
 
 /**
- * Finds the stylesheet Vite emits when `build.cssCodeSplit` is `false`. No chunk
- * references it, unlike a `style.css` at the project root that is imported as an asset
- * @param {import('vite').Manifest} manifest
- * @returns {string | undefined}
- */
-export function find_css_bundle(manifest) {
-	const file = manifest['style.css']?.file;
-
-	if (file && !Object.values(manifest).some((chunk) => chunk.assets?.includes(file))) {
-		return file;
-	}
-}
-
-/**
  * Uses the user's `build.cssMinify` if they set one. Otherwise follows `build.minify`:
  * Vite's own default would leave server CSS unminified while the client CSS is
  * minified, which gives the same file two different hashes.
