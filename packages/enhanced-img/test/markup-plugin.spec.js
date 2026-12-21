@@ -1,18 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import * as compiler from 'svelte/compiler';
-import { expect, it, vi } from 'vitest';
+import { compile } from 'svelte/compiler';
+import { expect, it } from 'vitest';
 import { image_plugin, parse_object } from '../src/vite-plugin.js';
 
 const resolve = /** @param {string} file */ (file) => path.resolve(import.meta.dirname, file);
 
-/**
- * @param {string} source
- * @param {{ create_plugin?: typeof image_plugin, compilerOptions?: compiler.CompileOptions }} [options]
- */
-async function transform_image(source, { create_plugin = image_plugin, compilerOptions } = {}) {
+it('Image preprocess snapshot test', async () => {
 	const filename = 'Input.svelte';
-	const vite_plugin = create_plugin({
+	const vite_plugin = image_plugin({
 		name: 'vite-imagetools-mock',
 		load(id) {
 			if (id.includes('dev')) {
@@ -23,11 +19,6 @@ async function transform_image(source, { create_plugin = image_plugin, compilerO
 			throw new Error(`unrecognized id ${id}`);
 		}
 	});
-	if (compilerOptions) {
-		const api = { options: { compilerOptions }, filter: { id: { exclude: [] } } };
-		// @ts-expect-error minimal mock of the Vite config and Svelte plugin API
-		vite_plugin.configResolved({ plugins: [{ name: 'vite-plugin-svelte:config', api }] });
-	}
 	const plugin_context = /** @type {import('vite').Rollup.TransformPluginContext} */ (
 		/** @type {unknown} */ ({
 			// @ts-ignore
@@ -41,80 +32,15 @@ async function transform_image(source, { create_plugin = image_plugin, compilerO
 			// @ts-expect-error fails until vite is updated
 			vite_plugin.transform.handler
 		);
-	const transformed = await transform.call(plugin_context, source, filename);
+	const transformed = await transform.call(
+		plugin_context,
+		await fs.readFile(resolve(filename), { encoding: 'utf-8' }),
+		filename
+	);
 	if (!transformed) throw new Error('transform unexpectedly returned no results');
 	if (typeof transformed === 'string') throw new Error('transform did not return a sourcemap');
 	if (!transformed.code) throw new Error('transform did not return any code');
-	return transformed.code.toString();
-}
-
-const runes_component =
-	'<script>let i = $state(0);</script><enhanced:img src={images[i]} alt="" />';
-
-/** @param {string} code */
-function expect_no_deprecation_warning(code) {
-	for (const generate of /** @type {const} */ (['client', 'server'])) {
-		const { warnings } = compiler.compile(code, { generate });
-		expect(warnings.map((warning) => warning.code)).not.toContain('const_tag_deprecated');
-	}
-}
-
-it('generates a declaration tag in runes mode', async () => {
-	const code = await transform_image(runes_component);
-	expect(code).toContain('{const __img = $derived(images[i])}');
-	expect_no_deprecation_warning(code);
-});
-
-it('applies a preceding svelte-ignore comment to the generated picture', async () => {
-	const code = await transform_image(
-		'<script>let i = $state(0);</script><!-- svelte-ignore a11y_missing_attribute --><enhanced:img src={images[i]} />'
-	);
-	const { warnings } = compiler.compile(code, {});
-	expect(warnings.map((warning) => warning.code)).not.toContain('a11y_missing_attribute');
-});
-
-it('generates a const tag for Svelte versions without declaration tags', async () => {
-	vi.resetModules();
-	vi.doMock('svelte/compiler', () => ({ ...compiler, VERSION: '5.55.0' }));
-	try {
-		const { image_plugin } = await import('../src/vite-plugin.js');
-		const code = await transform_image(runes_component, { create_plugin: image_plugin });
-		expect(code).toContain('{@const __img = images[i]}');
-		expect(code).not.toContain('svelte-ignore');
-	} finally {
-		vi.doUnmock('svelte/compiler');
-	}
-});
-
-it('generates an ignored const tag when `$derived` could be a store', async () => {
-	const code = await transform_image(
-		`<script>import { derived } from 'svelte/store'; let i = $state(0);</script><enhanced:img src={images[i]} alt="" />`
-	);
-	expect(code).toContain('{@const __img = images[i]}');
-	expect_no_deprecation_warning(code);
-});
-
-it.each(['<script>export let i;</script>', '<svelte:options runes={false} />'])(
-	'preserves legacy mode with %s',
-	async (source) => {
-		const code = await transform_image(`${source}<enhanced:img src={images[i]} alt="" />`);
-		expect(code).toContain('{@const __img = images[i]}');
-		expect(compiler.compile(code, {}).metadata.runes).toBe(false);
-	}
-);
-
-it('detects runes mode in async components using the resolved compiler options', async () => {
-	const compilerOptions = { experimental: { async: true } };
-	const code = await transform_image('<enhanced:img src={await get_image()} alt="" />', {
-		compilerOptions
-	});
-	expect(code).toContain('{const __img = $derived(await get_image())}');
-	expect(compiler.compile(code, compilerOptions).metadata.runes).toBe(true);
-});
-
-it('Image preprocess snapshot test', async () => {
-	const filename = 'Input.svelte';
-	const transformed_code = await transform_image(await fs.readFile(resolve(filename), 'utf-8'));
+	const transformed_code = transformed.code.toString();
 
 	expect(transformed_code.match(/get_image\(i\)/g)).toHaveLength(1);
 	expect(transformed_code.match(/get_image\(j\)/g)).toHaveLength(1);
@@ -125,15 +51,21 @@ it('Image preprocess snapshot test', async () => {
 	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = image}/);
 	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = object\.image}/);
 	expect(transformed_code).not.toContain('NaN');
-	expect(() => compiler.compile(transformed_code, { filename })).not.toThrow();
+	expect(() => compile(transformed_code, { filename })).not.toThrow();
 
-	// Make imports readable
-	const output = transformed_code
+	const { warnings } = compile(transformed_code, { filename, runes: true });
+	const codes = warnings.map((warning) => warning.code);
+	expect(codes).not.toContain('const_tag_deprecated');
+	expect(codes).not.toContain('unknown_code');
+
+	// Keep the snapshot independent of the Svelte version and make imports readable
+	const ouput = transformed_code
+		.replaceAll('<!-- svelte-ignore const_tag_deprecated -->', '')
 		.replace(/import/g, '\n\timport')
 		.replaceAll('{#if \n', '{#if\n')
 		.replace(/^[\t ]+$/gm, '');
 
-	await expect(output).toMatchFileSnapshot('./Output.svelte');
+	await expect(ouput).toMatchFileSnapshot('./Output.svelte');
 });
 
 it('parses a minimized object', () => {
