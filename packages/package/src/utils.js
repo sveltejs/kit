@@ -5,7 +5,26 @@ import { parse } from 'svelte/compiler';
 import { walk } from 'zimmerframe';
 import { posixify } from './filesystem.js';
 
+const esnext = Parser.extend(tsPlugin());
 const declarations = Parser.extend(tsPlugin({ dts: true }));
+
+/** @param {string} filename @param {string} content */
+function parse_module(filename, content) {
+	if (filename.endsWith('.svelte')) return parse(content, { filename, modern: true });
+
+	/** @type {import('acorn').Options} */
+	const options = { ecmaVersion: 'latest', sourceType: 'module', locations: true };
+	if (is_declaration_file(filename)) return declarations.parse(content, options);
+
+	// Prefer Acorn for JS (tsPlugin rejects trailing commas in dynamic imports),
+	// but ESNext emit can preserve decorators and auto-accessors that Acorn can't parse.
+	try {
+		return Parser.parse(content, options);
+	} catch (error) {
+		if (!(error instanceof SyntaxError)) throw error;
+		return esnext.parse(content, options);
+	}
+}
 
 /** @param {string} filename */
 export function is_declaration_file(filename) {
@@ -25,10 +44,7 @@ export function resolve_aliases(input, file, content, aliases, rewrite = false) 
 	entries.sort(([a], [b]) => b.length - a.length);
 
 	const filename = path.join(input, file);
-	const parser = is_declaration_file(file) ? declarations : Parser;
-	const ast = file.endsWith('.svelte')
-		? parse(content, { filename, modern: true })
-		: parser.parse(content, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
+	const ast = parse_module(filename, content);
 
 	/** @type {Array<{ start: number, end: number, text: string }>} */
 	const edits = [];

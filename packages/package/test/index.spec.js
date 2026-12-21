@@ -449,6 +449,16 @@ test('preserves unrelated output but prefers generated declarations over handwri
 	await test_make_package('preserve-output', { preserve_output: true });
 });
 
+test('rewrites aliases in JavaScript with decorators preserved by ESNext emit', () => {
+	const source = `import { tag } from '#lib/tag.js';
+@tag
+export class Item {}`;
+	const result = resolve_aliases('/project/src/lib', 'index.js', source, {
+		'#lib/': '/project/src/lib'
+	});
+	expect(result).toBe(source.replace('#lib/tag.js', './tag.js'));
+});
+
 test('rewrites only module specifiers, including dynamic imports and re-exports', () => {
 	const aliases = { '#lib/': '/project/src/lib', '#lib': '/project/src/lib/index.js' };
 	const source = `
@@ -457,7 +467,7 @@ import '#lib/styles.css';
 export { other } from './other.ts';
 export * as utils from '#lib/utils.js';
 export { x } from '#lib';
-const lazy = import(/* comment */ \`#lib/lazy.ts\`);
+const lazy = import(/* comment */ \`#lib/lazy.ts\`,);
 const example = "import '#lib/example.ts'";
 `;
 	const result = resolve_aliases('/project/src/lib', 'nested/index.js', source, aliases, true);
@@ -467,7 +477,7 @@ import '../styles.css';
 export { other } from './other.js';
 export * as utils from '../utils.js';
 export { x } from '../index.js';
-const lazy = import(/* comment */ \`../lazy.js\`);
+const lazy = import(/* comment */ \`../lazy.js\`,);
 const example = "import '#lib/example.ts'";
 `);
 });
