@@ -16,6 +16,7 @@ function parse_module(filename, content) {
 	const options = { ecmaVersion: 'latest', sourceType: 'module', locations: true };
 	if (is_declaration_file(filename)) return declarations.parse(content, options);
 
+	// TODO: Once we upgrade to @sveltejs/acorn-typescript@2, use esnext.parse directly.
 	// Prefer Acorn for JS (tsPlugin rejects trailing commas in dynamic imports),
 	// but ESNext emit can preserve decorators and auto-accessors that Acorn can't parse.
 	try {
