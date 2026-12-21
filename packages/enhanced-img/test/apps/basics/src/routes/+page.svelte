@@ -5,6 +5,11 @@
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars
 	const rawImports = import.meta.glob('./image.svelte', { eager: true, query: '?raw' });
 
+	let hydrated = $state(false);
+	$effect(() => {
+		hydrated = true;
+	});
+
 	let width = $state(100);
 	let calls = 0;
 	function get_image() {
@@ -21,5 +26,5 @@
 <!-- dynamic image -->
 <enhanced:img id="logo" src={logo} alt="Svelte logo" />
 
-<button onclick={() => (width += 100)}>Resize</button>
+<button disabled={!hydrated} onclick={() => (width += 100)}>Resize</button>
 <enhanced:img id="computed" src={get_image()} alt="computed" />
