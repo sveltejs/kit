@@ -79,7 +79,7 @@ async function do_build(options, analyse_code) {
  * @param {import('./types.js').Options} options
  */
 export async function watch(options) {
-	const { analyse_code, validate } = create_validator(options);
+	const { analyse_code, forget_source_paths, validate } = create_validator(options);
 
 	await do_build(options, analyse_code);
 
@@ -131,6 +131,7 @@ export async function watch(options) {
 
 			for (const { file, type } of events) {
 				if (type === 'unlink') {
+					forget_source_paths(file.name);
 					for (const candidate of [
 						file.dest,
 						`${file.base}.d.ts`,

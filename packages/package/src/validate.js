@@ -6,7 +6,7 @@ import { load_pkg_json } from './config.js';
  * @param {import("./types.js").Options} options
  */
 export function create_validator(options) {
-	const { analyse_code, validate } = _create_validator(options);
+	const { analyse_code, forget_source_paths, validate } = _create_validator(options);
 
 	return {
 		/**
@@ -17,6 +17,7 @@ export function create_validator(options) {
 		analyse_code(name, content) {
 			analyse_code(name, content);
 		},
+		forget_source_paths,
 		validate() {
 			/** @type {Record<string, any>} */
 			const pkg = load_pkg_json(options.cwd);
@@ -50,6 +51,10 @@ export function create_validator(options) {
 export function _create_validator(options) {
 	/** @type {Set<string>} */
 	const imports = new Set();
+	/** @type {Set<string>} */
+	const svelte_files = new Set();
+	/** @type {Set<string>} */
+	const kit_files = new Set();
 	let uses_import_meta = false;
 	let has_svelte_files = false;
 	/** @type {Map<string, { has_guard_import: boolean, relative_imports: string[] }>} */
@@ -61,9 +66,11 @@ export function _create_validator(options) {
 	 * @param {string} content
 	 */
 	function analyse_code(name, content) {
-		has_svelte_files =
-			has_svelte_files ||
-			(options.config.extensions ?? ['.svelte']).some((ext) => name.endsWith(ext));
+		forget_source_paths(name);
+		if ((options.config.extensions ?? ['.svelte']).some((ext) => name.endsWith(ext))) {
+			has_svelte_files = true;
+			svelte_files.add(name);
+		}
 		uses_import_meta = uses_import_meta || content.includes('import.meta.env');
 
 		const file_imports = [
@@ -77,6 +84,7 @@ export function _create_validator(options) {
 		for (const [, , import_path] of file_imports) {
 			if (import_path.startsWith('$app/')) {
 				imports.add(import_path);
+				kit_files.add(name);
 			}
 			if (import_path === '$app/server' || import_path === '$app/env/private') {
 				has_guard_import = true;
@@ -139,6 +147,23 @@ export function _create_validator(options) {
 		return visit(name);
 	}
 
+	/** @param {string} name */
+	function forget_source_paths(name) {
+		svelte_files.delete(name);
+		kit_files.delete(name);
+	}
+
+	/** @param {Set<string>} files */
+	function format_source_paths(files) {
+		if (files.size === 0) return '';
+
+		const paths = Array.from(files, (name) =>
+			path.relative(options.cwd, path.resolve(options.cwd, options.input, name))
+		).sort();
+
+		return `\nFiles:\n${paths.map((file) => `- ${file}`).join('\n')}`;
+	}
+
 	/**
 	 * @param {Record<string, any>} pkg
 	 */
@@ -166,7 +191,8 @@ export function _create_validator(options) {
 		) {
 			warnings.push(
 				'You are using SvelteKit-specific imports in your code, but you have not declared a dependency on `@sveltejs/kit` in your `package.json`. ' +
-					'Add it to your `dependencies` or `peerDependencies`.'
+					'Add it to your `dependencies` or `peerDependencies`.' +
+					format_source_paths(kit_files)
 			);
 		}
 
@@ -177,7 +203,8 @@ export function _create_validator(options) {
 		) {
 			warnings.push(
 				'You are using Svelte components or Svelte-specific imports in your code, but you have not declared a dependency on `svelte` in your `package.json`. ' +
-					'Add it to your `dependencies` or `peerDependencies`.'
+					'Add it to your `dependencies` or `peerDependencies`.' +
+					format_source_paths(svelte_files)
 			);
 		}
 
@@ -234,6 +261,7 @@ export function _create_validator(options) {
 
 	return {
 		analyse_code,
+		forget_source_paths,
 		validate
 	};
 }
