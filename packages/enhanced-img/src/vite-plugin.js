@@ -457,6 +457,7 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 	// legacy and runes mode since Svelte 5.0.
 	// TODO use `{const ...}` and drop the ignore comment when we switch to Svelte 6. The `{#if true}`
 	// has to stay at least until Svelte runs async declarations in the same fragment concurrently
+	// (https://github.com/sveltejs/svelte/issues/19909)
 	if (src_expression) {
 		return `{#if true}${ignore_const_deprecation}{@const ${src_var_name} = ${src_expression}}\n${picture}\n{/if}`;
 	}
