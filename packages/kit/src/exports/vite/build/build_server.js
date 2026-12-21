@@ -227,7 +227,9 @@ export function build_server_nodes(
 			if (css_bundle) {
 				stylesheets.push(css_bundle);
 				for (const chunk of chunks) {
-					if (chunk.type === 'asset') eager_assets.add(chunk.fileName);
+					if (chunk.type === 'asset' && chunk.fileName.startsWith(assets_path)) {
+						eager_assets.add(chunk.fileName);
+					}
 				}
 			}
 		}
