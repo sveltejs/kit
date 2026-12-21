@@ -95,8 +95,6 @@ export async function create_compiler(cwd) {
 		}
 		project.compilerOptions = {
 			...project.compilerOptions,
-			module: 'esnext',
-			moduleResolution: 'bundler',
 			allowJs: true,
 			allowImportingTsExtensions: null,
 			rewriteRelativeImportExtensions: rewrite,
