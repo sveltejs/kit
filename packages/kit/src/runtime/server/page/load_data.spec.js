@@ -5,22 +5,18 @@ vi.stubGlobal('__SVELTEKIT_DEV__', undefined);
 const { create_universal_fetch } = await import('./load_data.js');
 
 /**
- * @param {Partial<Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'request' | 'route'>>} event
+ * @param {Partial<Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'route'>>} event
  */
 function create_fetch(event) {
 	// @ts-expect-error
 	// eslint-disable-next-line @typescript-eslint/require-await
 	event.fetch ||= async () => new Response('foo');
 	// @ts-expect-error
-	event.request ||= new Request('doesnt:matter');
-	// @ts-expect-error
 	event.route ||= { id: 'foo' };
 	// @ts-expect-error
 	event.url ||= new URL('https://domain-a.com');
 	return create_universal_fetch(
-		/** @type {Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'request' | 'route'>} */ (
-			event
-		),
+		/** @type {Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'route'>} */ (event),
 		undefined,
 		[],
 		true,

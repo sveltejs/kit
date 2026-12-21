@@ -271,7 +271,7 @@ export async function load_data({
 }
 
 /**
- * @param {Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'request' | 'route'>} event
+ * @param {Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'route'>} event
  * @param {import('types').PrerenderOptions | undefined} prerendering
  * @param {import('./types.js').Fetched[]} fetched
  * @param {boolean} csr
@@ -284,6 +284,7 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 	 * @param {RequestInit} [init]
 	 */
 	const universal_fetch = async (input, init) => {
+		const method = input instanceof Request ? input.method : (init?.method?.toUpperCase() ?? 'GET');
 		const cloned_body = input instanceof Request && input.body ? input.clone().body : null;
 
 		const cloned_headers =
@@ -356,7 +357,7 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 
 					fetched.push({
 						url: fetch_cache_url(url, event.url),
-						method: event.request.method,
+						method,
 						request_body: /** @type {string | ArrayBufferView | null | undefined} */ (request_body),
 						request_headers: cloned_headers,
 						response_body: body,

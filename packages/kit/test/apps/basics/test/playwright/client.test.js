@@ -321,28 +321,32 @@ test.describe('Load', () => {
 		expect(response.headers()['cache-control']).toBe('private, no-store');
 	});
 
-	test('cache with body hash', async ({ page, clicknav }) => {
-		// 1. go to the page (first load, we expect the right data)
-		await page.goto('/load/fetch-cache-control/load-data');
-		expect(await page.textContent('div#fr')).toBe(JSON.stringify({ hi: 'bonjour' }));
-		expect(await page.textContent('div#hu')).toBe(JSON.stringify({ hi: 'szia' }));
-
-		// 2. change to another route (client side)
-		await clicknav('[href="/load/fetch-cache-control"]');
-
-		// 3. come back to the original page (client side)
-		let did_request_data = false;
+	test('reuses POST responses by body during hydration but not on navigation', async ({
+		page,
+		clicknav
+	}) => {
+		let posts = 0;
 		page.on('request', (request) => {
-			if (request.url().endsWith('fetch-cache-control/load-data')) {
-				did_request_data = true;
+			if (
+				request.method() === 'POST' &&
+				request.url().endsWith('/load/fetch-cache-control/load-data')
+			) {
+				posts++;
 			}
 		});
-		await clicknav('[href="/load/fetch-cache-control/load-data"]');
 
-		// 4. data should still be the same (and cached)
+		const response = await page.goto('/load/fetch-cache-control/load-data');
+		expect(await response?.text()).not.toContain('data-ttl=');
 		expect(await page.textContent('div#fr')).toBe(JSON.stringify({ hi: 'bonjour' }));
 		expect(await page.textContent('div#hu')).toBe(JSON.stringify({ hi: 'szia' }));
-		expect(did_request_data).toBe(false);
+		expect(posts).toBe(0);
+
+		await clicknav('[href="/load/fetch-cache-control"]');
+		await clicknav('[href="/load/fetch-cache-control/load-data"]');
+
+		expect(await page.textContent('div#fr')).toBe(JSON.stringify({ hi: 'bonjour' }));
+		expect(await page.textContent('div#hu')).toBe(JSON.stringify({ hi: 'szia' }));
+		expect(posts).toBe(2);
 	});
 
 	test('cached base64-serialized response is decoded when replayed', async ({ page, clicknav }) => {
@@ -390,6 +394,17 @@ test.describe('Load', () => {
 		// 4. We expect the same data and no new request (except a navigation request in case of server-side route resolution) because it was cached.
 		await expect(page.locator('h2')).toHaveText('a / b');
 		expect(requests.filter((r) => !r.includes('/__route.js'))).toEqual([]);
+	});
+
+	test('a POST in load bypasses a cached GET with the same URL and headers', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/load/fetch-cache-control/headers-diff');
+		await expect(page.locator('p')).toHaveText('0 / 0');
+
+		await app.goto('/load/fetch-cache-control/headers-diff?update');
+		await expect(page.locator('p')).toHaveText('1 / 1');
 	});
 
 	test('non-GET requests evict cached responses with hashed keys', async ({ page }) => {

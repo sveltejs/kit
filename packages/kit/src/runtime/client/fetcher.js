@@ -118,7 +118,8 @@ export function initial_fetch(resource, opts) {
  * @param {RequestInit} [opts]
  */
 export function subsequent_fetch(resource, resolved, opts) {
-	if (cache.size > 0) {
+	// The selector doesn't include the method, so a bodyless POST could match a cached GET.
+	if (cache.size > 0 && (opts?.method?.toUpperCase() ?? 'GET') === 'GET') {
 		const selector = build_selector(resource, opts);
 		const cached = selector && cache.get(selector);
 		if (cached) {
