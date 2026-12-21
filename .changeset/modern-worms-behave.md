@@ -2,7 +2,7 @@
 "@sveltejs/package": major
 ---
 
-breaking: require Node.js `^24.22.0 || >=26.9.0` and Svelte 5+, and TypeScript 7.1+ for transpilation and declaration generation
+breaking: require Node.js `^24.22.0 || >=26.9.0`, Svelte 5+ and TypeScript 7.1+ even with `--no-types`
 
 The new Node.js minimum ensures watch mode picks up edits after atomic saves on Linux. It only applies to running `svelte-package`, not to consuming a packaged library.
 
@@ -14,4 +14,4 @@ Use the `svelte` export condition for component libraries. `svelte-package` no l
 
 `svelte-package` no longer runs preprocessors or supports custom component extensions. It copies `.svelte` files unchanged apart from import rewrites.
 
-Generated declarations now take precedence over handwritten declarations at the same path. Use a different filename for custom declarations or pass `--no-types` to publish only handwritten declarations.
+The build now fails if a generated declaration would overwrite a handwritten one. Use a different filename for custom declarations or pass `--no-types` to publish only handwritten declarations.

@@ -37,11 +37,6 @@
 		"svelte": "^5.0.0",
 		"typescript": "^7.1.0"
 	},
-	"peerDependenciesMeta": {
-		"typescript": {
-			"optional": true
-		}
-	},
 	"bin": {
 		"svelte-package": "svelte-package.js"
 	},

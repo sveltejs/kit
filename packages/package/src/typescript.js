@@ -1,33 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { API, DiagnosticCategory, formatDiagnostics } from 'typescript/async';
+import { createFileSystemLayer } from 'typescript/fs';
 import { posixify } from './filesystem.js';
-import { is_declaration_file } from './utils.js';
 
 const require = createRequire(import.meta.url);
 
 /** @param {string} cwd */
-export async function create_compiler(cwd) {
-	let version;
-	try {
-		version = require('typescript/package.json').version;
-	} catch {
-		throw new Error(
-			'Install TypeScript 7.1 or newer to transpile TypeScript or generate declarations'
-		);
-	}
-	const [major, minor] = version.split('.').map(Number);
-	if (major < 7 || (major === 7 && minor < 1)) {
-		throw new Error(`TypeScript 7.1 or newer is required (found ${version})`);
-	}
-	const ts = await import('typescript/async');
-	const { createFileSystemLayer } = await import('typescript/fs');
-	const api = new ts.API({ cwd, runExternalCode: true });
+export function create_compiler(cwd) {
+	const api = new API({ cwd, runExternalCode: true });
 
 	/** @param {readonly import('typescript/async').Diagnostic[]} diagnostics */
 	function check(diagnostics) {
-		const errors = diagnostics.filter((d) => d.category === ts.DiagnosticCategory.Error);
-		if (errors.length) throw new Error(ts.formatDiagnostics(errors, api));
+		const errors = diagnostics.filter((d) => d.category === DiagnosticCategory.Error);
+		if (errors.length) throw new Error(formatDiagnostics(errors, api));
 	}
 
 	/**
@@ -39,24 +26,7 @@ export async function create_compiler(cwd) {
 		if (error) check([error]);
 		const project = /** @type {any} */ (config);
 
-		// A handwritten declaration that will be overwritten must not influence inference
-		// in other modules either (e.g. importing item.js normally resolves item.d.ts first).
-		const generated = new Set();
-		for (const file of sources) {
-			if (is_declaration_file(file)) continue;
-			generated.add(
-				file.endsWith('.svelte')
-					? file.slice(0, -7) + '.d.svelte.ts'
-					: file.replace(/\.(m?)[jt]s$/, '.d.$1ts')
-			);
-		}
-		/** @type {string[]} */
-		const files = [];
-		/** @type {string[]} */
-		const removed_paths = [];
-		for (const file of sources) {
-			(generated.has(file) ? removed_paths : files).push(path.join(input, file));
-		}
+		const files = sources.map((file) => path.join(input, file));
 		const src = path.join(output, 'src');
 		const declarations = path.join(output, 'types');
 
@@ -106,9 +76,7 @@ export async function create_compiler(cwd) {
 
 		const snapshot = await api.createSnapshot({
 			openProjects: [filename],
-			fileSystem: createFileSystemLayer([[filename, JSON.stringify(project)]], {
-				removedPaths: removed_paths
-			})
+			fileSystem: createFileSystemLayer([[filename, JSON.stringify(project)]])
 		});
 		try {
 			const program = snapshot.getConfiguredProject(filename)?.program;
@@ -120,13 +88,19 @@ export async function create_compiler(cwd) {
 			check(result.diagnostics);
 			if (result.emitSkipped) throw new Error('TypeScript skipped emission');
 
+			// Match TypeScript's filesystem case sensitivity without changing output filenames.
+			const existing = new Set(
+				Array.from(current.keys(), (name) => api.getCanonicalFileName(name))
+			);
 			for (const [file, { text }] of result.outputFiles) {
 				const name = posixify(path.relative(output, file));
 				if (!name.startsWith('src/') && !name.startsWith('types/')) continue;
-				if (current.has(name)) {
+				if (existing.has(api.getCanonicalFileName(name))) {
 					// Keep authored JavaScript and assets verbatim instead of TS reprints.
 					if (name.startsWith('src/')) continue;
-					console.warn(`Generated ${name} overwrites the handwritten file of the same name.`);
+					throw new Error(
+						`Cannot generate ${name} because it would overwrite a handwritten file. Rename the handwritten file or use --no-types to disable declaration generation.`
+					);
 				}
 				current.set(name, text);
 			}

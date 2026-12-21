@@ -54,7 +54,8 @@ async function test_make_package(path, options) {
 test.each([
 	{ dir: 'errors/no-lib-folder', message: /no-lib-folder[/\\]src[/\\]lib does not exist/ },
 	{ dir: 'fixtures/malformed', message: /broken\.ts/ },
-	{ dir: 'fixtures/malformed-svelte', message: /Broken\.svelte/ }
+	{ dir: 'fixtures/malformed-svelte', message: /Broken\.svelte/ },
+	{ dir: 'fixtures/preserve-output', message: /index\.d\.ts.*handwritten.*--no-types/ }
 ])('reports build errors [$dir]', async ({ dir, message }) => {
 	const cwd = join(import.meta.dirname, dir);
 	await expect(
@@ -426,12 +427,12 @@ test('warns about server files whose transitive imports do not reach a guard imp
 	]);
 });
 
-test('preserves unrelated output but prefers generated declarations over handwritten ones', async () => {
+test('preserves unrelated output and uses handwritten declarations with --no-types', async () => {
 	const output = join(import.meta.dirname, 'fixtures', 'preserve-output', 'dist');
 	fs.rmSync(output, { force: true, recursive: true });
 	fs.mkdirSync(join(output, 'assets'), { recursive: true });
 	fs.writeFileSync(join(output, 'assets', 'theme.css'), ':root { color: red }');
-	await test_make_package('preserve-output', { preserve_output: true });
+	await test_make_package('preserve-output', { preserve_output: true, types: false });
 });
 
 test('rewrites aliases in JavaScript with decorators preserved by ESNext emit', () => {

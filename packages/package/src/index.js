@@ -11,7 +11,7 @@ function create_builder(options) {
 	const { cwd, types } = options;
 	const input = path.resolve(cwd, options.input);
 	const output = path.resolve(cwd, options.output);
-	/** @type {Awaited<ReturnType<typeof create_compiler>> | undefined} */
+	/** @type {ReturnType<typeof create_compiler> | undefined} */
 	let compiler;
 	/** @type {Map<string, string | number> | undefined} */
 	let previous;
@@ -50,7 +50,7 @@ function create_builder(options) {
 		}
 
 		if (sources.some((file) => !is_declaration_file(file))) {
-			compiler ??= await create_compiler(cwd);
+			compiler ??= create_compiler(cwd);
 			await compiler.emit({
 				input,
 				output,
@@ -71,7 +71,7 @@ function create_builder(options) {
 		}
 
 		// Only publish successful builds. Compare the actual output sets, not watch events:
-		// removing a source may also remove its map or restore a handwritten declaration.
+		// removing a source may also remove its declaration and map.
 		if (!previous && !options.preserve_output) fs.rmSync(output, { recursive: true, force: true });
 		for (const name of previous?.keys() ?? []) {
 			if (current.has(name)) continue;
