@@ -118,125 +118,135 @@ test('create package with tsconfig specified', async () => {
 	await test_make_package('tsconfig-specified', { tsconfig: 'tsconfig.build.json' });
 });
 
-// chokidar doesn't fire events in github actions :shrug:
-if (!process.env.CI) {
-	test('watches for changes', async () => {
-		const cwd = join(import.meta.dirname, 'watch');
+test('watches for changes', async () => {
+	const cwd = join(import.meta.dirname, 'watch');
 
-		const { ready, settled, close } = await watch({
-			cwd,
-			input: 'src/lib',
-			output: 'package',
-			preserve_output: false,
-			types: true
-		});
+	const { settled, close } = await watch({
+		cwd,
+		input: 'src/lib',
+		output: 'package',
+		preserve_output: false,
+		types: true
+	});
 
-		/** @param {string} file */
-		function compare(file) {
-			expect(read(`package/${file}`)).toEqual(read(`expected/${file}`));
-		}
+	/** @param {string} file */
+	function compare(file) {
+		expect(read(`package/${file}`)).toEqual(read(`expected/${file}`));
+	}
 
-		/** @param {string} file */
-		function read(file) {
-			return fs.readFileSync(join(import.meta.dirname, 'watch', file), 'utf-8');
-		}
+	/** @param {string} file */
+	function read(file) {
+		return fs.readFileSync(join(import.meta.dirname, 'watch', file), 'utf-8');
+	}
 
-		/**
-		 * @param {string} file
-		 * @param {string} data
-		 */
-		function write(file, data) {
-			return fs.writeFileSync(join(import.meta.dirname, 'watch', file), data);
-		}
+	/**
+	 * @param {string} file
+	 * @param {string} data
+	 */
+	function write(file, data) {
+		return fs.writeFileSync(join(import.meta.dirname, 'watch', file), data);
+	}
 
-		/** @param {string} file */
-		function remove(file) {
-			const filepath = join(import.meta.dirname, 'watch', file);
-			if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
-		}
+	/** @param {string} file */
+	function remove(file) {
+		const filepath = join(import.meta.dirname, 'watch', file);
+		if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
+	}
 
-		try {
-			await ready;
+	try {
+		// completes initial build
+		compare('src/index.js');
 
-			// completes initial build
-			compare('src/index.js');
+		const index = join(cwd, 'package/src/index.js');
+		const modified = fs.statSync(index).mtimeMs;
 
-			const index = join(cwd, 'package/src/index.js');
-			const modified = fs.statSync(index).mtimeMs;
+		// processes a .js file
+		write('src/lib/a.js', "export const a = 'a';");
+		await settled();
+		compare('src/a.js');
+		compare('types/a.d.ts');
 
-			// processes a .js file
-			write('src/lib/a.js', "export const a = 'a';");
-			await settled();
-			compare('src/a.js');
-			compare('types/a.d.ts');
+		// An editor can replace a file atomically, then edit the new file in place.
+		write('src/a.tmp', 'export const a = 2;');
+		fs.renameSync(join(cwd, 'src/a.tmp'), join(cwd, 'src/lib/a.js'));
+		await settled();
+		expect(read('package/src/a.js')).toBe('export const a = 2;');
+		write('src/lib/a.js', 'export const a = 3;');
+		await settled();
+		expect(read('package/src/a.js')).toBe('export const a = 3;');
 
-			// processes a .ts file
-			write('src/lib/b.ts', "export const b = 'b';");
-			await settled();
-			compare('src/b.js');
-			compare('types/b.d.ts');
-			expect(fs.statSync(index).mtimeMs).toBe(modified);
+		// processes a .ts file
+		write('src/lib/b.ts', "export const b = 'b';");
+		await settled();
+		compare('src/b.js');
+		compare('types/b.d.ts');
+		expect(fs.statSync(index).mtimeMs).toBe(modified);
 
-			// removes the compiled module and its declaration
-			remove('src/lib/b.ts');
-			await settled();
-			expect(fs.existsSync(join(cwd, 'package/types/b.d.ts'))).toBe(false);
-			expect(fs.existsSync(join(cwd, 'package/src/b.js'))).toBe(false);
+		// removes the compiled module and its declaration
+		remove('src/lib/b.ts');
+		await settled();
+		expect(fs.existsSync(join(cwd, 'package/types/b.d.ts'))).toBe(false);
+		expect(fs.existsSync(join(cwd, 'package/src/b.js'))).toBe(false);
 
-			// keeps the output when a .ts file is renamed to .js
-			write('src/lib/c.ts', "export const c = 'c';");
-			await settled();
-			fs.renameSync(join(cwd, 'src/lib/c.ts'), join(cwd, 'src/lib/c.js'));
-			await settled();
-			expect(fs.existsSync(join(cwd, 'package/src/c.js'))).toBe(true);
-			remove('src/lib/c.js');
-			await settled();
+		// keeps the output when a .ts file is renamed to .js
+		write('src/lib/c.ts', "export const c = 'c';");
+		await settled();
+		fs.renameSync(join(cwd, 'src/lib/c.ts'), join(cwd, 'src/lib/c.js'));
+		await settled();
+		expect(fs.existsSync(join(cwd, 'package/src/c.js'))).toBe(true);
+		remove('src/lib/c.js');
+		await settled();
 
-			// processes a Svelte file
-			write('src/lib/Test.svelte', '<script lang="ts">export let answer: number</script>');
-			await settled();
-			compare('src/Test.svelte');
-			compare('types/Test.d.svelte.ts');
+		// processes a Svelte file
+		write('src/lib/Test.svelte', '<script lang="ts">export let answer: number</script>');
+		await settled();
+		compare('src/Test.svelte');
+		compare('types/Test.d.svelte.ts');
 
-			// processes nested directory renames
-			fs.mkdirSync(join(cwd, 'src/lib/nested'));
-			write('src/lib/nested/Nested.svelte', '<p>nested</p>');
-			await settled();
-			expect(read('package/src/nested/Nested.svelte')).toBe('<p>nested</p>');
+		// processes nested directory renames
+		fs.mkdirSync(join(cwd, 'src/lib/nested'));
+		write('src/lib/nested/Nested.svelte', '<p>nested</p>');
+		await settled();
+		expect(read('package/src/nested/Nested.svelte')).toBe('<p>nested</p>');
 
-			fs.renameSync(join(cwd, 'src/lib/nested'), join(cwd, 'src/lib/renamed'));
-			await settled();
-			expect(fs.existsSync(join(cwd, 'package/src/nested/Nested.svelte'))).toBe(false);
-			expect(read('package/src/renamed/Nested.svelte')).toBe('<p>nested</p>');
-			expect(fs.existsSync(join(cwd, 'package/types/nested/Nested.d.svelte.ts'))).toBe(false);
+		fs.renameSync(join(cwd, 'src/lib/nested'), join(cwd, 'src/lib/renamed'));
+		await settled();
+		expect(fs.existsSync(join(cwd, 'package/src/nested/Nested.svelte'))).toBe(false);
+		expect(read('package/src/renamed/Nested.svelte')).toBe('<p>nested</p>');
+		expect(fs.existsSync(join(cwd, 'package/types/nested/Nested.d.svelte.ts'))).toBe(false);
 
-			remove('src/lib/renamed/Nested.svelte');
-			await settled();
-			expect(fs.existsSync(join(cwd, 'package/src/renamed/Nested.svelte'))).toBe(false);
-			compare('src/index.js');
+		// The watcher must follow subsequent changes inside the renamed directory.
+		write('src/lib/renamed/Nested.svelte', '<p>updated</p>');
+		await settled();
+		expect(read('package/src/renamed/Nested.svelte')).toBe('<p>updated</p>');
 
-			// doesn't crash on an error
-			write('src/lib/post-error.svelte', '<button on:={foo}>click me</button>');
-			await settled();
+		remove('src/lib/renamed/Nested.svelte');
+		await settled();
+		expect(fs.existsSync(join(cwd, 'package/src/renamed/Nested.svelte'))).toBe(false);
+		compare('src/index.js');
 
-			// recovers on subsequent change
-			write('src/lib/post-error.svelte', '<button on:click={foo}>click me</button>');
-			await settled();
-			compare('src/post-error.svelte');
-		} finally {
-			await close();
+		// doesn't crash on an error
+		write('src/lib/post-error.svelte', '<button on:={foo}>click me</button>');
+		await settled();
 
-			remove('src/lib/Test.svelte');
-			remove('src/lib/a.js');
-			remove('src/lib/b.ts');
-			remove('src/lib/c.ts');
-			remove('src/lib/c.js');
-			remove('src/lib/post-error.svelte');
-			fs.rmSync(join(cwd, 'src/lib/nested'), { recursive: true, force: true });
-			fs.rmSync(join(cwd, 'src/lib/renamed'), { recursive: true, force: true });
-		}
-	}, 30_000);
-}
+		// recovers on subsequent change
+		write('src/lib/post-error.svelte', '<button on:click={foo}>click me</button>');
+		await settled();
+		compare('src/post-error.svelte');
+	} finally {
+		await close();
+
+		remove('src/lib/Test.svelte');
+		remove('src/a.tmp');
+		remove('src/lib/a.js');
+		remove('src/lib/b.ts');
+		remove('src/lib/c.ts');
+		remove('src/lib/c.js');
+		remove('src/lib/post-error.svelte');
+		fs.rmSync(join(cwd, 'src/lib/nested'), { recursive: true, force: true });
+		fs.rmSync(join(cwd, 'src/lib/renamed'), { recursive: true, force: true });
+	}
+}, 30_000);
 
 /**
  * @param {string[]} actual

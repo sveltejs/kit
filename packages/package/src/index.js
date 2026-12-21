@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { styleText } from 'node:util';
-import chokidar from 'chokidar';
 import { walk } from './filesystem.js';
 import { create_compiler } from './typescript.js';
 import { analyse_module, is_declaration_file } from './utils.js';
@@ -120,41 +120,72 @@ export async function build(options) {
 /** @param {import('./types.js').Options} options */
 export async function watch(options) {
 	const builder = create_builder(options);
-	try {
-		await builder.run();
-	} catch (error) {
-		await builder.close();
-		throw error;
+	let watcher = new AbortController();
+	// Node 22's recursive Linux watcher tracks individual inodes and loses edits
+	// after an atomic save. Watch directories instead (nodejs/node#65486).
+	const recursive = process.platform !== 'linux';
+	let refresh = false;
+
+	function observe() {
+		const { signal } = watcher;
+		fs.watch(builder.input, { recursive, signal }, changed);
+		if (recursive) return;
+
+		try {
+			for (const entry of fs.readdirSync(builder.input, { recursive: true, withFileTypes: true })) {
+				if (entry.isDirectory()) {
+					fs.watch(path.join(entry.parentPath, entry.name), { signal }, changed);
+				}
+			}
+		} catch (error) {
+			// A subdirectory disappeared between the scan and fs.watch. Rescan once things settle.
+			if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
+			changed('rename');
+		}
 	}
 
-	const watcher = chokidar.watch(builder.input, { ignoreInitial: true });
-	/** @type {Promise<void>} */
-	const ready = new Promise((resolve) => watcher.once('ready', resolve));
 	let running = Promise.resolve();
 	/** @type {NodeJS.Timeout | undefined} */
 	let timeout;
 	/** @type {Array<() => void>} */
 	const waiters = [];
-	console.log(`Watching ${path.relative(options.cwd, builder.input)} for changes...`);
-	watcher.on('all', () => {
+
+	/** @param {string} event */
+	function changed(event) {
+		refresh ||= !recursive && event === 'rename';
 		clearTimeout(timeout);
 		timeout = setTimeout(() => {
 			timeout = undefined;
+			if (refresh) {
+				refresh = false;
+				watcher.abort();
+				watcher = new AbortController();
+				observe();
+			}
 			const batch = running.then(builder.run).catch((error) => console.error(error));
 			running = batch;
 			void batch.then(() => {
 				if (!timeout && running === batch) for (const done of waiters.splice(0)) done();
 			});
 		}, 100);
-	});
+	}
 
+	try {
+		await builder.run();
+		observe();
+	} catch (error) {
+		watcher.abort();
+		await builder.close();
+		throw error;
+	}
+
+	console.log(`Watching ${path.relative(options.cwd, builder.input)} for changes...`);
 	return {
-		ready,
 		/** @returns {Promise<void>} */
 		settled: () => new Promise((resolve) => waiters.push(resolve)),
 		async close() {
 			clearTimeout(timeout);
-			await watcher.close();
+			watcher.abort();
 			await running;
 			await builder.close();
 		}
