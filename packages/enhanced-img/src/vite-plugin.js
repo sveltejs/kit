@@ -444,11 +444,10 @@ function dynamic_img_to_picture(content, node, src_expression, src_var_name) {
 	</picture>
 {/if}`;
 
-	// a computed source would run at every use in the picture so a snippet caches it in any mode
-	// the if block stops the snippet becoming a prop when the image is the child of a component
+	// a computed source would run at every use in the picture so bind it once with an each block
+	// which unlike a const tag or declaration tag is valid in both runes and legacy mode
 	if (src_expression) {
-		const snippet = `${src_var_name}_snippet`;
-		return `{#if true}{#snippet ${snippet}(${src_var_name})}\n${picture}\n{/snippet}{@render ${snippet}(${src_expression})}{/if}`;
+		return `{#each [${src_expression}] as ${src_var_name}}\n${picture}\n{/each}`;
 	}
 
 	return picture;
