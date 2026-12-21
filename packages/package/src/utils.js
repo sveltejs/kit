@@ -9,7 +9,7 @@ const declarations = Parser.extend(tsPlugin({ dts: true }));
 
 /** @param {string} filename */
 export function is_declaration_file(filename) {
-	return /\.d(?:\.[^./\\]+)?\.m?ts$/.test(filename);
+	return /\.d(?:\.[^./\\]+)?\.[cm]?ts$/.test(filename);
 }
 
 /**
