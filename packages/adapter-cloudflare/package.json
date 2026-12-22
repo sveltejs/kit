@@ -62,6 +62,6 @@
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"@sveltejs/kit": "^3.4.0"
+		"@sveltejs/kit": "workspace:^3.4.0"
 	}
 }

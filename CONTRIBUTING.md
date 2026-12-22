@@ -151,7 +151,7 @@ git config core.hookspath .githooks
 
 ### Generating changelogs
 
-For changes to be reflected in package changelogs, run `pnpm changeset` and follow the prompts.
+For changes to be reflected in package changelogs, run `pnpm change` and follow the prompts.
 
 ### Type changes
 
