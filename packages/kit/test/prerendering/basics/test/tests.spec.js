@@ -64,6 +64,14 @@ test('renders a server-side redirect', () => {
 	});
 });
 
+test.each([
+	['query', '?tab=1'],
+	['hash', '#intro']
+])('prerenders the target of a redirect with a %s', (path, suffix) => {
+	expect(read(`redirect-${path}.html`)).toContain(`location.href="/encoding/${path}${suffix}"`);
+	expect(read(`encoding/${path}.html`)).toContain(`<h1>${path} / /encoding/${path}</h1>`);
+});
+
 test('does not double-encode redirect locations', () => {
 	const content = read('redirect-encoded.html');
 	assert.equal(
