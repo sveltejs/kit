@@ -238,10 +238,9 @@ export function build_server_nodes(
 				}
 			}
 
-			// chunks do not list its stylesheets, images, or fonts, when CSS code splitting
-			// is turned off, so we need to link it to every node ourselves. This is
-			// used for CSS inlining and if the client build was skipped
-			if (css_bundle) {
+			// The root layout applies to every page. Register the combined stylesheet
+			// there once for CSS inlining and builds that skip the client.
+			if (i === 0 && css_bundle) {
 				stylesheets.push(css_bundle);
 				css_bundle_assets.forEach((asset) => eager_assets.add(asset));
 			}
