@@ -162,7 +162,14 @@ export const handle = sequence(
 				event.cookies.delete(COOKIE_NAME, { path: '/cookies' });
 				redirect(307, event.url.origin + '/cookies');
 			} else {
-				return new Response(undefined, { status: 307, headers: { location: '/redirect/c' } });
+				return new Response(undefined, {
+					status: 307,
+					headers: [
+						['location', '/redirect/c'],
+						['set-cookie', 'flash=hello; Path=/; HttpOnly'],
+						['set-cookie', 'theme=dark; Path=/']
+					]
+				});
 			}
 		}
 
