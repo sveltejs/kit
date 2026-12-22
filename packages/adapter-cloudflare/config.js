@@ -39,6 +39,7 @@ export function plugin_config(set_config, server_entries, adapter_options, stubs
 	const cloudflare_plugins = cloudflare({
 		persistState: adapter_options.persistState,
 		remoteBindings: adapter_options.remoteBindings,
+		inspectorPort: adapter_options.inspectorPort,
 		viteEnvironment: { name: 'ssr' },
 		config(config) {
 			validate_entrypoint(config.worker.entrypoint, !!adapter_options.worker);
