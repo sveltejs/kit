@@ -1,5 +1,27 @@
 # @sveltejs/adapter-cloudflare
 
+## 10.0.2
+
+### Patch Changes
+
+- fix: support reading and fetching imported assets on the server when `paths.base` is set ([#18061](https://github.com/sveltejs/kit/pull/18061))
+
+- fix: allow `cloudflare:sockets` and other Cloudflare builtins to be imported during dev and build ([#17982](https://github.com/sveltejs/kit/pull/17982))
+- Updated dependencies:
+  - @sveltejs/kit@3.6.0
+
+## 10.0.1
+
+### Patch Changes
+
+- fix: don't start the platform proxy during development when `worker` is `false` ([#17954](https://github.com/sveltejs/kit/pull/17954))
+
+- fix: restart the platform proxy during development when `cloudflare.config.ts` or a declared secret changes ([#18008](https://github.com/sveltejs/kit/pull/18008))
+
+- fix: defer Wrangler imports until adapter functionality needs them ([#17954](https://github.com/sveltejs/kit/pull/17954))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.3
+
 ## 10.0.0
 
 ### Major Changes

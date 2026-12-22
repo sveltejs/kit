@@ -412,7 +412,7 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 
 					if (body === '' && NULL_BODY_STATUS.includes(response.status)) {
 						await push_fetched(undefined, false);
-						return undefined;
+						return body;
 					}
 
 					if (!body || typeof body === 'string') {

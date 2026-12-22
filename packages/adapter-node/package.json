@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/adapter-node",
-	"version": "6.0.7",
+	"version": "6.0.8",
 	"description": "Adapter for SvelteKit apps that generates a standalone Node server",
 	"keywords": [
 		"adapter",
@@ -36,7 +36,7 @@
 		"test": "pnpm test:unit && pnpm test:build",
 		"test:unit": "vitest run",
 		"test:build": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test:build",
-		"check": "node node_modules/@typescript/native/bin/tsc",
+		"check": "tsc",
 		"lint": "oxfmt --check .",
 		"format": "oxfmt --write ."
 	},
@@ -46,7 +46,7 @@
 	"devDependencies": {
 		"@sveltejs/kit": "workspace:^",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
+		"typescript": "catalog:",
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {

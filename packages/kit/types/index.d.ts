@@ -164,6 +164,11 @@ declare module '@sveltejs/kit' {
 
 		/** The fully resolved SvelteKit config. */
 		config: ValidatedConfig;
+		/**
+		 * The absolute path of the directory Vite resolved as the project `root`.
+		 * @since 3.6.0
+		 */
+		root: string;
 		/** Information about prerendered pages and assets, if any. */
 		prerendered: Prerendered;
 		/** An array of all routes (including prerendered) */
@@ -2431,8 +2436,13 @@ declare module '$app/env' {
 }
 
 declare module '$app/forms' {
+	import type { Attachment } from 'svelte/attachments';
 	/**
-	 * This action enhances a `<form>` element that otherwise would work without JavaScript.
+	 * Enhances a `<form>` element that otherwise would work without JavaScript.
+	 *
+	 * ```svelte
+	 * <form method="POST" {@attach enhance()}>
+	 * ```
 	 *
 	 * The `submit` function is called upon submission with the given FormData and the `action` that should be triggered.
 	 * If `cancel` is called, the form will not be submitted.
@@ -2452,20 +2462,20 @@ declare module '$app/forms' {
 	 * - `reset: false` if you don't want the `<form>` values to be reset after a successful submission
 	 * - `refreshAll` to control whether all data is refreshed after submission; it defaults to `true` for successes and `false` for failures
 	 * - `navigate: false` to apply non-redirect results to the current page rather than navigating to `result.location`; redirects are always followed
-	 * @param form_element The form element
-	 * @param submit Submit callback
-	 */
-	export function enhance<Success extends Record<string, unknown> | undefined, Failure extends Record<string, unknown> | undefined>(form_element: HTMLFormElement, submit?: SubmitFunction<Success, Failure>): {
+	 * */
+	export function enhance<Success extends Record<string, unknown> | undefined, Failure extends Record<string, unknown> | undefined>(submit?: SubmitFunction<Success, Failure> | undefined): Attachment<HTMLFormElement>;
+
+	export function enhance<Success extends Record<string, unknown> | undefined, Failure extends Record<string, unknown> | undefined>(form_element: HTMLFormElement, submit?: SubmitFunction<Success, Failure> | undefined): {
 		destroy(): void;
 	};
 	/**
 	 * When calling a form action via fetch, the response will be one of these shapes.
 	 * ```svelte
-	 * <form method="post" use:enhance={() => {
+	 * <form method="post" {@attach enhance(() => {
 	 *   return ({ result }) => {
 	 * 		// result is of type ActionResult
 	 *   };
-	 * }}
+	 * })}>
 	 * ```
 	 *
 	 * Success and failure results carry the root-relative `pathname + search` of the action URL, with

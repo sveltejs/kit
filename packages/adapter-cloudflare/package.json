@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/adapter-cloudflare",
-	"version": "10.0.0",
+	"version": "10.0.2",
 	"description": "Adapts SvelteKit applications for Cloudflare Workers",
 	"keywords": [
 		"adapter",
@@ -27,7 +27,7 @@
 	},
 	"types": "index.d.ts",
 	"files": [
-		"src/virtual-cloudflare-workers.js",
+		"src/virtual-cloudflare-*.js",
 		"files/worker.js",
 		"index.js",
 		"index.d.ts",
@@ -39,11 +39,10 @@
 	"scripts": {
 		"lint": "oxfmt --check .",
 		"format": "oxfmt --write .",
-		"check": "pnpm tsc-native && pnpm tsc-native --project files/tsconfig.json",
+		"check": "tsc && tsc --project files/tsconfig.json",
 		"test:unit": "vitest run",
 		"test:e2e": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test",
-		"test": "pnpm test:unit && pnpm test:e2e",
-		"tsc-native": "node node_modules/@typescript/native/bin/tsc"
+		"test": "pnpm test:unit && pnpm test:e2e"
 	},
 	"dependencies": {
 		"@cloudflare/build-output-utils": "^1.0.0-rc.8",
@@ -58,7 +57,7 @@
 		"@playwright/test": "catalog:",
 		"@sveltejs/kit": "workspace:^",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
+		"typescript": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},

@@ -200,6 +200,32 @@ test.each(['ignored', 'field', 'all'])(
 	}
 );
 
+test('passing a shared preflight clears stale issues on a keyed instance', async () => {
+	const validate = vi
+		.fn()
+		.mockReturnValueOnce({ issues: [{ message: 'issue' }] })
+		.mockReturnValueOnce({ value: {} });
+	const remote = form('hash/myForm').preflight({
+		'~standard': { version: 1, vendor: 'test', validate }
+	});
+	const instance = remote.for('key');
+	const callback = vi.fn();
+	instance.enhance(callback);
+	const { element, attach: mount } = attach(instance);
+	element.method = 'post';
+	element.action = instance.action;
+	const detach = mount();
+	try {
+		element.requestSubmit();
+		await vi.waitFor(() => expect(instance.fields.allIssues()).toHaveLength(1));
+		element.requestSubmit();
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+		expect(instance.fields.allIssues()).toBeUndefined();
+	} finally {
+		detach();
+	}
+});
+
 test('form.for keeps its instance when the derived that holds it reconnects', async () => {
 	const remote = form('id');
 	let connected = $state(true);

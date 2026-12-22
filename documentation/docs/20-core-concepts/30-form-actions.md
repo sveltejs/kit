@@ -53,7 +53,7 @@ We can also invoke the action from other pages (for example if there's a login w
 </form>
 ```
 
-Submitting this form takes you to `/login`, whether the action succeeds or fails — that's what the browser does, and [`use:enhance`](#Progressive-enhancement-use:enhance) emulates it. If you'd rather stay where you are and handle the result in place, there's a recipe for that in the [progressive enhancement](#Progressive-enhancement-use:enhance) section.
+Submitting this form takes you to `/login`, whether the action succeeds or fails — that's what the browser does, and [`enhance`](#Progressive-enhancement-enhance) emulates it. If you'd rather stay where you are and handle the result in place, there's a recipe for that in the [progressive enhancement](#Progressive-enhancement-enhance) section.
 
 ## Named actions
 
@@ -170,7 +170,7 @@ export const actions = {
 
 If the request couldn't be processed because of invalid data, you can return validation errors — along with the previously submitted form values — back to the user so that they can try again. The `fail` function lets you return an HTTP status code (typically 400 or 422, in the case of validation errors) along with the data. The status code is available through `page.status` and the data through `form`:
 
-When using `use:enhance` (or making a `fetch` request with the `accept: application/json` header), the HTTP response status code will match the status code passed to `fail`. When an action returns data, the response will have status 200, and when it returns nothing (i.e. `undefined`), the response will have status 204. This makes it easier to track form submission outcomes using observability tools.
+When using `enhance` (or making a `fetch` request with the `accept: application/json` header), the HTTP response status code will match the status code passed to `fail`. When an action returns data, the response will have status 200, and when it returns nothing (i.e. `undefined`), the response will have status 204. This makes it easier to track form submission outcomes using observability tools.
 
 ```js
 /// file: src/routes/login/+page.server.js
@@ -344,9 +344,9 @@ export const actions = {
 
 In the preceding sections we built a `/login` action that [works without client-side JavaScript](https://kryogenix.org/code/browser/everyonehasjs.html) — not a `fetch` in sight. That's great, but when JavaScript _is_ available we can progressively enhance our form interactions to provide a better user experience.
 
-### use:enhance
+### enhance
 
-The easiest way to progressively enhance a form is to add the `use:enhance` action:
+The easiest way to progressively enhance a form is to add the `enhance` [attachment](/docs/svelte/@attach):
 
 ```svelte
 /// file: src/routes/login/+page.svelte
@@ -357,14 +357,14 @@ The easiest way to progressively enhance a form is to add the `use:enhance` acti
 	let { form } = $props();
 </script>
 
-<form method="POST" +++use:enhance+++>
+<form method="POST" +++{@attach enhance()}+++>
 ```
 
-> [!NOTE] `use:enhance` can only be used with forms that have `method="POST"` and point to actions defined in a `+page.server.js` file. It will not work with `method="GET"`, which is the default for forms without a specified method. Attempting to use `use:enhance` on forms without `method="POST"` or posting to a `+server.js` endpoint will result in an error.
+> [!NOTE] `enhance` can only be used with forms that have `method="POST"` and point to actions defined in a `+page.server.js` file. It will not work with `method="GET"`, which is the default for forms without a specified method. Attempting to use `enhance` on forms without `method="POST"` or posting to a `+server.js` endpoint will result in an error.
 
-> [!NOTE] Yes, it's a little confusing that the `enhance` action and `<form action>` are both called 'action'. These docs are action-packed. Sorry.
+> [!LEGACY] `enhance` can also be used as an [action](/docs/svelte/use) such as `<form method="POST" use:enhance>`.
 
-Without an argument, `use:enhance` will emulate the browser-native behaviour, just without the full-page reloads. It will:
+Without an argument, `enhance()` will emulate the browser-native behaviour, just without the full-page reloads. It will:
 
 - if the action is on the page you're submitting from, emulate a reload of the current page — updating the `form` property, `page.form` and `page.status` on a successful or invalid response
 - if the action is on a different page (for example `<form action="/somewhere/else" ..>`), navigate to the action's URL on a successful _or_ invalid response, populating that page's `form` property and `page.status`, just as a native submission would. A new history entry is pushed
@@ -389,22 +389,22 @@ If you don't want a cross-page submission to navigate — a common need for logi
 <form
 	method="POST"
 	action="/other/page?/subscribe"
-	use:enhance={() => async ({ update }) => {
+	{@attach enhance(() => async ({ update }) => {
 		await update({ navigate: false });
-	}}
+	})}
 >
 ```
 
 The result is applied to the page you're on: `form`, `page.form` and `page.status` are updated, and error results render the current route's nearest `+error` boundary.
 
-### Customising use:enhance
+### Customising enhance
 
 To customise the behaviour, you can provide a `SubmitFunction` that runs immediately before the form is submitted, and (optionally) returns a callback that runs with the `ActionResult`.
 
 ```svelte
 <form
 	method="POST"
-	use:enhance={({ formElement, formData, action, cancel, submitter }) => {
+	{@attach enhance(({ formElement, formData, action, cancel, submitter }) => {
 		// `formElement` is this `<form>` element
 		// `formData` is its `FormData` object that's about to be submitted
 		// `action` is the URL to which the form is posted
@@ -415,7 +415,7 @@ To customise the behaviour, you can provide a `SubmitFunction` that runs immedia
 			// `result` is an `ActionResult` object
 			// `update` is a function which triggers the default logic that would be triggered if this callback wasn't set
 		};
-	}}
+	})}
 >
 ```
 
@@ -434,7 +434,7 @@ If you return a callback, you override the default post-submission behavior. To 
 
 <form
 	method="POST"
-	use:enhance={({ formElement, formData, action, cancel }) => {
+	{@attach enhance(({ formElement, formData, action, cancel }) => {
 		return async ({ result }) => {
 			// `result` is an `ActionResult` object
 +++			if (result.type === 'redirect') {
@@ -443,7 +443,7 @@ If you return a callback, you override the default post-submission behavior. To 
 				await applyAction(result);
 			}+++
 		};
-	}}
+	})}
 >
 ```
 
@@ -463,7 +463,7 @@ In all cases, [focus will be reset](accessibility#Focus-management). `applyActio
 
 ### Custom event listener
 
-We can also implement progressive enhancement ourselves, without `use:enhance`, with a normal event listener on the `<form>`:
+We can also implement progressive enhancement ourselves, without `enhance`, with a normal event listener on the `<form>`:
 
 ```svelte
 <!--- file: src/routes/login/+page.svelte --->

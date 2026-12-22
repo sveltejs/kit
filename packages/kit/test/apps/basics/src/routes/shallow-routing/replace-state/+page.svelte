@@ -22,14 +22,16 @@
 <button
 	data-id="end-shallow"
 	onclick={() => goto('/shallow-routing/replace-state', { replace: true, state: { active: true } })}
-	>end shallow</button
 >
+	end shallow
+</button>
 <button
 	data-id="state-only"
 	onclick={() =>
 		goto('', { shallow: true, replace: true, state: { active: true }, persistState: true })}
-	>persist state only</button
 >
+	persist state only
+</button>
 
 <p>active: {page.state.active ?? false}</p>
 <span data-id="shallow">{page.shallow ? page.shallow.url.pathname : 'null'}</span>
