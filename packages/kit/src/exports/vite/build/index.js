@@ -805,6 +805,13 @@ export function plugin_compile(
 						}
 					}
 
+					const client_css_bundle =
+						kit.output.bundleStrategy === 'inline' ||
+						builder.environments.client.config.build.cssCodeSplit
+							? undefined
+							: vite_client_manifest['style.css']?.file;
+					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
+
 					// regenerate manifest now that we have client entry...
 					fs.writeFileSync(
 						manifest_path,
@@ -817,13 +824,6 @@ export function plugin_compile(
 							root
 						})};\n`
 					);
-
-					const client_css_bundle =
-						kit.output.bundleStrategy === 'inline' ||
-						builder.environments.client.config.build.cssCodeSplit
-							? undefined
-							: vite_client_manifest['style.css']?.file;
-					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
 
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
