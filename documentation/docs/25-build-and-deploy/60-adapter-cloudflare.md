@@ -50,7 +50,7 @@ See `remoteBindings` in Cloudflare's [Vite plugin documentation](https://develop
 
 ### inspectorPort
 
-The port the Worker inspector listens on during development and preview, or `false` to disable it. Defaults to `9229`. See [`inspectorPort`](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig) in Cloudflare's Vite plugin documentation.
+See `inspectorPort` in Cloudflare's [Vite plugin documentation](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig).
 
 ### worker
 
