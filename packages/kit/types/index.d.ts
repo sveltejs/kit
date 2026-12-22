@@ -1628,6 +1628,9 @@ declare module '@sveltejs/kit/vite' {
 	import type { Adapter } from '@sveltejs/kit';
 	import type { Options } from '@sveltejs/vite-plugin-svelte';
 	import * as vite from 'vite';
+	/** A source expression used by SvelteKit's content security policy configuration. */
+	export type CspSource = Csp.Source;
+
 	// this indirection helps make the docs look pretty
 	type VitePluginSvelteOptions = Omit<Options, 'experimental'>;
 	type VitePluginSvelteOptionsExperimental = Options['experimental'];
