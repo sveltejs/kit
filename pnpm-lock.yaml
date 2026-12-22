@@ -2040,6 +2040,9 @@ importers:
       acorn:
         specifier: ^8.18.0
         version: 8.18.0
+      typescript:
+        specifier: ^7.1.0
+        version: 7.1.2
       zimmerframe:
         specifier: ^1.1.5
         version: 1.1.5
@@ -2053,9 +2056,6 @@ importers:
       svelte:
         specifier: 'catalog:'
         version: 5.63.0(@typescript-eslint/types@8.70.1)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
       vite:
         specifier: 'catalog:'
         version: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)

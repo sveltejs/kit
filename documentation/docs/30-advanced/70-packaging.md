@@ -116,8 +116,6 @@ Read more about `exports` [here](https://nodejs.org/docs/latest-v18.x/api/packag
 
 ## TypeScript
 
-Install `typescript` 7.1 or newer as a dev dependency, even for JavaScript libraries. `svelte-package` requires it whether or not you generate declarations.
-
 `svelte-package` uses one TypeScript project for the entire [input directory](#Options). It supplies its own content mapper for `.svelte` files only, regardless of the mappers configured in your `tsconfig.json` or `jsconfig.json`.
 
 Point each [export's](#Anatomy-of-a-package.json-exports) `types` condition at the corresponding declaration. Note the difference between a component and a module that uses runes:
@@ -210,7 +208,7 @@ For a TypeScript file like `src/lib/helper.ts`, you can import either `./helper.
 
 ## Migrating from version 3 to 4
 
-- Use Svelte 5 or newer and TypeScript 7.1 or newer. Running `svelte-package` requires Node.js `^24.22.0 || >=26.9.0`. This requirement doesn't apply to consumers of your library.
+- Use Svelte 5 or newer. `svelte-package` installs TypeScript 7 as a dependency, so you don't need to upgrade your project's TypeScript version. Running `svelte-package` requires Node.js `^24.22.0 || >=26.9.0`. This requirement doesn't apply to consumers of your library.
 - Runtime files move to `dist/src` and declarations to `dist/types`. Update every [entry point](#Anatomy-of-a-package.json-exports), including wildcard exports and top-level `main`, `module` and `types` fields. Check any paths in `sideEffects` too. For direct component exports, change `./dist/Foo.svelte.d.ts` to `./dist/types/Foo.d.svelte.ts`.
 - Use the `svelte` export condition instead of relying on the legacy top-level `svelte` field. If you keep the field, update its path too.
 - If you used `kit.files.lib` to change the input directory, pass `--input` instead. Replace `$lib` and custom SvelteKit aliases with [subpath imports](#Best-practices) in `package.json`, such as `"#lib/*": "./src/lib/*"`.

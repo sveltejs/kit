@@ -23,19 +23,18 @@
 		"@sveltejs/acorn-typescript": "^1.0.13",
 		"@sveltejs/ts-content-mapper": "^0.2.2",
 		"acorn": "^8.18.0",
+		"typescript": "^7.1.0",
 		"zimmerframe": "^1.1.5"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",
 		"prettier": "catalog:",
 		"svelte": "catalog:",
-		"typescript": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {
-		"svelte": "^5.0.0",
-		"typescript": "^7.1.0"
+		"svelte": "^5.0.0"
 	},
 	"bin": {
 		"svelte-package": "svelte-package.js"
