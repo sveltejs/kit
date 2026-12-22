@@ -214,6 +214,7 @@ test('passing a shared preflight clears stale issues on a keyed instance', async
 	const { element, attach: mount } = attach(instance);
 	element.method = 'post';
 	element.action = instance.action;
+	document.body.append(element);
 	const detach = mount();
 	try {
 		element.requestSubmit();
@@ -223,6 +224,7 @@ test('passing a shared preflight clears stale issues on a keyed instance', async
 		expect(instance.fields.allIssues()).toBeUndefined();
 	} finally {
 		detach();
+		element.remove();
 	}
 });
 

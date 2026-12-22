@@ -80,9 +80,9 @@ catalog:
   valibot: ^1.4.2
   vite: ^8.2.1
   # unit test deps that should be upgraded together
-  '@vitest/browser-playwright': ^5.0.1
-  vitest: ^5.0.1
-  jsdom: ^30.0.0
+  '@vitest/browser-playwright': ^5.1.2
+  vitest: ^5.1.2
+  jsdom: ^31.3.0
 catalogs:
   # these show up in the ci.yml like `vite: 'beta'`, etc.
   vite-baseline:
