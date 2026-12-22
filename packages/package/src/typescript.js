@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { createRequire } from 'node:module';
 import { API, DiagnosticCategory, formatDiagnostics } from 'typescript/async';
 import { createFileSystemLayer } from 'typescript/fs';
@@ -9,6 +10,10 @@ const require = createRequire(import.meta.url);
 
 /** @param {string} cwd */
 export function create_compiler(cwd) {
+	// A hoisted content mapper can't see our nested TypeScript when the project uses TS 6.
+	process.env.SVELTE_CONTENT_MAPPER_TYPESCRIPT ??= path.dirname(
+		require.resolve('typescript/package.json')
+	);
 	const api = new API({ cwd, runExternalCode: true });
 
 	/** @param {readonly import('typescript/async').Diagnostic[]} diagnostics */
