@@ -51,6 +51,8 @@ interface AdapterOptions {
 	 * to create one; if it does not specify an outfile, the executable is written to
 	 * `<out>/server`. The entrypoint, output directory, top-level target, and module format
 	 * are reserved. Without `compile`, the server is built by Vite and these options are ignored.
+	 *
+	 * With Bun 1.5 or newer, `compile: { aot: true }` compiles the server to machine code ahead of time.
 	 * @default {}
 	 */
 	buildOptions?: Pick<
@@ -61,6 +63,8 @@ interface AdapterOptions {
 		| 'banner'
 		| 'footer'
 		| 'drop'
+		| 'dropLabels'
+		| 'legalComments'
 		| 'features'
 		| 'optimizeImports'
 		| 'external'

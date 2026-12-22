@@ -20,7 +20,7 @@ const buildOptions =
 				sourcemap: /** @type {const} */ ('linked')
 			}
 		: process.env.COMPILE === 'true'
-			? { compile: true }
+			? { compile: process.env.AOT === 'true' ? { aot: true } : true }
 			: {};
 
 export default defineConfig({

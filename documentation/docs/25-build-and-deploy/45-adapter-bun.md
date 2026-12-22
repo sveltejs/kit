@@ -110,7 +110,7 @@ The generated server owns `fetch` and `routes`. It does not expose `websocket`, 
 
 ### buildOptions
 
-`buildOptions` configures the `Bun.build` call that turns the server into an executable, so it only applies when `compile` is set. The adapter accepts `sourcemap`, `minify`, `bytecode`, `banner`, `footer`, `drop`, `features`, `optimizeImports`, `external`, and `compile`. The entrypoint, output directory, top-level `target`, and module `format` are reserved. Source maps default to `external`; set `sourcemap: 'none'` to disable them.
+`buildOptions` configures the `Bun.build` call that turns the server into an executable, so it only applies when `compile` is set. The adapter accepts `sourcemap`, `minify`, `bytecode`, `banner`, `footer`, `drop`, `dropLabels`, `legalComments`, `features`, `optimizeImports`, `external`, and `compile`. The entrypoint, output directory, top-level `target`, and module `format` are reserved. Source maps default to `external`; set `sourcemap: 'none'` to disable them. Warnings from Bun are printed during the build.
 
 #### Compiled executables
 
@@ -158,9 +158,43 @@ The result in this example is `dist/application`. Platform targets, native depen
 
 Executables bundle production dependencies, since there is no `node_modules` to resolve them from. To resolve a package from `node_modules` at runtime instead, list it in `external` and set `compile: { autoloadPackageJson: true }`. Packages that read files relative to their own location, such as `jsdom`, only work this way.
 
+#### Ahead-of-time compilation
+
+> [!NOTE] Ahead-of-time compilation is experimental in Bun, and requires Bun 1.5 or newer.
+
+An executable normally contains your server's JavaScript, which Bun compiles while it runs. Set `aot: true` to [compile it to machine code](https://bun.com/docs/compiler/aot) during the build instead:
+
+```js
+// @errors: 2307
+import adapter from '@sveltejs/adapter-bun';
+// ---cut---
+adapter({
+	buildOptions: {
+		compile: {
+			aot: true
+		}
+	}
+});
+```
+
+The other `compile` options that Bun has for these executables work too, such as `trim`, which can make the executable smaller, and `explain`, which prints a report during the build.
+
+A few things are different from other executables:
+
+- They can only be built for the platform that runs the build, and `aot` can't be combined with `bytecode`.
+- `.env` files are not loaded unless you also set `autoloadDotenv: true`.
+- Built-in objects are read-only, and packages that hook into module loading don't work, including OpenTelemetry's auto-instrumentation. See [Bun's compatibility notes](https://bun.com/docs/compiler/compatibility).
+- `sourcemap` defaults to `none`, which keeps function names and source locations in stack traces. With `external`, they are only in the source map.
+
+With `runtime: false`, the output leaves out the Bun runtime. It is written to `<out>/server.aot`, and must be run by the same version of Bun that built it:
+
+```sh
+bun --aot-program-file ./build/server.aot
+```
+
 ## Environment variables
 
-Bun loads `.env` files automatically. If `envPrefix` is set, add that prefix to each name in this section.
+Bun loads `.env` files automatically, except in executables that are compiled ahead of time. If `envPrefix` is set, add that prefix to each name in this section.
 
 ### Listener
 

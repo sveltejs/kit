@@ -25,6 +25,14 @@ adapter({
 });
 
 adapter({
+	buildOptions: {
+		compile: { aot: true, trim: { allow: ['sqlite'], log: true }, explain: 'text' },
+		dropLabels: ['DEV'],
+		legalComments: 'none'
+	}
+});
+
+adapter({
 	serverOptions: { unix: '/tmp/application.sock' },
 	buildOptions: { compile: false }
 });
