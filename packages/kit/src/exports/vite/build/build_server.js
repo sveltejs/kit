@@ -110,12 +110,15 @@ export function build_server_nodes(
 		}
 	}
 
-	// every built asset, since the combined stylesheet can reference any of them
+	// if CSS code splitting is turned off, we have to manually collect the assets
+	// that are referenced and mark them as used by each node since the CSS is a
+	// single file and not listed in the chunk's imports
 	const css_bundle_assets =
 		css_bundle && stylesheets_to_inline.has(css_bundle)
 			? chunks
 					.filter((chunk) => chunk.type === 'asset' && chunk.fileName.startsWith(`${assets_path}/`))
-					// encode the name because it is decoded later, which throws if it contains a bare `%`
+					// encode the name to avoid a throw when it is decoded later
+					// this can happen if it contains a bare `%`
 					.map(
 						(chunk) => `${assets_path}/${encodeURI(chunk.fileName.slice(assets_path.length + 1))}`
 					)
@@ -235,12 +238,11 @@ export function build_server_nodes(
 				}
 			}
 
+			// chunks do not list its stylesheets, images, or fonts, when CSS code splitting
+			// is turned off, so we need to link it to every node ourselves. This is
+			// used for CSS inlining and if the client build was skipped
 			if (css_bundle) {
-				// no chunk lists the combined stylesheet, so add it to every node. Otherwise, it can't
-				// be inlined, and pages would be unstyled if there is no client build
 				stylesheets.push(css_bundle);
-				// mark its images and fonts as used by this node, so that their URLs are rewritten
-				// if the CSS is inlined. Otherwise, they would 404
 				css_bundle_assets.forEach((asset) => eager_assets.add(asset));
 			}
 		}

@@ -498,9 +498,7 @@ export function plugin_compile(
 					})};\n`
 				);
 
-				// Find the combined stylesheet by its manifest key, because no chunk lists it when
-				// CSS code splitting is off
-				const ssr_style = builder.environments.ssr.config.build.cssCodeSplit
+				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
 					? undefined
 					: vite_server_manifest['style.css']?.file;
 
@@ -514,7 +512,7 @@ export function plugin_compile(
 					assets_path,
 					server_chunks,
 					root,
-					ssr_style
+					server_css_bundle
 				);
 
 				log.info('Analysing routes');
@@ -604,7 +602,7 @@ export function plugin_compile(
 							.flat()
 					);
 
-					if (ssr_style) ssr_stylesheets.add(ssr_style);
+					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
 
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
@@ -782,15 +780,6 @@ export function plugin_compile(
 						}
 					}
 
-					// Find the combined stylesheet and link it on every page. Nodes only list stylesheets
-					// when `bundleStrategy` is 'split', so pages would otherwise be unstyled with 'single'
-					const client_style =
-						kit.output.bundleStrategy === 'inline' ||
-						builder.environments.client.config.build.cssCodeSplit
-							? undefined
-							: vite_client_manifest['style.css']?.file;
-					if (client_style) build_data.client.stylesheets.push(client_style);
-
 					// regenerate manifest now that we have client entry...
 					fs.writeFileSync(
 						manifest_path,
@@ -804,6 +793,13 @@ export function plugin_compile(
 						})};\n`
 					);
 
+					const client_css_bundle =
+						kit.output.bundleStrategy === 'inline' ||
+						builder.environments.client.config.build.cssCodeSplit
+							? undefined
+							: vite_client_manifest['style.css']?.file;
+					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
+
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
 						out,
@@ -814,7 +810,7 @@ export function plugin_compile(
 						assets_path,
 						client_chunks,
 						root,
-						client_style
+						client_css_bundle
 					);
 				}
 
