@@ -30,6 +30,7 @@ export default defineConfig({
 				// See below for an explanation of these options
 				persistState: true,
 				remoteBindings: true,
+				inspectorPort: 9229,
 				worker: true
 			})
 		})
@@ -46,6 +47,10 @@ See `persistState` in Cloudflare's [Vite plugin documentation](https://developer
 ### remoteBindings
 
 See `remoteBindings` in Cloudflare's [Vite plugin documentation](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig).
+
+### inspectorPort
+
+The port the Worker inspector listens on during development and preview, or `false` to disable it. Defaults to `9229`. See [`inspectorPort`](https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig) in Cloudflare's Vite plugin documentation.
 
 ### worker
 

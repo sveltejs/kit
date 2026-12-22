@@ -21,6 +21,14 @@ export interface AdapterOptions {
 	remoteBindings?: PluginConfig['remoteBindings'];
 
 	/**
+	 * The port the Worker inspector listens on during `vite dev` and `vite preview`,
+	 * or `false` to disable the inspector.
+	 * @default 9229
+	 * @see https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig
+	 */
+	inspectorPort?: PluginConfig['inspectorPort'];
+
+	/**
 	 * Whether to build a Worker. It defaults to `true`. Set this to `false` if you only
 	 * want to deploy static assets. In that case, the adapter sets
 	 * [`assets.notFoundHandling`](https://developers.cloudflare.com/workers/static-assets/#routing-behavior)
