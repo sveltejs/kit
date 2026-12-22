@@ -1,5 +1,14 @@
 # @sveltejs/adapter-bun
 
+## 1.0.4
+
+### Patch Changes
+
+- fix: resolve `out` against the Vite `root` instead of the working directory ([#17996](https://github.com/sveltejs/kit/pull/17996))
+- Updated dependencies:
+  - @sveltejs/adapter-server@0.2.1
+  - @sveltejs/kit@3.6.0
+
 ## 1.0.3
 
 ### Patch Changes

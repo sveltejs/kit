@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/package",
-	"version": "3.0.3",
+	"version": "4.0.0",
 	"description": "The fastest way to build Svelte packages",
 	"repository": {
 		"type": "git",
