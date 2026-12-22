@@ -1,7 +1,7 @@
 /** @import { TopLevelFilterExpression } from '@rolldown/pluginutils' */
 /** @import { EnvVarConfig } from '@sveltejs/kit/env' */
 /** @import { BuildData, ManifestData, Prerendered, ServerMetadata, RemoteChunk, ValidatedConfig } from 'types' */
-/** @import { Manifest, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
+/** @import { EnvironmentOptions, Manifest, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -81,6 +81,8 @@ export function plugin_compile(
 
 	/** @type {ResolvedConfig} */
 	let vite_config;
+	/** @type {Partial<Record<'client' | 'ssr', EnvironmentOptions>>} */
+	const environments = {};
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
@@ -385,39 +387,56 @@ export function plugin_compile(
 			}
 		},
 
+		configEnvironment: {
+			// run after other plugins so that we see the values they set
+			order: 'post',
+			handler(name, options) {
+				if (name !== 'client' && name !== 'ssr') return;
+				environments[name] = options;
+
+				// wait for both, since they are in the order that the user listed them
+				const client = environments.client?.build;
+				const ssr = environments.ssr?.build;
+				if (!client || !ssr) return;
+
+				const inline = kit.output.bundleStrategy === 'inline';
+				const shared = inline ? false : (initial_config.build?.cssCodeSplit ?? true);
+				client.cssCodeSplit ??= shared;
+				ssr.cssCodeSplit ??= shared;
+
+				/** @type {string[]} */
+				const overridden = [];
+
+				// Inlining needs all the CSS in one file. Otherwise, it is left out of the HTML
+				// and the page is unstyled until its JavaScript runs
+				if (inline && client.cssCodeSplit) {
+					overridden.push('environments.client.build.cssCodeSplit');
+					client.cssCodeSplit = false;
+				}
+
+				// only warn if the server's value was set separately, not if just the client's was
+				if (
+					ssr.cssCodeSplit !== client.cssCodeSplit &&
+					(initial_config.environments?.ssr?.build?.cssCodeSplit !== undefined ||
+						ssr.cssCodeSplit !== shared)
+				) {
+					overridden.push('environments.ssr.build.cssCodeSplit');
+				}
+
+				// Copy the client's setting to the server build, in case it was changed for the
+				// client only. Otherwise, we can't tell which styles a page uses and it renders unstyled
+				ssr.cssCodeSplit = client.cssCodeSplit;
+
+				if (overridden.length > 0) {
+					w.vite_config_overridden({ options: bullet_list(overridden) });
+				}
+			}
+		},
+
 		configResolved(resolved_config) {
 			vite_config = resolved_config;
 			// read after the `config` hooks so that plugins (e.g. adapters) can populate `process.env`
 			env = vite.loadEnv(resolved_config.mode, kit.env.dir, '');
-
-			const { client, ssr } = resolved_config.environments;
-
-			/** @type {string[]} */
-			const overridden = [];
-
-			// Inlining needs all the CSS in one file. Otherwise, it is left out of the HTML
-			// and the page is unstyled until its JavaScript runs
-			if (kit.output.bundleStrategy === 'inline' && client.build.cssCodeSplit) {
-				overridden.push('environments.client.build.cssCodeSplit');
-				client.build.cssCodeSplit = false;
-			}
-
-			// only warn if the server's value was set separately, not if just the client's was
-			if (
-				ssr.build.cssCodeSplit !== client.build.cssCodeSplit &&
-				(initial_config.environments?.ssr?.build?.cssCodeSplit !== undefined ||
-					ssr.build.cssCodeSplit !== resolved_config.build.cssCodeSplit)
-			) {
-				overridden.push('environments.ssr.build.cssCodeSplit');
-			}
-
-			// Copy the client's setting to the server build, in case a plugin changed it for the
-			// client only. Otherwise, we can't tell which styles a page uses and it renders unstyled
-			ssr.build.cssCodeSplit = client.build.cssCodeSplit;
-
-			if (overridden.length > 0) {
-				w.vite_config_overridden({ options: bullet_list(overridden) });
-			}
 		},
 
 		applyToEnvironment(environment) {
