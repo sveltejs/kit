@@ -23,7 +23,7 @@ import { escape_for_interpolation } from '../../../utils/escape.js';
  * @param {string} assets_path
  * @param {(Rolldown.OutputAsset | Rolldown.OutputChunk)[]} chunks
  * @param {string} root
- * @param {string | undefined} css_bundle the only stylesheet, if CSS code splitting is off
+ * @param {string | undefined} css_bundle file name of the combined stylesheet when `build.cssCodeSplit` is `false`
  * @returns {void}
  */
 export function build_server_nodes(
@@ -110,12 +110,12 @@ export function build_server_nodes(
 		}
 	}
 
-	// the stylesheet can reference assets imported by any route. File names are
-	// encoded because the names of eager assets are decoded further down
+	// every built asset, since the combined stylesheet can reference any of them
 	const css_bundle_assets =
 		css_bundle && stylesheets_to_inline.has(css_bundle)
 			? chunks
 					.filter((chunk) => chunk.type === 'asset' && chunk.fileName.startsWith(`${assets_path}/`))
+					// encode the name because it is decoded later, which throws if it contains a bare `%`
 					.map(
 						(chunk) => `${assets_path}/${encodeURI(chunk.fileName.slice(assets_path.length + 1))}`
 					)
@@ -236,7 +236,10 @@ export function build_server_nodes(
 			}
 
 			if (css_bundle) {
+				// no chunk lists the combined stylesheet, so add it to every node. Otherwise, it can't
+				// be inlined, and pages would be unstyled if there is no client build
 				stylesheets.push(css_bundle);
+				// rewrite the URLs of its images and fonts when it is inlined, or they would 404
 				css_bundle_assets.forEach((asset) => eager_assets.add(asset));
 			}
 		}

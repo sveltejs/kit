@@ -390,8 +390,8 @@ export function plugin_compile(
 			// read after the `config` hooks so that plugins (e.g. adapters) can populate `process.env`
 			env = vite.loadEnv(resolved_config.mode, kit.env.dir, '');
 
-			// the server needs the same setting as the client, or it could not tell
-			// which of the client's stylesheets a page uses
+			// Copy the client's setting to the server build, in case a plugin changed it for the
+			// client only. Otherwise, we can't tell which styles a page uses and it renders unstyled
 			const { client, ssr } = resolved_config.environments;
 			ssr.build.cssCodeSplit = client.build.cssCodeSplit;
 		},
@@ -499,7 +499,8 @@ export function plugin_compile(
 					})};\n`
 				);
 
-				// without css code splitting the stylesheet is its own manifest entry
+				// Find the combined stylesheet by its manifest key, because no chunk lists it when
+				// CSS code splitting is off
 				const ssr_style = builder.environments.ssr.config.build.cssCodeSplit
 					? undefined
 					: vite_server_manifest['style.css']?.file;
@@ -780,7 +781,8 @@ export function plugin_compile(
 						}
 					}
 
-					// no chunk references the stylesheet when css code splitting is off
+					// Find the combined stylesheet and link it on every page. Nodes only list stylesheets
+					// when `bundleStrategy` is 'split', so pages would otherwise be unstyled with 'single'
 					const client_style =
 						kit.output.bundleStrategy === 'inline' ||
 						builder.environments.client.config.build.cssCodeSplit
