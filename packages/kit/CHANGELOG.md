@@ -1,5 +1,15 @@
 # @sveltejs/kit
 
+## 3.7.0
+
+### Minor Changes
+
+- feat: allow `enhance` from `$app/forms` to be used as an attachment ([#18090](https://github.com/sveltejs/kit/pull/18090))
+
+### Patch Changes
+
+- fix: clear stale issues for `form.for(key)` instances when a preflight schema is set on the remote form function itself ([#18095](https://github.com/sveltejs/kit/pull/18095))
+
 ## 3.6.0
 
 ### Minor Changes

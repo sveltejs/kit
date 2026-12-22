@@ -1,5 +1,16 @@
 # @sveltejs/adapter-cloudflare
 
+## 10.1.0
+
+### Minor Changes
+
+- feat: forward the `inspectorPort` option to Cloudflare's Vite plugin ([#18103](https://github.com/sveltejs/kit/pull/18103))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.7.0
+
 ## 10.0.2
 
 ### Patch Changes
