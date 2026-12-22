@@ -397,7 +397,8 @@ export function plugin_compile(
 			// only warn if the server's value was set separately, not if just the client's was
 			if (
 				ssr.build.cssCodeSplit !== client.build.cssCodeSplit &&
-				ssr.build.cssCodeSplit !== resolved_config.build.cssCodeSplit
+				(initial_config.environments?.ssr?.build?.cssCodeSplit !== undefined ||
+					ssr.build.cssCodeSplit !== resolved_config.build.cssCodeSplit)
 			) {
 				w.vite_config_overridden({
 					options: bullet_list(['environments.ssr.build.cssCodeSplit'])
