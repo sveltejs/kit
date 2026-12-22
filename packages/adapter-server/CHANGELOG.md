@@ -1,5 +1,11 @@
 # @sveltejs/adapter-server
 
+## 0.2.1
+
+### Patch Changes
+
+- fix: read the app's `package.json` from the Vite `root` instead of the working directory ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
 ## 0.2.0
 
 ### Minor Changes
