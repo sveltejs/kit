@@ -75,6 +75,10 @@ function clone(element) {
  */
 export function enhance(form_or_submit, submit) {
 	if (typeof form_or_submit === 'object') {
+		if (DEV) {
+			w.enhance_action_deprecated(undefined, { element: form_or_submit });
+		}
+
 		return enhance_form(form_or_submit, submit);
 	}
 

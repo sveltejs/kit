@@ -1482,6 +1482,15 @@
 		],
 		"details": "Without an `id` option, [`snapshot`](https://svelte.dev/docs/kit/snapshots) derives one from its call site, using the stack trace of an error. That doesn't work when the environment doesn't provide stack traces (or a library has removed them), so pass an explicit `id`, which also keeps snapshots stable across deployments."
 	},
+	"enhance_action_deprecated": {
+		"variants": [
+			{
+				"text": "`use:enhance` has been deprecated in favour of `{@attach enhance(...)}`",
+				"variables": []
+			}
+		],
+		"details": "Svelte 5.62.0 has deprecated [actions](https://svelte.dev/docs/svelte/use) in favour of [attachments](https://svelte.dev/docs/svelte/@attach). Replace `use:enhance` with [`{@attach enhance()}`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance). If you customised the behaviour, pass the callback function as an argument to `enhance`:\n\n```svelte\n<form method=\"POST\" {@attach enhance(callback)}>\n```"
+	},
 	"enhance_invalidate_all_deprecated": {
 		"variants": [
 			{
