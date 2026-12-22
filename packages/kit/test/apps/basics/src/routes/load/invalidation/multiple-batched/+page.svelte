@@ -17,6 +17,8 @@
 				.then(() => {
 					btn.dataset.done = 'true';
 				});
-		}}>{data.count}</button
+		}}
 	>
+		{data.count}
+	</button>
 </div>

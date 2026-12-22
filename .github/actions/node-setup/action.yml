@@ -10,6 +10,13 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    # Keep @sveltejs/package in the workspace for Changesets without blocking
+    # installation or running its tests on Node 22.
+    - name: Skip svelte-package on Node 22
+      if: inputs.node-version == '22'
+      shell: bash
+      working-directory: packages/package
+      run: npm pkg delete engines.node scripts.test scripts.test:unit
     - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
       with:
         runtime: node@${{ inputs.node-version }}

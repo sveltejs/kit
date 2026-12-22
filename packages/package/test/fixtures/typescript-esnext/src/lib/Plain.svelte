@@ -1,6 +1,15 @@
 <script>
-	/** @type {import('./foo').Foo} */
-	export let foo;
+	import { onMount } from 'svelte';
+
+	/**
+	 * @import { Props } from './foo'
+	 * @type {Props}
+	 */
+	let { foo } = $props();
+	onMount(() => {});
+	export function getFoo() {
+		return foo;
+	}
 </script>
 
 <svelte:head>

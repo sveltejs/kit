@@ -1,5 +1,15 @@
 # @sveltejs/adapter-cloudflare
 
+## 10.0.2
+
+### Patch Changes
+
+- fix: support reading and fetching imported assets on the server when `paths.base` is set ([#18061](https://github.com/sveltejs/kit/pull/18061))
+
+- fix: allow `cloudflare:sockets` and other Cloudflare builtins to be imported during dev and build ([#17982](https://github.com/sveltejs/kit/pull/17982))
+- Updated dependencies:
+  - @sveltejs/kit@3.6.0
+
 ## 10.0.1
 
 ### Patch Changes

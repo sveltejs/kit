@@ -17,13 +17,13 @@ export function enhance_file_without_enctype(_values) {
 }
 
 /**
- * `use:enhance` can only be used on `<form>` elements with `method="POST"`
+ * `enhance` can only be used on `<form>` elements with `method="POST"`
  * @param {void} _values
  * @returns {never}
  */
 export function enhance_invalid_method(_values) {
 	if (DEV) {
-		throw_error('enhance_invalid_method', `\`use:enhance\` can only be used on \`<form>\` elements with \`method="POST"\``, enhance_invalid_method);
+		throw_error('enhance_invalid_method', `\`enhance\` can only be used on \`<form>\` elements with \`method="POST"\``, enhance_invalid_method);
 	}
 
 	throw new Error('https://svelte.dev/e/kit/enhance_invalid_method');

@@ -373,7 +373,7 @@ export function form(id) {
 			}
 
 			// Preflight passed - clear stale client-side preflight issues
-			if (preflight_schema) {
+			if (schema) {
 				raw_issues = raw_issues.filter((issue) => issue.server);
 			}
 
