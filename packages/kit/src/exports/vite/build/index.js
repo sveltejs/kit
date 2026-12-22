@@ -27,6 +27,7 @@ import { stackless } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
 import * as w from '../../../messages/build-warnings.js';
 import { s } from '../../../utils/misc.js';
+import { bullet_list } from '../../../utils/format.js';
 
 /**
  * @typedef {object} Config
@@ -389,10 +390,34 @@ export function plugin_compile(
 			// read after the `config` hooks so that plugins (e.g. adapters) can populate `process.env`
 			env = vite.loadEnv(resolved_config.mode, kit.env.dir, '');
 
+			const { client, ssr } = resolved_config.environments;
+
+			/** @type {string[]} */
+			const overridden = [];
+
+			// Inlining needs all the CSS in one file. Otherwise, it is left out of the HTML
+			// and the page is unstyled until its JavaScript runs
+			if (kit.output.bundleStrategy === 'inline' && client.build.cssCodeSplit) {
+				overridden.push('environments.client.build.cssCodeSplit');
+				client.build.cssCodeSplit = false;
+			}
+
+			// only warn if the server's value was set separately, not if just the client's was
+			if (
+				ssr.build.cssCodeSplit !== client.build.cssCodeSplit &&
+				(initial_config.environments?.ssr?.build?.cssCodeSplit !== undefined ||
+					ssr.build.cssCodeSplit !== resolved_config.build.cssCodeSplit)
+			) {
+				overridden.push('environments.ssr.build.cssCodeSplit');
+			}
+
 			// Copy the client's setting to the server build, in case a plugin changed it for the
 			// client only. Otherwise, we can't tell which styles a page uses and it renders unstyled
-			const { client, ssr } = resolved_config.environments;
 			ssr.build.cssCodeSplit = client.build.cssCodeSplit;
+
+			if (overridden.length > 0) {
+				w.vite_config_overridden({ options: bullet_list(overridden) });
+			}
 		},
 
 		applyToEnvironment(environment) {
