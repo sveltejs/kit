@@ -110,20 +110,6 @@ export function build_server_nodes(
 		}
 	}
 
-	// if CSS code splitting is turned off, we have to manually collect the assets
-	// that are referenced and mark them as used by each node since the CSS is a
-	// single file and not listed in the chunk's imports
-	const css_bundle_assets =
-		css_bundle && stylesheets_to_inline.has(css_bundle)
-			? chunks
-					.filter((chunk) => chunk.type === 'asset' && chunk.fileName.startsWith(`${assets_path}/`))
-					// encode the name to avoid a throw when it is decoded later
-					// this can happen if it contains a bare `%`
-					.map(
-						(chunk) => `${assets_path}/${encodeURI(chunk.fileName.slice(assets_path.length + 1))}`
-					)
-			: [];
-
 	/** path to the `.svelte-kit` directory */
 	const out_dir = normalizePath(kit.outDir);
 
@@ -242,7 +228,6 @@ export function build_server_nodes(
 			// there once for CSS inlining and builds that skip the client.
 			if (i === 0 && css_bundle) {
 				stylesheets.push(css_bundle);
-				css_bundle_assets.forEach((asset) => eager_assets.add(asset));
 			}
 		}
 
@@ -266,6 +251,16 @@ export function build_server_nodes(
 					return decodeURIComponent(asset.replace(`${assets_path}/`, ''));
 				})
 			);
+		}
+
+		// Add every built asset so that the combined stylesheet's URLs are rewritten when it is
+		// inlined, since chunks don't list them. Otherwise, its images and fonts would 404
+		if (i === 0 && css_bundle && stylesheets_to_inline.has(css_bundle)) {
+			for (const { type, fileName } of chunks) {
+				if (type === 'asset' && fileName.startsWith(`${assets_path}/`)) {
+					vite_assets.add(fileName.slice(assets_path.length + 1));
+				}
+			}
 		}
 
 		if (stylesheets_to_inline.size) {
