@@ -1,5 +1,11 @@
 # @sveltejs/package
 
+## 4.0.1
+
+### Patch Changes
+
+- fix: depend on TypeScript directly so `svelte-package` works in projects that use TypeScript 6 for `typescript-eslint` ([#18100](https://github.com/sveltejs/kit/pull/18100))
+
 ## 4.0.0
 
 ### Major Changes
