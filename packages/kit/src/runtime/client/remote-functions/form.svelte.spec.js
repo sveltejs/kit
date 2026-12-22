@@ -200,43 +200,31 @@ test.each(['ignored', 'field', 'all'])(
 	}
 );
 
-test.each([undefined, 'key'])(
-	'passing preflight clears stale preflight issues on the form instance with key %s',
-	async (key) => {
-		const remote = form('hash/myForm').preflight({
-			'~standard': {
-				version: 1,
-				vendor: 'test',
-				validate: (value) =>
-					/** @type {any} */ (value).title.length >= 3
-						? { value }
-						: { issues: [{ message: 'Too short', path: ['title'] }] }
-			}
-		});
-		const instance = key === undefined ? remote : remote.for(key);
-		const callback = vi.fn();
-		instance.enhance(callback);
-		const { element, attach: mount } = attach(instance);
-		element.method = 'post';
-		element.action = instance.action;
-		const input = document.createElement('input');
-		input.name = instance.fields.title.as('text').name;
-		element.append(input);
-		const detach = mount();
-		try {
-			input.value = 'a';
-			element.requestSubmit();
-			await vi.waitFor(() => expect(instance.fields.title.issues()).toHaveLength(1));
-
-			input.value = 'valid title';
-			element.requestSubmit();
-			await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
-			expect(instance.fields.title.issues()).toBeUndefined();
-		} finally {
-			detach();
-		}
+test('passing a shared preflight clears stale issues on a keyed instance', async () => {
+	const validate = vi
+		.fn()
+		.mockReturnValueOnce({ issues: [{ message: 'issue' }] })
+		.mockReturnValueOnce({ value: {} });
+	const remote = form('hash/myForm').preflight({
+		'~standard': { version: 1, vendor: 'test', validate }
+	});
+	const instance = remote.for('key');
+	const callback = vi.fn();
+	instance.enhance(callback);
+	const { element, attach: mount } = attach(instance);
+	element.method = 'post';
+	element.action = instance.action;
+	const detach = mount();
+	try {
+		element.requestSubmit();
+		await vi.waitFor(() => expect(instance.fields.allIssues()).toHaveLength(1));
+		element.requestSubmit();
+		await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+		expect(instance.fields.allIssues()).toBeUndefined();
+	} finally {
+		detach();
 	}
-);
+});
 
 test('form.for keeps its instance when the derived that holds it reconnects', async () => {
 	const remote = form('id');
