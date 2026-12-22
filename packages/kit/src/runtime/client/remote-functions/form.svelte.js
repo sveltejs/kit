@@ -17,6 +17,7 @@ import { page } from '#app/state/client';
 import { tick } from 'svelte';
 import { categorize_updates, fail_unhandled_refreshes, remote_request } from './shared.svelte.js';
 import { createAttachmentKey } from 'svelte/attachments';
+import { on } from 'svelte/events';
 import {
 	convert_formdata,
 	flatten_issues,
@@ -61,35 +62,21 @@ function merge_with_server_issues(form_data, current_issues, client_issues) {
 }
 
 /**
- * Visit every nested field path under `path` and invoke `visit` with its
- * normalized key. Cycles in a replaced value must not cause infinite loops.
- * @param {any} input
+ * Invoke `visit` with the normalized key of every field nested in `value`.
+ * This walks the value that was passed in rather than the `$state` proxy, which
+ * wraps each step of a circular reference in a new object.
+ * @param {any} value
  * @param {(string | number)[]} path
  * @param {(key: string) => void} visit
+ * @param {object[]} [ancestors]
  */
-function mark_children(input, path, visit) {
-	const value = deep_get(input, path);
-	if (!value || typeof value !== 'object') return;
+function mark_children(value, path, visit, ancestors = []) {
+	if (value === null || typeof value !== 'object' || ancestors.includes(value)) return;
 
-	/** @type {(string | number)[][]} */
-	const pending = [path];
-	const seen = new Set();
-
-	while (pending.length > 0) {
-		const current = /** @type {(string | number)[]} */ (pending.pop());
-		const child = deep_get(input, current);
-		if (!child || typeof child !== 'object' || seen.has(child)) continue;
-		seen.add(child);
-
-		for (const name in child) {
-			const next = [...current, /^\d+$/.test(name) ? Number(name) : name];
-			const next_key = build_path_string(next);
-
-			visit(next_key);
-
-			const grandchild = child[name];
-			if (grandchild && typeof grandchild === 'object') pending.push(next);
-		}
+	for (const name of Object.keys(value)) {
+		const child = [...path, /^\d+$/.test(name) ? Number(name) : name];
+		visit(build_path_string(child));
+		mark_children(value[name], child, visit, [...ancestors, value]);
 	}
 }
 
@@ -405,7 +392,7 @@ export function form(id) {
 			}
 
 			// Preflight passed - clear stale client-side preflight issues
-			if (preflight_schema) {
+			if (schema) {
 				raw_issues = raw_issues.filter((issue) => issue.server);
 			}
 
@@ -615,13 +602,16 @@ export function form(id) {
 
 			form.addEventListener('submit', handle_submit);
 			form.addEventListener('input', handle_input);
-			form.addEventListener('focusout', handle_focusout);
+			// We need to use `on` to run the handler outside the current effect because
+			// Chromium fires `focusout` when an effect removes a focused field, and
+			// writing to `touched` inside that effect throws.
+			const off_focusout = on(form, 'focusout', handle_focusout, { capture: true });
 			form.addEventListener('reset', handle_reset);
 
 			return () => {
 				form.removeEventListener('submit', handle_submit);
 				form.removeEventListener('input', handle_input);
-				form.removeEventListener('focusout', handle_focusout);
+				off_focusout();
 				form.removeEventListener('reset', handle_reset);
 				element = null;
 			};
@@ -684,7 +674,7 @@ export function form(id) {
 									// whose children have been reordered or replaced. Their
 									// validation state is keyed by path, so mark every child
 									// path in the new value as validated too.
-									mark_children(input, path, (next_key) => {
+									mark_children(value, path, (next_key) => {
 										touched[next_key] = true;
 										dirty[next_key] = true;
 										can_validate[next_key] = true;

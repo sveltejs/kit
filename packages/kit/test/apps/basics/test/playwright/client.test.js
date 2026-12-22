@@ -74,6 +74,56 @@ test.describe('Endpoints', () => {
 	});
 });
 
+test.describe('Errors', () => {
+	test('renders the fallback error page when the root layout fails to import', async ({ page }) => {
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/0\.js/ : /\/_app\/immutable\/nodes\/0\./,
+			(route) => route.abort()
+		);
+
+		await page.goto('/', { wait_for_started: false });
+		await expect(page.locator('h1')).toHaveText('Error - 500');
+		// the message comes from hooks.client.handleError
+		await expect(page.locator('p')).toContainText('(500 Internal Error)');
+	});
+
+	test('hydrates when the root error page fails to import', async ({ page, app }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/1\.js/ : /\/_app\/immutable\/nodes\/1\./,
+			(route) => route.abort()
+		);
+
+		await page.goto('/');
+		await expect(page.locator('h1')).toHaveText('the answer is 42');
+		await app.goto('/no-ssr/other');
+		await expect(page.locator('h1')).toHaveText('other');
+		expect(errors).toEqual([]);
+	});
+
+	test('hydrates without waiting for +error.svelte', async ({ page }) => {
+		/** @type {() => void} */
+		let release = () => {};
+		const released = new Promise((fulfil) => (release = () => fulfil(undefined)));
+
+		await page.route(
+			process.env.DEV ? /\/generated\/dev\/client\/nodes\/1\.js/ : /\/_app\/immutable\/nodes\/1\./,
+			async (route) => {
+				await released;
+				await route.continue();
+			}
+		);
+
+		await page.goto('/errors/render-error');
+		await page.click('button');
+
+		release();
+		await expect(page.locator('h1')).toHaveText('500');
+	});
+});
+
 test.describe('Load', () => {
 	test('does not refetch cross-origin urls in non-canonical form during hydration', async ({
 		page,
@@ -1598,6 +1648,43 @@ test.describe('Streaming', () => {
 
 		await expect(page.locator('p.eager')).toHaveText('eager');
 		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
+	});
+
+	test('Handles preloaded streamed rejections before navigation', async ({ page, app }) => {
+		const path = '/streaming/server/delayed-rejection';
+		/** @type {Error[]} */
+		const errors = [];
+		let data_requests = 0;
+
+		page.on('pageerror', (error) => errors.push(error));
+		page.on('request', (request) => {
+			if (new URL(request.url()).pathname === `${path}/__data.json`) data_requests += 1;
+		});
+
+		await page.goto('/streaming');
+		await app.preloadData(path);
+
+		// Let rejection events be dispatched while the destination's await block is not mounted.
+		await page.evaluate(
+			() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		);
+		await expect(page).toHaveURL(/\/streaming$/);
+		expect(errors).toEqual([]);
+
+		await app.goto(path);
+		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
+		expect(data_requests).toBe(1);
+		expect(errors).toEqual([]);
+	});
+
+	test('Handles streamed rejections before hydration', async ({ page }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.goto('/streaming/server/delayed-rejection');
+		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
+		expect(errors).toEqual([]);
 	});
 
 	// TODO `vite preview` buffers responses, causing these tests to fail

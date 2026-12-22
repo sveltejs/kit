@@ -186,3 +186,26 @@ test('process.cwd() is traced from the project directory', () => {
 	const function_dir = fs.realpathSync(`${output}/functions/process-cwd.func`);
 	assert.ok(fs.existsSync(`${function_dir}/asset.txt`));
 });
+
+test('ships plugin-emitted server-only assets only in functions that import them and readable via read()', () => {
+	const fn_dir = fs.realpathSync(`${output}/functions/server-only-asset.func`);
+	const other_dir = fs.realpathSync(`${output}/functions/api/json.func`);
+	assert.ok(fs.existsSync(`${fn_dir}/server-only/data.txt`));
+	assert.ok(!fs.existsSync(`${other_dir}/server-only/data.txt`));
+	assert.ok(!fs.existsSync(`${output}/static/server-only/data.txt`));
+
+	const vc_config = JSON.parse(fs.readFileSync(`${fn_dir}/.vc-config.json`, 'utf8'));
+	const result = spawnSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'-e',
+			`const { default: handler } = await import('./' + ${JSON.stringify(vc_config.handler)});
+			const response = await handler.fetch(new Request('http://localhost/server-only-asset'));
+			console.log(response.status, await response.text());`
+		],
+		{ cwd: fn_dir, encoding: 'utf8', env: { ...process.env, INSTRUMENTATION_ENV: '' } }
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.include(result.stdout, '200 secret server data');
+});

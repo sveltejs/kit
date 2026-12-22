@@ -11,7 +11,9 @@
 		} catch (e) {
 			message = e instanceof Error ? e.message : 'unknown error message';
 		}
-	}}>goto</button
+	}}
 >
+	goto
+</button>
 
 <p>{message}</p>

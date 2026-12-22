@@ -1,5 +1,103 @@
 # @sveltejs/kit
 
+## 3.6.0
+
+### Minor Changes
+
+- feat: add `builder.root`, the Vite `root`, so adapters can resolve their output against it ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
+### Patch Changes
+
+- fix: return an empty string from `response.text()` for null body responses fetched during SSR ([#18092](https://github.com/sveltejs/kit/pull/18092))
+
+- fix: start the client inside lazy-loaded iframes in Safari ([#17460](https://github.com/sveltejs/kit/pull/17460))
+
+## 3.5.3
+
+### Patch Changes
+
+- fix: avoid waiting for `+error.svelte` components before hydrating or navigating ([#17416](https://github.com/sveltejs/kit/pull/17416))
+
+- fix: validate compiled parameter matchers during builds ([#17443](https://github.com/sveltejs/kit/pull/17443))
+
+- fix: respect Vite's `--mode` when loading the config during route analysis and prerendering ([#17984](https://github.com/sveltejs/kit/pull/17984))
+
+- fix: respect a `root` passed to `vite build` during route analysis and prerendering ([#17990](https://github.com/sveltejs/kit/pull/17990))
+
+- fix: don't throw `state_unsafe_mutation` when a focused remote form field is removed ([#17848](https://github.com/sveltejs/kit/pull/17848))
+
+- fix: initialize missing history records when traversing browser history ([#17501](https://github.com/sveltejs/kit/pull/17501))
+
+- fix: pass `--mode` to the Vite config when running `svelte-kit sync` ([#17984](https://github.com/sveltejs/kit/pull/17984))
+
+- fix: avoid cookie path mismatch warning when the cookie's path is the current path without its trailing slash ([#17967](https://github.com/sveltejs/kit/pull/17967))
+
+- fix: handle root node import failures during client startup ([#17894](https://github.com/sveltejs/kit/pull/17894))
+
+## 3.5.2
+
+### Patch Changes
+
+- fix: handle early rejections of streamed data during hydration, client navigation and preloading ([#17833](https://github.com/sveltejs/kit/pull/17833))
+
+## 3.5.1
+
+### Patch Changes
+
+- fix: send the correct `Content-Type` for assets read with `read` in dev, and none when the type is unknown ([#17957](https://github.com/sveltejs/kit/pull/17957))
+
+## 3.5.0
+
+### Minor Changes
+
+- feat: support TypeScript 7.1+ and `tsrs` for generating types and validating `tsconfig.json` ([#17728](https://github.com/sveltejs/kit/pull/17728))
+
+### Patch Changes
+
+- fix: include a statically imported chunk and its CSS in a page's preloads when another import reaches it dynamically first ([#17347](https://github.com/sveltejs/kit/pull/17347))
+
+- fix: stop the false `window.fetch` warning in Firefox when awaiting a remote function in `load` ([#17867](https://github.com/sveltejs/kit/pull/17867))
+
+- chore: bump `devalue` to 6.0.4 ([#17869](https://github.com/sveltejs/kit/pull/17869))
+
+## 3.4.1
+
+### Patch Changes
+
+- fix: avoid repeatedly processing unchanged remote form issues ([`1c27a1e`](https://github.com/sveltejs/kit/commit/1c27a1e1961d8852583113023411d2dc3d6f216b))
+
+- fix: leave unchanged route types in place during sync ([#17735](https://github.com/sveltejs/kit/pull/17735))
+
+- fix: allow literal true in remote form schemas ([#17835](https://github.com/sveltejs/kit/pull/17835))
+
+- fix: limit arrays submitted to remote forms to 1,000 missing indexes, and allow `undefined` in `RemoteFormInput` arrays ([`062fff6`](https://github.com/sveltejs/kit/commit/062fff65f4873be67b5af454d105d15a178dbf25))
+
+- fix: re-run nested queries on each iteration of a `query.live` function instead of returning the value from the first iteration ([#17758](https://github.com/sveltejs/kit/pull/17758))
+
+- fix: apply origin checks to more browser-generated request content types ([`7019207`](https://github.com/sveltejs/kit/commit/70192073e4b0b0c2caf035f8f4878497a5a07100))
+
+- fix: always add `Vary: Accept` to responses from routes with both a page and an endpoint ([`3a5d967`](https://github.com/sveltejs/kit/commit/3a5d967042a7de4b748e6410082bb5fc609e20c0))
+
+- fix: copy responses before adding internal headers ([`023d0e5`](https://github.com/sveltejs/kit/commit/023d0e570e25de09386bc3b36c41d2cd6100cb55))
+
+- fix: key per-request `query.live` iterators by function ([`5d611c6`](https://github.com/sveltejs/kit/commit/5d611c623012d7afc4407ea542d224c9717db608))
+
+- fix: return 400 for malformed request paths in development ([#17651](https://github.com/sveltejs/kit/pull/17651))
+
+- fix: improve performance of matching routes with multiple params in a segment ([`aa525f1`](https://github.com/sveltejs/kit/commit/aa525f148eea75d6ded689ab58c438533936f267))
+
+- fix: harden stack trace handling and validate remote function request metadata ([`0b98dae`](https://github.com/sveltejs/kit/commit/0b98daea3c2bcac184905c6c9244332016909b24))
+
+- fix: warn about routes with params that can be slow to match ([`aa525f1`](https://github.com/sveltejs/kit/commit/aa525f148eea75d6ded689ab58c438533936f267))
+
+- fix: ship less client JavaScript when the app has no `reroute` hook ([#17817](https://github.com/sveltejs/kit/pull/17817))
+
+- fix: improve memory usage when reading request bodies ([`8f2e881`](https://github.com/sveltejs/kit/commit/8f2e8818ee4e4997c8d30df85707d4f13a7f63a4))
+
+- fix: avoid retaining duplicate remote metadata during development ([#17611](https://github.com/sveltejs/kit/pull/17611))
+
+- fix: preserve shallow state updates made during refreshes ([#17839](https://github.com/sveltejs/kit/pull/17839))
+
 ## 3.4.0
 
 ### Minor Changes

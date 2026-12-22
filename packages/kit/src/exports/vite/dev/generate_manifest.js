@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { get_mime_lookup, get_runtime_base } from '../../../core/utils.js';
 import { from_fs, to_fs } from '../../../utils/vite.js';
+import { lookup } from '../../../utils/mime.js';
 import { compact } from '../../../utils/array.js';
 import * as e from '../../../messages/build-errors.js';
 import { styleText } from 'node:util';
@@ -35,7 +36,10 @@ export function generate_manifest(
 		app_dir: svelte_config.appDir,
 		app_path: svelte_config.appDir,
 		assets: new Set(manifest_data.assets.map((asset) => asset.file)),
-		mime_types: get_mime_lookup(manifest_data),
+		// server assets are not known up front in dev, so types are looked up when asked for
+		mime_types: new Proxy(get_mime_lookup(manifest_data), {
+			get: (types, /** @type {string} */ ext) => types[ext] ?? (ext[0] === '.' ? lookup(ext) : '')
+		}),
 		client: {
 			start: `${get_runtime_base(root)}/client/entry.js`,
 			app: `${to_fs(svelte_config.outDir)}/generated/dev/client/app.js`,

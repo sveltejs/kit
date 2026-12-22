@@ -98,7 +98,7 @@ The `$app/environment` module has been renamed to [`$app/env`]($app-env). It can
 
 ## `$app/forms`
 
-Forms with [`use:enhance`]($app-forms#enhance) that specify an `action` on a different page will navigate to that page upon submission, rather than staying on the current page. This ensures that the enhanced behaviour more closely matches the native, non-enhanced behaviour.
+Forms with [`enhance`]($app-forms#enhance) that specify an `action` on a different page will navigate to that page upon submission, rather than staying on the current page. This ensures that the enhanced behaviour more closely matches the native, non-enhanced behaviour.
 
 ## `$app/manifest`
 
@@ -399,7 +399,7 @@ If you have an async `handleError` hook in `hooks.client.ts`, enable `compilerOp
 
 ### Form action responses use the `fail` status code
 
-Enhanced form action responses now use the HTTP status code passed to `fail(...)` instead of always returning `200`. If you inspect status codes on enhanced form submissions (for example in a `use:enhance` callback or in tests), they now reflect the value passed to `fail`.
+Enhanced form action responses now use the HTTP status code passed to `fail(...)` instead of always returning `200`. If you inspect status codes on enhanced form submissions (for example in an `enhance` callback or in tests), they now reflect the value passed to `fail`.
 
 ### Sourcemaps are applied
 
