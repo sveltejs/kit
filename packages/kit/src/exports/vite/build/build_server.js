@@ -68,9 +68,7 @@ export function build_server_nodes(
 		// Although `paths.assets` is static, we need to pass in a fake path
 		// `/_svelte_kit_assets` at runtime when running `vite preview`
 		if (kit.paths.assets || kit.paths.relative) {
-			const static_assets = new Set(
-				manifest_data.assets.map((asset) => decodeURIComponent(asset.file))
-			);
+			const static_assets = new Set(manifest_data.assets.map((asset) => asset.file));
 
 			const segments = /** @type {string} */ (assets_path).split('/');
 			const static_asset_prefix = segments.map(() => '..').join('/') + '/';
