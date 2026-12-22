@@ -27,6 +27,7 @@ import { stackless } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
 import * as w from '../../../messages/build-warnings.js';
 import { s } from '../../../utils/misc.js';
+import { bullet_list } from '../../../utils/format.js';
 
 /**
  * @typedef {object} Config
@@ -392,6 +393,17 @@ export function plugin_compile(
 			// Copy the client's setting to the server build, in case a plugin changed it for the
 			// client only. Otherwise, we can't tell which styles a page uses and it renders unstyled
 			const { client, ssr } = resolved_config.environments;
+
+			// only warn if the server's value was set separately, not if just the client's was
+			if (
+				ssr.build.cssCodeSplit !== client.build.cssCodeSplit &&
+				ssr.build.cssCodeSplit !== resolved_config.build.cssCodeSplit
+			) {
+				w.vite_config_overridden({
+					options: bullet_list(['environments.ssr.build.cssCodeSplit'])
+				});
+			}
+
 			ssr.build.cssCodeSplit = client.build.cssCodeSplit;
 		},
 
