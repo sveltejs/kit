@@ -88,6 +88,28 @@ test('renders a relative redirect', () => {
 	);
 });
 
+test('prerenders the target of a redirect that has a query string', () => {
+	const content = read('redirect-search.html');
+	assert.equal(
+		content,
+		'<script>location.href="/redirect-target/search?tab=1";</script><meta http-equiv="refresh" content="0;url=/redirect-target/search?tab=1">'
+	);
+
+	expect(read('redirect-target/search.html')).toMatch('<h1>redirect target: search</h1>');
+	assert.isFalse(fs.existsSync(`${build}/redirect-target/search?tab=1.html`));
+});
+
+test('prerenders the target of a redirect that has a hash', () => {
+	const content = read('redirect-hash.html');
+	assert.equal(
+		content,
+		'<script>location.href="/redirect-target/hash#intro";</script><meta http-equiv="refresh" content="0;url=/redirect-target/hash#intro">'
+	);
+
+	expect(read('redirect-target/hash.html')).toMatch('<h1>redirect target: hash</h1>');
+	assert.isFalse(fs.existsSync(`${build}/redirect-target/hash#intro.html`));
+});
+
 test('renders a shell when SSR is turned off and there is no server data', () => {
 	const content = read('spa-shell.html');
 	assert.match(

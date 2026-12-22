@@ -569,7 +569,9 @@ async function prerender({
 			if (location) {
 				const resolved = resolve(encoded, location);
 				if (is_root_relative(resolved)) {
-					void enqueue(decoded, decode_uri(resolved), resolved);
+					// the query string and hash are not part of the file path
+					const { pathname } = new URL(resolved, 'http://localhost');
+					void enqueue(decoded, decode_uri(pathname), pathname);
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
