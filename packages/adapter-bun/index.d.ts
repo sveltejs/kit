@@ -45,6 +45,7 @@ interface AdapterOptions {
 		| 'reusePort'
 		| 'unix'
 		| 'ipv6Only'
+		| 'http2'
 	>;
 	/**
 	 * Options for the `Bun.build` call that turns the server into an executable. Set `compile`

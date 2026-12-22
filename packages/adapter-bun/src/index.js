@@ -43,6 +43,8 @@ if (unix) {
 	options.ipv6Only = boolean_env('IPV6_ONLY', options.ipv6Only);
 }
 
+options.http2 = boolean_env('HTTP2', options.http2);
+
 // not IDLE_TIMEOUT: that name means idle-shutdown seconds on adapter-node, and a
 // carried-over value would crash on the 255 cap or silently kill slow requests
 options.idleTimeout = number_env('CONNECTION_IDLE_TIMEOUT', options.idleTimeout, { max: 255 });

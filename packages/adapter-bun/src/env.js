@@ -8,6 +8,7 @@ const expected = new Set([
 	'ORIGIN',
 	'REUSE_PORT',
 	'IPV6_ONLY',
+	'HTTP2',
 	'CONNECTION_IDLE_TIMEOUT',
 	'BODY_SIZE_LIMIT',
 	'SHUTDOWN_TIMEOUT',

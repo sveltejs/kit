@@ -100,6 +100,7 @@ JSON-serializable defaults passed to `Bun.serve`. The supported properties are:
 - `unix`
 - `reusePort`
 - `ipv6Only`
+- `http2`
 - `idleTimeout`
 - `maxRequestBodySize`
 - `development`
@@ -211,6 +212,10 @@ SOCKET_PATH=/tmp/sveltekit.sock bun ./build
 ```
 
 `REUSE_PORT` enables Bun's `reusePort` option and `IPV6_ONLY` enables `ipv6Only`. Boolean variables accept `1`, `true`, `yes`, and `on`, or `0`, `false`, `no`, and `off`, without regard to letter case.
+
+To run several processes on the same port, set `REUSE_PORT`. Before Bun 1.5 the port was shared without it, but now the second process fails with `EADDRINUSE`.
+
+`HTTP2` enables Bun's `http2` option, which is experimental and requires Bun 1.4.1 or newer. The server then accepts HTTP/2 as well as HTTP/1.1 on the same port. Since the generated server does not use TLS, this is only useful behind a reverse proxy that is configured to use unencrypted HTTP/2 (`h2c`) for its connections to the server. Browsers only use HTTP/2 over TLS, so they need a proxy that supports it.
 
 ### Request limits and diagnostics
 

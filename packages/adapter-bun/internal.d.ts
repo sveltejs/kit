@@ -19,6 +19,7 @@ declare module '#@sveltejs/adapter-bun' {
 		| 'reusePort'
 		| 'unix'
 		| 'ipv6Only'
+		| 'http2'
 	>;
 	/** `[helper, url, file, meta]`, where `file` is an embedded asset or a path below `dir` */
 	export const assets: Array<

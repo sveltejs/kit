@@ -38,6 +38,7 @@ test('environment variables override TCP server defaults', async () => {
 			port: 3000,
 			reusePort: false,
 			ipv6Only: false,
+			http2: false,
 			idleTimeout: 10,
 			maxRequestBodySize: 1000,
 			development: false
@@ -47,6 +48,7 @@ test('environment variables override TCP server defaults', async () => {
 			APP_PORT: '4000',
 			APP_REUSE_PORT: 'true',
 			APP_IPV6_ONLY: 'yes',
+			APP_HTTP2: 'true',
 			APP_CONNECTION_IDLE_TIMEOUT: '30',
 			APP_BODY_SIZE_LIMIT: '2M',
 			APP_DEVELOPMENT: 'on'
@@ -60,6 +62,7 @@ test('environment variables override TCP server defaults', async () => {
 			port: '4000',
 			reusePort: true,
 			ipv6Only: true,
+			http2: true,
 			idleTimeout: 30,
 			maxRequestBodySize: 2 * 1024 * 1024,
 			development: true
@@ -73,7 +76,8 @@ test('a Unix socket takes precedence over TCP-only options', async () => {
 			hostname: 'default-host',
 			port: 3000,
 			reusePort: true,
-			ipv6Only: true
+			ipv6Only: true,
+			http2: true
 		},
 		env: { SOCKET_PATH: '/tmp/application.sock' }
 	});
@@ -84,6 +88,7 @@ test('a Unix socket takes precedence over TCP-only options', async () => {
 	expect(options).not.toHaveProperty('port');
 	expect(options).not.toHaveProperty('reusePort');
 	expect(options).not.toHaveProperty('ipv6Only');
+	expect(options.http2).toBe(true);
 	expect(loaded.log).toHaveBeenCalledWith('Listening on /tmp/application.sock');
 });
 

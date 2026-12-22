@@ -12,7 +12,8 @@ adapter({
 		idleTimeout: 30,
 		maxRequestBodySize: 1024,
 		reusePort: true,
-		ipv6Only: false
+		ipv6Only: false,
+		http2: true
 	},
 	buildOptions: {
 		compile: { outfile: 'application', target: 'bun-linux-x64' },
@@ -42,6 +43,13 @@ adapter({
 		compile: true,
 		// @ts-expect-error the adapter reserves the top-level runtime target
 		target: 'node'
+	}
+});
+
+adapter({
+	serverOptions: {
+		// @ts-expect-error HTTP/3 needs TLS, which the generated server does not configure
+		http3: true
 	}
 });
 

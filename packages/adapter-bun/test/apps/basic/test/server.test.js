@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import http2 from 'node:http2';
 import process from 'node:process';
 
 const compiled = process.env.COMPILE === 'true';
@@ -139,4 +140,48 @@ test('disables timeouts and proxy buffering for server-sent events', async ({ re
 
 	const regular = await request.get('/platform');
 	expect(regular.headers()['x-accel-buffering']).toBeUndefined();
+});
+
+test('serves HTTP/2 without TLS on the same port', async ({ baseURL }) => {
+	const session = http2.connect(/** @type {string} */ (baseURL));
+
+	/**
+	 * @param {import('node:http2').OutgoingHttpHeaders} headers
+	 * @returns {Promise<{ status: number | undefined, body: string }>}
+	 */
+	const request = (headers) =>
+		new Promise((fulfil, reject) => {
+			const stream = session.request(headers);
+			/** @type {number | undefined} */
+			let status;
+			let body = '';
+			stream.setEncoding('utf8');
+			stream.on('response', (response) => (status = response[':status']));
+			stream.on('data', (chunk) => (body += chunk));
+			stream.on('end', () => fulfil({ status, body }));
+			stream.on('error', reject);
+			stream.end();
+		});
+
+	try {
+		const [page, file, endpoint] = await Promise.all([
+			request({ ':path': '/' }),
+			request({ ':path': '/data.json' }),
+			// SvelteKit compares the origin with the host, which HTTP/2 sends as `:authority`
+			request({
+				':path': '/data.json',
+				':method': 'POST',
+				':authority': 'example.com',
+				origin: 'https://example.com',
+				'content-type': 'application/x-www-form-urlencoded'
+			})
+		]);
+
+		expect(page.status).toBe(200);
+		expect(page.body).toContain('<!doctype html>');
+		expect(file).toEqual({ status: 200, body: expect.stringContaining('static file') });
+		expect(endpoint).toEqual({ status: 200, body: expect.stringContaining('server endpoint') });
+	} finally {
+		session.close();
+	}
 });
