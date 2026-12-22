@@ -13,9 +13,16 @@ test.describe("bundleStrategy: 'inline'", () => {
 
 	const client = fileURLToPath(new URL('../.svelte-kit/output/client', import.meta.url));
 
-	test('serialization works with streaming', async ({ page }) => {
+	test('decodes immediate and streamed custom types', async ({ page }) => {
 		await page.goto('/serialization-stream');
+		await expect(page.locator('p')).toHaveText('Loaded!');
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
+	});
+
+	test('decodes custom types returned from a form action', async ({ page }) => {
+		await page.goto('/serialization-stream');
+		await page.getByRole('button', { name: 'Submit' }).click();
+		await expect(page.locator('body.started h2')).toHaveText('Submitted!');
 	});
 
 	test('does not emit the inlined bundle and stylesheet files', () => {

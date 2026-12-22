@@ -182,8 +182,9 @@ test.describe("bundleStrategy: 'single'", () => {
 		await expect(page.locator('p')).toHaveText('Hello world!');
 	});
 
-	test('serialization works with streaming', async ({ page }) => {
+	test('decodes immediate and streamed custom types', async ({ page }) => {
 		await page.goto('/basepath/serialization-stream');
+		await expect(page.locator('p')).toHaveText('Loaded!');
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
 	});
 });
