@@ -18,7 +18,7 @@
 <pre class="formdata1">{JSON.stringify(form)}</pre>
 <pre class="formdata2">{JSON.stringify(page.form)}</pre>
 
-<form method="post" action="?/login" use:enhance>
+<form method="post" action="?/login" {@attach enhance()}>
 	<input type="hidden" name="action" value="DOM clobbering" />
 	<input type="hidden" name="reset" value="DOM clobbering" />
 	<input name="username" type="text" />
@@ -34,13 +34,13 @@
 <form
 	method="post"
 	action="?/slow"
-	use:enhance={({ controller }) => {
+	{@attach enhance(({ controller }) => {
 		previous?.abort();
 		previous = controller;
 		return () => {
 			count++;
 		};
-	}}
+	})}
 >
 	<button class="form2">Submit</button>
 </form>

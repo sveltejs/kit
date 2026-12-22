@@ -25,6 +25,26 @@ export function app_body_unwrapped(_values, options) {
 }
 
 /**
+ * `use:enhance` has been deprecated in favour of `{@attach enhance(...)}`
+ * @param {void} _values
+ * @param {ClientWarningOptions} [options]
+ */
+export function enhance_action_deprecated(_values, options) {
+	const details = options?.element ? [options.element] : [];
+
+	if (DEV) {
+		console.warn(
+			`%c[sveltekit] ${'enhance_action_deprecated'}\n%c${`\`use:enhance\` has been deprecated in favour of \`{@attach enhance(...)}\``}\nhttps://svelte.dev/e/kit/${'enhance_action_deprecated'}`,
+			bold,
+			normal,
+			...details
+		);
+	} else {
+		console.warn('https://svelte.dev/e/kit/enhance_action_deprecated', ...details);
+	}
+}
+
+/**
  * The `update({ invalidateAll })` option has been deprecated in favour of `update({ refreshAll })`
  * @param {void} _values
  * @param {ClientWarningOptions} [options]
