@@ -239,7 +239,8 @@ export function build_server_nodes(
 				// no chunk lists the combined stylesheet, so add it to every node. Otherwise, it can't
 				// be inlined, and pages would be unstyled if there is no client build
 				stylesheets.push(css_bundle);
-				// rewrite the URLs of its images and fonts when it is inlined, or they would 404
+				// mark its images and fonts as used by this node, so that their URLs are rewritten
+				// if the CSS is inlined. Otherwise, they would 404
 				css_bundle_assets.forEach((asset) => eager_assets.add(asset));
 			}
 		}
