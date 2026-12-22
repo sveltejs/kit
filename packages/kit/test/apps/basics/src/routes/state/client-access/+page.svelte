@@ -9,5 +9,7 @@
 <button
 	onclick={() => {
 		pathname = page.url.pathname;
-	}}>click</button
+	}}
 >
+	click
+</button>

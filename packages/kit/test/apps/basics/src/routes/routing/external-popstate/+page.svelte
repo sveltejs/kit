@@ -3,5 +3,7 @@
 <button
 	onclick={() => {
 		history.pushState({}, '', '/routing/external-popstate/does-not-exist');
-	}}>go to /routing/external-popstate/does-not-exist</button
+	}}
 >
+	go to /routing/external-popstate/does-not-exist
+</button>
