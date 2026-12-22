@@ -14,7 +14,7 @@ import { dev_fetch, initial_fetch, lock_fetch, subsequent_fetch, unlock_fetch } 
 import { parse_routes, parse_server_route } from './parse.js';
 import * as storage from './session-storage.js';
 import { blur_active_element, reset_focus } from './focus.js';
-import { disable_scroll_handling, restore_scroll } from './scroll.js';
+import { disable_scroll_handling, restore_scroll, scroll_to_hash } from './scroll.js';
 import {
 	find_anchor,
 	resolve_url,
@@ -544,9 +544,15 @@ async function _start(_app, _target, data) {
 	}
 
 	if (data) {
-		restore_reload_scroll();
+		if (scroll) {
+			restore_reload_scroll();
+		}
 
 		await _hydrate(target, data);
+
+		if (!scroll && location.hash) {
+			scroll_to_hash(new URL(location.href), app.hash);
+		}
 	} else {
 		await navigate({
 			type: 'enter',
