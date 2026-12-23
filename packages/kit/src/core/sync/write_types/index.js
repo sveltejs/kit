@@ -185,16 +185,21 @@ export function write_types(config, manifest_data, file, root) {
 	if (!route.leaf && !route.layout && !route.endpoint) return; // nothing to do
 
 	const routes_map = create_routes_map(manifest_data);
-	const page = route.leaf;
-	const had_load = page && nodes_with_load.get(page);
+	const outdated = [route];
 
-	update_types(config, routes_map, route, root);
+	for (const route of outdated) {
+		const page = route.leaf;
+		const had_load = page && nodes_with_load.get(page);
 
-	if (page && nodes_with_load.get(page) !== had_load) {
-		for (const other of manifest_data.routes) {
-			if (other !== route && other.layout?.child_pages?.includes(page)) {
-				update_types(config, routes_map, other, root);
-			}
+		update_types(config, routes_map, route, root);
+
+		// updating the layouts above can reveal that another page has changed too
+		if (page && nodes_with_load.get(page) !== had_load) {
+			outdated.push(
+				...manifest_data.routes.filter(
+					(other) => other !== route && other.layout?.child_pages?.includes(page)
+				)
+			);
 		}
 	}
 }

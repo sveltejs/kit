@@ -162,6 +162,8 @@ test('produces the same result as a full sync when a module is saved', () => {
 		write('src/routes/+page.svelte', '');
 		write('src/routes/+page.js', 'export const load = () => {};');
 		write('src/routes/blog/+layout.server.js', '');
+		write('src/routes/blog/+page.svelte', '');
+		write('src/routes/blog/+page.js', 'export const load = () => {};');
 		write('src/routes/blog/[slug]/+page.svelte', '');
 		write('src/routes/blog/[slug]/+page.js', 'export const load = () => {};');
 		write('src/routes/api/+server.js', '');
@@ -170,23 +172,31 @@ test('produces the same result as a full sync when a module is saved', () => {
 		const manifest_data = create_manifest_data(config, root);
 		create(config, root, manifest_data, false);
 
-		for (const [file, content] of [
-			[
-				'src/routes/+layout.js',
-				"export const trailingSlash = 'always'; export const load = () => {};"
-			],
-			// the layouts above need to know that this no longer has a `load`, and then that it does
-			['src/routes/blog/[slug]/+page.js', 'export const prerender = true;'],
-			['src/routes/blog/[slug]/+page.js', 'export const load = () => {};'],
-			// can't be analysed, which also affects the page below it
-			['src/routes/blog/+layout.server.js', 'export const trailingSlash = get();'],
-			['src/routes/blog/[slug]/+page.js', 'export const ssr = false;'],
-			['src/routes/api/+server.js', "export const trailingSlash = 'ignore';"]
+		for (const files of [
+			{
+				'src/routes/+layout.js':
+					"export const trailingSlash = 'always'; export const load = () => {};"
+			},
+			// the layouts above need to know that a page no longer has a `load`
+			{ 'src/routes/blog/[slug]/+page.js': 'export const prerender = true;' },
+			{ 'src/routes/blog/+page.js': '' },
+			// both files have changed by the time that the first of them is processed
+			{
+				'src/routes/blog/[slug]/+page.js': 'export const load = () => {};',
+				'src/routes/blog/+page.js': 'export const load = () => {};'
+			},
+			// can't be analysed, which also affects the pages below it
+			{ 'src/routes/blog/+layout.server.js': 'export const trailingSlash = get();' },
+			{ 'src/routes/blog/[slug]/+page.js': 'export const ssr = false;' },
+			{ 'src/routes/api/+server.js': "export const trailingSlash = 'ignore';" }
 		]) {
 			const before = get_result(manifest_data);
-			write(file, content);
 
-			expect(update(config, manifest_data, path.join(root, file), root)).toBe(true);
+			for (const [file, content] of Object.entries(files)) write(file, content);
+			for (const file of Object.keys(files)) {
+				expect(update(config, manifest_data, path.join(root, file), root)).toBe(true);
+			}
+
 			const updated = get_result(manifest_data);
 			expect(updated).not.toEqual(before);
 
