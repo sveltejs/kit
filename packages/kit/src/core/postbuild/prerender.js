@@ -356,13 +356,22 @@ async function prerender({
 	const actual_hashlinks = new Map();
 
 	/**
+	 * Whether a URL belongs to the app. This compares `href` because a `blob:` URL has the origin
+	 * of the URL inside it, and skips paths like `//about` that a browser would treat as a host
+	 * @param {URL | null} url
+	 * @returns {url is URL}
+	 */
+	function is_internal(url) {
+		return !!url?.href.startsWith(`${prerender_origin}/`) && !url.pathname.startsWith('//');
+	}
+
+	/**
 	 * @param {string | null} referrer
 	 * @param {URL | null} url
 	 * @param {string} [generated_from_id]
 	 */
 	function enqueue(referrer, url, generated_from_id) {
-		// skip other sites, and paths like `//about` that a browser would treat as one
-		if (url?.origin !== prerender_origin || url.pathname.startsWith('//')) return;
+		if (!is_internal(url)) return;
 
 		// the query string and hash have no effect on which file is written
 		const encoded = url.pathname;
@@ -509,7 +518,7 @@ async function prerender({
 			for (const href of hrefs) {
 				const url = URL.parse(href, prerender_origin);
 
-				if (url?.origin === prerender_origin && url.hash) {
+				if (is_internal(url) && url.hash) {
 					const key = decode_uri(url.pathname + url.hash);
 
 					if (!expected_hashlinks.has(key)) {
