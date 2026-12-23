@@ -162,7 +162,8 @@ async function analyse({
 			},
 			prerender,
 			entries:
-				entries && (await entries()).map((params) => resolve_route(route.id, encode_params(params)))
+				entries &&
+				(await entries()).map((params) => resolve_route(route.id, encode_params(route, params)))
 		});
 	}
 
@@ -230,18 +231,19 @@ function analyse_endpoint(route, mod) {
 
 /**
  * `resolve_route` inserts values as they are, but `?` and `#` would end the path
+ * @param {import('types').SSRRoute} route
  * @param {Record<string, any>} params
  */
-function encode_params(params) {
-	const encoded = { ...params };
-
-	for (const name in encoded) {
-		if (typeof encoded[name] === 'string') {
-			encoded[name] = encodeURI(encoded[name]).replace(/[?#]/g, encodeURIComponent);
-		}
-	}
-
-	return encoded;
+function encode_params(route, params) {
+	return Object.fromEntries(
+		route.params.map(({ name }) => {
+			const value = params[name];
+			return [
+				name,
+				typeof value === 'string' ? encodeURI(value).replace(/[?#]/g, encodeURIComponent) : value
+			];
+		})
+	);
 }
 
 /**

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
 import { noop } from '../../utils/functions.js';
-import { decode_uri, resolve } from '../../utils/url.js';
+import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
@@ -558,7 +558,10 @@ async function prerender({
 
 			if (location) {
 				const resolved = resolve(encoded, location);
-				void enqueue(decoded, URL.parse(resolved, prerender_origin));
+				// anything else was marked as external, even if it has the same origin
+				if (is_root_relative(resolved)) {
+					void enqueue(decoded, URL.parse(resolved, prerender_origin));
+				}
 
 				if (!headers['x-sveltekit-normalize']) {
 					write(
@@ -687,7 +690,9 @@ async function prerender({
 				}
 			}
 		} else {
-			void enqueue(null, new URL(origin_and_base + encodeURI(entry)));
+			// an entry can be encoded already, but might contain a literal `%`
+			const path = entry.replace(/%(?![\da-f]{2})/gi, '%25');
+			void enqueue(null, new URL(origin_and_base + path));
 		}
 	}
 

@@ -23,7 +23,13 @@ const config = {
 				resolution: 'server'
 			},
 			prerender: {
-				entries: ['*', '/path-target/entry-query?tab=1', '/path-target/entry-hash#intro'],
+				entries: [
+					'*',
+					'/path-target/entry-query?tab=1',
+					'/path-target/entry-hash#intro',
+					'/path-target/entry%23encoded?tab=1',
+					'/path-target/entry 50%'
+				],
 				handleHttpError: 'warn',
 				handleMissingId: ({ id, message }) => {
 					writeFileSync(

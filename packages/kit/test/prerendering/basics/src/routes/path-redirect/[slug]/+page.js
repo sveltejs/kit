@@ -5,8 +5,7 @@ export const prerender = true;
 /** @type {Record<string, string>} */
 const locations = {
 	query: '/path-target/redirect-query?tab=1',
-	hash: '/path-target/redirect-hash#intro',
-	origin: 'http://prerender.origin/path-target/redirect-origin'
+	hash: '/path-target/redirect-hash#intro'
 };
 
 export function entries() {
@@ -15,5 +14,5 @@ export function entries() {
 
 /** @type {import('@sveltejs/kit').Load} */
 export function load({ params }) {
-	redirect(307, locations[/** @type {string} */ (params.slug)], { external: true });
+	redirect(307, locations[/** @type {string} */ (params.slug)]);
 }
