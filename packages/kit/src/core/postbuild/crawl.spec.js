@@ -21,6 +21,7 @@ test.each([
 	['CDATA, which HTML ends at the first >', '<![CDATA[ <a href="/skipped">'],
 	['a script', `<script src="/skipped">${link}</script>`],
 	['a title', `<title>${link}</title>`],
+	['an iframe', `<iframe>${link}</iframe>`],
 	['a custom element that starts like a style', '<style-guide>']
 ])('finds a link after %s', (_, html) => {
 	expect(crawl(html + '<a href="/found" href="/repeated"></a>', '/').hrefs).toEqual(['/found']);

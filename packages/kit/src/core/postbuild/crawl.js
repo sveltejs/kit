@@ -12,7 +12,7 @@ const SRCSET_URL = /([^\s,](?:\S*[^\s,])?)(?:\s[^,]*)?/g;
 
 /** Elements that contain text rather than markup, and what ends them */
 const RAW_TEXT = new Map(
-	['script', 'style', 'textarea', 'title'].map((tag) => [
+	['iframe', 'script', 'style', 'textarea', 'title'].map((tag) => [
 		tag,
 		new RegExp(`</${tag}[\\t\\n\\f\\r />]|$`, 'gi')
 	])
