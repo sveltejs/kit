@@ -40,19 +40,23 @@ const fetch_key = Symbol.for('sveltekit.vite_dev_fetch');
 
 // Keep this wrapper outside dev() so it does not retain a server's module graph.
 function install_fetch_wrapper() {
-	const globals = /** @type {typeof globalThis & { [fetch_key]?: typeof globalThis.fetch }} */ (
-		globalThis
+	const fetch = /** @type {typeof globalThis.fetch & { [fetch_key]?: typeof globalThis.fetch }} */ (
+		globalThis.fetch
 	);
-	const fetch = globalThis.fetch;
-	globalThis.fetch = globals[fetch_key] ??= (info, init) => {
+	if (fetch[fetch_key] === fetch) return;
+
+	/** @type {typeof globalThis.fetch} */
+	const wrapped_fetch = (info, init) => {
 		if (typeof info === 'string' && !SCHEME.test(info)) {
 			e.fetch_relative_url({ url: info });
 		}
 
 		return fetch(info, init);
 	};
-}
 
+	Object.defineProperty(wrapped_fetch, fetch_key, { value: wrapped_fetch });
+	globalThis.fetch = wrapped_fetch;
+}
 /**
  * @param {typeof import('vite')} vite the peer resolved vite module
  * @param {ViteDevServer} vite_dev_server

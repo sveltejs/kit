@@ -16,17 +16,18 @@ test('reuses the dev fetch wrapper across server restarts', async () => {
 	fs.writeFileSync(path.join(root, 'src/routes/+page.svelte'), '<p>test</p>');
 	fs.writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
 
-	const key = Symbol.for('sveltekit.vite_dev_fetch');
 	const original_fetch = vi.fn(() => Promise.resolve(new Response('ok')));
+	const replacement_fetch = vi.fn(() => Promise.resolve(new Response('replacement')));
 	vi.stubGlobal('fetch', original_fetch);
 	vi.stubGlobal('__SVELTEKIT_TRACK__', globalThis.__SVELTEKIT_TRACK__);
-	vi.stubGlobal(key, undefined);
 	onTestFinished(() => {
 		vi.unstubAllGlobals();
 	});
 
 	const wrappers = [];
-	for (let i = 0; i < 3; i++) {
+	for (let i = 0; i < 5; i++) {
+		if (i === 3) globalThis.fetch = replacement_fetch;
+
 		const server = await vite.createServer({
 			configFile: false,
 			root,
@@ -38,7 +39,7 @@ test('reuses the dev fetch wrapper across server restarts', async () => {
 		try {
 			wrappers.push(globalThis.fetch);
 			const response = await globalThis.fetch('https://example.test/');
-			expect(await response.text()).toBe('ok');
+			expect(await response.text()).toBe(i < 3 ? 'ok' : 'replacement');
 			expect(() => globalThis.fetch('/relative')).toThrow('Cannot use relative URL');
 		} finally {
 			await server.close();
@@ -47,5 +48,9 @@ test('reuses the dev fetch wrapper across server restarts', async () => {
 	expect(wrappers[0]).not.toBe(original_fetch);
 	expect(wrappers[1]).toBe(wrappers[0]);
 	expect(wrappers[2]).toBe(wrappers[0]);
+	expect(wrappers[3]).not.toBe(wrappers[0]);
+	expect(wrappers[3]).not.toBe(replacement_fetch);
+	expect(wrappers[4]).toBe(wrappers[3]);
 	expect(original_fetch).toHaveBeenCalledTimes(3);
+	expect(replacement_fetch).toHaveBeenCalledTimes(2);
 });
