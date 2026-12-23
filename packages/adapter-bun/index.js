@@ -73,7 +73,8 @@ export default function (opts = {}) {
 
 			fs.rmSync(out, { recursive: true, force: true });
 
-			// executables are compiled from the regular output, in a staging directory
+			// executables are compiled from the regular output, in a staging directory. Ahead-of-time
+			// compilation keeps the layout on disk, so the assets have to be next to the hand-off module
 			const dest = embed ? builder.getBuildDirectory('adapter-bun') : out;
 			if (embed) fs.rmSync(dest, { recursive: true, force: true });
 
@@ -87,10 +88,8 @@ export default function (opts = {}) {
 			fs.writeFileSync(
 				handoff_file,
 				[
-					`import { dirname } from 'node:path';`,
-					`import { fileURLToPath } from 'node:url';`,
 					`export { server } from './server/server.js';`,
-					`export const dir = dirname(fileURLToPath(import.meta.url));`,
+					`export const dir = import.meta.dir;`,
 					`export const app_dir = ${JSON.stringify(builder.config.appDir)};`,
 					`export const base = ${JSON.stringify(builder.config.paths.base || '/')};`,
 					`export const env_prefix = ${JSON.stringify(envPrefix)};`,
@@ -200,7 +199,7 @@ async function create_assets({ builder, dest, precompress }) {
 	 */
 	const entry = async (kind, url, dir, filename = url) => {
 		const file = `${dest}/${dir}/${filename}`;
-		return `[${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${JSON.stringify(filename)}, ${JSON.stringify(await asset_meta(file, precompress))}]`;
+		return [kind, url, filename, await asset_meta(file, precompress)];
 	};
 
 	const pages = [...builder.prerendered.pages];
@@ -223,7 +222,7 @@ async function create_assets({ builder, dest, precompress }) {
 	});
 
 	return [
-		`export const assets = [\n${assets.join(',\n')}\n];`,
+		`export const assets = ${JSON.stringify(assets)};`,
 		`export const redirects = ${JSON.stringify(redirects)};`,
 		`export const server_assets = ${JSON.stringify(server_assets)};`
 	];

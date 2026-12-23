@@ -147,10 +147,8 @@ describe('build output', () => {
 		);
 
 		expect(handoff_source()).toContain(
-			"import { dirname } from 'node:path';\n" +
-				"import { fileURLToPath } from 'node:url';\n" +
-				"export { server } from './server/server.js';\n" +
-				'export const dir = dirname(fileURLToPath(import.meta.url));\n' +
+			"export { server } from './server/server.js';\n" +
+				'export const dir = import.meta.dir;\n' +
 				'export const app_dir = "_app";\n' +
 				'export const base = "/docs";\n' +
 				'export const env_prefix = "APP_";\n' +
@@ -158,7 +156,7 @@ describe('build output', () => {
 				'export const server_options = {"hostname":"127.0.0.1","port":4000,"development":true};\n'
 		);
 		// prerendered paths already contain the base
-		expect(handoff_source()).toContain('["prerendered_page", "/docs/page/", "page/index.html", ');
+		expect(handoff_source()).toContain('["prerendered_page","/docs/page/","page/index.html",');
 	});
 
 	test('defaults the base to the root and leaves the origin undefined', async () => {
@@ -301,22 +299,20 @@ describe('generated routes', () => {
 		expect(builder.writePrerendered).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(builder.findServerAssets).toHaveBeenCalledWith([dynamic]);
 		const source = handoff_source();
+		expect(source).toContain('["client_asset","data.json","data.json",{"hash":"abc","mtime":0}]');
 		expect(source).toContain(
-			'["client_asset", "data.json", "data.json", {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["client_asset", "_app/immutable/read.txt", "_app/immutable/read.txt", {"hash":"abc","mtime":0}]'
+			'["client_asset","_app/immutable/read.txt","_app/immutable/read.txt",{"hash":"abc","mtime":0}]'
 		);
 		// like sirv, dotfiles are not served, apart from .well-known
 		expect(source).not.toContain('.env');
 		expect(source).toContain(
-			'["client_asset", ".well-known/security.txt", ".well-known/security.txt", {"hash":"abc","mtime":0}]'
+			'["client_asset",".well-known/security.txt",".well-known/security.txt",{"hash":"abc","mtime":0}]'
 		);
 		expect(source).toContain(
-			'["prerendered_page", "/page/", "page/index.html", {"hash":"abc","mtime":0}]'
+			'["prerendered_page","/page/","page/index.html",{"hash":"abc","mtime":0}]'
 		);
 		expect(source).toContain(
-			'["prerendered_asset", "icon.png", "icon.png", {"hash":"abc","mtime":0}]'
+			'["prerendered_asset","icon.png","icon.png",{"hash":"abc","mtime":0}]'
 		);
 		expect(source).toContain('export const redirects = [["/old",301,"/new"]];');
 		expect(source).toContain('export const server_assets = ["_app/immutable/read.txt"];');
@@ -330,7 +326,7 @@ describe('generated routes', () => {
 		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/client`);
 		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(handoff_source()).toContain(
-			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true}]'
+			'["client_asset","app.js","app.js",{"hash":"abc","mtime":0,"br":true,"gz":true}]'
 		);
 	});
 });

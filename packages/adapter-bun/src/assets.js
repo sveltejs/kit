@@ -18,15 +18,6 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 
 /**
- * Assets live next to the hand-off module, on disk or embedded in the executable.
- * @param {string} subdir
- * @param {string} filename
- */
-function resolve_file(subdir, filename) {
-	return path.resolve(dir, subdir, filename);
-}
-
-/**
  * An encoded slash is not a path separator, and an undecodable pathname is looked up as sent
  * @param {string} pathname
  */
@@ -168,7 +159,7 @@ for (const [kind, url, filename, meta] of assets) {
 	if (kind === 'prerendered_page') {
 		// url already contains base, with reserved characters kept percent-encoded
 		const pathname = decode(url);
-		add(pathname, file_entry(resolve_file('prerendered', filename), meta));
+		add(pathname, file_entry(path.join(dir, 'prerendered', filename), meta));
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
 		if (inverted) add(inverted, { serve: redirect_to_canonical });
@@ -178,12 +169,12 @@ for (const [kind, url, filename, meta] of assets) {
 	const pathname = path.posix.join(base, url);
 
 	if (kind === 'prerendered_asset') {
-		add(decode(pathname), file_entry(resolve_file('prerendered', filename), meta));
+		add(decode(pathname), file_entry(path.join(dir, 'prerendered', filename), meta));
 		continue;
 	}
 
 	const entry = file_entry(
-		resolve_file('client', filename),
+		path.join(dir, 'client', filename),
 		meta,
 		url.startsWith(`${app_dir}/immutable/`)
 	);
@@ -218,5 +209,5 @@ export function serve_static(request, url) {
 }
 
 export const server_assets = new Map(
-	server_files.map((file) => [file, Bun.file(resolve_file('client', file))])
+	server_files.map((file) => [file, Bun.file(path.join(dir, 'client', file))])
 );
