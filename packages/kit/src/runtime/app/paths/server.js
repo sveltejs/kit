@@ -1,6 +1,6 @@
 import { base, assets, relative } from './internal/server.js';
 import { resolve_route, find_route } from '../../../utils/routing.js';
-import { decode_pathname, has_scheme_or_authority } from '../../../utils/url.js';
+import { decode_pathname, has_base_path, has_scheme_or_authority } from '../../../utils/url.js';
 import { try_get_request_store } from '@sveltejs/kit/internal/server';
 import { manifest } from '../../server/internal.js';
 import { get_hooks } from '<sveltekit:generated>/server.js';
@@ -79,7 +79,7 @@ export async function match(url) {
 		return null;
 	}
 
-	if (base && resolved_path.startsWith(base)) {
+	if (base && has_base_path(resolved_path, base)) {
 		resolved_path = resolved_path.slice(base.length) || '/';
 	}
 

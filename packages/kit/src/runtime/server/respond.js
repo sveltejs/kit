@@ -17,6 +17,7 @@ import { has_prerendered_path, method_not_allowed, redirect_response } from './u
 import {
 	decode_pathname,
 	disable_search,
+	has_base_path,
 	normalize_path,
 	relative_pathname
 } from '../../utils/url.js';
@@ -345,7 +346,7 @@ export async function internal_respond(request, state) {
 	}
 
 	if (base && !state.prerendering?.fallback) {
-		if (!resolved_path.startsWith(base)) {
+		if (!has_base_path(resolved_path, base)) {
 			return text('Not found', { status: 404 });
 		}
 		resolved_path = resolved_path.slice(base.length) || '/';
