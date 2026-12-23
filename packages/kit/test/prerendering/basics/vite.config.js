@@ -27,7 +27,7 @@ const config = {
 					'*',
 					'/path-target/entry-query?tab=1',
 					'/path-target/entry-hash#intro',
-					'/path-target/entry%23encoded?tab=1',
+					'/path-target/entry%23encoded?discount=50%',
 					'/path-target/entry 50%',
 					'/path-target/entry 100%beef'
 				],

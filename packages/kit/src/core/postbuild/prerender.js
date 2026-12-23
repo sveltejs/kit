@@ -765,14 +765,16 @@ async function prerender({
 }
 
 /**
- * An entry can be encoded already, unless it contains a `%` that is not part of an escape sequence
+ * An entry can be encoded already, unless its path contains a `%` that is not part of an escape sequence
  * @param {string} entry
  */
 function encode_entry(entry) {
+	const [path] = entry.split(/[?#]/, 1);
+
 	try {
-		decodeURI(entry);
-		return entry;
+		decodeURI(path);
+		return path;
 	} catch {
-		return encodeURI(entry);
+		return encodeURI(path);
 	}
 }
