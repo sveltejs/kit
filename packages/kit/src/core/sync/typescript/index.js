@@ -1,5 +1,7 @@
 /** @import { TsFacade } from './facade.js' */
+import { pathToFileURL } from 'node:url';
 import * as w from '../../../messages/build-warnings.js';
+import { resolve_peer } from '../../../utils/import.js';
 import { create_ts7_facade } from './ts7.js';
 
 /**
@@ -7,7 +9,15 @@ import { create_ts7_facade } from './ts7.js';
  * It's typed as defined so that code that checked this once doesn't need to repeat it
  * @type {TsFacade}
  */
-export let ts = /** @type {TsFacade} */ (await load_typescript());
+export let ts = /** @type {TsFacade} */ (/** @type {unknown} */ (undefined));
+
+/**
+ * Loads the TypeScript API that `sync` uses, unless it was already loaded
+ * @param {string} root The Vite root
+ */
+export async function init_typescript(root) {
+	ts ??= /** @type {TsFacade} */ (await load_typescript(undefined, root));
+}
 
 /**
  * Sets the TypeScript API that `sync` uses. Only exported for tests
@@ -20,10 +30,12 @@ export function set_typescript(facade) {
 /**
  * Loads TypeScript and creates the facade implementation for its version, falling back to tsrs.
  * @param {string} [name] Load only this package instead of discovering TypeScript or tsrs
+ * @param {string} [root] Prefer the packages installed in this directory over the ones next to Kit
  * @returns {Promise<TsFacade | undefined>} `undefined` if no supported package is installed
  */
-export async function load_typescript(name) {
+export async function load_typescript(name, root) {
 	for (const package_name of name ? [name] : ['typescript', 'tsrs']) {
+		const import_package = get_importer(package_name, root);
 		/** @type {{ version?: string } | undefined} */
 		let typescript;
 
@@ -63,10 +75,25 @@ export async function load_typescript(name) {
 }
 
 /**
- * @param {string} specifier
- * @returns {Promise<any>}
+ * Creates an import function for a package and its subpaths that only uses one installation of it,
+ * so that a TypeScript version is never paired with the API of another
+ * @param {string} name
+ * @param {string} [root] Prefer the package installed in this directory over the one next to Kit
+ * @returns {(specifier: string) => Promise<any>}
  */
-function import_package(specifier) {
+function get_importer(name, root) {
+	if (root) {
+		try {
+			const entry = resolve_peer(name, root);
+			return async (specifier) => {
+				const file = specifier === name ? entry : resolve_peer(specifier, root);
+				return import(/* @vite-ignore */ pathToFileURL(file).href);
+			};
+		} catch {
+			// not installed in the project, use the one next to kit
+		}
+	}
+
 	// eslint-disable-next-line kit-node-custom/require-path-to-file-url -- bare package specifier, not a path
-	return import(/* @vite-ignore */ specifier);
+	return (specifier) => import(/* @vite-ignore */ specifier);
 }

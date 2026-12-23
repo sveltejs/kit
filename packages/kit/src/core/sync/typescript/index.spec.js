@@ -70,6 +70,22 @@ test('loads the implementation for the installed version', async () => {
 	expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
 });
 
+test('prefers the project’s TypeScript installation over Kit’s', async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
+	try {
+		fs.mkdirSync(path.join(root, 'node_modules'));
+		fs.symlinkSync(
+			path.resolve(import.meta.dirname, '../../../../node_modules/@typescript/native'),
+			path.join(root, 'node_modules/typescript'),
+			'junction'
+		);
+
+		expect((await load_typescript(undefined, root))?.SyntaxKind).toBe(ts7.SyntaxKind);
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 describe('package discovery', () => {
 	const load_tsrs = vi.fn(() => ({ default: { version: '7.1.0-beta.tsrs7' } }));
 

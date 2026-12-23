@@ -18,6 +18,7 @@ import { posixify } from '../../../utils/os.js';
 import { load_error_page } from '../../../core/config/index.js';
 import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
+import { init_typescript } from '../../../core/sync/typescript/index.js';
 import { get_runtime_base } from '../../../core/utils.js';
 import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
 import {
@@ -76,6 +77,7 @@ export async function dev(
 		return fetch(info, init);
 	};
 
+	await init_typescript(root);
 	write_tsconfig(svelte_config, root);
 
 	/** @type {ManifestData} */
