@@ -131,3 +131,9 @@ test('visits chunks once, even if they are shared or import each other', () => {
 	]);
 	expect(read).toHaveBeenCalledTimes(1);
 });
+
+test('ignores files that are not part of the build', () => {
+	const build_data = create_build_data({ params: 'src/params.js' }, {});
+
+	expect(find_server_assets(build_data, [], [])).toEqual([]);
+});

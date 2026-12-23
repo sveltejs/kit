@@ -68,6 +68,9 @@ export function find_server_assets(build_data, routes, remotes) {
 	// ids that are added during the loop are visited too, so this reaches every chunk once
 	for (const id of chunk_ids) {
 		const chunk = build_data.server_manifest[id];
+		// hooks and params that were added in watch mode may not be part of the build yet
+		if (!chunk) continue;
+
 		chunk.assets?.forEach((asset) => server_assets.add(asset));
 		chunk.imports?.forEach((id) => chunk_ids.add(id));
 		// follow dynamic imports too, since server code can `read` assets it imports lazily

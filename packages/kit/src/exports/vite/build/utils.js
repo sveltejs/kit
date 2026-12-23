@@ -103,27 +103,26 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 }
 
 /**
- * Reads a Vite manifest. Vite lists files by their real path, so inputs that are symlinked,
+ * Reads a Vite manifest. Vite lists files by their real path, so files that are symlinked,
  * such as routes, are also added by the path that the rest of Kit knows them by
- * @param {string} file
- * @param {Record<string, string>} inputs
+ * @param {string} manifest_file
+ * @param {string[]} files
  * @param {string} root
  * @returns {import('vite').Manifest}
  */
-export function read_vite_manifest(file, inputs, root) {
+export function read_vite_manifest(manifest_file, files, root) {
 	/** @type {import('vite').Manifest} */
-	const manifest = JSON.parse(read(file));
+	const manifest = JSON.parse(read(manifest_file));
+	const real_root = fs.realpathSync(root);
 
-	for (const input of Object.values(inputs)) {
-		// virtual modules don't have a real path
-		if (!path.isAbsolute(input)) continue;
-
-		const id = normalizePath(path.relative(root, input));
+	for (const file of files) {
+		const resolved = path.resolve(root, file);
+		const id = normalizePath(path.relative(root, resolved));
 		if (id in manifest) continue;
 
-		const chunk = manifest[normalizePath(path.relative(root, fs.realpathSync(input)))];
-		if (!chunk) throw new Error(`Could not find file "${id}" in Vite manifest`);
-		manifest[id] = chunk;
+		const chunk = manifest[normalizePath(path.relative(real_root, fs.realpathSync(resolved)))];
+		// a file that was added in watch mode is only in the manifest if something imports it
+		if (chunk) manifest[id] = chunk;
 	}
 
 	return manifest;

@@ -90,8 +90,6 @@ export function plugin_compile(
 	 */
 	let tracked_features = {};
 	/** @type {Record<string, string>} */
-	let server_input;
-	/** @type {Record<string, string>} */
 	let client_input;
 	/** @type {Manifest} */
 	let vite_server_manifest;
@@ -131,7 +129,8 @@ export function plugin_compile(
 				out_dir = posixify(kit.outDir);
 				out = `${out_dir}/output`;
 
-				server_input = {
+				/** @type {Record<string, string>} */
+				const server_input = {
 					index: `${runtime_directory}/server/index.js`,
 					env: '<sveltekit:generated>/env/config.js',
 					['remote-entry']: `${runtime_directory}/app/server/remote/index.js`
@@ -461,9 +460,17 @@ export function plugin_compile(
 					routes: get_manifest_routes(manifest_data.routes)
 				});
 
+				const { nodes, routes, params, hooks } = manifest_data;
+
 				vite_server_manifest = read_vite_manifest(
 					`${out}/server/.vite/manifest.json`,
-					server_input,
+					compact([
+						...nodes.flatMap((node) => [node.component, node.universal, node.server]),
+						...routes.map((route) => route.endpoint?.file),
+						params,
+						hooks.server,
+						hooks.universal
+					]),
 					root
 				);
 
@@ -614,7 +621,7 @@ export function plugin_compile(
 
 					vite_client_manifest = read_vite_manifest(
 						`${out}/client/.vite/manifest.json`,
-						client_input,
+						Object.values(client_input),
 						root
 					);
 

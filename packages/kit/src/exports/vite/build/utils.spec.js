@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { assert, describe, test } from 'vitest';
+import { afterAll, assert, beforeAll, describe, test } from 'vitest';
 import {
 	create_function_as_string,
 	find_deps,
@@ -121,25 +121,40 @@ describe('resolve_css_minify', () => {
 	});
 });
 
-test('lists symlinked inputs by their own path as well', () => {
-	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-vite-manifest-')));
+describe('read_vite_manifest', () => {
+	const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-vite-manifest-')));
+	const root = path.join(tmp, 'app');
+	const manifest_file = path.join(tmp, 'manifest.json');
+	const chunk = { file: 'api.js' };
 
-	try {
-		fs.mkdirSync(path.join(root, 'shared'));
+	beforeAll(() => {
+		fs.mkdirSync(path.join(root, 'shared'), { recursive: true });
 		fs.writeFileSync(path.join(root, 'shared/+server.js'), '');
 		fs.mkdirSync(path.join(root, 'src/routes'), { recursive: true });
+		fs.writeFileSync(path.join(root, 'src/params.js'), '');
 		fs.symlinkSync(path.join(root, 'shared'), path.join(root, 'src/routes/api'), 'junction');
+		fs.symlinkSync(root, path.join(tmp, 'link'), 'junction');
+		fs.writeFileSync(manifest_file, JSON.stringify({ 'shared/+server.js': chunk }));
+	});
 
-		const chunk = { file: 'api.js' };
-		const file = path.join(root, 'manifest.json');
-		fs.writeFileSync(file, JSON.stringify({ 'shared/+server.js': chunk }));
+	afterAll(() => {
+		fs.rmSync(tmp, { recursive: true, force: true });
+	});
 
-		const inputs = { env: '<virtual>/env.js', api: path.join(root, 'src/routes/api/+server.js') };
-		assert.deepEqual(read_vite_manifest(file, inputs, root), {
-			'shared/+server.js': chunk,
-			'src/routes/api/+server.js': chunk
+	test.each(['app', 'link'])(
+		'adds symlinked files by their own path when the root is %s',
+		(dir) => {
+			const files = ['src/routes/api/+server.js'];
+			assert.deepEqual(read_vite_manifest(manifest_file, files, path.join(tmp, dir)), {
+				'shared/+server.js': chunk,
+				'src/routes/api/+server.js': chunk
+			});
+		}
+	);
+
+	test('leaves out files that are not part of the build', () => {
+		assert.deepEqual(read_vite_manifest(manifest_file, ['src/params.js'], root), {
+			'shared/+server.js': chunk
 		});
-	} finally {
-		fs.rmSync(root, { recursive: true, force: true });
-	}
+	});
 });
