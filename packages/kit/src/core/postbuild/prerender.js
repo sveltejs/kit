@@ -357,10 +357,13 @@ async function prerender({
 
 	/**
 	 * @param {string | null} referrer
-	 * @param {URL} url
+	 * @param {URL | null} url
 	 * @param {string} [generated_from_id]
 	 */
 	function enqueue(referrer, url, generated_from_id) {
+		// skip other sites, and paths like `//about` that a browser would treat as one
+		if (url?.origin !== prerender_origin || url.pathname.startsWith('//')) return;
+
 		// the query string and hash have no effect on which file is written
 		const encoded = url.pathname;
 		const decoded = decode_uri(encoded);
@@ -506,9 +509,7 @@ async function prerender({
 			for (const href of hrefs) {
 				const url = URL.parse(href, prerender_origin);
 
-				if (url?.origin !== prerender_origin) continue;
-
-				if (url.hash) {
+				if (url?.origin === prerender_origin && url.hash) {
 					const key = decode_uri(url.pathname + url.hash);
 
 					if (!expected_hashlinks.has(key)) {
@@ -557,11 +558,7 @@ async function prerender({
 
 			if (location) {
 				const resolved = resolve(encoded, location);
-				const url = URL.parse(resolved, prerender_origin);
-
-				if (url?.origin === prerender_origin) {
-					void enqueue(decoded, url);
-				}
+				void enqueue(decoded, URL.parse(resolved, prerender_origin));
 
 				if (!headers['x-sveltekit-normalize']) {
 					write(
