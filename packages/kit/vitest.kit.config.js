@@ -42,7 +42,10 @@ export default /** @satisfies {import('vitest/config').ViteUserConfig} */ ({
 			{
 				test: {
 					name: 'kit-server-dev',
-					setupFiles,
+					setupFiles: [
+						...setupFiles,
+						fileURLToPath(new URL('./test/typescript-6.js', import.meta.url))
+					],
 					environment: 'node',
 					include: ['src/**/*.spec.js'],
 					exclude: [...exclude, 'src/**/*.svelte.spec.js', 'src/runtime/client/**/*.spec.js']

@@ -4,27 +4,38 @@ import * as w from '../../../messages/build-warnings.js';
 import { resolve_peer } from '../../../utils/import.js';
 import { create_ts7_facade } from './ts7.js';
 
-/**
- * The TypeScript-compatible API that `sync` uses, or `undefined` if neither compiler is available.
- * It's typed as defined so that code that checked this once doesn't need to repeat it
- * @type {TsFacade}
- */
-export let ts = /** @type {TsFacade} */ (/** @type {unknown} */ (undefined));
+/** @type {Map<string, TsFacade | undefined>} */
+const facades = new Map();
+
+/** @type {TsFacade | undefined} */
+let override;
 
 /**
- * Loads the TypeScript API that `sync` uses, unless it was already loaded
+ * Loads the TypeScript API that `sync` uses for an app, unless it was already loaded
  * @param {string} root The Vite root
  */
 export async function init_typescript(root) {
-	ts ??= /** @type {TsFacade} */ (await load_typescript(undefined, root));
+	if (!facades.has(root)) {
+		facades.set(root, await load_typescript(undefined, root));
+	}
 }
 
 /**
- * Sets the TypeScript API that `sync` uses. Only exported for tests
+ * The TypeScript-compatible API that `sync` uses for an app, or `undefined` if neither compiler is available.
+ * It's typed as defined so that code that checked this once doesn't need to repeat it
+ * @param {string} root The Vite root that was passed to `init_typescript`
+ * @returns {TsFacade}
+ */
+export function get_typescript(root) {
+	return /** @type {TsFacade} */ (override ?? facades.get(root));
+}
+
+/**
+ * Sets the TypeScript API that `sync` uses for every app. Only exported for tests
  * @param {TsFacade | undefined} facade
  */
 export function set_typescript(facade) {
-	ts = /** @type {TsFacade} */ (facade);
+	override = facade;
 }
 
 /**

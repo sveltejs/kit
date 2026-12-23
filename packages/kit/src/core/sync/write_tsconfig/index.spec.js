@@ -5,9 +5,6 @@ import process from 'node:process';
 import { afterEach, expect, test, vi } from 'vitest';
 import { process_config, validate_config } from '../../config/index.js';
 import { write_tsconfig } from './index.js';
-import { init_typescript } from '../typescript/index.js';
-
-await init_typescript(import.meta.dirname);
 
 /** @type {string[]} */
 const dirs = [];
