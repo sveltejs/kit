@@ -110,3 +110,42 @@ test('serves a route created while the dev server starts', { timeout }, async ()
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test('does not stack global fetch wrappers when Vite restarts', { timeout }, async () => {
+	const server = await createServer({
+		root: cwd,
+		configFile: path.join(cwd, 'vite.custom.config.js'),
+		logLevel: 'silent'
+	});
+
+	try {
+		await server.listen();
+		const initial = globalThis.fetch;
+		await server.restart();
+		expect(globalThis.fetch).toBe(initial);
+
+		// Instrumentation can wrap fetch before the SSR runtime loads. Keep it
+		// across module invalidations, but not across server restarts.
+		const url = `${server.resolvedUrls?.local[0]}`;
+		let calls = 0;
+		for (let i = 0; i < 2; i++) {
+			if (i) server.environments.ssr.moduleGraph.invalidateAll();
+			globalThis.fetch = new Proxy(globalThis.fetch, {
+				apply(target, self, args) {
+					if (args[0] === 'data:,test') calls++;
+					return Reflect.apply(target, self, args);
+				}
+			});
+			const response = await fetch(url);
+			expect(response.status).toBe(200);
+			await fetch('data:,test');
+			expect(calls).toBe(i + 1);
+		}
+
+		await server.restart();
+		expect(globalThis.fetch).toBe(initial);
+		expect(() => fetch('/relative')).toThrow('event.fetch');
+	} finally {
+		await server.close();
+	}
+});
