@@ -14,6 +14,9 @@ export async function handle({ event, resolve }) {
 		});
 	}
 
+	const nested_redirect_user = event.cookies.get('nested-redirect-user');
+	event.locals.nested_redirect_user = nested_redirect_user ? { name: nested_redirect_user } : null;
+
 	if (event.isRemoteRequest && event.cookies.get('deny-remote') === '1') {
 		return new Response(JSON.stringify({ message: 'denied by hook' }), {
 			status: 403,
