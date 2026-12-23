@@ -355,49 +355,59 @@ describe('Cleans up unused files', () => {
 		return path.join(config.outDir, 'types');
 	}
 
-	test('keeps layout types up to date when a page loses its `load`', () => {
+	test('updates the layouts above a page that gains or loses its `load`', () => {
+		const load = 'export const load = () => {};';
 		const page = path.join(root, 'src/routes/about/+page.js');
-		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), 'export const load = () => {};');
-		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), 'export const load = () => {};');
-		fs.writeFileSync(page, 'export const load = () => {};');
+		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), load);
+		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), load);
+		fs.writeFileSync(page, load);
 
-		const layout_types = path.join(sync(), 'src/routes/$types.d.ts');
+		const config = get_config();
+		const manifest_data = create_manifest_data(config, root);
+		write_all_types(config, manifest_data, root);
+
+		const layout_types = path.join(config.outDir, 'types/src/routes/$types.d.ts');
+		const loose = fs.readFileSync(layout_types, 'utf-8');
 
 		fs.writeFileSync(page, 'export const ssr = true;');
-		const config = get_config();
-		write_types(config, create_manifest_data(config, root), page, root);
-		const updated = fs.readFileSync(layout_types, 'utf-8');
+		write_types(config, manifest_data, page, root);
+		const strict = fs.readFileSync(layout_types, 'utf-8');
+		assert.notEqual(strict, loose);
 
 		sync();
-		assert.equal(updated, fs.readFileSync(layout_types, 'utf-8'));
+		assert.equal(fs.readFileSync(layout_types, 'utf-8'), strict);
+
+		fs.writeFileSync(page, load);
+		write_types(config, manifest_data, page, root);
+		assert.equal(fs.readFileSync(layout_types, 'utf-8'), loose);
 	});
 
 	test('requires every module of a page to have a `load`', () => {
 		const load = 'export const load = () => {};';
+		const server = path.join(root, 'src/routes/about/+page.server.js');
+		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), load);
 		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), load);
-		fs.writeFileSync(path.join(root, 'src/routes/+page.server.js'), load);
 		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), load);
-		fs.writeFileSync(path.join(root, 'src/routes/about/+page.server.js'), '');
+		const strict = 'type LayoutOutputDataShape<T> = OutputDataShape<T>;';
 
-		const types = path.join(sync(), 'src/routes');
-		assert.include(
-			fs.readFileSync(path.join(types, '$types.d.ts'), 'utf-8'),
-			'type PageHasLoad = true;'
-		);
-		assert.include(
-			fs.readFileSync(path.join(types, 'about/$types.d.ts'), 'utf-8'),
-			'type PageHasLoad = false;'
-		);
+		fs.writeFileSync(server, '');
+		const layout_types = path.join(sync(), 'src/routes/$types.d.ts');
+		assert.include(fs.readFileSync(layout_types, 'utf-8'), strict);
+
+		fs.writeFileSync(server, load);
+		sync();
+		assert.notInclude(fs.readFileSync(layout_types, 'utf-8'), strict);
 	});
 
-	test('does not import page modules in layout types', () => {
-		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), 'export const load = () => {};');
-		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), '');
-		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), '');
+	// it would make the pages part of a TypeScript project that excludes them
+	test('does not import anything from the pages below a layout', () => {
+		const load = 'export const load = () => {};';
+		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), load);
+		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), load);
+		fs.rmSync(path.join(root, 'src/routes/+page.svelte'), { force: true });
 
 		const types = fs.readFileSync(path.join(sync(), 'src/routes/$types.d.ts'), 'utf-8');
-		assert.include(types, 'import("./about/$types.js").PageHasLoad');
-		assert.notInclude(types, '+page');
+		assert.notMatch(types, /import\([^)]*(about|\+page)/);
 	});
 
 	test('removes empty output directories for removed routes', () => {

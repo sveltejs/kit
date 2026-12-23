@@ -18,6 +18,12 @@ const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
  */
 
 /**
+ * Whether each node has a `load`. The types of a layout depend on this for every page below it
+ * @type {WeakMap<import('types').PageNode, boolean>}
+ */
+const nodes_with_load = new WeakMap();
+
+/**
  * Recursively remove empty directories under `root`, leaving `root` itself.
  * @param {string} dir
  * @param {string} root
@@ -77,8 +83,10 @@ export function write_all_types(config, manifest_data, root) {
 		? /** @type {Record<string, string[]>} */ (JSON.parse(fs.readFileSync(meta_data_file, 'utf-8')))
 		: {};
 	const routes_map = create_routes_map(manifest_data);
+	// The types of a layout depend on the pages below it, so start with the deepest routes
+	const routes = [...manifest_data.routes].sort((a, b) => b.id.length - a.id.length);
 	// For each directory, write $types.d.ts
-	for (const route of manifest_data.routes) {
+	for (const route of routes) {
 		if (!route.leaf && !route.layout && !route.endpoint) continue; // nothing to do
 
 		const outdir = path.join(config.outDir, 'types', routes_dir, route.id);
@@ -176,7 +184,19 @@ export function write_types(config, manifest_data, file, root) {
 	if (!route) return;
 	if (!route.leaf && !route.layout && !route.endpoint) return; // nothing to do
 
-	update_types(config, create_routes_map(manifest_data), route, root);
+	const routes_map = create_routes_map(manifest_data);
+	const page = route.leaf;
+	const had_load = page && nodes_with_load.get(page);
+
+	update_types(config, routes_map, route, root);
+
+	if (page && nodes_with_load.get(page) !== had_load) {
+		for (const other of manifest_data.routes) {
+			if (other !== route && other.layout?.child_pages?.includes(page)) {
+				update_types(config, routes_map, other, root);
+			}
+		}
+	}
 }
 
 /**
@@ -285,8 +305,6 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	if (route.layout) {
 		/** @type {import('types').RouteParam[]} */
 		const layout_params = [];
-		/** @type {string[]} */
-		const page_types = [];
 		// a layout can live in a directory that has no `+page` of its own, in which case its own id
 		// is never the matched route — a request to a colocated `+server` doesn't execute layouts
 		const ids = is_page_route(route) ? ['RouteId'] : [];
@@ -295,7 +313,6 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 			const leaf = routes.get(page);
 			if (leaf) {
 				ids.push(s(leaf.id));
-				page_types.push(path.posix.join(path.posix.relative(route.id, leaf.id), '$types.js'));
 
 				for (const param of leaf.params) {
 					// skip if already added
@@ -317,16 +334,10 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		);
 
 		if (route.layout.server || route.layout.universal) {
-			// a page without modules can't have a `load`, so there is no need to look at the others
-			const has_bare_page = route.layout.child_pages?.some(
-				(page) => !page.server && !page.universal
-			);
-			const page_has_load = has_bare_page
-				? 'false'
-				: page_types.map((file) => `import(${s(`./${file}`)}).PageHasLoad`).join(' | ') || 'true';
+			const all_pages_have_load = route.layout.child_pages?.every((page) => has_load(page, root));
 
 			declarations.push(
-				`type LayoutOutputDataShape<T> = false extends ${page_has_load} ? OutputDataShape<T> : ${optional_output_data};`
+				`type LayoutOutputDataShape<T> = ${all_pages_have_load === false ? 'OutputDataShape<T>' : optional_output_data};`
 			);
 		}
 
@@ -390,16 +401,9 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	/** @type {string} */
 	let data;
 
-	const server = node.server ? write_proxy(node.server, true) : undefined;
-	const universal = node.universal ? write_proxy(node.universal, false) : undefined;
-
-	if (is_page) {
-		const modules = [server, universal].filter((module) => module !== undefined);
-		// if a module can't be parsed, assume that it has a `load`
-		const has_load =
-			modules.length > 0 && modules.every((module) => !module || module.exports.includes('load'));
-		exports.push(`export type PageHasLoad = ${has_load};`);
-	}
+	const modules = read_modules(node, root);
+	const server = node.server ? write_proxy(node.server, modules.server) : null;
+	const universal = node.universal ? write_proxy(node.universal, modules.universal) : null;
 
 	if (node.server) {
 		server_data = get_data_type(server, 'null', true);
@@ -467,10 +471,9 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	 * Writes a proxy for the module if its types need to be tweaked, and
 	 * returns the path that its types should be imported from
 	 * @param {string} file
-	 * @param {boolean} is_server
+	 * @param {ReturnType<typeof tweak_types> | undefined} tweaked
 	 */
-	function write_proxy(file, is_server) {
-		const tweaked = tweak_types(fs.readFileSync(path.resolve(root, file), 'utf8'), is_server);
+	function write_proxy(file, tweaked) {
 		if (!tweaked) return null;
 
 		// If the file wasn't tweaked, we can use the return type of the original file.
@@ -488,7 +491,7 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	}
 
 	/**
-	 * @param {ReturnType<typeof write_proxy> | undefined} module
+	 * @param {ReturnType<typeof write_proxy>} module
 	 * @param {string} fallback
 	 * @param {boolean} expand
 	 */
@@ -499,6 +502,39 @@ function process_node(node, outdir, is_page, root, to_delete) {
 		const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import(${s(module.from)}).load>>>`;
 		return expand ? `Expand<OptionalUnion<EnsureDefined<${type}>>>` : type;
 	}
+}
+
+/**
+ * Read the modules of a node, and remember whether it has a `load`
+ * @param {import('types').PageNode} node
+ * @param {string} root The project root directory
+ */
+function read_modules(node, root) {
+	/**
+	 * @param {string | undefined} file
+	 * @param {boolean} is_server
+	 */
+	const read = (file, is_server) =>
+		file ? tweak_types(fs.readFileSync(path.resolve(root, file), 'utf8'), is_server) : undefined;
+
+	const server = read(node.server, true);
+	const universal = read(node.universal, false);
+
+	const modules = [server, universal].filter((module) => module !== undefined);
+	// if a module can't be parsed, assume that it has a `load`
+	const all_have_load = modules.every((module) => !module || module.exports.includes('load'));
+	nodes_with_load.set(node, modules.length > 0 && all_have_load);
+
+	return { server, universal };
+}
+
+/**
+ * @param {import('types').PageNode} node
+ * @param {string} root The project root directory
+ */
+function has_load(node, root) {
+	if (!nodes_with_load.has(node)) read_modules(node, root);
+	return nodes_with_load.get(node);
 }
 
 /**
