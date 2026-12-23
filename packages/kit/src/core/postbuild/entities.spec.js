@@ -36,7 +36,10 @@ const tests = [
 	{ input: '&#128512;', output: '😀' },
 	{ input: '&#x1f600;', output: '😀' },
 	{ input: '&#1114112;', output: '�' },
-	{ input: '&#deaf;', output: '�' }
+	{ input: '&#deaf;', output: '&#deaf;' },
+	{ input: '&#47about', output: '/about' },
+	{ input: '&#38;amp;', output: '&amp;' },
+	{ input: '?a=1&copy=2', output: '?a=1&copy=2' }
 ];
 
 for (const { input, output } of tests) {
@@ -45,16 +48,12 @@ for (const { input, output } of tests) {
 	});
 }
 
-test('should HTML decode partial legacy entity', () => {
-	assert.equal(decode('&timesbar'), '×bar');
-});
-
 test('should HTML decode legacy entities according to spec', () => {
 	assert.equal(decode('?&image_uri=1&ℑ=2&image=3'), '?&image_uri=1&ℑ=2&image=3');
 });
 
-test('should back out of legacy entities', () => {
-	assert.equal(decode('&ampa'), '&a');
+test('should leave legacy entities followed by other text alone', () => {
+	assert.equal(decode('&ampa'), '&ampa');
 });
 
 test('should parse &nbsp followed by < (#852)', () => {

@@ -1,17 +1,33 @@
 import { resolve, decode_uri } from '../../utils/url.js';
 import { decode } from './entities.js';
 
-const DOCTYPE = 'DOCTYPE';
-const CDATA_OPEN = '[CDATA[';
-const CDATA_CLOSE = ']]>';
-const COMMENT_OPEN = '--';
-const COMMENT_CLOSE = '-->';
+// a comment, a doctype or other markup that browsers ignore, or the start of an opening tag
+const MARKUP = /<!--(?:-?>|[^]*?(?:--!?>|$))|<[!?][^>]*|<([a-z][^\t\n\f\r />]*)/gi;
 
-const TAG_OPEN = /[a-zA-Z]/;
-const TAG_CHAR = /[a-zA-Z0-9]/;
-const ATTRIBUTE_NAME = /[^\t\n\f />"'=]/;
+const ATTRIBUTE =
+	/[\t\n\f\r /]*([^\t\n\f\r />][^\t\n\f\r />=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
 
-const WHITESPACE = /[\s\n\r]/;
+// commas can appear inside a URL, but not at either end of it
+const SRCSET_URL = /([^\s,](?:\S*[^\s,])?)(?:\s[^,]*)?/g;
+
+/** Elements that contain text rather than markup, and what ends them */
+const RAW_TEXT = new Map(
+	['script', 'style', 'textarea', 'title'].map((tag) => [
+		tag,
+		new RegExp(`</${tag}[\\t\\n\\f\\r />]|$`, 'gi')
+	])
+);
+
+const CRAWLED_ATTRS = new Set([
+	'content',
+	'href',
+	'id',
+	'name',
+	'property',
+	'rel',
+	'src',
+	'srcset'
+]);
 
 const CRAWLABLE_META_NAME_ATTRS = new Set([
 	'og:url',
@@ -50,194 +66,82 @@ export function crawl(html, base) {
 		}
 	};
 
-	let i = 0;
-	main: while (i < html.length) {
-		const char = html[i];
+	/** @type {RegExpExecArray | null} */
+	let match;
 
-		if (char === '<') {
-			if (html[i + 1] === '!') {
-				i += 2;
+	MARKUP.lastIndex = 0;
 
-				if (html.slice(i, i + DOCTYPE.length).toUpperCase() === DOCTYPE) {
-					i += DOCTYPE.length;
-					while (i < html.length) {
-						if (html[i++] === '>') {
-							continue main;
-						}
-					}
-				}
+	while ((match = MARKUP.exec(html))) {
+		if (!match[1]) continue;
 
-				// skip cdata
-				if (html.slice(i, i + CDATA_OPEN.length) === CDATA_OPEN) {
-					i += CDATA_OPEN.length;
-					while (i < html.length) {
-						if (html.slice(i, i + CDATA_CLOSE.length) === CDATA_CLOSE) {
-							i += CDATA_CLOSE.length;
-							continue main;
-						}
+		const tag = match[1].toLowerCase();
 
-						i += 1;
-					}
-				}
+		/** @type {Record<string, string>} */
+		const attributes = {};
 
-				// skip comments
-				if (html.slice(i, i + COMMENT_OPEN.length) === COMMENT_OPEN) {
-					i += COMMENT_OPEN.length;
-					while (i < html.length) {
-						if (html.slice(i, i + COMMENT_CLOSE.length) === COMMENT_CLOSE) {
-							i += COMMENT_CLOSE.length;
-							continue main;
-						}
+		let end = (ATTRIBUTE.lastIndex = MARKUP.lastIndex);
 
-						i += 1;
-					}
-				}
-			}
+		while ((match = ATTRIBUTE.exec(html))) {
+			end = ATTRIBUTE.lastIndex;
 
-			// parse opening tags
-			const start = ++i;
-			if (TAG_OPEN.test(html[start])) {
-				while (i < html.length) {
-					if (!TAG_CHAR.test(html[i])) {
-						break;
-					}
+			const name = match[1].toLowerCase();
 
-					i += 1;
-				}
-
-				const tag = html.slice(start, i).toUpperCase();
-
-				/** @type {Record<string, string>} */
-				const attributes = {};
-
-				if (tag === 'SCRIPT' || tag === 'STYLE') {
-					while (i < html.length) {
-						if (
-							html[i] === '<' &&
-							html[i + 1] === '/' &&
-							html.slice(i + 2, i + 2 + tag.length).toUpperCase() === tag
-						) {
-							continue main;
-						}
-
-						i += 1;
-					}
-				}
-
-				while (i < html.length) {
-					const start = i;
-
-					const char = html[start];
-					if (char === '>') break;
-
-					if (ATTRIBUTE_NAME.test(char)) {
-						i += 1;
-
-						while (i < html.length) {
-							if (!ATTRIBUTE_NAME.test(html[i])) {
-								break;
-							}
-
-							i += 1;
-						}
-
-						const name = html.slice(start, i).toLowerCase();
-
-						while (WHITESPACE.test(html[i])) i += 1;
-
-						if (html[i] === '=') {
-							i += 1;
-							while (WHITESPACE.test(html[i])) i += 1;
-
-							let value;
-
-							if (html[i] === "'" || html[i] === '"') {
-								const quote = html[i++];
-
-								const start = i;
-
-								// HTML has no escape sequences in attribute values, so the value
-								// ends at the next matching quote, even after a backslash
-								while (i < html.length && html[i] !== quote) i += 1;
-
-								value = html.slice(start, i);
-							} else {
-								const start = i;
-								while (i < html.length && html[i] !== '>' && !WHITESPACE.test(html[i])) i += 1;
-								value = html.slice(start, i);
-
-								i -= 1;
-							}
-
-							value = decode(value);
-							attributes[name] = value;
-						} else {
-							i -= 1;
-						}
-					}
-
-					i += 1;
-				}
-
-				const { href, id, name, property, rel, src, srcset, content } = attributes;
-
-				if (href) {
-					if (tag === 'BASE') {
-						try {
-							base = resolve(base, href);
-						} catch {
-							invalid.push(href);
-						}
-					} else if (!rel || !/\bexternal\b/i.test(rel)) {
-						push_href(href);
-					}
-				}
-
-				if (id) {
-					ids.push(decode_uri(id));
-				}
-
-				if (name && tag === 'A') {
-					ids.push(decode_uri(name));
-				}
-
-				if (src) {
-					push_href(src);
-				}
-
-				if (srcset) {
-					let value = srcset;
-					const candidates = [];
-					let insideURL = true;
-					value = value.trim();
-					for (let i = 0; i < value.length; i++) {
-						if (value[i] === ',' && (!insideURL || (insideURL && WHITESPACE.test(value[i + 1])))) {
-							candidates.push(value.slice(0, i));
-							value = value.substring(i + 1).trim();
-							i = 0;
-							insideURL = true;
-						} else if (WHITESPACE.test(value[i])) {
-							insideURL = false;
-						}
-					}
-					candidates.push(value);
-					for (const candidate of candidates) {
-						const src = candidate.split(WHITESPACE)[0];
-						if (src) push_href(src);
-					}
-				}
-
-				if (tag === 'META' && content) {
-					const attr = name ?? property;
-
-					if (attr && CRAWLABLE_META_NAME_ATTRS.has(attr)) {
-						push_href(content);
-					}
-				}
+			// if an attribute is repeated, browsers use the first one
+			if (CRAWLED_ATTRS.has(name)) {
+				attributes[name] ??= decode(match[2] ?? match[3] ?? match[4] ?? '');
 			}
 		}
 
-		i += 1;
+		const raw_text_end = RAW_TEXT.get(tag);
+
+		if (raw_text_end) {
+			raw_text_end.lastIndex = end;
+			end = /** @type {RegExpExecArray} */ (raw_text_end.exec(html)).index;
+		}
+
+		MARKUP.lastIndex = end;
+
+		if (tag === 'script' || tag === 'style') continue;
+
+		const { href, id, name, property, rel, src, srcset, content } = attributes;
+
+		if (href) {
+			if (tag === 'base') {
+				try {
+					base = resolve(base, href);
+				} catch {
+					invalid.push(href);
+				}
+			} else if (!rel || !/\bexternal\b/i.test(rel)) {
+				push_href(href);
+			}
+		}
+
+		if (id) {
+			ids.push(decode_uri(id));
+		}
+
+		if (name && tag === 'a') {
+			ids.push(decode_uri(name));
+		}
+
+		if (src) {
+			push_href(src);
+		}
+
+		if (srcset) {
+			for (const [, url] of srcset.matchAll(SRCSET_URL)) {
+				push_href(url);
+			}
+		}
+
+		if (tag === 'meta' && content) {
+			const attr = name ?? property;
+
+			if (attr && CRAWLABLE_META_NAME_ATTRS.has(attr)) {
+				push_href(content);
+			}
+		}
 	}
 
 	return { ids, hrefs, invalid };
