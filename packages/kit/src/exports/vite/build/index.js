@@ -388,7 +388,6 @@ export function plugin_compile(
 		},
 
 		configEnvironment: {
-			// run after other plugins so that we see the values they set
 			order: 'post',
 			handler(name, options) {
 				if (name !== 'client' && name !== 'ssr') return;
