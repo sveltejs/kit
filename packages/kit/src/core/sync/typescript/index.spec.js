@@ -2,7 +2,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as peers from '../../../utils/import.js';
 import { FACADE_MEMBERS } from './facade.js';
 import { load_typescript } from './index.js';
 
@@ -70,10 +72,32 @@ test('loads the implementation for the installed version', async () => {
 	expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
 });
 
+test('prefers the project’s TypeScript installation over Kit’s', async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
+	const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+	try {
+		fs.mkdirSync(path.join(root, 'node_modules'));
+		fs.symlinkSync(
+			path.resolve(import.meta.dirname, '../../../../node_modules/@typescript/native'),
+			path.join(root, 'node_modules/typescript'),
+			'junction'
+		);
+
+		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+	} finally {
+		cwd.mockRestore();
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
 describe('package discovery', () => {
 	const load_tsrs = vi.fn(() => ({ default: { version: '7.1.0-beta.tsrs7' } }));
 
 	beforeEach(() => {
+		// Exercise the bare import fallback so the mocks also cover uninstalled subpaths.
+		vi.spyOn(peers, 'resolve_peer').mockImplementation(() => {
+			throw new Error('No project installation');
+		});
 		vi.doMock('tsrs', load_tsrs);
 		vi.doMock('tsrs/sync', () => import('@typescript/native/sync'));
 		vi.doMock('tsrs/ast', () => import('@typescript/native/ast'));

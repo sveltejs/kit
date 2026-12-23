@@ -1,4 +1,7 @@
 /** @import { TsFacade } from './facade.js' */
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
+import { resolve_peer } from '../../../utils/import.js';
 import * as w from '../../../messages/build-warnings.js';
 import { create_ts7_facade } from './ts7.js';
 
@@ -24,6 +27,7 @@ export function set_typescript(facade) {
  */
 export async function load_typescript(name) {
 	for (const package_name of name ? [name] : ['typescript', 'tsrs']) {
+		const import_package = get_importer(package_name);
 		/** @type {{ version?: string } | undefined} */
 		let typescript;
 
@@ -63,10 +67,21 @@ export async function load_typescript(name) {
 }
 
 /**
- * @param {string} specifier
- * @returns {Promise<any>}
+ * Prefer the project's compiler when Kit is hoisted. Choose the resolver once so that
+ * the version, sync API and AST decoder all come from the same installation.
+ * @param {string} name
+ * @returns {(specifier: string) => Promise<any>}
  */
-function import_package(specifier) {
-	// eslint-disable-next-line kit-node-custom/require-path-to-file-url -- bare package specifier, not a path
-	return import(/* @vite-ignore */ specifier);
+function get_importer(name) {
+	const root = process.cwd();
+	try {
+		const entry = resolve_peer(name, root);
+		return async (specifier) => {
+			const file = specifier === name ? entry : resolve_peer(specifier, root);
+			return import(/* @vite-ignore */ pathToFileURL(file).href);
+		};
+	} catch {
+		// eslint-disable-next-line kit-node-custom/require-path-to-file-url -- bare package specifier, not a path
+		return (specifier) => import(/* @vite-ignore */ specifier);
+	}
 }
