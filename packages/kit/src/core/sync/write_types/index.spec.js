@@ -5,7 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { afterEach, assert, beforeEach, describe, expect, test } from 'vitest';
 import create_manifest_data from '../create_manifest_data/index.js';
-import { tweak_types, write_all_types, write_types } from './index.js';
+import { tweak_types, write_all_types } from './index.js';
 import { write_app_types } from '../write_app_types.js';
 import { validate_config } from '../../config/index.js';
 import { write_env } from '../write_env.js';
@@ -339,75 +339,40 @@ describe('Cleans up unused files', () => {
 		fs.rmSync(root, { force: true, recursive: true });
 	});
 
-	function get_config() {
+	function sync() {
 		const config = validate_config({});
 		config.files.assets = path.join(root, 'static');
 		config.files.params = path.join(root, 'src/params');
 		config.files.routes = path.join(root, 'src/routes');
 		config.outDir = path.join(root, '.svelte-kit');
-		return config;
-	}
 
-	function sync() {
-		const config = get_config();
 		write_all_types(config, create_manifest_data(config, root), root);
 
 		return path.join(config.outDir, 'types');
 	}
 
-	test('updates the layouts above a page that gains or loses its `load`', () => {
-		const load = 'export const load = () => {};';
-		const page = path.join(root, 'src/routes/about/+page.js');
-		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), load);
-		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), load);
-		fs.writeFileSync(page, load);
-
-		const config = get_config();
-		const manifest_data = create_manifest_data(config, root);
-		write_all_types(config, manifest_data, root);
-
-		const layout_types = path.join(config.outDir, 'types/src/routes/$types.d.ts');
-		const loose = fs.readFileSync(layout_types, 'utf-8');
-
-		fs.writeFileSync(page, 'export const ssr = true;');
-		write_types(config, manifest_data, page, root);
-		const strict = fs.readFileSync(layout_types, 'utf-8');
-		assert.notEqual(strict, loose);
-
-		sync();
-		assert.equal(fs.readFileSync(layout_types, 'utf-8'), strict);
-
-		fs.writeFileSync(page, load);
-		write_types(config, manifest_data, page, root);
-		assert.equal(fs.readFileSync(layout_types, 'utf-8'), loose);
-	});
-
-	test('requires every module of a page to have a `load`', () => {
-		const load = 'export const load = () => {};';
-		const server = path.join(root, 'src/routes/about/+page.server.js');
-		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), load);
-		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), load);
-		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), load);
+	test('lets a layout omit data if every module of the pages below it has a `load`', () => {
+		const write = (/** @type {string} */ file, /** @type {string} */ content) =>
+			fs.writeFileSync(path.join(root, 'src/routes', file), content);
+		const read = () => fs.readFileSync(path.join(sync(), 'src/routes/$types.d.ts'), 'utf-8');
 		const strict = 'type LayoutOutputDataShape<T> = OutputDataShape<T>;';
 
-		fs.writeFileSync(server, '');
-		const layout_types = path.join(sync(), 'src/routes/$types.d.ts');
-		assert.include(fs.readFileSync(layout_types, 'utf-8'), strict);
-
-		fs.writeFileSync(server, load);
-		sync();
-		assert.notInclude(fs.readFileSync(layout_types, 'utf-8'), strict);
-	});
-
-	// it would make the pages part of a TypeScript project that excludes them
-	test('does not import anything from the pages below a layout', () => {
 		const load = 'export const load = () => {};';
-		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), load);
-		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), load);
-		fs.rmSync(path.join(root, 'src/routes/+page.svelte'), { force: true });
 
-		const types = fs.readFileSync(path.join(sync(), 'src/routes/$types.d.ts'), 'utf-8');
-		assert.notMatch(types, /import\([^)]*(about|\+page)/);
+		write('+layout.js', load);
+		write('about/+page.js', load);
+		write('about/+page.server.js', load);
+		// the root page only has a component
+		assert.include(read(), strict);
+
+		write('+page.js', load);
+		const types = read();
+		assert.notInclude(types, strict);
+		// this would add the page to TypeScript projects that exclude it
+		assert.notMatch(types, /import\([^)]*about/);
+
+		write('about/+page.server.js', '');
+		assert.include(read(), strict);
 	});
 
 	test('removes empty output directories for removed routes', () => {

@@ -334,10 +334,10 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		);
 
 		if (route.layout.server || route.layout.universal) {
-			const all_pages_have_load = route.layout.child_pages?.every((page) => has_load(page, root));
+			const some_page_lacks_load = route.layout.child_pages?.some((page) => !has_load(page, root));
 
 			declarations.push(
-				`type LayoutOutputDataShape<T> = ${all_pages_have_load === false ? 'OutputDataShape<T>' : optional_output_data};`
+				`type LayoutOutputDataShape<T> = ${some_page_lacks_load ? 'OutputDataShape<T>' : optional_output_data};`
 			);
 		}
 
@@ -471,7 +471,7 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	 * Writes a proxy for the module if its types need to be tweaked, and
 	 * returns the path that its types should be imported from
 	 * @param {string} file
-	 * @param {ReturnType<typeof tweak_types> | undefined} tweaked
+	 * @param {ReturnType<typeof tweak_types>} tweaked
 	 */
 	function write_proxy(file, tweaked) {
 		if (!tweaked) return null;
@@ -515,15 +515,16 @@ function read_modules(node, root) {
 	 * @param {boolean} is_server
 	 */
 	const read = (file, is_server) =>
-		file ? tweak_types(fs.readFileSync(path.resolve(root, file), 'utf8'), is_server) : undefined;
+		file ? tweak_types(fs.readFileSync(path.resolve(root, file), 'utf8'), is_server) : null;
 
 	const server = read(node.server, true);
 	const universal = read(node.universal, false);
 
-	const modules = [server, universal].filter((module) => module !== undefined);
 	// if a module can't be parsed, assume that it has a `load`
-	const all_have_load = modules.every((module) => !module || module.exports.includes('load'));
-	nodes_with_load.set(node, modules.length > 0 && all_have_load);
+	const all_have_load = [server, universal].every(
+		(module) => module?.exports.includes('load') ?? true
+	);
+	nodes_with_load.set(node, !!(node.server || node.universal) && all_have_load);
 
 	return { server, universal };
 }

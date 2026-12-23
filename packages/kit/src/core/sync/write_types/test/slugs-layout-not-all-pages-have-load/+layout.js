@@ -2,5 +2,4 @@
 export function load({ params }) {
 	params.rest;
 	params.slug;
-	return { title: 'title' };
 }

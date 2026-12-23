@@ -130,7 +130,7 @@ test('requests a manifest rebuild if static analysis encounters a missing route 
 	expect(updated).toBe(false);
 });
 
-test('updates the page options that a saved module affects', () => {
+test('produces the same result as a full sync when a module is saved', () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-sync-'));
 
 	/**
@@ -143,18 +143,27 @@ test('updates the page options that a saved module affects', () => {
 	};
 
 	/** @param {import('types').ManifestData} manifest_data */
-	const get_all_page_options = ({ nodes, routes }) => [
-		...nodes.map((node) => node.page_options),
-		...routes.map((route) => route.endpoint?.page_options)
-	];
+	const get_result = ({ nodes, routes }) => ({
+		page_options: [
+			...nodes.map((node) => node.page_options),
+			...routes.map((route) => route.endpoint?.page_options)
+		],
+		types: ['.svelte-kit/types', 'node_modules/$app/types'].flatMap((dir) =>
+			fs
+				.globSync(`${dir}/**/*.d.ts`, { cwd: root })
+				.sort()
+				.map((file) => [file, fs.readFileSync(path.join(root, file), 'utf-8')])
+		)
+	});
 
 	try {
 		write('src/app.html', '%sveltekit.head%%sveltekit.body%');
-		write('src/routes/+layout.js', '');
+		write('src/routes/+layout.js', 'export const load = () => {};');
 		write('src/routes/+page.svelte', '');
+		write('src/routes/+page.js', 'export const load = () => {};');
 		write('src/routes/blog/+layout.server.js', '');
 		write('src/routes/blog/[slug]/+page.svelte', '');
-		write('src/routes/blog/[slug]/+page.js', '');
+		write('src/routes/blog/[slug]/+page.js', 'export const load = () => {};');
 		write('src/routes/api/+server.js', '');
 
 		const config = process_config(validate_config({}), root);
@@ -162,19 +171,28 @@ test('updates the page options that a saved module affects', () => {
 		create(config, root, manifest_data, false);
 
 		for (const [file, content] of [
-			['src/routes/+layout.js', "export const trailingSlash = 'always';"],
+			[
+				'src/routes/+layout.js',
+				"export const trailingSlash = 'always'; export const load = () => {};"
+			],
+			// the layouts above need to know that this no longer has a `load`, and then that it does
 			['src/routes/blog/[slug]/+page.js', 'export const prerender = true;'],
+			['src/routes/blog/[slug]/+page.js', 'export const load = () => {};'],
 			// can't be analysed, which also affects the page below it
 			['src/routes/blog/+layout.server.js', 'export const trailingSlash = get();'],
 			['src/routes/blog/[slug]/+page.js', 'export const ssr = false;'],
 			['src/routes/api/+server.js', "export const trailingSlash = 'ignore';"]
 		]) {
+			const before = get_result(manifest_data);
 			write(file, content);
 
 			expect(update(config, manifest_data, path.join(root, file), root)).toBe(true);
-			expect(get_all_page_options(manifest_data)).toEqual(
-				get_all_page_options(create_manifest_data(config, root))
-			);
+			const updated = get_result(manifest_data);
+			expect(updated).not.toEqual(before);
+
+			const fresh = create_manifest_data(config, root);
+			create(config, root, fresh, false);
+			expect(updated).toEqual(get_result(fresh));
 		}
 	} finally {
 		fs.rmSync(root, { recursive: true, force: true });
