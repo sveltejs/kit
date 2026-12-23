@@ -31,6 +31,7 @@ export default defineConfig({
 		sveltekit({
 			adapter: adapter({
 				envPrefix: 'MY_CUSTOM_',
+				precompress: process.env.COMPILE === 'true',
 				buildOptions
 			})
 		})

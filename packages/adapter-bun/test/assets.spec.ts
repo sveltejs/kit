@@ -209,23 +209,8 @@ test('range requests are served from the identity representation', async () => {
 	expect(file).toHaveBeenCalledWith(`${dir}/client/app.js`);
 });
 
-test('embedded builds use the imported asset instead of a filesystem path', async () => {
-	const { module, file } = await load({
-		embed: true,
-		assets: [
-			['client_asset', 'asset.txt', '/embedded/client.txt', meta],
-			['prerendered_asset', 'other.txt', '/embedded/prerendered.txt', meta]
-		],
-		server_assets: [['asset.txt', '/embedded/server.txt']]
-	});
-
-	expect(file).toHaveBeenCalledWith('/embedded/client.txt');
-	expect(file).toHaveBeenCalledWith('/embedded/prerendered.txt');
-	expect(module.server_assets.get('asset.txt')?.name).toBe('/embedded/server.txt');
-});
-
-test('server assets resolve from the client output in regular builds', async () => {
-	const { module } = await load({ server_assets: [['nested/read.txt']] });
+test('server assets resolve from the client output', async () => {
+	const { module } = await load({ server_assets: ['nested/read.txt'] });
 
 	expect(module.server_assets.get('nested/read.txt')?.name).toBe(`${dir}/client/nested/read.txt`);
 });

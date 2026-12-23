@@ -4,7 +4,6 @@ import {
 	assets,
 	base,
 	dir,
-	embed,
 	redirects,
 	server_assets as server_files
 } from '#@sveltejs/adapter-bun';
@@ -19,13 +18,12 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 
 /**
- * Embedded assets are imported by identity path; on-disk assets live under the
- * output directory next to the hand-off module.
+ * Assets live next to the hand-off module, on disk or embedded in the executable.
  * @param {string} subdir
  * @param {string} filename
  */
 function resolve_file(subdir, filename) {
-	return embed ? filename : path.resolve(dir, subdir, filename);
+	return path.resolve(dir, subdir, filename);
 }
 
 /**
@@ -220,5 +218,5 @@ export function serve_static(request, url) {
 }
 
 export const server_assets = new Map(
-	server_files.map(([file, embedded = file]) => [file, Bun.file(resolve_file('client', embedded))])
+	server_files.map((file) => [file, Bun.file(resolve_file('client', file))])
 );
