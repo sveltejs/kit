@@ -1309,6 +1309,18 @@ test.describe('client error boundaries', () => {
 		await expect(page.locator('h3')).toHaveText('Tests');
 	});
 
+	test('client navigation from a hydrated render error to a page with its own +error.svelte mounts the destination once', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/server-error-boundary');
+		await expect(page.locator('#message')).toContainText('render error');
+
+		await app.goto('/server-error-boundary/own-error');
+		await expect(page.locator('#message')).toHaveCount(0);
+		await expect(page.locator('h1')).toHaveText('Page with its own error page');
+	});
+
 	test('client navigation away from a render error tears down the stale +error.svelte', async ({
 		page,
 		app
