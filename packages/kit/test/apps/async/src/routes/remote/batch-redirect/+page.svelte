@@ -3,11 +3,12 @@
 
 	let status = $state('idle');
 
-	async function run() {
+	/** @param {string} source */
+	async function run(source) {
 		status = 'pending';
 
 		try {
-			await batch_redirect('a');
+			await batch_redirect(source);
 			status = 'resolved';
 		} catch {
 			status = 'rejected';
@@ -15,5 +16,6 @@
 	}
 </script>
 
-<button id="trigger" onclick={run}>trigger</button>
+<button id="handler" onclick={() => run('handler')}>handler</button>
+<button id="resolver" onclick={() => run('resolver')}>resolver</button>
 <p id="status">{status}</p>
