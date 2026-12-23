@@ -356,25 +356,13 @@ async function prerender({
 	const actual_hashlinks = new Map();
 
 	/**
-	 * Whether a URL belongs to the app. This compares `href` because a `blob:` URL has the origin
-	 * of the URL inside it, and skips paths like `//about` that a browser would treat as a host
-	 * @param {URL | null} url
-	 * @returns {url is URL}
-	 */
-	function is_internal(url) {
-		return !!url?.href.startsWith(`${prerender_origin}/`) && !url.pathname.startsWith('//');
-	}
-
-	/**
 	 * @param {string | null} referrer
-	 * @param {URL | null} url
+	 * @param {string} path a root-relative, encoded path
 	 * @param {string} [generated_from_id]
 	 */
-	function enqueue(referrer, url, generated_from_id) {
-		if (!is_internal(url)) return;
-
+	function enqueue(referrer, path, generated_from_id) {
 		// the query string and hash have no effect on which file is written
-		const encoded = url.pathname;
+		const encoded = new URL(prerender_origin + path).pathname;
 		const decoded = decode_uri(encoded);
 
 		if (seen.has(decoded)) return;
@@ -515,11 +503,27 @@ async function prerender({
 
 			actual_hashlinks.set(decoded, new Set(ids));
 
-			for (const href of hrefs) {
-				const url = URL.parse(href, prerender_origin);
+			/** @param {string} href */
+			const removePrerenderOrigin = (href) => {
+				if (href.startsWith(prerender_origin)) {
+					if (href === prerender_origin) return '/';
+					if (href.at(prerender_origin.length) !== '/') return href;
+					return href.slice(prerender_origin.length);
+				}
+				return href;
+			};
 
-				if (is_internal(url) && url.hash) {
-					const key = decode_uri(url.pathname + url.hash);
+			for (const href of hrefs.map(removePrerenderOrigin)) {
+				if (!is_root_relative(href)) continue;
+
+				const { pathname, search, hash } = new URL(href, 'http://localhost');
+
+				if (search) {
+					// TODO warn that query strings have no effect on statically-exported pages
+				}
+
+				if (hash) {
+					const key = decode_uri(pathname + hash);
 
 					if (!expected_hashlinks.has(key)) {
 						expected_hashlinks.set(key, new Set());
@@ -528,7 +532,7 @@ async function prerender({
 					/** @type {Set<string>} */ (expected_hashlinks.get(key)).add(decoded);
 				}
 
-				void enqueue(decoded, url);
+				void enqueue(decoded, pathname);
 			}
 		}
 	}
@@ -567,9 +571,8 @@ async function prerender({
 
 			if (location) {
 				const resolved = resolve(encoded, location);
-				// anything else was marked as external, even if it has the same origin
 				if (is_root_relative(resolved)) {
-					void enqueue(decoded, URL.parse(resolved, prerender_origin));
+					void enqueue(decoded, resolved);
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
@@ -683,8 +686,6 @@ async function prerender({
 
 	log.info('Prerendering');
 
-	const origin_and_base = prerender_origin + config.paths.base;
-
 	for (const entry of config.prerender.entries) {
 		if (entry === '*') {
 			for (const [id, prerender] of prerender_map) {
@@ -695,19 +696,17 @@ async function prerender({
 
 					if (processed_id.includes('[')) continue;
 					const path = `/${get_route_segments(processed_id).join('/')}`;
-					void enqueue(null, new URL(origin_and_base + encodeURI(path)));
+					void enqueue(null, config.paths.base + encodeURI(path));
 				}
 			}
 		} else {
-			// an entry can be encoded already, but might contain a literal `%`
-			const path = entry.replace(/%(?![\da-f]{2})/gi, '%25');
-			void enqueue(null, new URL(origin_and_base + path));
+			void enqueue(null, config.paths.base + encode_entry(entry));
 		}
 	}
 
 	for (const { id, entries } of route_level_entries) {
 		for (const entry of entries) {
-			void enqueue(null, new URL(origin_and_base + entry), id);
+			void enqueue(null, config.paths.base + entry, id);
 		}
 	}
 
@@ -722,14 +721,12 @@ async function prerender({
 			throw e;
 		}
 
-		const remote_url = prerender_origin + remote_prefix + internals.id;
-
 		if (internals.has_arg) {
 			for (const arg of inputs) {
-				void enqueue(null, new URL(`${remote_url}/${stringify_remote_arg(arg)}`));
+				void enqueue(null, remote_prefix + internals.id + '/' + stringify_remote_arg(arg));
 			}
 		} else {
-			void enqueue(null, new URL(remote_url));
+			void enqueue(null, remote_prefix + internals.id);
 		}
 	}
 
@@ -765,4 +762,17 @@ async function prerender({
 	}
 
 	return { prerendered, prerender_map };
+}
+
+/**
+ * An entry can be encoded already, unless it contains a `%` that is not part of an escape sequence
+ * @param {string} entry
+ */
+function encode_entry(entry) {
+	try {
+		decodeURI(entry);
+		return entry;
+	} catch {
+		return encodeURI(entry);
+	}
 }

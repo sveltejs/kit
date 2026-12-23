@@ -77,6 +77,7 @@ test('prerenders the path of every redirect and entry', () => {
 		'a%20b.html': 'a%20b',
 		'a@b.html': 'a@b',
 		'c%23.html': 'c#',
+		'entry 100%beef.html': 'entry 100%beef',
 		'entry 50%.html': 'entry 50%',
 		'entry%23encoded.html': 'entry#encoded',
 		'entry-hash.html': 'entry-hash',
