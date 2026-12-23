@@ -232,7 +232,7 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		);
 	}
 
-	declarations.push(`type RouteId = '${route.id}';`);
+	declarations.push(`type RouteId = ${s(route.id)};`);
 
 	// These could also be placed in our public types, but it would bloat them unnecessarily and we may want to change these in the future
 	if (route.layout || route.leaf) {
@@ -285,6 +285,8 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	if (route.layout) {
 		/** @type {import('types').RouteParam[]} */
 		const layout_params = [];
+		/** @type {string[]} */
+		const page_types = [];
 		// a layout can live in a directory that has no `+page` of its own, in which case its own id
 		// is never the matched route — a request to a colocated `+server` doesn't execute layouts
 		const ids = is_page_route(route) ? ['RouteId'] : [];
@@ -292,7 +294,8 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		route.layout.child_pages?.forEach((page) => {
 			const leaf = routes.get(page);
 			if (leaf) {
-				ids.push(`"${leaf.id}"`);
+				ids.push(s(leaf.id));
+				page_types.push(path.posix.join(path.posix.relative(route.id, leaf.id), '$types.js'));
 
 				for (const param of leaf.params) {
 					// skip if already added
@@ -314,19 +317,17 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		);
 
 		if (route.layout.server || route.layout.universal) {
-			const pages = route.layout.child_pages ?? [];
-			let shape = 'OutputDataShape<T>';
+			// a page without modules can't have a `load`, so there is no need to look at the others
+			const has_bare_page = route.layout.child_pages?.some(
+				(page) => !page.server && !page.universal
+			);
+			const page_has_load = has_bare_page
+				? 'false'
+				: page_types.map((file) => `import(${s(`./${file}`)}).PageHasLoad`).join(' | ') || 'true';
 
-			if (pages.every((page) => page.server || page.universal)) {
-				// `keyof any` includes `load`, so a module that TypeScript can't resolve doesn't affect the others
-				const keys = pages
-					.flatMap((page) => [page.server, page.universal])
-					.filter((file) => file !== undefined)
-					.map((file) => `keyof typeof import(${s(path_to_original(outdir, file, root))})`);
-				shape = `'load' extends ${['string', ...keys].join(' & ')} ? ${optional_output_data} : ${shape}`;
-			}
-
-			declarations.push(`type LayoutOutputDataShape<T> = ${shape};`);
+			declarations.push(
+				`type LayoutOutputDataShape<T> = false extends ${page_has_load} ? OutputDataShape<T> : ${optional_output_data};`
+			);
 		}
 
 		const { declarations: d, exports: e } = process_node(
@@ -389,10 +390,19 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	/** @type {string} */
 	let data;
 
-	if (node.server) {
-		const module = write_proxy(node.server, true);
+	const server = node.server ? write_proxy(node.server, true) : undefined;
+	const universal = node.universal ? write_proxy(node.universal, false) : undefined;
 
-		server_data = get_data_type(module, 'null', true);
+	if (is_page) {
+		const modules = [server, universal].filter((module) => module !== undefined);
+		// if a module can't be parsed, assume that it has a `load`
+		const has_load =
+			modules.length > 0 && modules.every((module) => !module || module.exports.includes('load'));
+		exports.push(`export type PageHasLoad = ${has_load};`);
+	}
+
+	if (node.server) {
+		server_data = get_data_type(server, 'null', true);
 
 		const parent_type = `${prefix}ServerParentData`;
 
@@ -410,13 +420,13 @@ function process_node(node, outdir, is_page, root, to_delete) {
 
 		if (is_page) {
 			let type = 'unknown';
-			if (module?.exports.includes('actions')) {
+			if (server?.exports.includes('actions')) {
 				exports.push(
 					'type ExcludeActionFailure<T> = T extends Kit.ActionFailure<any> ? never : T extends void ? never : T;',
 					'type ActionsSuccess<T extends Record<string, (...args: any) => any>> = { [Key in keyof T]: ExcludeActionFailure<Awaited<ReturnType<T[Key]>>>; }[keyof T];',
 					'type ExtractActionFailure<T> = T extends Kit.ActionFailure<infer X>	? X extends void ? never : X : never;',
 					'type ActionsFailure<T extends Record<string, (...args: any) => any>> = { [Key in keyof T]: Exclude<ExtractActionFailure<Awaited<ReturnType<T[Key]>>>, void>; }[keyof T];',
-					`type ActionsExport = typeof import('${module.from}').actions`,
+					`type ActionsExport = typeof import(${s(server.from)}).actions`,
 					"export type SubmitFunction = import('$app/forms').SubmitFunction<Expand<ActionsSuccess<ActionsExport>>, Expand<ActionsFailure<ActionsExport>>>"
 				);
 
@@ -433,10 +443,7 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	declarations.push(`type ${parent_type} = ${get_parent_type(node, 'LayoutData')};`);
 
 	if (node.universal) {
-		const type = get_data_type(
-			write_proxy(node.universal, false),
-			`${parent_type} & EnsureDefined<${prefix}ServerData>`
-		);
+		const type = get_data_type(universal, `${parent_type} & EnsureDefined<${prefix}ServerData>`);
 
 		data = `Expand<Omit<${parent_type}, keyof ${type}> & OptionalUnion<EnsureDefined<${type}>>>`;
 
@@ -481,7 +488,7 @@ function process_node(node, outdir, is_page, root, to_delete) {
 	}
 
 	/**
-	 * @param {ReturnType<typeof write_proxy>} module
+	 * @param {ReturnType<typeof write_proxy> | undefined} module
 	 * @param {string} fallback
 	 * @param {boolean} expand
 	 */
@@ -489,7 +496,7 @@ function process_node(node, outdir, is_page, root, to_delete) {
 		if (!module) return 'unknown';
 		if (!module.exports.includes('load')) return fallback;
 
-		const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import('${module.from}').load>>>`;
+		const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import(${s(module.from)}).load>>>`;
 		return expand ? `Expand<OptionalUnion<EnsureDefined<${type}>>>` : type;
 	}
 }
@@ -538,10 +545,10 @@ function path_to_original(outdir, file_path, root) {
  * @param {string} file_path
  */
 function replace_ext_with_js(file_path) {
-	// Another extension than `.js`, `.mjs` or `.cjs` (or nothing, but that fails with node16
-	// moduleResolution) will result in TS failing to lookup the file
+	// Another extension than `.js` (or nothing, but that fails with node16 moduleResolution)
+	// will result in TS failing to lookup the file
 	const ext = path.extname(file_path);
-	return file_path.slice(0, -ext.length) + (/^\.[cm][jt]s$/.test(ext) ? `.${ext[1]}js` : '.js');
+	return file_path.slice(0, -ext.length) + '.js';
 }
 
 /**

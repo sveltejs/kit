@@ -372,21 +372,32 @@ describe('Cleans up unused files', () => {
 		assert.equal(updated, fs.readFileSync(layout_types, 'utf-8'));
 	});
 
-	test('keeps the kind of module when importing a page', () => {
-		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), 'export const load = () => {};');
-		fs.writeFileSync(path.join(root, 'src/routes/+page.mjs'), 'export const load = () => {};');
-		fs.writeFileSync(path.join(root, 'src/routes/about/+page.mts'), '');
+	test('requires every module of a page to have a `load`', () => {
+		const load = 'export const load = () => {};';
+		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), load);
+		fs.writeFileSync(path.join(root, 'src/routes/+page.server.js'), load);
+		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), load);
+		fs.writeFileSync(path.join(root, 'src/routes/about/+page.server.js'), '');
 
-		const config = get_config();
-		config.moduleExtensions = ['.js', '.mjs', '.mts'];
-		write_all_types(config, create_manifest_data(config, root), root);
-
-		const types = fs.readFileSync(
-			path.join(config.outDir, 'types/src/routes/$types.d.ts'),
-			'utf-8'
+		const types = path.join(sync(), 'src/routes');
+		assert.include(
+			fs.readFileSync(path.join(types, '$types.d.ts'), 'utf-8'),
+			'type PageHasLoad = true;'
 		);
-		assert.include(types, 'src/routes/+page.mjs"');
-		assert.include(types, 'src/routes/about/+page.mjs"');
+		assert.include(
+			fs.readFileSync(path.join(types, 'about/$types.d.ts'), 'utf-8'),
+			'type PageHasLoad = false;'
+		);
+	});
+
+	test('does not import page modules in layout types', () => {
+		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), 'export const load = () => {};');
+		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), '');
+		fs.writeFileSync(path.join(root, 'src/routes/about/+page.js'), '');
+
+		const types = fs.readFileSync(path.join(sync(), 'src/routes/$types.d.ts'), 'utf-8');
+		assert.include(types, 'import("./about/$types.js").PageHasLoad');
+		assert.notInclude(types, '+page');
 	});
 
 	test('removes empty output directories for removed routes', () => {
