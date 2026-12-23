@@ -113,14 +113,13 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 export function read_vite_manifest(manifest_file, files, root) {
 	/** @type {import('vite').Manifest} */
 	const manifest = JSON.parse(read(manifest_file));
-	const real_root = fs.realpathSync(root);
 
 	for (const file of files) {
 		const resolved = path.resolve(root, file);
 		const id = normalizePath(path.relative(root, resolved));
 		if (id in manifest) continue;
 
-		const chunk = manifest[normalizePath(path.relative(real_root, fs.realpathSync(resolved)))];
+		const chunk = manifest[normalizePath(path.relative(root, fs.realpathSync(resolved)))];
 		// a file that was added in watch mode is only in the manifest if something imports it
 		if (chunk) manifest[id] = chunk;
 	}

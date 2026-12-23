@@ -1,4 +1,5 @@
 /test/errors.jsonl
 !/.env
+/src/routes/read-file/symlink-from
 /src/routes/routing/symlink-from
 /test/spans.jsonl

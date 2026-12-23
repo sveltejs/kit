@@ -196,6 +196,20 @@ export function plugin_compile(
 					server_input['instrumentation.server'] = server_instrumentation;
 				}
 
+				// a file and a symlink to it are the same module to Vite, and the manifest only has room for one
+				if (!config.resolve?.preserveSymlinks) {
+					const files = new Set();
+
+					for (const [name, file] of Object.entries(server_input)) {
+						// virtual modules don't have a real path
+						if (!path.isAbsolute(file)) continue;
+
+						const real = fs.realpathSync(file);
+						if (files.has(real)) delete server_input[name];
+						files.add(real);
+					}
+				}
+
 				client_input = {};
 
 				if (kit.output.bundleStrategy !== 'split') {
