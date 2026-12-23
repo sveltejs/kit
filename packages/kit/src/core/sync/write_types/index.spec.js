@@ -10,10 +10,8 @@ import { write_app_types } from '../write_app_types.js';
 import { validate_config } from '../../config/index.js';
 import { write_env } from '../write_env.js';
 import { write_tsconfig } from '../write_tsconfig/index.js';
-import { get_typescript } from '../typescript/index.js';
 
 const cwd = path.join(import.meta.dirname, 'test');
-const ts = get_typescript(cwd);
 
 /**
  * @param {string} dir
@@ -73,7 +71,7 @@ test('Rewrites types for a TypeScript module', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false, ts);
+	const rewritten = tweak_types(source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -98,7 +96,7 @@ test('Rewrites types for a TypeScript module without param', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false, ts);
+	const rewritten = tweak_types(source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -124,7 +122,7 @@ test('Rewrites types for a TypeScript module without param and jsdoc without typ
 		};
 	`;
 
-	const rewritten = tweak_types(source, false, ts);
+	const rewritten = tweak_types(source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -151,7 +149,7 @@ test('Rewrites types for a JavaScript module with `function`', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false, ts);
+	const rewritten = tweak_types(source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -178,7 +176,7 @@ test('Rewrites types for a JavaScript module with `const`', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false, ts);
+	const rewritten = tweak_types(source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -200,7 +198,7 @@ test('Detects destructured exports', () => {
 		export const { load, actions } = create_page();
 	`;
 
-	const rewritten = tweak_types(source, true, ts);
+	const rewritten = tweak_types(source, true);
 
 	expect(rewritten?.exports).toEqual(['load', 'actions']);
 });
@@ -210,7 +208,7 @@ test('Detects destructured exports with holes', () => {
 		export const [load, , [actions]] = create_page();
 	`;
 
-	const rewritten = tweak_types(source, true, ts);
+	const rewritten = tweak_types(source, true);
 
 	expect(rewritten?.exports).toEqual(['load', 'actions']);
 });
@@ -225,7 +223,7 @@ test('Appends @ts-nocheck after @ts-check', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false, ts);
+	const rewritten = tweak_types(source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -254,7 +252,7 @@ test('Rewrites action types for a JavaScript module', () => {
 		}
 	`;
 
-	const rewritten = tweak_types(source, true, ts);
+	const rewritten = tweak_types(source, true);
 
 	expect(rewritten?.exports).toEqual(['actions']);
 	assert.equal(
@@ -283,7 +281,7 @@ test('Rewrites action types for a TypeScript module', () => {
 		}
 	`;
 
-	const rewritten = tweak_types(source, true, ts);
+	const rewritten = tweak_types(source, true);
 
 	expect(rewritten?.exports).toEqual(['actions']);
 	assert.equal(
@@ -316,7 +314,7 @@ test('Leaves satisfies operator untouched', () => {
 		} satisfies Actions
 	`;
 
-	const rewritten = tweak_types(source, true, ts);
+	const rewritten = tweak_types(source, true);
 
 	expect(rewritten?.exports).toEqual(['load', 'actions']);
 	assert.equal(rewritten?.modified, false);

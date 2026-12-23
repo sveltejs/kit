@@ -4,7 +4,7 @@ import MagicString from 'magic-string';
 import { walk, resolve_entry } from '../../../utils/filesystem.js';
 import { compact } from '../../../utils/array.js';
 import { posixify } from '../../../utils/os.js';
-import { get_typescript } from '../typescript/index.js';
+import { ts } from '../typescript/index.js';
 import { write_if_changed, property_key } from '../utils.js';
 import { is_page_route } from '../create_manifest_data/index.js';
 const remove_relative_parent_traversals = (/** @type {string} */ path) =>
@@ -56,7 +56,7 @@ function remove_empty_directories(dir, root = dir) {
  * @param {string} root The project root directory
  */
 export function write_all_types(config, manifest_data, root) {
-	if (!get_typescript(root)) return;
+	if (!ts) return;
 
 	const types_dir = `${config.outDir}/types`;
 
@@ -173,7 +173,7 @@ export function write_all_types(config, manifest_data, root) {
  * @param {string} root The project root directory
  */
 export function write_types(config, manifest_data, file, root) {
-	if (!get_typescript(root)) return;
+	if (!ts) return;
 
 	if (!path.basename(file).startsWith('+')) {
 		// Not a route file
@@ -569,8 +569,7 @@ function ensureProxies(node, proxies, root) {
  * @returns {Proxy}
  */
 function createProxy(file_path, is_server, root) {
-	const content = fs.readFileSync(path.resolve(root, file_path), 'utf8');
-	const proxy = tweak_types(content, is_server, get_typescript(root));
+	const proxy = tweak_types(fs.readFileSync(path.resolve(root, file_path), 'utf8'), is_server);
 	if (proxy) {
 		return {
 			...proxy,
@@ -662,10 +661,9 @@ function generate_params_type(params, outdir, config) {
 /**
  * @param {string} content
  * @param {boolean} is_server
- * @param {import('../typescript/facade.js').TsFacade} ts
  * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null}
  */
-export function tweak_types(content, is_server, ts) {
+export function tweak_types(content, is_server) {
 	const names = new Set(is_server ? ['load', 'actions'] : ['load']);
 
 	try {

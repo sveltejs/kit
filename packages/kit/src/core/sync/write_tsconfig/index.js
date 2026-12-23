@@ -1,10 +1,9 @@
 /** @import { ValidatedConfig } from 'types' */
-/** @import { TsFacade } from '../typescript/facade.js' */
 import process from 'node:process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { write_if_changed } from '../utils.js';
-import { get_typescript } from '../typescript/index.js';
+import { ts } from '../typescript/index.js';
 import {
 	ESSENTIAL_OPTIONS,
 	normalize_config,
@@ -25,7 +24,6 @@ import { bullet_list } from '../../../utils/format.js';
 export function write_tsconfig(kit, root) {
 	const paths = get_paths(kit, root);
 	const types = ['$app/types'];
-	const ts = get_typescript(root);
 
 	write_parent_tsconfig(
 		root,
@@ -47,7 +45,7 @@ export function write_tsconfig(kit, root) {
 		kit.typescript.config
 	);
 
-	validate_config(ts, root, {
+	validate_config(root, {
 		paths,
 		types,
 		exclusions: [kit.files.serviceWorker],
@@ -68,7 +66,7 @@ export function write_tsconfig(kit, root) {
 		}
 	});
 
-	validate_config(ts, kit.files.serviceWorker, {
+	validate_config(kit.files.serviceWorker, {
 		paths,
 		types,
 		example: {
@@ -95,7 +93,6 @@ function write_parent_tsconfig(root, id, config, transform) {
 }
 
 /**
- * @param {TsFacade | undefined} ts
  * @param {string} dir The directory to resolve a user config from
  * @param {Object} options
  * @param {Record<string, string[]>} options.paths The expected paths
@@ -103,13 +100,13 @@ function write_parent_tsconfig(root, id, config, transform) {
  * @param {string[]} [options.exclusions] Files that should be excluded
  * @param {any} options.example What to print if the user config does _not_ extend the generated config
  */
-function validate_config(ts, dir, options) {
+function validate_config(dir, options) {
 	if (!ts) {
 		// The user has not installed TypeScript. Skip validation of config.
 		return;
 	}
 
-	const user_config = load_user_tsconfig(ts, dir);
+	const user_config = load_user_tsconfig(dir);
 	if (!user_config || !modified_since_last_check(user_config.file)) return;
 
 	// now that we've written the parent config, we can resolve the
@@ -168,15 +165,12 @@ function maybe_file(cwd, file) {
 	}
 }
 
-/**
- * @param {TsFacade} ts
- * @param {string} cwd
- */
-function load_user_tsconfig(ts, cwd) {
+/** @param {string} cwd */
+function load_user_tsconfig(cwd) {
 	const file = maybe_file(cwd, 'tsconfig.json') || maybe_file(cwd, 'jsconfig.json');
 	if (!file) return;
 
-	const options = load_tsconfig(ts, file);
+	const options = load_tsconfig(file);
 
 	return {
 		file,
@@ -186,10 +180,9 @@ function load_user_tsconfig(ts, cwd) {
 }
 
 /**
- * @param {TsFacade} ts
  * @param {string} file
  */
-function load_tsconfig(ts, file) {
+function load_tsconfig(file) {
 	const options = ts.readConfigFile(posixify(file), ts.sys.readFile);
 
 	if (options.error) {

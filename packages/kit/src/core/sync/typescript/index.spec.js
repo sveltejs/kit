@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FACADE_MEMBERS } from './facade.js';
-import { get_typescript, init_typescript, load_typescript, set_typescript } from './index.js';
+import { init_typescript, load_typescript, ts } from './index.js';
 
 const ts6 = /** @type {TsFacade} */ (await load_typescript('typescript'));
 const ts7 = /** @type {TsFacade} */ (await load_typescript('@typescript/native'));
@@ -72,8 +72,6 @@ test('loads the implementation for the installed version', async () => {
 
 test('prefers the TypeScript installation of each app over Kit’s', async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
-	const other_root = import.meta.dirname;
-	set_typescript(undefined);
 
 	try {
 		fs.mkdirSync(path.join(root, 'node_modules'));
@@ -84,12 +82,11 @@ test('prefers the TypeScript installation of each app over Kit’s', async () =>
 		);
 
 		await init_typescript(root);
-		await init_typescript(other_root);
+		expect(ts.SyntaxKind).toBe(ts7.SyntaxKind);
 
-		expect(get_typescript(root).SyntaxKind).toBe(ts7.SyntaxKind);
-		expect(get_typescript(other_root)).toBe(ts6);
+		await init_typescript(import.meta.dirname);
+		expect(ts).toBe(ts6);
 	} finally {
-		set_typescript(ts6);
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
