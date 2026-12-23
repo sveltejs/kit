@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
 import { noop } from '../../utils/functions.js';
-import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
+import { decode_uri, resolve } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
@@ -357,18 +357,21 @@ async function prerender({
 
 	/**
 	 * @param {string | null} referrer
-	 * @param {string} decoded
-	 * @param {string} [encoded]
+	 * @param {URL} url
 	 * @param {string} [generated_from_id]
 	 */
-	function enqueue(referrer, decoded, encoded, generated_from_id) {
+	function enqueue(referrer, url, generated_from_id) {
+		// the query string and hash have no effect on which file is written
+		const encoded = url.pathname;
+		const decoded = decode_uri(encoded);
+
 		if (seen.has(decoded)) return;
 		seen.add(decoded);
 
 		const file = decoded.slice(config.paths.base.length + 1);
 		if (files.has(file)) return;
 
-		return q.add(() => visit(decoded, encoded || encodeURI(decoded), referrer, generated_from_id));
+		return q.add(() => visit(decoded, encoded, referrer, generated_from_id));
 	}
 
 	/**
@@ -500,27 +503,13 @@ async function prerender({
 
 			actual_hashlinks.set(decoded, new Set(ids));
 
-			/** @param {string} href */
-			const removePrerenderOrigin = (href) => {
-				if (href.startsWith(prerender_origin)) {
-					if (href === prerender_origin) return '/';
-					if (href.at(prerender_origin.length) !== '/') return href;
-					return href.slice(prerender_origin.length);
-				}
-				return href;
-			};
+			for (const href of hrefs) {
+				const url = URL.parse(href, prerender_origin);
 
-			for (const href of hrefs.map(removePrerenderOrigin)) {
-				if (!is_root_relative(href)) continue;
+				if (url?.origin !== prerender_origin) continue;
 
-				const { pathname, search, hash } = new URL(href, 'http://localhost');
-
-				if (search) {
-					// TODO warn that query strings have no effect on statically-exported pages
-				}
-
-				if (hash) {
-					const key = decode_uri(pathname + hash);
+				if (url.hash) {
+					const key = decode_uri(url.pathname + url.hash);
 
 					if (!expected_hashlinks.has(key)) {
 						expected_hashlinks.set(key, new Set());
@@ -529,7 +518,7 @@ async function prerender({
 					/** @type {Set<string>} */ (expected_hashlinks.get(key)).add(decoded);
 				}
 
-				void enqueue(decoded, decode_uri(pathname), pathname);
+				void enqueue(decoded, url);
 			}
 		}
 	}
@@ -568,8 +557,10 @@ async function prerender({
 
 			if (location) {
 				const resolved = resolve(encoded, location);
-				if (is_root_relative(resolved)) {
-					void enqueue(decoded, decode_uri(resolved), resolved);
+				const url = URL.parse(resolved, prerender_origin);
+
+				if (url?.origin === prerender_origin) {
+					void enqueue(decoded, url);
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
@@ -683,6 +674,8 @@ async function prerender({
 
 	log.info('Prerendering');
 
+	const origin_and_base = prerender_origin + config.paths.base;
+
 	for (const entry of config.prerender.entries) {
 		if (entry === '*') {
 			for (const [id, prerender] of prerender_map) {
@@ -693,17 +686,17 @@ async function prerender({
 
 					if (processed_id.includes('[')) continue;
 					const path = `/${get_route_segments(processed_id).join('/')}`;
-					void enqueue(null, config.paths.base + path);
+					void enqueue(null, new URL(origin_and_base + encodeURI(path)));
 				}
 			}
 		} else {
-			void enqueue(null, config.paths.base + entry);
+			void enqueue(null, new URL(origin_and_base + encodeURI(entry)));
 		}
 	}
 
 	for (const { id, entries } of route_level_entries) {
 		for (const entry of entries) {
-			void enqueue(null, config.paths.base + entry, undefined, id);
+			void enqueue(null, new URL(origin_and_base + entry), id);
 		}
 	}
 
@@ -718,12 +711,14 @@ async function prerender({
 			throw e;
 		}
 
+		const remote_url = prerender_origin + remote_prefix + internals.id;
+
 		if (internals.has_arg) {
 			for (const arg of inputs) {
-				void enqueue(null, remote_prefix + internals.id + '/' + stringify_remote_arg(arg));
+				void enqueue(null, new URL(`${remote_url}/${stringify_remote_arg(arg)}`));
 			}
 		} else {
-			void enqueue(null, remote_prefix + internals.id);
+			void enqueue(null, new URL(remote_url));
 		}
 	}
 

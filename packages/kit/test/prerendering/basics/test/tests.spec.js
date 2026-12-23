@@ -64,6 +64,29 @@ test('renders a server-side redirect', () => {
 	});
 });
 
+test('prerenders the path of every redirect and entry', () => {
+	const slugs = Object.fromEntries(
+		fs
+			.readdirSync(`${build}/path-target`)
+			.filter((file) => file.endsWith('.html'))
+			.map((file) => [file, /<h1>(.*)<\/h1>/.exec(read(`path-target/${file}`))?.[1]])
+	);
+
+	expect(slugs).toEqual({
+		'100%.html': '100%',
+		'a%20b.html': 'a%20b',
+		'a@b.html': 'a@b',
+		'c%23.html': 'c#',
+		'entry-hash.html': 'entry-hash',
+		'entry-query.html': 'entry-query',
+		'redirect-hash.html': 'redirect-hash',
+		'redirect-origin.html': 'redirect-origin',
+		'redirect-query.html': 'redirect-query',
+		'what%3F.html': 'what?'
+	});
+	expect(read('path-redirect/query.html')).toContain('"/path-target/redirect-query?tab=1"');
+});
+
 test('does not double-encode redirect locations', () => {
 	const content = read('redirect-encoded.html');
 	assert.equal(

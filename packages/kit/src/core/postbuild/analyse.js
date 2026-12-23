@@ -162,7 +162,7 @@ async function analyse({
 			},
 			prerender,
 			entries:
-				entries && (await entries()).map((entry_object) => resolve_route(route.id, entry_object))
+				entries && (await entries()).map((params) => resolve_route(route.id, encode_params(params)))
 		});
 	}
 
@@ -226,6 +226,22 @@ function analyse_endpoint(route, mod) {
 		methods,
 		prerender: mod.prerender ?? false
 	};
+}
+
+/**
+ * `resolve_route` inserts values as they are, but `?` and `#` would end the path
+ * @param {Record<string, any>} params
+ */
+function encode_params(params) {
+	const encoded = { ...params };
+
+	for (const name in encoded) {
+		if (typeof encoded[name] === 'string') {
+			encoded[name] = encodeURI(encoded[name]).replace(/[?#]/g, encodeURIComponent);
+		}
+	}
+
+	return encoded;
 }
 
 /**
