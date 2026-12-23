@@ -265,9 +265,9 @@ export function create_builder({
 			const source = `${config.outDir}/output/prerendered`;
 
 			return [
-				...copy(`${source}/pages`, dest),
-				...copy(`${source}/dependencies`, dest),
-				...copy(`${source}/data`, dest)
+				...copy(`${source}/pages`, dest, { link: true }),
+				...copy(`${source}/dependencies`, dest, { link: true }),
+				...copy(`${source}/data`, dest, { link: true })
 			];
 		},
 
