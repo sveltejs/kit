@@ -1402,6 +1402,16 @@ test.describe('client error boundaries', () => {
 		await expect(page).toHaveURL('/remote/nested-redirect/login');
 		await expect(page.locator('h1')).toHaveText('login');
 	});
+
+	test('remote form absolute redirect from a nested route after reload', async ({ page }) => {
+		await page.goto('/remote/nested-redirect/login');
+		await page.getByRole('button', { name: 'Login' }).click();
+		await expect(page).toHaveURL('/remote/nested-redirect/nested/foo/bar');
+		await page.reload();
+		await page.getByRole('button', { name: 'Logout absolute' }).click();
+		await expect(page).toHaveURL('/remote/nested-redirect/login');
+		await expect(page.locator('h1')).toHaveText('login');
+	});
 });
 
 test.describe('fork', () => {

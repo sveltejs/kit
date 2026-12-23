@@ -1,5 +1,5 @@
 <script>
-	import { logout, logout_root_relative, me } from '../auth.remote.ts';
+	import { logout, logout_absolute, logout_root_relative, me } from '../auth.remote.ts';
 
 	let { children } = $props();
 
@@ -12,6 +12,9 @@
 	</form>
 	<form {...logout_root_relative}>
 		<button type="submit">Logout root-relative</button>
+	</form>
+	<form {...logout_absolute}>
+		<button type="submit">Logout absolute</button>
 	</form>
 {/if}
 

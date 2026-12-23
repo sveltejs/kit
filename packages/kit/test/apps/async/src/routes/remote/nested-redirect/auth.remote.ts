@@ -18,6 +18,12 @@ export const logout_root_relative = form(() => {
 	redirect(303, '/remote/nested-redirect/login');
 });
 
+export const logout_absolute = form(() => {
+	const { cookies, url } = getRequestEvent();
+	cookies.delete('nested-redirect-user', { path: '/' });
+	redirect(303, new URL('/remote/nested-redirect/login', url.origin).href);
+});
+
 export const me = query(() => {
 	const { locals } = getRequestEvent();
 	return locals.nested_redirect_user ?? redirect(307, resolve('/remote/nested-redirect/login'));
