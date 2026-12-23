@@ -1,6 +1,6 @@
 import { base, assets, relative } from './internal/server.js';
 import { resolve_route, find_route } from '../../../utils/routing.js';
-import { decode_pathname, has_scheme_or_authority } from '../../../utils/url.js';
+import { decode_pathname, has_base, has_scheme_or_authority } from '../../../utils/url.js';
 import { try_get_request_store } from '@sveltejs/kit/internal/server';
 import { manifest } from '../../server/internal.js';
 import { get_hooks } from '<sveltekit:generated>/server.js';
@@ -58,13 +58,23 @@ function prefix_path(resolved) {
 	return base + resolved;
 }
 
+// URL.pathname is percent-encoded, while paths.base and the route manifest are not.
+const encoded_base = base && new URL('a://a' + base).pathname;
+
 /** @type {typeof import('./client.js').match} */
 export async function match(url) {
 	const store = try_get_request_store();
+	// Queries have no page URL. Only the request origin is available in both SSR and remote calls.
+	const current = store?.state.is_in_remote_query
+		? new URL('/', store.event.request.url)
+		: store?.event.url;
 
 	if (typeof url === 'string') {
-		const origin = store?.event.url.origin ?? 'a://a';
-		url = new URL(url, origin);
+		url = new URL(url, current ?? 'a://a');
+	}
+
+	if ((current && url.origin !== current.origin) || !has_base(url.pathname, encoded_base)) {
+		return null;
 	}
 
 	const { reroute } = await get_hooks();
@@ -79,7 +89,8 @@ export async function match(url) {
 		return null;
 	}
 
-	if (base && resolved_path.startsWith(base)) {
+	if (base) {
+		if (!has_base(resolved_path, base)) return null;
 		resolved_path = resolved_path.slice(base.length) || '/';
 	}
 

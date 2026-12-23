@@ -1,4 +1,5 @@
 import { DEV } from 'esm-env';
+import { has_base } from '../../utils/url.js';
 import { PRELOAD_PRIORITIES } from './constants.js';
 import * as w from '../../messages/client-warnings.js';
 
@@ -226,7 +227,7 @@ export function get_router_options(element) {
  * @param {boolean} hash_routing
  */
 export function is_external_url(url, base, hash_routing) {
-	if (url.origin !== origin || !url.pathname.startsWith(base)) {
+	if (url.origin !== origin || !has_base(url.pathname, base)) {
 		return true;
 	}
 

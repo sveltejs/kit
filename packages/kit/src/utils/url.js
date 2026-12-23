@@ -16,6 +16,14 @@ export function has_scheme_or_authority(str) {
 	return SCHEME.test(str) || str.startsWith('//');
 }
 
+/**
+ * @param {string} pathname
+ * @param {string} base
+ */
+export function has_base(pathname, base) {
+	return !base || pathname === base || pathname.startsWith(base + '/');
+}
+
 const internal = new URL('a://');
 
 /**
