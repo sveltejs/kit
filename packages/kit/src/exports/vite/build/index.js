@@ -9,7 +9,7 @@ import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
-import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
+import { find_deps, read_vite_manifest, resolve_css_minify } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
@@ -89,6 +89,10 @@ export function plugin_compile(
 	 * @type {Record<string, string[]>}
 	 */
 	let tracked_features = {};
+	/** @type {Record<string, string>} */
+	let server_input;
+	/** @type {Record<string, string>} */
+	let client_input;
 	/** @type {Manifest} */
 	let vite_server_manifest;
 	/** @type {Manifest | null} */
@@ -127,8 +131,7 @@ export function plugin_compile(
 				out_dir = posixify(kit.outDir);
 				out = `${out_dir}/output`;
 
-				/** @type {Record<string, string>} */
-				const server_input = {
+				server_input = {
 					index: `${runtime_directory}/server/index.js`,
 					env: '<sveltekit:generated>/env/config.js',
 					['remote-entry']: `${runtime_directory}/app/server/remote/index.js`
@@ -194,8 +197,7 @@ export function plugin_compile(
 					server_input['instrumentation.server'] = server_instrumentation;
 				}
 
-				/** @type {Record<string, string>} */
-				const client_input = {};
+				client_input = {};
 
 				if (kit.output.bundleStrategy !== 'split') {
 					client_input['bundle'] = `${runtime_directory}/client/bundle.js`;
@@ -459,8 +461,10 @@ export function plugin_compile(
 					routes: get_manifest_routes(manifest_data.routes)
 				});
 
-				vite_server_manifest = /** @type {Manifest} */ (
-					JSON.parse(read(`${out}/server/.vite/manifest.json`))
+				vite_server_manifest = read_vite_manifest(
+					`${out}/server/.vite/manifest.json`,
+					server_input,
+					root
 				);
 
 				const manifest_path = `${out}/server/manifest-full.js`;
@@ -488,8 +492,7 @@ export function plugin_compile(
 						prerendered: [],
 						relative_path: '.',
 						routes: manifest_data.routes,
-						remotes,
-						root
+						remotes
 					})};\n`
 				);
 
@@ -609,8 +612,10 @@ export function plugin_compile(
 					// in server-only modules) must be served to the client, too
 					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 
-					vite_client_manifest = /** @type {Manifest} */ (
-						JSON.parse(read(`${out}/client/.vite/manifest.json`))
+					vite_client_manifest = read_vite_manifest(
+						`${out}/client/.vite/manifest.json`,
+						client_input,
+						root
 					);
 
 					/**
@@ -683,8 +688,7 @@ export function plugin_compile(
 							path.relative(root, `${runtime_directory}/client/entry.js`)
 						);
 						const start = find_deps(vite_client_manifest, start_entry, false, root);
-						const runtime_entry = resolve_symlinks(vite_client_manifest, start_entry, root).chunk
-							.dynamicImports?.[0]; // client/entry.js dynamically imports client/client-entry.js
+						const runtime_entry = vite_client_manifest[start_entry].dynamicImports?.[0]; // client/entry.js dynamically imports client/client-entry.js
 						if (!runtime_entry) throw new Error('Could not find the client runtime chunk');
 						const runtime = find_deps(vite_client_manifest, runtime_entry, false, root);
 						const app = deps_of(`${out_dir}/generated/build/client-optimized/app.js`);
@@ -714,13 +718,8 @@ export function plugin_compile(
 								if (node.component || node.universal) {
 									const entry = `${out_dir}/generated/build/client-optimized/nodes/${i}.js`;
 									const deps = deps_of(entry, true);
-									const file = resolve_symlinks(
-										/** @type {Manifest} */ (vite_client_manifest),
-										`${out_dir}/generated/build/client-optimized/nodes/${i}.js`,
-										root
-									).chunk.file;
 
-									return { file, css: deps.stylesheets };
+									return { file: deps.file, css: deps.stylesheets };
 								}
 							});
 							build_data.client.nodes = nodes.map((node) => node?.file);
@@ -776,8 +775,7 @@ export function plugin_compile(
 							prerendered: [],
 							relative_path: '.',
 							routes: manifest_data.routes,
-							remotes,
-							root
+							remotes
 						})};\n`
 					);
 
@@ -853,8 +851,7 @@ export function plugin_compile(
 						routes: manifest_data.routes.filter(
 							(route) => prerender_results.prerender_map.get(route.id) !== true
 						),
-						remotes,
-						root
+						remotes
 					})};\n`
 				);
 

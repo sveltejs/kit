@@ -1,8 +1,12 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { assert, describe, test } from 'vitest';
 import {
 	create_function_as_string,
 	find_deps,
 	generate_placeholder,
+	read_vite_manifest,
 	resolve_css_minify
 } from './utils.js';
 import { fix_css_urls } from '../../../utils/css.js';
@@ -115,4 +119,27 @@ describe('resolve_css_minify', () => {
 	])('$name', ({ build, expected }) => {
 		assert.equal(resolve_css_minify(/** @type {any} */ (build)), expected);
 	});
+});
+
+test('lists symlinked inputs by their own path as well', () => {
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-vite-manifest-')));
+
+	try {
+		fs.mkdirSync(path.join(root, 'shared'));
+		fs.writeFileSync(path.join(root, 'shared/+server.js'), '');
+		fs.mkdirSync(path.join(root, 'src/routes'), { recursive: true });
+		fs.symlinkSync(path.join(root, 'shared'), path.join(root, 'src/routes/api'), 'junction');
+
+		const chunk = { file: 'api.js' };
+		const file = path.join(root, 'manifest.json');
+		fs.writeFileSync(file, JSON.stringify({ 'shared/+server.js': chunk }));
+
+		const inputs = { env: '<virtual>/env.js', api: path.join(root, 'src/routes/api/+server.js') };
+		assert.deepEqual(read_vite_manifest(file, inputs, root), {
+			'shared/+server.js': chunk,
+			'src/routes/api/+server.js': chunk
+		});
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });

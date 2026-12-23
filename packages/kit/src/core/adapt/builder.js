@@ -122,8 +122,7 @@ export function create_builder({
 			const files = find_server_assets(
 				build_data,
 				route_data.filter((route) => prerender_map.get(route.id) !== true),
-				remotes,
-				vite_config.root
+				remotes
 			);
 
 			// record extensions that only exist in prerendered or client output (e.g. a favicon.ico),
@@ -161,8 +160,7 @@ export function create_builder({
 			return find_server_assets(
 				build_data,
 				route_data.map((route) => /** @type {import('types').RouteData} */ (lookup.get(route))),
-				remotes,
-				vite_config.root
+				remotes
 			);
 		},
 
@@ -230,8 +228,7 @@ export function create_builder({
 						routes: subset
 							? subset.map((route) => /** @type {import('types').RouteData} */ (lookup.get(route)))
 							: route_data.filter((route) => prerender_map.get(route.id) !== true),
-						remotes,
-						root: vite_config.root
+						remotes
 					})};
 					export const server = create_server(manifest);
 				`

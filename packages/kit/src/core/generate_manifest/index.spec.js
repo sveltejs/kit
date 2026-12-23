@@ -29,8 +29,7 @@ test('records the type of static assets, server assets and prerendered paths', (
 			prerendered: ['/favicon.ico', '/about'],
 			relative_path: '.',
 			routes: [],
-			remotes: [],
-			root: '.'
+			remotes: []
 		});
 
 		expect(manifest).toContain(
