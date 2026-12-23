@@ -540,19 +540,15 @@ async function _start(_app, _target, data) {
 		if (scroll) {
 			history.scrollRestoration = 'manual';
 			scrollTo(scroll.x, scroll.y);
+		} else if (location.hash) {
+			scroll_to_hash(new URL(location.href), app.hash);
 		}
 	}
 
 	if (data) {
-		if (scroll) {
-			restore_reload_scroll();
-		}
+		restore_reload_scroll();
 
 		await _hydrate(target, data);
-
-		if (!scroll && location.hash) {
-			scroll_to_hash(new URL(location.href), app.hash);
-		}
 	} else {
 		await navigate({
 			type: 'enter',
