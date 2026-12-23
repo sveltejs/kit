@@ -5,7 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { afterEach, assert, beforeEach, describe, expect, test } from 'vitest';
 import create_manifest_data from '../create_manifest_data/index.js';
-import { tweak_types, write_all_types } from './index.js';
+import { tweak_types, write_all_types, write_types } from './index.js';
 import { write_app_types } from '../write_app_types.js';
 import { validate_config } from '../../config/index.js';
 import { write_env } from '../write_env.js';
@@ -339,17 +339,38 @@ describe('Cleans up unused files', () => {
 		fs.rmSync(root, { force: true, recursive: true });
 	});
 
-	function sync() {
+	function get_config() {
 		const config = validate_config({});
 		config.files.assets = path.join(root, 'static');
 		config.files.params = path.join(root, 'src/params');
 		config.files.routes = path.join(root, 'src/routes');
 		config.outDir = path.join(root, '.svelte-kit');
+		return config;
+	}
 
+	function sync() {
+		const config = get_config();
 		write_all_types(config, create_manifest_data(config, root), root);
 
 		return path.join(config.outDir, 'types');
 	}
+
+	test('keeps layout types up to date when a page loses its `load`', () => {
+		const page = path.join(root, 'src/routes/about/+page.js');
+		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), 'export const load = () => {};');
+		fs.writeFileSync(path.join(root, 'src/routes/+page.js'), 'export const load = () => {};');
+		fs.writeFileSync(page, 'export const load = () => {};');
+
+		const layout_types = path.join(sync(), 'src/routes/$types.d.ts');
+
+		fs.writeFileSync(page, 'export const ssr = true;');
+		const config = get_config();
+		write_types(config, create_manifest_data(config, root), page, root);
+		const updated = fs.readFileSync(layout_types, 'utf-8');
+
+		sync();
+		assert.equal(updated, fs.readFileSync(layout_types, 'utf-8'));
+	});
 
 	test('removes empty output directories for removed routes', () => {
 		const types_dir = sync();

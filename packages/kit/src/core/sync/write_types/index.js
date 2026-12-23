@@ -9,6 +9,7 @@ import { write_if_changed, property_key } from '../utils.js';
 import { is_page_route } from '../create_manifest_data/index.js';
 const remove_relative_parent_traversals = (/** @type {string} */ path) =>
 	path.replace(/\.\.\//g, '');
+const optional_output_data = 'Partial<App.PageData> & Record<string, any> & NotThenable | void';
 const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
 
 /**
@@ -24,7 +25,7 @@ const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
  *   universal: Proxy
  *  }} Proxies
  *
- *  @typedef {Map<import('types').PageNode, {route: import('types').RouteData, proxies: Proxies}>} RoutesMap
+ *  @typedef {Map<import('types').PageNode, import('types').RouteData>} RoutesMap
  */
 
 /**
@@ -198,7 +199,7 @@ function create_routes_map(manifest_data) {
 	const map = new Map();
 	for (const route of manifest_data.routes) {
 		if (route.leaf) {
-			map.set(route.leaf, { route, proxies: { server: null, universal: null } });
+			map.set(route.leaf, route);
 		}
 	}
 	return map;
@@ -278,30 +279,13 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	}
 
 	if (route.leaf) {
-		let route_info = routes.get(route.leaf);
-		if (!route_info) {
-			// This should be defined, but belts and braces
-			route_info = { route, proxies: { server: null, universal: null } };
-			routes.set(route.leaf, route_info);
-		}
-
-		const {
-			declarations: d,
-			exports: e,
-			proxies
-		} = process_node(route.leaf, outdir, true, route_info.proxies, root);
+		const { declarations: d, exports: e, proxies } = process_node(route.leaf, outdir, true, root);
 
 		exports.push(...e);
 		declarations.push(...d);
 
-		if (proxies.server) {
-			route_info.proxies.server = proxies.server;
-			if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		}
-		if (proxies.universal) {
-			route_info.proxies.universal = proxies.universal;
-			if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
-		}
+		if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
+		if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
 
 		if (route.leaf.server) {
 			exports.push(
@@ -315,7 +299,8 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	}
 
 	if (route.layout) {
-		let all_pages_have_load = true;
+		/** @type {string[]} */
+		const page_exports = [];
 		/** @type {import('types').RouteParam[]} */
 		const layout_params = [];
 		// a layout can live in a directory that has no `+page` of its own, in which case its own id
@@ -325,28 +310,19 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		route.layout.child_pages?.forEach((page) => {
 			const leaf = routes.get(page);
 			if (leaf) {
-				if (leaf.route.page) ids.push(`"${leaf.route.id}"`);
+				if (leaf.page) ids.push(`"${leaf.id}"`);
 
-				for (const param of leaf.route.params) {
+				for (const param of leaf.params) {
 					// skip if already added
 					if (layout_params.some((p) => p.name === param.name)) continue;
 					layout_params.push({ ...param, optional: true });
 				}
-
-				ensureProxies(page, leaf.proxies, root);
-
-				if (
-					// Be defensive - if a proxy doesn't exist (because it couldn't be created), assume a load function exists.
-					// If we didn't and it's a false negative, the user could wrongfully get a type error on layouts.
-					(leaf.proxies.server && !leaf.proxies.server.exports.includes('load')) ||
-					(leaf.proxies.universal && !leaf.proxies.universal.exports.includes('load'))
-				) {
-					all_pages_have_load = false;
-				}
 			}
-			if (!page.server && !page.universal) {
-				all_pages_have_load = false;
-			}
+
+			const modules = compact([page.server, page.universal]).map(
+				(file) => `typeof import('${path_to_original(outdir, file, root)}')`
+			);
+			page_exports.push(modules.join(' | ') || '{}');
 		});
 
 		if (route.id === '/') {
@@ -360,18 +336,18 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 			'type LayoutParams = RouteParams & ' + generate_params_type(layout_params, outdir, config)
 		);
 
+		if (route.layout.server || route.layout.universal) {
+			// `keyof` a union is the keys that all its members share
+			declarations.push(
+				`type LayoutOutputDataShape<T> = 'load' extends keyof (${page_exports.join(' | ') || 'never'}) ? ${optional_output_data} : OutputDataShape<T>;`
+			);
+		}
+
 		const {
 			exports: e,
 			declarations: d,
 			proxies
-		} = process_node(
-			route.layout,
-			outdir,
-			false,
-			{ server: null, universal: null },
-			root,
-			all_pages_have_load
-		);
+		} = process_node(route.layout, outdir, false, root);
 
 		exports.push(...e);
 		declarations.push(...d);
@@ -408,15 +384,14 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
  * @param {import('types').PageNode} node
  * @param {string} outdir
  * @param {boolean} is_page
- * @param {Proxies} proxies
  * @param {string} root The project root directory
- * @param {boolean} [all_pages_have_load]
  */
-function process_node(node, outdir, is_page, proxies, root, all_pages_have_load = true) {
+function process_node(node, outdir, is_page, root) {
 	const params = `${is_page ? 'Route' : 'Layout'}Params`;
 	const prefix = is_page ? 'Page' : 'Layout';
 
 	const route_id = is_page ? 'RouteId' : 'LayoutRouteId';
+	const output_data = is_page ? 'OutputDataShape' : 'LayoutOutputDataShape';
 
 	/** @type {string[]} */
 	const declarations = [];
@@ -428,7 +403,11 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 	/** @type {string} */
 	let data;
 
-	ensureProxies(node, proxies, root);
+	/** @type {Proxies} */
+	const proxies = {
+		server: node.server ? createProxy(node.server, true, root) : null,
+		universal: node.universal ? createProxy(node.universal, false, root) : null
+	};
 
 	if (node.server) {
 		const basename = path.basename(node.server);
@@ -444,10 +423,9 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 		declarations.push(`type ${parent_type} = ${get_parent_type(node, 'LayoutServerData')};`);
 
 		// +page.js load present -> server can return all-optional data
-		const output_data_shape =
-			node.universal || (!is_page && all_pages_have_load)
-				? 'Partial<App.PageData> & Record<string, any> & NotThenable | void'
-				: `OutputDataShape<${parent_type}>`;
+		const output_data_shape = node.universal
+			? optional_output_data
+			: `${output_data}<${parent_type}>`;
 		exports.push(
 			`export type ${prefix}ServerLoad<OutputData extends ${output_data_shape} = ${output_data_shape}> = Kit.ServerLoad<${params}, ${parent_type}, OutputData, ${route_id}>;`
 		);
@@ -498,10 +476,7 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 
 		data = `Expand<Omit<${parent_type}, keyof ${type}> & OptionalUnion<EnsureDefined<${type}>>>`;
 
-		const output_data_shape =
-			!is_page && all_pages_have_load
-				? 'Partial<App.PageData> & Record<string, any> & NotThenable | void'
-				: `OutputDataShape<${parent_type}>`;
+		const output_data_shape = `${output_data}<${parent_type}>`;
 		exports.push(
 			`export type ${prefix}Load<OutputData extends ${output_data_shape} = ${output_data_shape}> = Kit.Load<${params}, ${prefix}ServerData, ${parent_type}, OutputData, ${route_id}>;`
 		);
@@ -539,26 +514,6 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 		} else {
 			return 'unknown';
 		}
-	}
-}
-
-/**
- * This function populates the proxies object, if necessary and not already done.
- * Proxies are used to tweak the code of a file before it's typechecked.
- * They are needed in two places - when generating the types for a page or layout.
- * To not do the same work twice, we generate the proxies once and pass them around.
- *
- * @param {import('types').PageNode} node
- * @param {Proxies} proxies
- * @param {string} root The project root directory
- */
-function ensureProxies(node, proxies, root) {
-	if (node.server && !proxies.server) {
-		proxies.server = createProxy(node.server, true, root);
-	}
-
-	if (node.universal && !proxies.universal) {
-		proxies.universal = createProxy(node.universal, false, root);
 	}
 }
 
