@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { FACADE_MEMBERS } from './facade.js';
-import { load_typescript } from './index.js';
+import { init_typescript, load_typescript, ts } from './index.js';
 
 const ts6 = /** @type {TsFacade} */ (await load_typescript('typescript'));
 const ts7 = /** @type {TsFacade} */ (await load_typescript('@typescript/native'));
@@ -68,6 +68,27 @@ test('loads the implementation for the installed version', async () => {
 	}
 
 	expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
+});
+
+test('prefers the TypeScript installation of each app over Kit’s', async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
+
+	try {
+		fs.mkdirSync(path.join(root, 'node_modules'));
+		fs.symlinkSync(
+			path.resolve(import.meta.dirname, '../../../../node_modules/@typescript/native'),
+			path.join(root, 'node_modules/typescript'),
+			'junction'
+		);
+
+		await init_typescript(root);
+		expect(ts.SyntaxKind).toBe(ts7.SyntaxKind);
+
+		await init_typescript(import.meta.dirname);
+		expect(ts).toBe(ts6);
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });
 
 describe('package discovery', () => {

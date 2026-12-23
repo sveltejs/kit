@@ -362,7 +362,7 @@ The easiest way to progressively enhance a form is to add the `enhance` [attachm
 
 > [!NOTE] `enhance` can only be used with forms that have `method="POST"` and point to actions defined in a `+page.server.js` file. It will not work with `method="GET"`, which is the default for forms without a specified method. Attempting to use `enhance` on forms without `method="POST"` or posting to a `+server.js` endpoint will result in an error.
 
-> [!LEGACY] `enhance` can also be used as an [action](/docs/svelte/use) such as `<form method="POST" use:enhance>`.
+> [!LEGACY] Before SvelteKit 3.7.0 `enhance` could only be used as an [action](/docs/svelte/use) such as `<form method="POST" use:enhance>`.
 
 Without an argument, `enhance()` will emulate the browser-native behaviour, just without the full-page reloads. It will:
 
