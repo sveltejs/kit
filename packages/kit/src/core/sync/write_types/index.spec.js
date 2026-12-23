@@ -372,6 +372,23 @@ describe('Cleans up unused files', () => {
 		assert.equal(updated, fs.readFileSync(layout_types, 'utf-8'));
 	});
 
+	test('keeps the kind of module when importing a page', () => {
+		fs.writeFileSync(path.join(root, 'src/routes/+layout.js'), 'export const load = () => {};');
+		fs.writeFileSync(path.join(root, 'src/routes/+page.mjs'), 'export const load = () => {};');
+		fs.writeFileSync(path.join(root, 'src/routes/about/+page.mts'), '');
+
+		const config = get_config();
+		config.moduleExtensions = ['.js', '.mjs', '.mts'];
+		write_all_types(config, create_manifest_data(config, root), root);
+
+		const types = fs.readFileSync(
+			path.join(config.outDir, 'types/src/routes/$types.d.ts'),
+			'utf-8'
+		);
+		assert.include(types, 'src/routes/+page.mjs"');
+		assert.include(types, 'src/routes/about/+page.mjs"');
+	});
+
 	test('removes empty output directories for removed routes', () => {
 		const types_dir = sync();
 		const route_types_dir = path.join(types_dir, 'src/routes/about');

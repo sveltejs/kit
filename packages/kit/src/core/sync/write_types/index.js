@@ -4,6 +4,7 @@ import MagicString from 'magic-string';
 import { walk, resolve_entry } from '../../../utils/filesystem.js';
 import { compact } from '../../../utils/array.js';
 import { posixify } from '../../../utils/os.js';
+import { s } from '../../../utils/misc.js';
 import { ts } from '../typescript/index.js';
 import { write_if_changed, property_key } from '../utils.js';
 import { is_page_route } from '../create_manifest_data/index.js';
@@ -13,18 +14,6 @@ const optional_output_data = 'Partial<App.PageData> & Record<string, any> & NotT
 const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
 
 /**
- *  @typedef {{
- *   file_name: string;
- *   modified: boolean;
- *   code: string;
- *   exports: any[];
- *  } | null} Proxy
- *
- *  @typedef {{
- *   server: Proxy,
- *   universal: Proxy
- *  }} Proxies
- *
  *  @typedef {Map<import('types').PageNode, import('types').RouteData>} RoutesMap
  */
 
@@ -198,9 +187,7 @@ function create_routes_map(manifest_data) {
 	/** @type {RoutesMap} */
 	const map = new Map();
 	for (const route of manifest_data.routes) {
-		if (route.leaf) {
-			map.set(route.leaf, route);
-		}
+		if (route.leaf) map.set(route.leaf, route);
 	}
 	return map;
 }
@@ -279,13 +266,10 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	}
 
 	if (route.leaf) {
-		const { declarations: d, exports: e, proxies } = process_node(route.leaf, outdir, true, root);
+		const { declarations: d, exports: e } = process_node(route.leaf, outdir, true, root, to_delete);
 
 		exports.push(...e);
 		declarations.push(...d);
-
-		if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
 
 		if (route.leaf.server) {
 			exports.push(
@@ -299,8 +283,6 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	}
 
 	if (route.layout) {
-		/** @type {string[]} */
-		const page_exports = [];
 		/** @type {import('types').RouteParam[]} */
 		const layout_params = [];
 		// a layout can live in a directory that has no `+page` of its own, in which case its own id
@@ -310,7 +292,7 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		route.layout.child_pages?.forEach((page) => {
 			const leaf = routes.get(page);
 			if (leaf) {
-				if (leaf.page) ids.push(`"${leaf.id}"`);
+				ids.push(`"${leaf.id}"`);
 
 				for (const param of leaf.params) {
 					// skip if already added
@@ -318,11 +300,6 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 					layout_params.push({ ...param, optional: true });
 				}
 			}
-
-			const modules = compact([page.server, page.universal]).map(
-				(file) => `typeof import('${path_to_original(outdir, file, root)}')`
-			);
-			page_exports.push(modules.join(' | ') || '{}');
 		});
 
 		if (route.id === '/') {
@@ -337,23 +314,31 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		);
 
 		if (route.layout.server || route.layout.universal) {
-			// `keyof` a union is the keys that all its members share
-			declarations.push(
-				`type LayoutOutputDataShape<T> = 'load' extends keyof (${page_exports.join(' | ') || 'never'}) ? ${optional_output_data} : OutputDataShape<T>;`
-			);
+			const pages = route.layout.child_pages ?? [];
+			let shape = 'OutputDataShape<T>';
+
+			if (pages.every((page) => page.server || page.universal)) {
+				// `keyof any` includes `load`, so a module that TypeScript can't resolve doesn't affect the others
+				const keys = pages
+					.flatMap((page) => [page.server, page.universal])
+					.filter((file) => file !== undefined)
+					.map((file) => `keyof typeof import(${s(path_to_original(outdir, file, root))})`);
+				shape = `'load' extends ${['string', ...keys].join(' & ')} ? ${optional_output_data} : ${shape}`;
+			}
+
+			declarations.push(`type LayoutOutputDataShape<T> = ${shape};`);
 		}
 
-		const {
-			exports: e,
-			declarations: d,
-			proxies
-		} = process_node(route.layout, outdir, false, root);
+		const { declarations: d, exports: e } = process_node(
+			route.layout,
+			outdir,
+			false,
+			root,
+			to_delete
+		);
 
 		exports.push(...e);
 		declarations.push(...d);
-
-		if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
 
 		exports.push(
 			'export type LayoutProps = { params: LayoutParams; data: LayoutData; children: import("svelte").Snippet }'
@@ -385,8 +370,9 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
  * @param {string} outdir
  * @param {boolean} is_page
  * @param {string} root The project root directory
+ * @param {Set<string>} to_delete
  */
-function process_node(node, outdir, is_page, root) {
+function process_node(node, outdir, is_page, root, to_delete) {
 	const params = `${is_page ? 'Route' : 'Layout'}Params`;
 	const prefix = is_page ? 'Page' : 'Layout';
 
@@ -403,20 +389,10 @@ function process_node(node, outdir, is_page, root) {
 	/** @type {string} */
 	let data;
 
-	/** @type {Proxies} */
-	const proxies = {
-		server: node.server ? createProxy(node.server, true, root) : null,
-		universal: node.universal ? createProxy(node.universal, false, root) : null
-	};
-
 	if (node.server) {
-		const basename = path.basename(node.server);
-		const proxy = proxies.server;
-		if (proxy?.modified) {
-			write_if_changed(`${outdir}/proxy${basename}`, proxy.code);
-		}
+		const module = write_proxy(node.server, true);
 
-		server_data = get_data_type(node.server, 'null', proxy, true);
+		server_data = get_data_type(module, 'null', true);
 
 		const parent_type = `${prefix}ServerParentData`;
 
@@ -434,19 +410,13 @@ function process_node(node, outdir, is_page, root) {
 
 		if (is_page) {
 			let type = 'unknown';
-			if (proxy && proxy.exports.includes('actions')) {
-				// If the file wasn't tweaked, we can use the return type of the original file.
-				// The advantage is that type updates are reflected without saving.
-				const from = proxy.modified
-					? `./proxy${replace_ext_with_js(basename)}`
-					: path_to_original(outdir, node.server, root);
-
+			if (module?.exports.includes('actions')) {
 				exports.push(
 					'type ExcludeActionFailure<T> = T extends Kit.ActionFailure<any> ? never : T extends void ? never : T;',
 					'type ActionsSuccess<T extends Record<string, (...args: any) => any>> = { [Key in keyof T]: ExcludeActionFailure<Awaited<ReturnType<T[Key]>>>; }[keyof T];',
 					'type ExtractActionFailure<T> = T extends Kit.ActionFailure<infer X>	? X extends void ? never : X : never;',
 					'type ActionsFailure<T extends Record<string, (...args: any) => any>> = { [Key in keyof T]: Exclude<ExtractActionFailure<Awaited<ReturnType<T[Key]>>>, void>; }[keyof T];',
-					`type ActionsExport = typeof import('${from}').actions`,
+					`type ActionsExport = typeof import('${module.from}').actions`,
 					"export type SubmitFunction = import('$app/forms').SubmitFunction<Expand<ActionsSuccess<ActionsExport>>, Expand<ActionsFailure<ActionsExport>>>"
 				);
 
@@ -463,15 +433,9 @@ function process_node(node, outdir, is_page, root) {
 	declarations.push(`type ${parent_type} = ${get_parent_type(node, 'LayoutData')};`);
 
 	if (node.universal) {
-		const proxy = proxies.universal;
-		if (proxy?.modified) {
-			write_if_changed(`${outdir}/proxy${path.basename(node.universal)}`, proxy.code);
-		}
-
 		const type = get_data_type(
-			node.universal,
-			`${parent_type} & EnsureDefined<${prefix}ServerData>`,
-			proxy
+			write_proxy(node.universal, false),
+			`${parent_type} & EnsureDefined<${prefix}ServerData>`
 		);
 
 		data = `Expand<Omit<${parent_type}, keyof ${type}> & OptionalUnion<EnsureDefined<${type}>>>`;
@@ -490,48 +454,43 @@ function process_node(node, outdir, is_page, root) {
 
 	exports.push(`export type ${prefix}Data = ${data};`);
 
-	return { declarations, exports, proxies };
+	return { declarations, exports };
 
 	/**
-	 * @param {string} file_path
+	 * Writes a proxy for the module if its types need to be tweaked, and
+	 * returns the path that its types should be imported from
+	 * @param {string} file
+	 * @param {boolean} is_server
+	 */
+	function write_proxy(file, is_server) {
+		const tweaked = tweak_types(fs.readFileSync(path.resolve(root, file), 'utf8'), is_server);
+		if (!tweaked) return null;
+
+		// If the file wasn't tweaked, we can use the return type of the original file.
+		// The advantage is that type updates are reflected without saving.
+		let from = path_to_original(outdir, file, root);
+
+		if (tweaked.modified) {
+			const proxy = `proxy${path.basename(file)}`;
+			write_if_changed(`${outdir}/${proxy}`, tweaked.code);
+			to_delete.delete(proxy);
+			from = `./${replace_ext_with_js(proxy)}`;
+		}
+
+		return { exports: tweaked.exports, from };
+	}
+
+	/**
+	 * @param {ReturnType<typeof write_proxy>} module
 	 * @param {string} fallback
-	 * @param {Proxy} proxy
 	 * @param {boolean} expand
 	 */
-	function get_data_type(file_path, fallback, proxy, expand = false) {
-		if (proxy) {
-			if (proxy.exports.includes('load')) {
-				// If the file wasn't tweaked, we can use the return type of the original file.
-				// The advantage is that type updates are reflected without saving.
-				const from = proxy.modified
-					? `./proxy${replace_ext_with_js(path.basename(file_path))}`
-					: path_to_original(outdir, file_path, root);
-				const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import('${from}').load>>>`;
-				return expand ? `Expand<OptionalUnion<EnsureDefined<${type}>>>` : type;
-			} else {
-				return fallback;
-			}
-		} else {
-			return 'unknown';
-		}
-	}
-}
+	function get_data_type(module, fallback, expand = false) {
+		if (!module) return 'unknown';
+		if (!module.exports.includes('load')) return fallback;
 
-/**
- * @param {string} file_path
- * @param {boolean} is_server
- * @param {string} root The project root directory
- * @returns {Proxy}
- */
-function createProxy(file_path, is_server, root) {
-	const proxy = tweak_types(fs.readFileSync(path.resolve(root, file_path), 'utf8'), is_server);
-	if (proxy) {
-		return {
-			...proxy,
-			file_name: `proxy${path.basename(file_path)}`
-		};
-	} else {
-		return null;
+		const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import('${module.from}').load>>>`;
+		return expand ? `Expand<OptionalUnion<EnsureDefined<${type}>>>` : type;
 	}
 }
 
@@ -579,10 +538,10 @@ function path_to_original(outdir, file_path, root) {
  * @param {string} file_path
  */
 function replace_ext_with_js(file_path) {
-	// Another extension than `.js` (or nothing, but that fails with node16 moduleResolution)
-	// will result in TS failing to lookup the file
+	// Another extension than `.js`, `.mjs` or `.cjs` (or nothing, but that fails with node16
+	// moduleResolution) will result in TS failing to lookup the file
 	const ext = path.extname(file_path);
-	return file_path.slice(0, -ext.length) + '.js';
+	return file_path.slice(0, -ext.length) + (/^\.[cm][jt]s$/.test(ext) ? `.${ext[1]}js` : '.js');
 }
 
 /**
@@ -616,7 +575,7 @@ function generate_params_type(params, outdir, config) {
 /**
  * @param {string} content
  * @param {boolean} is_server
- * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null}
+ * @returns {{ modified: boolean, code: string, exports: string[] } | null}
  */
 export function tweak_types(content, is_server) {
 	const names = new Set(is_server ? ['load', 'actions'] : ['load']);
