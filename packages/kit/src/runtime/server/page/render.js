@@ -8,6 +8,7 @@ import { relative } from '$app/paths/internal/server';
 import { escape_html } from '../../../utils/escape.js';
 import { serialize_data } from './serialize_data.js';
 import { s } from '../../../utils/misc.js';
+import { join } from '../../../utils/array.js';
 import { Csp } from './csp.js';
 import { uneval_action_response } from './actions.js';
 import { SCHEME } from '../../../utils/url.js';
@@ -496,7 +497,7 @@ export async function render_response({
 			}
 
 			const indent = '\t'.repeat(load_env_eagerly ? 7 : 6);
-			args.push(`{\n${indent}\t${hydrate.join(`,\n${indent}\t`)}\n${indent}}`);
+			args.push(`{\n${indent}\t${join(hydrate, `,\n${indent}\t`)}\n${indent}}`);
 		}
 
 		const remote_data = await collect_remote_data({}, event, state);
@@ -510,15 +511,15 @@ export async function render_response({
 		const boot = client.inline
 			? `${client.inline.script}
 
-					${serialized_data}${global}.app.start(${args.join(', ')});`
+					${serialized_data}${global}.app.start(${join(args, ', ')});`
 			: client.app
 				? `import(${s(prefixed(client.start))}).then(async (kit) => {
 						kit.init(${global});
 						const app = await import(${s(prefixed(client.app))});
-						${serialized_data}kit.start(app, ${args.join(', ')});
+						${serialized_data}kit.start(app, ${join(args, ', ')});
 					});`
 				: `import(${s(prefixed(client.start))}).then((app) => {
-						${serialized_data}app.start(${args.join(', ')})
+						${serialized_data}app.start(${join(args, ', ')})
 					});`;
 
 		if (load_env_eagerly) {
@@ -555,7 +556,7 @@ export async function render_response({
 
 		const init_app = `
 				{
-					${blocks.join('\n\n\t\t\t\t\t')}
+					${join(blocks, '\n\n\t\t\t\t\t')}
 				}
 			`;
 		await csp.add_script(init_app);
