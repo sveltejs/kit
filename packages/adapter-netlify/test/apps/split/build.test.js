@@ -3,7 +3,7 @@ import path from 'node:path';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { build, deploy } from '../../../../../test-utils/deploy.vitest.js';
 
-const app = deploy(import.meta.dirname, { EDGE: 'false' });
+const app = deploy(import.meta.dirname);
 
 describe.each([{ edge: false }, { edge: true }])('edge: $edge', ({ edge }) => {
 	// the serverless build from `deploy` is rebuilt as edge functions in place
