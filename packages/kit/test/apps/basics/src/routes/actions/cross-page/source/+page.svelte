@@ -66,7 +66,8 @@
 	action="/actions/cross-page/destination?/failure"
 	use:enhance={() =>
 		async ({ update }) =>
-			update({ navigate: false })}
+			update({ navigate: false })
+		}
 >
 	<input class="username-stay" name="username" type="text" value="paolo" />
 	<button class="submit-stay">Submit</button>
@@ -77,7 +78,8 @@
 	action="/actions/cross-page/destination?/redirect"
 	use:enhance={() =>
 		async ({ update }) =>
-			update({ navigate: false })}
+			update({ navigate: false })
+		}
 >
 	<button class="submit-redirect-stay">Submit redirect</button>
 </form>

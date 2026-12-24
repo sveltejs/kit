@@ -200,7 +200,7 @@ catalogs:
       version: 0.303.0
     '@opentelemetry/sdk-trace':
       specifier: ^3.0.0
-      version: 3.1.1
+      version: 3.2.0
     '@playwright/test':
       specifier: ^1.62.1
       version: 1.63.0
@@ -381,7 +381,7 @@ importers:
         version: 1.0.1
       magic-string:
         specifier: ^1.4.1
-        version: 1.4.1
+        version: 1.5.1
       wrangler:
         specifier: ^4.169.0
         version: 4.169.0(@cloudflare/workers-types@5.20261128.1)(@types/node@22.20.4)(vitest@5.1.2)
@@ -791,7 +791,7 @@ importers:
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
       magic-string:
         specifier: ^1.2.3
-        version: 1.4.1
+        version: 1.5.1
       sharp:
         specifier: ^0.35.3
         version: 0.35.5(@types/node@22.20.4)
@@ -861,7 +861,7 @@ importers:
         version: 1.2.2
       magic-string:
         specifier: ^1.2.3
-        version: 1.4.1
+        version: 1.5.1
       mrmime:
         specifier: ^2.0.1
         version: 2.0.1
@@ -1018,7 +1018,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1054,13 +1054,13 @@ importers:
         version: 0.303.0(@opentelemetry/api@1.10.0)(supports-color@10.2.2)
       '@opentelemetry/sdk-trace':
         specifier: 'catalog:'
-        version: 3.1.1(@opentelemetry/api@1.10.0)
+        version: 3.2.0(@opentelemetry/api@1.10.0)
       '@sveltejs/kit':
         specifier: workspace:^
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1096,7 +1096,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1153,7 +1153,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1177,7 +1177,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1201,7 +1201,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1225,7 +1225,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1252,7 +1252,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1282,7 +1282,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1312,7 +1312,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1336,7 +1336,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1360,7 +1360,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1390,7 +1390,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1414,7 +1414,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1438,7 +1438,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1462,7 +1462,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1486,7 +1486,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1513,7 +1513,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1540,7 +1540,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1567,7 +1567,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1594,7 +1594,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1621,7 +1621,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1645,7 +1645,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1684,7 +1684,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1708,7 +1708,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1732,7 +1732,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1756,7 +1756,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1780,7 +1780,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1804,7 +1804,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1828,7 +1828,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1852,7 +1852,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1876,7 +1876,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1915,7 +1915,7 @@ importers:
         version: link:../../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1939,7 +1939,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1966,7 +1966,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -1993,7 +1993,7 @@ importers:
         version: link:../../..
       '@sveltejs/ts-content-mapper':
         specifier: ^0.2.0
-        version: 0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
+        version: 0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
       '@sveltejs/vite-plugin-svelte':
         specifier: 'catalog:'
         version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
@@ -2178,10 +2178,6 @@ packages:
 
   '@changesets/should-skip-package@1.0.0':
     resolution: {integrity: sha512-pwqoJmbONn1XgXmZXPEExgAaT+HdZLjALFTDgIm+PnS5KeO2nLtzA2/Q+4aMFY14kFMuXKG30MObhvDzWgzDgg==}
-    engines: {node: ^22.11 || ^24 || >=26}
-
-  '@changesets/types@7.0.0':
-    resolution: {integrity: sha512-c5GoiQyt3pxiXjrWSNoP8/GRf4kG+VnKzovx1OQM8dYYALlSwgedmkPmJ+ZqGxqwg9D3Bkj85Uo4KLd5BN3A0w==}
     engines: {node: ^22.11 || ^24 || >=26}
 
   '@changesets/types@7.1.0':
@@ -2914,12 +2910,6 @@ packages:
     peerDependencies:
       '@opentelemetry/api': '>=1.0.0 <1.11.0'
 
-  '@opentelemetry/core@3.1.1':
-    resolution: {integrity: sha512-6wc9r0zrTsAVOd/5UrZBsrHhXWNfwisolgWxd8o3Eu1HKIz8cAxQjOdGrrJB406ceFiGV+ckTcLdXzB+y/QVTA==}
-    engines: {node: '>=22.15.0'}
-    peerDependencies:
-      '@opentelemetry/api': '>=1.10.0 <1.11.0'
-
   '@opentelemetry/core@3.2.0':
     resolution: {integrity: sha512-Hh6syhhRVNkgHAnFbW8Hcw/To9OfPkPhJpM6YHLloVZA9qNpnhTozadMFZf0yk6rEea05vymb4zWHnZfYEi+Qg==}
     engines: {node: '>=22.15.0'}
@@ -3022,12 +3012,6 @@ packages:
     peerDependencies:
       '@opentelemetry/api': '>=1.10.0 <1.11.0'
 
-  '@opentelemetry/resources@3.1.1':
-    resolution: {integrity: sha512-dSd0FI1rfl+WHeaZxCTCEvwv6vcmUqkOHHTGWMkmyHg+PyL/wLbCqgsGKgI0wOwT0KGy9IMPAvY85hT8IPwApA==}
-    engines: {node: '>=22.15.0'}
-    peerDependencies:
-      '@opentelemetry/api': '>=1.10.0 <1.11.0'
-
   '@opentelemetry/resources@3.2.0':
     resolution: {integrity: sha512-eMWIdtAd3Yu41Tk+a4dUJT8lq9jkfNZcvDPyml2cuwKDUUNUdlHeuGwX/TnEH7dxpfagHgideFrLK2D0ly+rEg==}
     engines: {node: '>=22.15.0'}
@@ -3054,12 +3038,6 @@ packages:
 
   '@opentelemetry/sdk-node@0.303.0':
     resolution: {integrity: sha512-kLtb8d4/dz1PG1jGJMg7S1suFwtgkGuMeHNea0dki6SNG9CFzEJfAw4mYp137Jp8wNit1pV7nsSAqZ/Xi6E9zg==}
-    engines: {node: '>=22.15.0'}
-    peerDependencies:
-      '@opentelemetry/api': '>=1.10.0 <1.11.0'
-
-  '@opentelemetry/sdk-trace@3.1.1':
-    resolution: {integrity: sha512-DJZXZJu1H3kek9Kh9SqJ46yN3faiNiabnqkEtl9eVnBvs4KuK+ynmk9jOyB0NfWAXWGZlTivCf46uwiXyr2PGA==}
     engines: {node: '>=22.15.0'}
     peerDependencies:
       '@opentelemetry/api': '>=1.10.0 <1.11.0'
@@ -3394,9 +3372,6 @@ packages:
 
   '@sveltejs/message-box@1.1.3':
     resolution: {integrity: sha512-rKlmAJ+VRqt88/jCXHsyMOs4GZxCIszB4pjzFoE0Q2SudNMDuw2MGAx5TLeytiyf3svQHoVQ039pubHdhVLvoA==}
-
-  '@sveltejs/ts-content-mapper@0.2.0':
-    resolution: {integrity: sha512-f3j/zUJXzF+gXDIORxJ02i+0A/whBj9oBitHc41eYgV0lxU6zgX3gluwJyTwWoXtsjaoQO1GHpzsYMNNjd+Z+w==}
 
   '@sveltejs/ts-content-mapper@0.2.2':
     resolution: {integrity: sha512-BgamNV0e1Pn+3sPRjkfsPCT0ny0YAYPcWJedRLt+bF0ZDw4G9vbvh1kVRxX2ILIcoc5yDAU74xlgXDr9/M3fbw==}
@@ -4506,19 +4481,12 @@ packages:
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
-  lru-cache@11.5.3:
-    resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
-    engines: {node: 20 || >=22}
-
   lru-cache@11.6.3:
     resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
     engines: {node: 20 || >=22}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
-
-  magic-string@1.4.1:
-    resolution: {integrity: sha512-8lyCu36ErXR0J9uaGKlKQoiLZKmtI63YGLE8G2o9jyRPdr4X47LusSOwgOJOzcVtp81fTAAjxR7BwKz682Jhow==}
 
   magic-string@1.5.1:
     resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
@@ -4943,12 +4911,6 @@ packages:
       typescript:
         optional: true
 
-  svelte2tsx@0.7.67:
-    resolution: {integrity: sha512-s7NxuIvi3KcqVDYH6gEFL4VGt/mGjBxabxIujG465Zo75+PWHKRCmYuZMaxHwydEqG5UpuzAyNSfp0Y5Qnq/YA==}
-    peerDependencies:
-      svelte: ^3.55 || ^4.0.0 || ^5.0.0
-      typescript: ^4.9.4 || ^5.0.0 || ^6.0.0 || ^7.1.0-0 || ^7.1.1-0
-
   svelte2tsx@0.7.68:
     resolution: {integrity: sha512-KY3LJvlReKo/IBvmT87C8NU67plFD/OX6BvQPCA5qbNjsEA7kvp0fe/fOSE4P9BKJSWK5zdGj2SNkyXigbmcpg==}
     peerDependencies:
@@ -5349,7 +5311,7 @@ snapshots:
       '@changesets/format': 0.1.2
       '@changesets/git': 4.0.1
       '@changesets/should-skip-package': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       import-meta-resolve: 4.2.0
       jsonc-parser: 3.3.1
       semver: 7.8.5
@@ -5359,12 +5321,12 @@ snapshots:
       '@changesets/errors': 1.0.0
       '@changesets/get-dependents-graph': 3.0.0
       '@changesets/should-skip-package': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       semver: 7.8.5
 
   '@changesets/changelog-git@1.0.0':
     dependencies:
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
 
   '@changesets/changelog-github@2.0.1':
     dependencies:
@@ -5383,7 +5345,7 @@ snapshots:
       '@changesets/pre': 3.0.0
       '@changesets/read': 1.0.1
       '@changesets/should-skip-package': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       '@changesets/write': 1.0.1
       '@clack/prompts': 1.8.1
       '@manypkg/get-packages': 3.1.0
@@ -5399,7 +5361,7 @@ snapshots:
     dependencies:
       '@changesets/get-dependents-graph': 3.0.0
       '@changesets/should-skip-package': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       '@manypkg/get-packages': 3.1.0
       picomatch: 4.0.7
 
@@ -5412,7 +5374,7 @@ snapshots:
 
   '@changesets/get-dependents-graph@3.0.0':
     dependencies:
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       semver: 7.8.5
 
   '@changesets/get-github-info@1.0.1':
@@ -5425,46 +5387,44 @@ snapshots:
       '@changesets/config': 4.0.1
       '@changesets/pre': 3.0.0
       '@changesets/read': 1.0.1
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       '@manypkg/get-packages': 3.1.0
 
   '@changesets/git@4.0.1':
     dependencies:
       '@changesets/errors': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       '@manypkg/get-packages': 3.1.0
       picomatch: 4.0.7
       tinyexec: 1.3.1
 
   '@changesets/parse@1.0.0':
     dependencies:
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       yaml: 2.9.1
 
   '@changesets/pre@3.0.0':
     dependencies:
       '@changesets/errors': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       '@manypkg/get-packages': 3.1.0
 
   '@changesets/read@1.0.1':
     dependencies:
       '@changesets/git': 4.0.1
       '@changesets/parse': 1.0.0
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
 
   '@changesets/should-skip-package@1.0.0':
     dependencies:
-      '@changesets/types': 7.0.0
-
-  '@changesets/types@7.0.0': {}
+      '@changesets/types': 7.1.0
 
   '@changesets/types@7.1.0': {}
 
   '@changesets/write@1.0.1':
     dependencies:
       '@changesets/format': 0.1.2
-      '@changesets/types': 7.0.0
+      '@changesets/types': 7.1.0
       human-id: 4.2.1
 
   '@clack/core@1.5.1':
@@ -6037,11 +5997,6 @@ snapshots:
     dependencies:
       '@opentelemetry/api': 1.10.0
 
-  '@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0)':
-    dependencies:
-      '@opentelemetry/api': 1.10.0
-      '@opentelemetry/semantic-conventions': 1.43.0
-
   '@opentelemetry/core@3.2.0(@opentelemetry/api@1.10.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
@@ -6165,12 +6120,6 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/core': 3.2.0(@opentelemetry/api@1.10.0)
 
-  '@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0)':
-    dependencies:
-      '@opentelemetry/api': 1.10.0
-      '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/semantic-conventions': 1.43.0
-
   '@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
@@ -6226,13 +6175,6 @@ snapshots:
       '@opentelemetry/semantic-conventions': 1.43.0
     transitivePeerDependencies:
       - supports-color
-
-  '@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0)':
-    dependencies:
-      '@opentelemetry/api': 1.10.0
-      '@opentelemetry/core': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/resources': 3.1.1(@opentelemetry/api@1.10.0)
-      '@opentelemetry/semantic-conventions': 1.43.0
 
   '@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0)':
     dependencies:
@@ -6431,15 +6373,6 @@ snapshots:
 
   '@sveltejs/message-box@1.1.3': {}
 
-  '@sveltejs/ts-content-mapper@0.2.0(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)':
-    dependencies:
-      '@sveltejs/load-config': 0.2.4
-      svelte2tsx: 0.7.67(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)
-      vscode-jsonrpc: 8.2.1
-    transitivePeerDependencies:
-      - svelte
-      - typescript
-
   '@sveltejs/ts-content-mapper@0.2.2(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2)':
     dependencies:
       '@sveltejs/load-config': 0.2.4
@@ -6452,7 +6385,7 @@ snapshots:
   '@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)':
     dependencies:
       deepmerge: 4.3.1
-      magic-string: 1.4.1
+      magic-string: 1.5.1
       obug: 2.2.1
       svelte: 5.63.0(@typescript-eslint/types@8.70.1)
       vite: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
@@ -7548,15 +7481,9 @@ snapshots:
 
   long@5.3.2: {}
 
-  lru-cache@11.5.3: {}
-
   lru-cache@11.6.3: {}
 
   magic-string@0.30.21:
-    dependencies:
-      '@jridgewell/sourcemap-codec': 1.6.0
-
-  magic-string@1.4.1:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -7716,7 +7643,7 @@ snapshots:
 
   path-scurry@2.0.2:
     dependencies:
-      lru-cache: 11.5.3
+      lru-cache: 11.6.3
       minipass: 7.1.3
 
   path-to-regexp@6.3.0: {}
@@ -7969,13 +7896,6 @@ snapshots:
       postcss: 8.5.35
       postcss-load-config: 3.1.4(postcss@8.5.35)
       typescript: 6.0.3
-
-  svelte2tsx@0.7.67(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2):
-    dependencies:
-      dedent-js: 1.0.1
-      scule: 1.3.0
-      svelte: 5.63.0(@typescript-eslint/types@8.70.1)
-      typescript: 7.1.2
 
   svelte2tsx@0.7.68(svelte@5.63.0(@typescript-eslint/types@8.70.1))(typescript@7.1.2):
     dependencies:
