@@ -3,7 +3,7 @@ import process from 'node:process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { write_if_changed } from '../utils.js';
-import { ts } from '../ts.js';
+import { ts } from '../typescript/index.js';
 import {
 	ESSENTIAL_OPTIONS,
 	normalize_config,

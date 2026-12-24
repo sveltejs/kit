@@ -284,6 +284,10 @@ export const enforced_config = {
 		},
 		ssr: true
 	},
+	environments: {
+		client: { build: { cssCodeSplit: true } },
+		ssr: { build: { cssCodeSplit: true } }
+	},
 	publicDir: true,
 	resolve: {
 		alias: {

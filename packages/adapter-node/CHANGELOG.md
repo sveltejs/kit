@@ -1,5 +1,37 @@
 # @sveltejs/adapter-node
 
+## 6.0.8
+
+### Patch Changes
+
+- fix: resolve `out` against the Vite `root` instead of the working directory ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
+- fix: support reading server-only assets from `build/server` via `$app/server`'s `read()` ([#17509](https://github.com/sveltejs/kit/pull/17509))
+- Updated dependencies:
+  - @sveltejs/adapter-server@0.2.1
+  - @sveltejs/kit@3.6.0
+
+## 6.0.7
+
+### Patch Changes
+
+- perf: serve static files of up to 64 KiB without a stream ([#17951](https://github.com/sveltejs/kit/pull/17951))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.1
+
+## 6.0.6
+
+### Patch Changes
+
+- fix: respond with a 500 instead of crashing the server when serving a static or prerendered file fails unexpectedly ([`1648ec3`](https://github.com/sveltejs/kit/commit/1648ec35d898e29e0e531c8bda4b0c4098ecf01c))
+
+- fix: only use `PORT_HEADER` when the forwarded host has no port ([#17859](https://github.com/sveltejs/kit/pull/17859))
+
+- fix: percent-encode the `location` header of trailing-slash redirects for prerendered pages ([`1648ec3`](https://github.com/sveltejs/kit/commit/1648ec35d898e29e0e531c8bda4b0c4098ecf01c))
+- Updated dependencies:
+  - @sveltejs/adapter-server@0.2.0
+  - @sveltejs/kit@3.4.1
+
 ## 6.0.5
 
 ### Patch Changes

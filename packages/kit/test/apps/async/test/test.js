@@ -147,6 +147,12 @@ test.describe('remote functions', () => {
 		await expect(page.locator('#results')).toHaveText('a:one, b:TWO, a:same, b:SAME');
 	});
 
+	test('private (non-exported) query.live functions do not share an iterator', async ({ page }) => {
+		await page.goto('/remote/live-private');
+
+		await expect(page.locator('#results')).toHaveText('a:same, b:same');
+	});
+
 	test('queries cannot access the route/url of the page they were called from', async ({
 		page,
 		clicknav
@@ -445,6 +451,10 @@ test.describe('remote functions', () => {
 	});
 
 	test('form error falls through a throwing +error.svelte to the one above', async ({ page }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
 		await page.goto('/remote/form/throwing-error-page');
 
 		await page.fill('input', 'unexpected error');
@@ -455,6 +465,8 @@ test.describe('remote functions', () => {
 				'This is your custom error page saying: "error page render error (500 Internal Error, on /remote/form/throwing-error-page)"'
 			)
 			.waitFor();
+
+		expect(errors).toEqual([]);
 	});
 
 	test('form redirects', async ({ page }) => {
@@ -854,6 +866,36 @@ test.describe('remote functions', () => {
 		await expect(page.locator('input[name^="user._password"]')).toHaveValue('');
 	});
 
+	test('form fills gaps from unchecked checkboxes and unselected radios', async ({ page }) => {
+		await page.goto('/remote/form/gaps');
+
+		await page.fill('input[name^="name"]', 'abc');
+		await page.locator('input[data-flag="1"]').check();
+		await page.locator('input[data-answer="1-b"]').check();
+		await page.locator('button').click();
+
+		await expect(page.locator('#result')).toHaveText(
+			'{"name":"abc","flags":[false,true],"answers":[null,"b"]}'
+		);
+	});
+
+	test('form keeps gaps from unchecked checkboxes and unselected radios when validation fails', async ({
+		page
+	}) => {
+		await page.goto('/remote/form/gaps');
+
+		await page.fill('input[name^="name"]', 'ab');
+		await page.locator('input[data-flag="1"]').check();
+		await page.locator('input[data-answer="1-b"]').check();
+		await page.locator('button').click();
+
+		await expect(page.locator('#issue')).toHaveText('too short');
+		await expect(page.locator('#result')).toHaveText('none');
+		await expect(page.locator('input[data-flag="0"]')).not.toBeChecked();
+		await expect(page.locator('input[data-flag="1"]')).toBeChecked();
+		await expect(page.locator('input[data-answer="1-b"]')).toBeChecked();
+	});
+
 	test('prerendered entries not called in prod', async ({ page, clicknav }) => {
 		await page.goto('/remote/prerender');
 		await clicknav('[href="/remote/prerender/whole-page"]');
@@ -1010,6 +1052,10 @@ test.describe('remote functions', () => {
 
 		await page.click('#reset-btn');
 		await expect(ageTouched).toHaveText('Age touched: false');
+
+		await page.locator('#name-input').focus();
+		await page.locator('#name-input').blur();
+		await expect(page.locator('#touched-on-focusout')).toHaveText('Name touched on focusout: true');
 	});
 
 	test('selects are not nuked when unrelated controls change', async ({

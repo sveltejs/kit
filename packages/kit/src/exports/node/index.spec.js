@@ -1,7 +1,9 @@
 import { EventEmitter, once } from 'node:events';
-import { validateHeaderValue } from 'node:http';
+import { createServer, validateHeaderValue } from 'node:http';
+import * as http2 from 'node:http2';
+import { connect } from 'node:net';
 import { PassThrough } from 'node:stream';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { getRequest, setResponse } from './index.js';
 
 /**
@@ -254,6 +256,70 @@ test('does not remove unrelated data listeners when draining', async () => {
 
 	await expect_request_drained(req);
 	expect(unrelated).toHaveBeenCalled();
+});
+
+test('errors an unfinished request body when the connection closes after the response', async () => {
+	/** @type {(request: Request) => void} */
+	let on_request = () => {};
+	/** @type {Promise<Request>} */
+	const received = new Promise((fulfil) => (on_request = fulfil));
+
+	const server = createServer((req, res) => {
+		const request = getRequest({ request: req, response: res, base: 'http://localhost' });
+		on_request(request);
+		setResponse(res, new Response('ok'));
+	});
+
+	await new Promise((fulfil) => server.listen(0, '127.0.0.1', () => fulfil(undefined)));
+
+	try {
+		const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+		const socket = connect(port, '127.0.0.1');
+		socket.write(
+			'POST / HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nhello\r\n'
+		);
+
+		const request = await received;
+		await once(socket, 'data');
+
+		const reader = /** @type {ReadableStream} */ (request.body).getReader();
+		const result = (async () => {
+			for (;;) {
+				const { done } = await reader.read();
+				if (done) return 'ended';
+			}
+		})().catch(() => 'errored');
+
+		socket.destroy();
+
+		const timeout = new Promise((fulfil) => setTimeout(() => fulfil('pending'), 1000));
+		expect(await Promise.race([result, timeout])).toBe('errored');
+	} finally {
+		server.close();
+	}
+});
+
+test('converts the headers of an HTTP/2 request', async () => {
+	const server = http2.createServer().listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+	const client = http2.connect(`http://127.0.0.1:${port}`);
+	onTestFinished(() => {
+		client.destroy();
+		server.close();
+	});
+
+	client.request({ 'set-cookie': ['a=1', 'b=2'], 'x-multi': ['1', '2'] });
+	const [incoming] = await once(server, 'request');
+
+	// Node adds pseudo-headers and a `sensitiveHeaders` symbol, which `Request` rejects
+	const request = getRequest({ request: incoming, base: 'http://localhost' });
+	expect([...request.headers]).toEqual([
+		['host', `127.0.0.1:${port}`],
+		['set-cookie', 'a=1,b=2'],
+		['x-multi', '1, 2']
+	]);
 });
 
 // https://github.com/sveltejs/kit/issues/16778

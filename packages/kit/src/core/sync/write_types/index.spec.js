@@ -10,6 +10,7 @@ import { write_app_types } from '../write_app_types.js';
 import { validate_config } from '../../config/index.js';
 import { write_env } from '../write_env.js';
 import { write_tsconfig } from '../write_tsconfig/index.js';
+import '../../../../test/typescript-6.js';
 
 const cwd = path.join(import.meta.dirname, 'test');
 
@@ -196,6 +197,16 @@ test('Rewrites types for a JavaScript module with `const`', () => {
 test('Detects destructured exports', () => {
 	const source = `
 		export const { load, actions } = create_page();
+	`;
+
+	const rewritten = tweak_types(source, true);
+
+	expect(rewritten?.exports).toEqual(['load', 'actions']);
+});
+
+test('Detects destructured exports with holes', () => {
+	const source = `
+		export const [load, , [actions]] = create_page();
 	`;
 
 	const rewritten = tweak_types(source, true);

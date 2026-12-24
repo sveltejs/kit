@@ -18,6 +18,7 @@ import { posixify } from '../../../utils/os.js';
 import { load_error_page } from '../../../core/config/index.js';
 import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
+import { init_typescript } from '../../../core/sync/typescript/index.js';
 import { get_runtime_base } from '../../../core/utils.js';
 import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
 import {
@@ -39,7 +40,7 @@ import create_manifest_data from '../../../core/sync/create_manifest_data/index.
  * @param {typeof import('vite')} vite the peer resolved vite module
  * @param {ViteDevServer} vite_dev_server
  * @param {ValidatedConfig} svelte_config
- * @param {() => RemoteChunk[]} get_remotes
+ * @param {() => Map<string, RemoteChunk>} get_remotes
  * @param {string} root The project root directory
  * @param {(manifest_data: ManifestData) => void} set_manifest_data
  * @return {Promise<Promise<() => void>>}
@@ -76,6 +77,7 @@ export async function dev(
 		return fetch(info, init);
 	};
 
+	await init_typescript(root);
 	write_tsconfig(svelte_config, root);
 
 	/** @type {ManifestData} */
@@ -117,8 +119,8 @@ export async function dev(
 			await load_and_validate_params({
 				routes: manifest_data.routes,
 				params_path: manifest_data.params,
-				root,
-				load: (file) => loud_ssr_load_module(vite, vite_dev_server, runner, file)
+				load: (file) =>
+					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
 			});
 
 			if (manifest_error) {

@@ -164,6 +164,11 @@ declare module '@sveltejs/kit' {
 
 		/** The fully resolved SvelteKit config. */
 		config: ValidatedConfig;
+		/**
+		 * The absolute path of the directory Vite resolved as the project `root`.
+		 * @since 3.6.0
+		 */
+		root: string;
 		/** Information about prerendered pages and assets, if any. */
 		prerendered: Prerendered;
 		/** An array of all routes (including prerendered) */
@@ -2431,8 +2436,13 @@ declare module '$app/env' {
 }
 
 declare module '$app/forms' {
+	import type { Attachment } from 'svelte/attachments';
 	/**
-	 * This action enhances a `<form>` element that otherwise would work without JavaScript.
+	 * Enhances a `<form>` element that otherwise would work without JavaScript.
+	 *
+	 * ```svelte
+	 * <form method="POST" {@attach enhance()}>
+	 * ```
 	 *
 	 * The `submit` function is called upon submission with the given FormData and the `action` that should be triggered.
 	 * If `cancel` is called, the form will not be submitted.
@@ -2452,20 +2462,20 @@ declare module '$app/forms' {
 	 * - `reset: false` if you don't want the `<form>` values to be reset after a successful submission
 	 * - `refreshAll` to control whether all data is refreshed after submission; it defaults to `true` for successes and `false` for failures
 	 * - `navigate: false` to apply non-redirect results to the current page rather than navigating to `result.location`; redirects are always followed
-	 * @param form_element The form element
-	 * @param submit Submit callback
-	 */
-	export function enhance<Success extends Record<string, unknown> | undefined, Failure extends Record<string, unknown> | undefined>(form_element: HTMLFormElement, submit?: SubmitFunction<Success, Failure>): {
+	 * */
+	export function enhance<Success extends Record<string, unknown> | undefined, Failure extends Record<string, unknown> | undefined>(submit?: SubmitFunction<Success, Failure> | undefined): Attachment<HTMLFormElement>;
+
+	export function enhance<Success extends Record<string, unknown> | undefined, Failure extends Record<string, unknown> | undefined>(form_element: HTMLFormElement, submit?: SubmitFunction<Success, Failure> | undefined): {
 		destroy(): void;
 	};
 	/**
 	 * When calling a form action via fetch, the response will be one of these shapes.
 	 * ```svelte
-	 * <form method="post" use:enhance={() => {
+	 * <form method="post" {@attach enhance(() => {
 	 *   return ({ result }) => {
 	 * 		// result is of type ActionResult
 	 *   };
-	 * }}
+	 * })}>
 	 * ```
 	 *
 	 * Success and failure results carry the root-relative `pathname + search` of the action URL, with
@@ -2958,6 +2968,7 @@ declare module '$app/paths' {
 	export function asset(file: AssetPath): string;
 	/**
 	 * Resolve a pathname by prefixing it with the base path, if any, or resolve a route ID by populating dynamic segments with parameters.
+	 * An argument that starts with `/` is resolved as a route ID, and any other argument is resolved as a pathname.
 	 * In hash routing mode, the returned URL starts with `#`.
 	 *
 	 * During server rendering, the base path is relative and depends on the page currently being rendered.
@@ -3270,7 +3281,9 @@ declare module '$app/server' {
 	type MaybeArray<T> = T | T[];
 
 	export interface RemoteFormInput {
-		[key: string]: MaybeArray<string | number | boolean | File | RemoteFormInput> | undefined;
+		// arrays can contain `undefined` where an indexed control submitted nothing,
+		// such as an unchecked checkbox or an unselected radio button
+		[key: string]: MaybeArray<string | number | boolean | File | RemoteFormInput | undefined>;
 	}
 
 	export interface RemoteFormIssue {
@@ -3619,6 +3632,7 @@ declare module '$app/server' {
 
 	type IsAny<T> = 0 extends 1 & T ? true : false;
 
+	// a required `true` property is allowed, because leaving its checkbox unchecked should fail
 	type HasNonOptionalBoolean<T> =
 		IsAny<T> extends true
 			? never
@@ -3627,7 +3641,7 @@ declare module '$app/server' {
 				: T extends Array<infer U>
 					? HasNonOptionalBoolean<U>
 					: T extends Record<string, any>
-						? { [K in keyof T]: HasNonOptionalBoolean<T[K]> }[keyof T]
+						? { [K in keyof T]: [T[K]] extends [true] ? never : HasNonOptionalBoolean<T[K]> }[keyof T]
 						: never;
 	/**
 	 * Returns the current `RequestEvent`. Can be used inside server hooks, server `load` functions, actions, and endpoints (and functions called by them).
@@ -3684,7 +3698,7 @@ declare module '$app/server' {
 	 *
 	 * @since 2.27
 	 */
-	export function form<Schema extends StandardSchemaV1<RemoteFormInput, Record<string, any>>, Output>(validate: true extends HasNonOptionalBoolean<StandardSchemaV1.InferInput<Schema>> ? "Error: All booleans in form schemas must be optional (e.g. `v.optional(v.boolean(), false)`) because checkbox inputs do not send a false value when unchecked." : Schema, fn: (data: StandardSchemaV1.InferOutput<Schema>, issue: RemoteFormInvalidField<StandardSchemaV1.InferInput<Schema>>) => MaybePromise<Output>): RemoteForm<StandardSchemaV1.InferInput<Schema>, Output>;
+	export function form<Schema extends StandardSchemaV1<RemoteFormInput, Record<string, any>>, Output>(validate: true extends HasNonOptionalBoolean<StandardSchemaV1.InferInput<Schema>> ? "Error: Boolean fields in form schemas that accept false must be optional (e.g. `v.optional(v.boolean(), false)`) because checkbox inputs do not send a false value when unchecked." : Schema, fn: (data: StandardSchemaV1.InferOutput<Schema>, issue: RemoteFormInvalidField<StandardSchemaV1.InferInput<Schema>>) => MaybePromise<Output>): RemoteForm<StandardSchemaV1.InferInput<Schema>, Output>;
 	/**
 	 * Creates a remote prerender function. When called from the browser, the function will be invoked on the server via a `fetch` call.
 	 *

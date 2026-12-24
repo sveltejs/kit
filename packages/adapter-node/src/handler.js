@@ -1,4 +1,5 @@
 /** @import { IncomingHttpHeaders } from 'node:http' */
+import fs from 'node:fs';
 import process from 'node:process';
 import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
 import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
@@ -44,31 +45,18 @@ if (isNaN(body_size_limit)) {
 }
 
 const asset_dir = `${dir}/client${base}`;
+const server_dir = `${dir}/server`;
 
 await server.init({
 	env: process.env,
-	read: (file) => createReadableStream(`${asset_dir}/${file}`)
+	read: (file) =>
+		createReadableStream(
+			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
+		)
 });
 
 /** @type {Middleware} */
-const ssr = async (req, res, next) => {
-	try {
-		await render(req, res, next);
-	} catch (error) {
-		console.error(error);
-
-		if (res.headersSent) {
-			res.destroy();
-			return;
-		}
-
-		res.getHeaderNames().forEach((name) => res.removeHeader(name));
-		res.writeHead(500).end('Internal Server Error');
-	}
-};
-
-/** @type {Middleware} */
-const render = async (req, res) => {
+const ssr = async (req, res) => {
 	/** @type {Request} */
 	let request;
 	let request_origin = public_origin;
@@ -185,14 +173,36 @@ function get_origin(headers) {
 		);
 	}
 
-	// a proxy on a non-standard port can forward a host that already includes the port
-	// (e.g. `example.com:8443`), so replace it rather than appending a second one
-	return port ? `${protocol}://${host.replace(/:\d*$/, '')}:${port}` : `${protocol}://${host}`;
+	// the host keeps the port the browser sent; PORT_HEADER only fills in a missing one
+	return port && !/:\d*$/.test(host) ? `${protocol}://${host}:${port}` : `${protocol}://${host}`;
 }
 
 const serve = serve_static(
 	create_file_map({ dir, base, app_path, mime_types, assets, prerendered_assets })
 );
 
-/** @type {Middleware} */
-export const handler = (req, res, next) => serve(req, res, () => ssr(req, res, next));
+/**
+ * If anything throws or rejects while handling a request (serving a static or
+ * prerendered file, or rendering), log the error and respond with a 500 instead
+ * of letting it become an uncaught exception that takes down the whole process
+ * @type {Middleware}
+ */
+export const handler = async (req, res, next) => {
+	try {
+		await serve(req, res, () => ssr(req, res, next));
+	} catch (error) {
+		console.error(error);
+
+		if (res.headersSent) {
+			res.destroy();
+			return;
+		}
+
+		res.getHeaderNames().forEach((name) => res.removeHeader(name));
+
+		// set `content-length` explicitly: if the error came from a failed `writeHead`,
+		// Node.js may still hold on to the `content-length` it was given
+		const body = 'Internal Server Error';
+		res.writeHead(500, { 'content-type': 'text/plain', 'content-length': body.length }).end(body);
+	}
+};

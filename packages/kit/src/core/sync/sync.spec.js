@@ -9,6 +9,7 @@ import { posixify } from '../../utils/os.js';
 import { create, update } from './sync.js';
 import { write_app_types } from './write_app_types.js';
 import create_manifest_data from './create_manifest_data/index.js';
+import '../../../test/typescript-6.js';
 
 test('generates client manifest imports relative to the project root', () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-sync-'));

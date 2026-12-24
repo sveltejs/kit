@@ -54,15 +54,9 @@ async function asset_meta(file, precompress = false) {
 	return meta;
 }
 
-/** @type {import('./index.js').default} */
+/** @type {typeof import('./index.js').default} */
 export default function (opts = {}) {
-	const {
-		out = 'build',
-		envPrefix = '',
-		precompress = false,
-		serverOptions = {},
-		buildOptions = {}
-	} = opts;
+	const { envPrefix = '', precompress = false, serverOptions = {}, buildOptions = {} } = opts;
 	const embed = !!buildOptions.compile;
 
 	return {
@@ -73,6 +67,9 @@ export default function (opts = {}) {
 					'adapter-bun requires running the SvelteKit build with Bun. Use `bun run --bun build`.'
 				);
 			}
+
+			// `builder.root` is undefined before SvelteKit 3.6
+			const out = path.resolve(builder.root ?? '', opts.out ?? 'build');
 
 			fs.rmSync(out, { recursive: true, force: true });
 

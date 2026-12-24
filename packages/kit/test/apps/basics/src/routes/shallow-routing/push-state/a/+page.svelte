@@ -14,5 +14,8 @@
 		goto('/shallow-routing/push-state/b', {
 			shallow: true,
 			state: { active: true }
-		})}>shallow to b</button
+		})
+	}
 >
+	shallow to b
+</button>
