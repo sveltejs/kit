@@ -688,11 +688,10 @@ async function prerender({
 			for (const { id, params } of manifest.routes) {
 				if (!prerender_map.get(id) || params.some((param) => !param.optional)) continue;
 
-				// Escape literal percent signs first, then preserve the escapes produced by
-				// resolve_route (e.g. [x+23] becomes %23) when encoding the rest of the path
-				const path = resolve_route(id.replaceAll('%', '%25'), Object.create(null));
-				const encoded = encodeURI(config.paths.base) + path.split('%').map(encodeURI).join('%');
-				void enqueue(null, decode_uri(encoded), encoded);
+				// escape literal percent signs so they aren't confused with the ones from resolve_route
+				const path =
+					config.paths.base + resolve_route(id.replaceAll('%', '%25'), Object.create(null));
+				void enqueue(null, decode_uri(path), path);
 			}
 		} else {
 			void enqueue(null, config.paths.base + entry);
