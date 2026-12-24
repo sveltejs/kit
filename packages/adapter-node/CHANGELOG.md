@@ -1,5 +1,24 @@
 # @sveltejs/adapter-node
 
+## 6.0.8
+
+### Patch Changes
+
+- fix: resolve `out` against the Vite `root` instead of the working directory ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
+- fix: support reading server-only assets from `build/server` via `$app/server`'s `read()` ([#17509](https://github.com/sveltejs/kit/pull/17509))
+- Updated dependencies:
+  - @sveltejs/adapter-server@0.2.1
+  - @sveltejs/kit@3.6.0
+
+## 6.0.7
+
+### Patch Changes
+
+- perf: serve static files of up to 64 KiB without a stream ([#17951](https://github.com/sveltejs/kit/pull/17951))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.1
+
 ## 6.0.6
 
 ### Patch Changes

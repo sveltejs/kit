@@ -1,4 +1,4 @@
 {
 	"extends": "$app/tsconfig",
-	"include": ["src", "test", "*.js"]
+	"include": ["src", "test", "*.js", ".cloudflare/types/index.d.ts"]
 }

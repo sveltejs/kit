@@ -1,5 +1,75 @@
 # @sveltejs/kit
 
+## 3.7.0
+
+### Minor Changes
+
+- feat: allow `enhance` from `$app/forms` to be used as an attachment ([#18090](https://github.com/sveltejs/kit/pull/18090))
+
+### Patch Changes
+
+- fix: clear stale issues for `form.for(key)` instances when a preflight schema is set on the remote form function itself ([#18095](https://github.com/sveltejs/kit/pull/18095))
+
+## 3.6.0
+
+### Minor Changes
+
+- feat: add `builder.root`, the Vite `root`, so adapters can resolve their output against it ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
+### Patch Changes
+
+- fix: return an empty string from `response.text()` for null body responses fetched during SSR ([#18092](https://github.com/sveltejs/kit/pull/18092))
+
+- fix: start the client inside lazy-loaded iframes in Safari ([#17460](https://github.com/sveltejs/kit/pull/17460))
+
+## 3.5.3
+
+### Patch Changes
+
+- fix: avoid waiting for `+error.svelte` components before hydrating or navigating ([#17416](https://github.com/sveltejs/kit/pull/17416))
+
+- fix: validate compiled parameter matchers during builds ([#17443](https://github.com/sveltejs/kit/pull/17443))
+
+- fix: respect Vite's `--mode` when loading the config during route analysis and prerendering ([#17984](https://github.com/sveltejs/kit/pull/17984))
+
+- fix: respect a `root` passed to `vite build` during route analysis and prerendering ([#17990](https://github.com/sveltejs/kit/pull/17990))
+
+- fix: don't throw `state_unsafe_mutation` when a focused remote form field is removed ([#17848](https://github.com/sveltejs/kit/pull/17848))
+
+- fix: initialize missing history records when traversing browser history ([#17501](https://github.com/sveltejs/kit/pull/17501))
+
+- fix: pass `--mode` to the Vite config when running `svelte-kit sync` ([#17984](https://github.com/sveltejs/kit/pull/17984))
+
+- fix: avoid cookie path mismatch warning when the cookie's path is the current path without its trailing slash ([#17967](https://github.com/sveltejs/kit/pull/17967))
+
+- fix: handle root node import failures during client startup ([#17894](https://github.com/sveltejs/kit/pull/17894))
+
+## 3.5.2
+
+### Patch Changes
+
+- fix: handle early rejections of streamed data during hydration, client navigation and preloading ([#17833](https://github.com/sveltejs/kit/pull/17833))
+
+## 3.5.1
+
+### Patch Changes
+
+- fix: send the correct `Content-Type` for assets read with `read` in dev, and none when the type is unknown ([#17957](https://github.com/sveltejs/kit/pull/17957))
+
+## 3.5.0
+
+### Minor Changes
+
+- feat: support TypeScript 7.1+ and `tsrs` for generating types and validating `tsconfig.json` ([#17728](https://github.com/sveltejs/kit/pull/17728))
+
+### Patch Changes
+
+- fix: include a statically imported chunk and its CSS in a page's preloads when another import reaches it dynamically first ([#17347](https://github.com/sveltejs/kit/pull/17347))
+
+- fix: stop the false `window.fetch` warning in Firefox when awaiting a remote function in `load` ([#17867](https://github.com/sveltejs/kit/pull/17867))
+
+- chore: bump `devalue` to 6.0.4 ([#17869](https://github.com/sveltejs/kit/pull/17869))
+
 ## 3.4.1
 
 ### Patch Changes

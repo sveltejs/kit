@@ -1064,17 +1064,6 @@
 		],
 		"details": "SvelteKit reads your `tsconfig.json` (or `jsconfig.json`) to check that it is compatible with the configuration it generates, and TypeScript could not parse the file. Fix the problem at the reported location. Note that the file may contain comments and trailing commas, but must otherwise be valid JSON."
 	},
-	"typescript_compiler_api_missing": {
-		"variants": [
-			{
-				"text": "TypeScript %version% does not provide the JavaScript compiler API required by SvelteKit. Install `typescript@^6.0.0`. To use TypeScript 7 for type checking, install it separately as `@typescript/native`.",
-				"variables": [
-					"version"
-				]
-			}
-		],
-		"details": "SvelteKit uses the TypeScript 6 JavaScript compiler API to validate your `tsconfig.json` (or `jsconfig.json`) and generate route types. TypeScript 7 does not include this API. Keep TypeScript 6 installed as `typescript`, even if you use `@typescript/native` for type checking."
-	},
 	"adapter_missing": {
 		"variants": [
 			{
@@ -1266,6 +1255,18 @@
 		],
 		"details": "Your `tsconfig.json` extends SvelteKit's generated configuration, but overrides settings that SvelteKit relies on. In every case, the fix is to stop overriding what [`$app/tsconfig`](https://svelte.dev/docs/kit/$app-tsconfig) sets, or to add back what's missing:\n\n- **`types` was overwritten** — SvelteKit includes `\"$app/types\"` in `compilerOptions.types`, so that TypeScript can see generated module declarations for things like [environment variables](https://svelte.dev/docs/kit/environment-variables). Setting `types` yourself replaces that array rather than merging with it, so include the missing entries, for example `\"types\": [\"$app/types\", \"node\"]`.\n- **`paths` was overwritten** — SvelteKit generates `compilerOptions.paths` from the (deprecated) [`alias`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#alias) option, so that TypeScript resolves these imports the same way Vite does. Remove your `paths`, and declare aliases with [subpath imports](https://nodejs.org/api/packages.html#subpath-imports) in `package.json` instead.\n- **A file should be added to the `exclude` array** — service workers run in a different environment from the rest of your app and need their own TypeScript project, which extends [`$app/tsconfig/service-worker`](https://svelte.dev/docs/kit/$app-tsconfig-service-worker). Exclude them from your root `tsconfig.json`, for example `\"exclude\": [\"src/service-worker\"]`.\n- **An essential option was overwritten** — `isolatedModules` must be `true` because Vite compiles modules one at a time, and `verbatimModuleSyntax` must be `true` so that type imports are safely removed from `.svelte` files. Remove the override."
 	},
+	"typescript_unsupported": {
+		"variants": [
+			{
+				"text": "Could not load TypeScript %version%: %details%",
+				"variables": [
+					"version",
+					"details"
+				]
+			}
+		],
+		"details": "SvelteKit uses TypeScript to generate the `./$types` of your route files and to validate your `tsconfig.json`. It supports TypeScript 6, TypeScript 7.1 or later, and compatible `tsrs` releases, but could not use the API of the reported version. SvelteKit tries `typescript` first, then `tsrs`; if neither can be loaded, it continues as if TypeScript was not installed. Install a version of TypeScript that SvelteKit supports."
+	},
 	"enhance_file_without_enctype": {
 		"variants": [
 			{
@@ -1273,16 +1274,16 @@
 				"variables": []
 			}
 		],
-		"details": "Without `enctype=\"multipart/form-data\"`, a browser submitting the form natively only sends the names of the selected files, not their contents. An enhanced form would behave differently, so [`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance) rejects the submission rather than letting the two drift apart (see [#9819](https://github.com/sveltejs/kit/issues/9819)). Add the attribute to the `<form>`:\n\n```svelte\n<form method=\"POST\" enctype=\"multipart/form-data\" use:enhance>\n\t<input type=\"file\" name=\"avatar\" />\n</form>\n```"
+		"details": "Without `enctype=\"multipart/form-data\"`, a browser submitting the form natively only sends the names of the selected files, not their contents. An enhanced form would behave differently, so [`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance) rejects the submission rather than letting the two drift apart (see [#9819](https://github.com/sveltejs/kit/issues/9819)). Add the attribute to the `<form>`:\n\n```svelte\n<form method=\"POST\" enctype=\"multipart/form-data\" {@attach enhance()}>\n\t<input type=\"file\" name=\"avatar\" />\n</form>\n```"
 	},
 	"enhance_invalid_method": {
 		"variants": [
 			{
-				"text": "`use:enhance` can only be used on `<form>` elements with `method=\"POST\"`",
+				"text": "`enhance` can only be used on `<form>` elements with `method=\"POST\"`",
 				"variables": []
 			}
 		],
-		"details": "[`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance) progressively enhances forms that submit to [form actions](https://svelte.dev/docs/kit/form-actions), which only handle `POST` requests. Add `method=\"POST\"` to the form. A `GET` form doesn't need enhancing: SvelteKit's router already handles its submissions client-side, like a link."
+		"details": "[`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance) progressively enhances forms that submit to [form actions](https://svelte.dev/docs/kit/form-actions), which only handle `POST` requests. Add `method=\"POST\"` to the form. A `GET` form doesn't need enhancing: SvelteKit's router already handles its submissions client-side, like a link."
 	},
 	"goto_options_removed": {
 		"variants": [
@@ -1481,6 +1482,15 @@
 		],
 		"details": "Without an `id` option, [`snapshot`](https://svelte.dev/docs/kit/snapshots) derives one from its call site, using the stack trace of an error. That doesn't work when the environment doesn't provide stack traces (or a library has removed them), so pass an explicit `id`, which also keeps snapshots stable across deployments."
 	},
+	"enhance_action_deprecated": {
+		"variants": [
+			{
+				"text": "`use:enhance` has been deprecated in favour of `{@attach enhance(...)}`",
+				"variables": []
+			}
+		],
+		"details": "Svelte 5.62.0 has deprecated [actions](https://svelte.dev/docs/svelte/use) in favour of [attachments](https://svelte.dev/docs/svelte/@attach). Replace `use:enhance` with [`{@attach enhance()}`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance). If you customised the behaviour, pass the callback function as an argument to `enhance`:\n\n```svelte\n<form method=\"POST\" {@attach enhance(callback)}>\n```"
+	},
 	"enhance_invalidate_all_deprecated": {
 		"variants": [
 			{
@@ -1488,7 +1498,7 @@
 				"variables": []
 			}
 		],
-		"details": "The `invalidateAll` option of the `update` function passed to a [`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-Customising-use:enhance) callback has been renamed to `refreshAll`, which also refreshes active remote functions. Replace `invalidateAll` with `refreshAll`."
+		"details": "The `invalidateAll` option of the `update` function passed to an [`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-Customising-enhance) callback has been renamed to `refreshAll`, which also refreshes active remote functions. Replace `invalidateAll` with `refreshAll`."
 	},
 	"link_option_invalid": {
 		"variants": [
@@ -2321,20 +2331,20 @@
 	"form_action_error_without_ssr": {
 		"variants": [
 			{
-				"text": "The form action returned an error, but `+error.svelte` wasn't rendered because SSR is off. To get the error page with CSR, enhance your form with `use:enhance`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance",
+				"text": "The form action returned an error, but `+error.svelte` wasn't rendered because SSR is off. To get the error page with CSR, enhance your form with `{@attach enhance()}`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance",
 				"variables": []
 			}
 		],
-		"details": "Without JavaScript, a form submission loads a new page, which is where the [error page](https://svelte.dev/docs/kit/routing#error) for a failed action would appear. With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make. Enhance the form with [`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance), so that the browser submits it and receives the result. This is only checked during development."
+		"details": "Without JavaScript, a form submission loads a new page, which is where the [error page](https://svelte.dev/docs/kit/routing#error) for a failed action would appear. With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make. Enhance the form with [`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance), so that the browser submits it and receives the result. This is only checked during development."
 	},
 	"form_action_data_without_ssr": {
 		"variants": [
 			{
-				"text": "The form action returned a value, but it isn't available in `page.form`, because SSR is off. To handle the returned value in CSR, enhance your form with `use:enhance`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance",
+				"text": "The form action returned a value, but it isn't available in `page.form`, because SSR is off. To handle the returned value in CSR, enhance your form with `{@attach enhance()}`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance",
 				"variables": []
 			}
 		],
-		"details": "Without JavaScript, a form submission loads a new page, which would get the action's data as [`form`](https://svelte.dev/docs/kit/form-actions#Anatomy-of-an-action). With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make, so the data is lost. Enhance the form with [`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance), so that the browser submits it and receives the result. This is only checked during development."
+		"details": "Without JavaScript, a form submission loads a new page, which would get the action's data as [`form`](https://svelte.dev/docs/kit/form-actions#Anatomy-of-an-action). With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make, so the data is lost. Enhance the form with [`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance), so that the browser submits it and receives the result. This is only checked during development."
 	},
 	"ssr_fetch_eager": {
 		"variants": [
