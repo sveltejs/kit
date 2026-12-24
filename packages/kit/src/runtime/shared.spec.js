@@ -324,7 +324,12 @@ describe('commands', () => {
 		['a missing file', '[["__skraf",1],[2,3,3,4],1,"",0]'],
 		['a reused file', '[[1,6],["__skraf",2],[3,4,4,5],0,"",0,["__skraf",7],[3,4,4,5]]'],
 		['a property of the files array', '[["__skraf",1],[2,3,3,4],"length","",0]'],
-		['malformed metadata', '[["__skraf",1],null]']
+		['malformed metadata', '[["__skraf",1],null]'],
+		// these would be valid if they were converted to primitives
+		['a non-number index', '[["__skraf",1],[2,4,4,3],[3],0,""]'],
+		['a non-string name', '[["__skraf",1],[2,3,4,2],0,[4],""]'],
+		['a non-string type', '[["__skraf",1],[2,4,3,2],0,[4],""]'],
+		['a non-number `lastModified`', '[["__skraf",1],[2,4,4,3],0,[2],""]']
 	])('rejects %s', async (_, payload) => {
 		const body = new FormData();
 		body.append('json', `{"payload":${payload},"refreshes":[]}`);

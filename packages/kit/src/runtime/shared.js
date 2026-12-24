@@ -309,9 +309,16 @@ export async function deserialize_command(request) {
 		...create_remote_arg_revivers(),
 		[remote_file]: (value) => {
 			const [index, name, type, lastModified] = Array.isArray(value) ? value : [];
-			const file = files[index];
 
-			if (!(file instanceof File)) {
+			// check the types first, as converting nested arrays to strings can take exponential time
+			const file = typeof index === 'number' && files[index];
+
+			if (
+				!(file instanceof File) ||
+				typeof name !== 'string' ||
+				typeof type !== 'string' ||
+				typeof lastModified !== 'number'
+			) {
 				throw new Error('Invalid data for File reviver');
 			}
 
