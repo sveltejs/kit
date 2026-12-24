@@ -6,8 +6,8 @@
 	},
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
-			"svelte": "./dist/index.js"
+			"types": "./package/types/index.d.ts",
+			"svelte": "./package/src/index.js"
 		}
 	}
 }

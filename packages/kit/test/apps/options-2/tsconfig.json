@@ -1,5 +1,11 @@
 {
 	"extends": "$app/tsconfig",
 	"include": ["src", "test", "*.js"],
-	"exclude": ["src/service-worker.js"]
+	"exclude": ["src/service-worker.js"],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

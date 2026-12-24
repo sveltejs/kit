@@ -13,7 +13,8 @@
 	onclick={() =>
 		(window.promise = goto(page.url.pathname, {
 			invalidate: ['invalidate-depends-goto:layout', 'invalidate-depends-goto:shared']
-		}))}
+		}))
+	}
 >
 	invalidate specified
 </button>
@@ -23,7 +24,8 @@
 	type="button"
 	class="server"
 	onclick={() =>
-		(window.promise = goto(page.url.pathname, { invalidate: ['invalidate-depends-goto:server'] }))}
+		(window.promise = goto(page.url.pathname, { invalidate: ['invalidate-depends-goto:server'] }))
+	}
 >
 	invalidate server
 </button>
@@ -33,7 +35,8 @@
 	type="button"
 	class="shared"
 	onclick={() =>
-		(window.promise = goto(page.url.pathname, { invalidate: ['invalidate-depends-goto:shared'] }))}
+		(window.promise = goto(page.url.pathname, { invalidate: ['invalidate-depends-goto:shared'] }))
+	}
 >
 	invalidate shared
 </button>
@@ -43,7 +46,8 @@
 	type="button"
 	class="neither"
 	onclick={() =>
-		(window.promise = goto(page.url.pathname, { invalidate: ['invalidate-depends-goto:neither'] }))}
+		(window.promise = goto(page.url.pathname, { invalidate: ['invalidate-depends-goto:neither'] }))
+	}
 >
 	invalidate neither
 </button>

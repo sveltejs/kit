@@ -1,5 +1,49 @@
 # @sveltejs/package
 
+## 4.0.1
+
+### Patch Changes
+
+- fix: depend on TypeScript directly so `svelte-package` works in projects that use TypeScript 6 for `typescript-eslint` ([#18100](https://github.com/sveltejs/kit/pull/18100))
+
+## 4.0.0
+
+### Major Changes
+
+- breaking: require Node.js `^24.22.0 || >=26.9.0`, Svelte 5+ and TypeScript 7.1+ even with `--no-types` ([#18093](https://github.com/sveltejs/kit/pull/18093))
+  
+  The new Node.js minimum ensures watch mode picks up edits after atomic saves on Linux. It only applies to running `svelte-package`, not to consuming a packaged library.
+  
+  Update `package.json` entry points to use `dist/src` for runtime files and `dist/types` for declarations. For direct component exports, change `./dist/Foo.svelte.d.ts` to `./dist/types/Foo.d.svelte.ts`.
+  
+  Use the `svelte` export condition for component libraries. `svelte-package` no longer checks the legacy top-level `svelte` field. It now always rewrites relative TypeScript extensions in runtime imports and static `import.meta.glob` patterns, regardless of `tsconfig.json` settings.
+  
+  `svelte-package` no longer reads SvelteKit's `files.lib` or `alias` options. Use `--input` for custom library directories and `package.json` subpath imports instead of `$lib` and custom aliases.
+  
+  `svelte-package` no longer runs preprocessors or supports custom component extensions. It copies `.svelte` files unchanged apart from import rewrites.
+  
+  The build now fails if a generated declaration would overwrite a handwritten one. Use a different filename for custom declarations or pass `--no-types` to publish only handwritten declarations.
+
+## 3.0.3
+
+### Patch Changes
+
+- fix: remove transformed output files when sources are deleted in watch mode ([#17519](https://github.com/sveltejs/kit/pull/17519))
+
+## 3.0.2
+
+### Patch Changes
+
+- chore(deps): update dependency chokidar to v6 ([#17514](https://github.com/sveltejs/kit/pull/17514))
+
+- fix: exit after packaging when preprocessors leave resources running ([#17497](https://github.com/sveltejs/kit/pull/17497))
+
+## 3.0.1
+
+### Patch Changes
+
+- fix: emit component types for the installed Svelte version, rather than the oldest one the `svelte` dependency range allows ([#17330](https://github.com/sveltejs/kit/pull/17330))
+
 ## 3.0.0
 
 ### Major Changes

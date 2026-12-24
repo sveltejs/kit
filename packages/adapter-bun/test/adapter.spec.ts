@@ -8,6 +8,7 @@ const server_dir = '.svelte-kit/output/server';
 const handoff_file = `${process.cwd()}/.svelte-kit/output/adapter-bun.js`;
 const entrypoint = `${server_dir}/adapter-index.js`;
 const handoff = '#@sveltejs/adapter-bun';
+const root = '/app';
 
 let bun_build: Mock<(options: any) => Promise<any>>;
 let read_file: Mock<typeof fs.readFileSync>;
@@ -77,10 +78,10 @@ describe('Vite build configuration', () => {
 	test('bundles the server source with the app and keeps production dependencies external', () => {
 		read_file.mockReturnValue(JSON.stringify({ dependencies: { jsdom: '1.0.0' } }));
 
-		const config = vite_config();
+		const config = vite_config({ root });
 		const options = config.environments.ssr.build.rolldownOptions;
 
-		expect(read_file).toHaveBeenCalledWith('package.json', 'utf8');
+		expect(read_file).toHaveBeenCalledWith(`${root}/package.json`, 'utf8');
 		expect(config.ssr).toEqual({ external: ['jsdom'], noExternal: true });
 		expect(options.input).toEqual({ 'adapter-index': `${src_dir}/index.js` });
 		expect(options.external).toEqual([handoff]);
@@ -116,13 +117,13 @@ describe('build output', () => {
 		const builder = create_builder();
 		await adapter().adapt(builder);
 
-		expect(fs.rmSync).toHaveBeenCalledWith('build', { recursive: true, force: true });
+		expect(fs.rmSync).toHaveBeenCalledWith(`${root}/build`, { recursive: true, force: true });
 		expect(builder.log.minor).toHaveBeenCalledWith('Building server');
 		expect(builder.generateServerInstance).toHaveBeenCalledWith(`${server_dir}/server.js`);
-		expect(builder.copy).toHaveBeenCalledWith(server_dir, 'build/server');
-		expect(builder.copy).toHaveBeenCalledWith(handoff_file, 'build/adapter-bun.js');
+		expect(builder.copy).toHaveBeenCalledWith(server_dir, `${root}/build/server`);
+		expect(builder.copy).toHaveBeenCalledWith(handoff_file, `${root}/build/adapter-bun.js`);
 		expect(write_file).toHaveBeenCalledWith(
-			'build/index.js',
+			`${root}/build/index.js`,
 			"import './server/adapter-index.js';\n"
 		);
 		expect(bun_build).not.toHaveBeenCalled();
@@ -187,10 +188,10 @@ describe('build output', () => {
 		await adapter({ buildOptions: { compile: true } }).adapt(builder);
 
 		expect(builder.copy).not.toHaveBeenCalled();
-		expect(write_file).not.toHaveBeenCalledWith('build/index.js', expect.anything());
+		expect(write_file).not.toHaveBeenCalledWith(`${root}/build/index.js`, expect.anything());
 		expect(bun_build.mock.calls[0][0]).toEqual({
 			entrypoints: [entrypoint],
-			outdir: 'build',
+			outdir: `${root}/build`,
 			target: 'bun',
 			format: 'esm',
 			sourcemap: 'external',
@@ -216,7 +217,7 @@ describe('build output', () => {
 
 		expect(bun_build.mock.calls[0][0]).toMatchObject({
 			entrypoints: [entrypoint],
-			outdir: 'dist',
+			outdir: `${root}/dist`,
 			target: 'bun',
 			format: 'esm',
 			minify: true,
@@ -280,8 +281,8 @@ describe('generated routes', () => {
 
 		await adapter().adapt(builder);
 
-		expect(builder.writeClient).toHaveBeenCalledWith('build/client');
-		expect(builder.writePrerendered).toHaveBeenCalledWith('build/prerendered');
+		expect(builder.writeClient).toHaveBeenCalledWith(`${root}/build/client`);
+		expect(builder.writePrerendered).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(builder.findServerAssets).toHaveBeenCalledWith([dynamic]);
 		const source = handoff_source();
 		expect(source).toContain(
@@ -326,11 +327,11 @@ describe('generated routes', () => {
 		expect(builder.writePrerendered).toHaveBeenCalledWith('.svelte-kit/adapter-bun/prerendered');
 		const source = handoff_source();
 		expect(source).toContain(
-			`import asset_0 from ${JSON.stringify(`${process.cwd()}/.svelte-kit/adapter-bun/client/data.json`)} with { type: 'file' };`
+			`import asset_0 from ${JSON.stringify(`${process.cwd()}/.svelte-kit/adapter-bun/client/.well-known/asset.txt`)} with { type: 'file' };`
 		);
-		expect(source).toContain('["client_asset", "data.json", asset_0, {"hash":"abc","mtime":0}]');
+		expect(source).toContain('["client_asset", "data.json", asset_2, {"hash":"abc","mtime":0}]');
 		expect(source).toContain(
-			'["client_asset", ".well-known/asset.txt", asset_1, {"hash":"abc","mtime":0}]'
+			'["client_asset", ".well-known/asset.txt", asset_0, {"hash":"abc","mtime":0}]'
 		);
 		// a skipped dotfile takes no import, and the same relative path in the client
 		// and prerendered output stays two imports
@@ -348,16 +349,7 @@ describe('generated routes', () => {
 		expect(source).toContain(
 			'["prerendered_asset", "page/__data.json", asset_7, {"hash":"abc","mtime":0}]'
 		);
-		expect(source).toContain('["_app/read.txt", asset_2]');
-	});
-
-	test.each([false, true])('rejects wildcard filenames when compile is %s', async (compile) => {
-		const builder = create_builder({ client_files: ['literal*.txt'] });
-
-		await expect(adapter({ buildOptions: { compile } }).adapt(builder)).rejects.toThrow(
-			'Bun treats literal `*` characters in route paths as wildcards'
-		);
-		expect(write_file).not.toHaveBeenCalled();
+		expect(source).toContain('["_app/read.txt", asset_1]');
 	});
 
 	test('precompresses assets and marks the variants in the generated routes', async () => {
@@ -365,8 +357,8 @@ describe('generated routes', () => {
 
 		await adapter({ precompress: true }).adapt(builder);
 
-		expect(builder.compress).toHaveBeenCalledWith('build/client');
-		expect(builder.compress).toHaveBeenCalledWith('build/prerendered');
+		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/client`);
+		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(handoff_source()).toContain(
 			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true}]'
 		);
@@ -381,24 +373,6 @@ describe('generated routes', () => {
 			expect.stringContaining('precompress is ignored')
 		);
 		expect(builder.compress).not.toHaveBeenCalled();
-	});
-
-	test('rejects route segments starting with a colon', async () => {
-		const builder = create_builder({ client_files: [':tag.txt'] });
-
-		await expect(adapter().adapt(builder)).rejects.toThrow('starts with `:`');
-		expect(write_file).not.toHaveBeenCalled();
-	});
-
-	test('rejects wildcard characters in prerendered redirect sources', async () => {
-		const builder = create_builder({
-			prerendered_redirects: [['/docs/*', { status: 308, location: '/new' }]]
-		});
-
-		await expect(adapter().adapt(builder)).rejects.toThrow(
-			'Bun treats literal `*` characters in route paths as wildcards'
-		);
-		expect(write_file).not.toHaveBeenCalled();
 	});
 
 	test('fails when a server-readable asset is absent from compiled build output', async () => {
@@ -443,6 +417,7 @@ function create_builder({
 } = {}) {
 	return {
 		config: { outDir: '.svelte-kit', paths: { base, origin }, appDir: '_app' },
+		root,
 		routes,
 		prerendered: {
 			pages: new Map(prerendered_pages),

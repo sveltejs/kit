@@ -1,7 +1,6 @@
 /** @import { BuildData, RemoteChunk, RouteData } from 'types' */
 import fs from 'node:fs';
 import path from 'node:path';
-import { lookup as mime_lookup } from '../../utils/mime.js';
 import { s } from '../../utils/misc.js';
 import { get_mime_lookup } from '../utils.js';
 import { resolve_symlinks } from '../../exports/vite/build/utils.js';
@@ -42,7 +41,7 @@ export function generate_manifest({
 	 */
 	const used_nodes = new Set([0, 1]);
 
-	const server_assets = find_server_assets(build_data, routes, root);
+	const server_assets = find_server_assets(build_data, routes, remotes, root);
 
 	for (const route of routes) {
 		if (route.page) {
@@ -83,21 +82,13 @@ export function generate_manifest({
 		return `[${string},]`;
 	}
 
-	const mime_types = get_mime_lookup(build_data.manifest_data);
+	// also records extensions that only exist in prerendered output, e.g. a prerendered favicon.ico
+	const mime_types = get_mime_lookup(build_data.manifest_data, [...server_assets, ...prerendered]);
 
 	/** @type {Record<string, number>} */
 	const files = {};
 	for (const file of server_assets) {
 		files[file] = fs.statSync(path.resolve(build_data.out_dir, 'server', file)).size;
-
-		const ext = path.extname(file);
-		mime_types[ext] ??= mime_lookup(ext) || '';
-	}
-
-	// record extensions that only exist in prerendered output, e.g. a prerendered favicon.ico
-	for (const pathname of prerendered) {
-		const ext = path.extname(pathname);
-		if (ext) mime_types[ext] ??= mime_lookup(ext) || '';
 	}
 
 	// prettier-ignore

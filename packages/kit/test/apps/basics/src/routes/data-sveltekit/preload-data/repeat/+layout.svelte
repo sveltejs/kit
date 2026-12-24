@@ -10,8 +10,10 @@
 		<a
 			id="target"
 			href={resolve('/data-sveltekit/preload-data/repeat/target')}
-			data-sveltekit-preload-data="hover">target</a
+			data-sveltekit-preload-data="hover"
 		>
+			target
+		</a>
 	</li>
 </ul>
 

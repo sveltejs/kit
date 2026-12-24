@@ -1,5 +1,17 @@
 # @sveltejs/enhanced-img
 
+## 1.0.2
+
+### Patch Changes
+
+- fix: avoid `const_tag_deprecated` warnings for computed image sources ([#18073](https://github.com/sveltejs/kit/pull/18073))
+
+## 1.0.1
+
+### Patch Changes
+
+- fix: compute the missing `width` or `height` at runtime for images imported in the script, instead of outputting `NaN` ([#17499](https://github.com/sveltejs/kit/pull/17499))
+
 ## 1.0.0
 
 ### Major Changes

@@ -7,6 +7,7 @@ import { noop } from '../../utils/functions.js';
 import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
+import { write } from '../sync/utils.js';
 import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { get_route_segments } from '../../utils/routing.js';
 import { queue } from './queue.js';
@@ -40,6 +41,8 @@ const SPECIAL_HASHLINKS = new Set(['', 'top']);
  *   verbose: boolean;
  *   env: Record<string, string>;
  *   vite_config_file: string | undefined;
+ *   vite_mode: string | undefined;
+ *   vite_root: string | undefined;
  *   is_tty: boolean | undefined;
  * }} opts
  */
@@ -51,6 +54,8 @@ async function prerender({
 	verbose,
 	env,
 	vite_config_file,
+	vite_mode,
+	vite_root,
 	is_tty
 }) {
 	/** @type {import('types').SSRManifest} */
@@ -147,7 +152,7 @@ async function prerender({
 	/** @type {Set<string>} */
 	const prerendered_routes = new Set();
 
-	const vite_config = await load_vite_config(vite_config_file);
+	const vite_config = await load_vite_config(vite_config_file, vite_mode, vite_root);
 
 	const config = extract_svelte_config(vite_config);
 
@@ -165,8 +170,7 @@ async function prerender({
 		const file = output_filename('/', true);
 		const dest = `${config.outDir}/output/prerendered/pages/${file}`;
 
-		mkdirSync(dirname(dest), { recursive: true });
-		writeFileSync(dest, fallback);
+		write(dest, fallback);
 
 		prerendered.pages.set('/', { file });
 
@@ -436,7 +440,7 @@ async function prerender({
 		}
 
 		if (response.status >= 400) {
-			console.log(format_response(response.status, request));
+			console.log(await format_response(response.status, request, manifest));
 		}
 
 		const body = Buffer.from(await response.arrayBuffer());
@@ -569,9 +573,7 @@ async function prerender({
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
-					mkdirSync(dirname(dest), { recursive: true });
-
-					writeFileSync(
+					write(
 						dest,
 						`<script>location.href=${devalue.uneval(
 							location

@@ -50,10 +50,17 @@ it('Image preprocess snapshot test', async () => {
 	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = src}/);
 	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = image}/);
 	expect(transformed_code).not.toMatch(/{@const __img(?:_\d+)? = object\.image}/);
+	expect(transformed_code).not.toContain('NaN');
 	expect(() => compile(transformed_code, { filename })).not.toThrow();
 
-	// Make imports readable
+	const { warnings } = compile(transformed_code, { filename, runes: true });
+	const codes = warnings.map((warning) => warning.code);
+	expect(codes).not.toContain('const_tag_deprecated');
+	expect(codes).not.toContain('unknown_code');
+
+	// Keep the snapshot independent of the Svelte version and make imports readable
 	const ouput = transformed_code
+		.replaceAll('<!-- svelte-ignore const_tag_deprecated -->', '')
 		.replace(/import/g, '\n\timport')
 		.replaceAll('{#if \n', '{#if\n')
 		.replace(/^[\t ]+$/gm, '');

@@ -9,20 +9,20 @@ import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
-import { find_deps, resolve_symlinks } from './utils.js';
+import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
 import analyse from '../../../core/postbuild/analyse.js';
 import prerender from '../../../core/postbuild/prerender.js';
 import * as sync from '../../../core/sync/sync.js';
+import { init_typescript } from '../../../core/sync/typescript/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
 import { logger, runtime_directory } from '../../../core/utils.js';
 import { compact } from '../../../utils/array.js';
 import { copy, read, resolve_entry, walk } from '../../../utils/filesystem.js';
-import { load_and_validate_params } from '../../../core/params.js';
 import { posixify } from '../../../utils/os.js';
 import { stackless } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -46,7 +46,7 @@ import { s } from '../../../utils/misc.js';
  * @param {(metadata: ServerMetadata) => void} set_build_metadata
  * @param {(data: ManifestData) => void} set_manifest_data
  * @param {() => Record<string, EnvVarConfig<any>> | null} get_explicit_env_config
- * @param {() => ({ remotes: RemoteChunk[]; remote_original_by_hash: Map<string, string> })} get_remote_metadata
+ * @param {() => ({ remotes: Map<string, RemoteChunk>; remote_original_by_hash: Map<string, string> })} get_remote_metadata
  * @param {(fn: () => Promise<void>) => void} set_finalise
  * @returns {Plugin}
  */
@@ -109,7 +109,7 @@ export function plugin_compile(
 		config: {
 			// avoids overwriting the base setting that's also set by Vitest
 			order: 'pre',
-			handler(config, config_env) {
+			async handler(config) {
 				let kit_global;
 				let sourcemapIgnoreList;
 
@@ -128,8 +128,6 @@ export function plugin_compile(
 				out_dir = posixify(kit.outDir);
 				out = `${out_dir}/output`;
 
-				env = vite.loadEnv(config_env.mode, kit.env.dir, '');
-
 				/** @type {Record<string, string>} */
 				const server_input = {
 					index: `${runtime_directory}/server/index.js`,
@@ -139,6 +137,7 @@ export function plugin_compile(
 
 				manifest_data = create_manifest_data(kit, root);
 				set_manifest_data(manifest_data);
+				await init_typescript(root);
 				sync.all(kit, root, manifest_data);
 
 				// add entry points for every endpoint...
@@ -216,6 +215,14 @@ export function plugin_compile(
 
 				const inline = kit.output.bundleStrategy === 'inline';
 
+				// use the same value for the client and server builds. Otherwise, we can't tell
+				// which styles a page uses and it renders unstyled
+				const css_code_split =
+					!inline &&
+					(initial_config.environments?.client?.build?.cssCodeSplit ??
+						initial_config.build?.cssCodeSplit ??
+						true);
+
 				/** @type {string} */
 				const base = (kit.paths.assets || kit.paths.base) + '/';
 				const root_to_assets = app_immutable + '/assets/';
@@ -236,8 +243,8 @@ export function plugin_compile(
 					// to the current chunk rather than the root.
 					base: relative ? './' : base,
 					build: {
-						cssCodeSplit: !inline,
-						cssMinify: initial_config.build?.minify == null ? true : !!initial_config.build.minify,
+						cssCodeSplit: inline ? false : initial_config.build?.cssCodeSplit,
+						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
 							output: {
@@ -285,6 +292,7 @@ export function plugin_compile(
 						ssr: {
 							build: {
 								copyPublicDir: false,
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/server`,
 								target: 'node22',
 								rolldownOptions: {
@@ -299,11 +307,13 @@ export function plugin_compile(
 							define: {
 								__SVELTEKIT_HAS_SERVER_LOAD__: 'true',
 								__SVELTEKIT_HAS_UNIVERSAL_LOAD__: 'true',
+								__SVELTEKIT_HAS_REROUTE__: 'true',
 								__SVELTEKIT_PAYLOAD__: '{}'
 							}
 						},
 						client: {
 							build: {
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/client`,
 								rolldownOptions: {
 									input: inline ? client_input['bundle'] : client_input,
@@ -388,6 +398,8 @@ export function plugin_compile(
 
 		configResolved(resolved_config) {
 			vite_config = resolved_config;
+			// read after the `config` hooks so that plugins (e.g. adapters) can populate `process.env`
+			env = vite.loadEnv(resolved_config.mode, kit.env.dir, '');
 		},
 
 		applyToEnvironment(environment) {
@@ -478,7 +490,8 @@ export function plugin_compile(
 					server_manifest: vite_server_manifest
 				};
 
-				const { remotes, remote_original_by_hash } = get_remote_metadata();
+				const { remotes: remotes_by_hash, remote_original_by_hash } = get_remote_metadata();
+				const remotes = Array.from(remotes_by_hash.values());
 
 				fs.writeFileSync(
 					manifest_path,
@@ -492,6 +505,10 @@ export function plugin_compile(
 					})};\n`
 				);
 
+				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
+					? undefined
+					: vite_server_manifest['style.css']?.file;
+
 				// first, build server nodes without the client manifest so we can analyse it
 				build_server_nodes(
 					out,
@@ -501,7 +518,8 @@ export function plugin_compile(
 					null,
 					assets_path,
 					server_chunks,
-					root
+					root,
+					server_css_bundle
 				);
 
 				log.info('Analysing routes');
@@ -514,7 +532,9 @@ export function plugin_compile(
 					tracked_features,
 					env,
 					remotes,
-					vite_config_file: vite_config.configFile
+					vite_config_file: vite_config.configFile,
+					vite_mode: vite_config.inlineConfig.mode,
+					vite_root: vite_config.inlineConfig.root
 				});
 				set_build_metadata(metadata);
 
@@ -564,6 +584,9 @@ export function plugin_compile(
 							s(has_server_load);
 						builder.environments.client.config.define.__SVELTEKIT_HAS_UNIVERSAL_LOAD__ =
 							s(has_universal_load);
+						builder.environments.client.config.define.__SVELTEKIT_HAS_REROUTE__ = s(
+							metadata.has_reroute
+						);
 					}
 
 					const client_build = await builder.build(builder.environments.client);
@@ -585,6 +608,8 @@ export function plugin_compile(
 							.map((chunk) => chunk.css ?? [])
 							.flat()
 					);
+
+					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
 
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
@@ -762,6 +787,13 @@ export function plugin_compile(
 						}
 					}
 
+					const client_css_bundle =
+						kit.output.bundleStrategy === 'inline' ||
+						builder.environments.client.config.build.cssCodeSplit
+							? undefined
+							: vite_client_manifest['style.css']?.file;
+					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
+
 					// regenerate manifest now that we have client entry...
 					fs.writeFileSync(
 						manifest_path,
@@ -784,7 +816,8 @@ export function plugin_compile(
 						vite_client_manifest,
 						assets_path,
 						client_chunks,
-						root
+						root,
+						client_css_bundle
 					);
 				}
 
@@ -799,6 +832,8 @@ export function plugin_compile(
 						verbose,
 						env,
 						vite_config_file: vite_config.configFile,
+						vite_mode: vite_config.inlineConfig.mode,
+						vite_root: vite_config.inlineConfig.root,
 						is_tty: process.stdout.isTTY
 					});
 
@@ -928,19 +963,13 @@ export function plugin_compile(
 			// `vite build`
 			ssr_build = Array.isArray(ssr_build) ? ssr_build[0] : ssr_build;
 			if ('output' in ssr_build) {
-				await load_and_validate_params({
-					routes: manifest_data.routes,
-					params_path: manifest_data.params,
-					root
-				});
-
 				return await process_ssr_build(ssr_build.output);
 			}
 
 			// `vite build --watch`
 			let rebuild = false;
 
-			const before_ssr_build_rerun = async () => {
+			const before_ssr_build_rerun = () => {
 				rebuild = true;
 
 				// these are set once per plugin initialisation or when the config hook
@@ -955,12 +984,6 @@ export function plugin_compile(
 				finalise = null;
 
 				fs.mkdirSync(out, { recursive: true });
-
-				await load_and_validate_params({
-					routes: manifest_data.routes,
-					params_path: manifest_data.params,
-					root
-				});
 			};
 
 			ssr_build.on('change', before_ssr_build_rerun);

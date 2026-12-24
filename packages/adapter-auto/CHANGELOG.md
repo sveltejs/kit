@@ -1,5 +1,37 @@
 # @sveltejs/adapter-auto
 
+## 10.0.0
+
+### Major Changes
+
+- breaking: require `@sveltejs/kit` 3.4.0 or later ([#17899](https://github.com/sveltejs/kit/pull/17899))
+
+- feat: update adapter-cloudflare to version 10 ([#17899](https://github.com/sveltejs/kit/pull/17899))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.5.2
+
+## 9.0.0
+
+### Major Changes
+
+- breaking: automatically build for Cloudflare Workers rather than Cloudflare Pages ([#17479](https://github.com/sveltejs/kit/pull/17479))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.4.0
+
+## 8.0.1
+
+### Patch Changes
+
+- fix: apply the Vite config and plugins of the detected adapter ([#17572](https://github.com/sveltejs/kit/pull/17572))
+- Updated dependencies:
+  - @sveltejs/kit@3.2.0
+
 ## 8.0.0
 
 ### Major Changes

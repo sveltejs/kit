@@ -17,7 +17,7 @@ test('provides the Bun server on platform', async ({ request }) => {
 });
 
 test('keeps production dependencies external', async ({ request }) => {
-	// TODO drop the skip once Bun bundles css-tree's createRequire (oven-sh/bun#36565)
+	// TODO drop the skip once Bun bundles css-tree's createRequire (oven-sh/bun#36564)
 	test.skip(compiled, 'executables bundle dependencies, which breaks jsdom');
 	const response = await request.get('/dependency');
 	expect(response.status()).toBe(200);
@@ -30,7 +30,7 @@ test('runs server instrumentation before accepting requests', async ({ request }
 	expect(await response.text()).toBe('true');
 });
 
-test('serves static files and implements HEAD natively', async ({ request }) => {
+test('serves static files and answers HEAD without a body', async ({ request }) => {
 	const response = await request.get('/data.json');
 	expect(response.status()).toBe(200);
 	expect(response.headers()['content-type']).toContain('application/json');
@@ -45,6 +45,7 @@ test('serves static files and implements HEAD natively', async ({ request }) => 
 for (const [url, content_type, body] of [
 	['/sub/', 'text/html;charset=utf-8', 'directory index'],
 	['/encoded%20name.txt', 'text/plain;charset=utf-8', 'encoded filename'],
+	['/encoded%20name.tx%74', 'text/plain;charset=utf-8', 'encoded filename'],
 	['/.well-known/adapter-bun.txt', 'text/plain;charset=utf-8', 'adapter bun']
 ]) {
 	test(`serves ${url} with its MIME type`, async ({ request }) => {
@@ -55,7 +56,7 @@ for (const [url, content_type, body] of [
 	});
 }
 
-test('uses Bun conditional requests and byte ranges for filesystem assets', async ({ request }) => {
+test('revalidates static files and serves byte ranges', async ({ request }) => {
 	const initial = await request.get('/data.json');
 	const body = await initial.text();
 
@@ -92,7 +93,7 @@ test('serves prerendered pages, endpoints, and canonical redirects', async ({ re
 
 	const redirect = await request.get('/prerendered?via=test', { maxRedirects: 0 });
 	expect(redirect.status()).toBe(308);
-	expect(redirect.headers()['location']).toBe('/prerendered/?via=test');
+	expect(redirect.headers()['location']).toBe('./prerendered/?via=test');
 });
 
 test('uses SvelteKit for non-GET requests that share a static pathname', async ({ request }) => {
@@ -117,6 +118,15 @@ test('sets immutable caching only on generated immutable assets', async ({ reque
 
 	const immutable = await request.get(/** @type {string} */ (asset));
 	expect(immutable.headers()['cache-control']).toBe('public,max-age=31536000,immutable');
+
+	// Bun serves the file natively, checking the build-time validator itself
+	const revalidated = await request.get(/** @type {string} */ (asset), {
+		headers: { 'if-none-match': immutable.headers()['etag'] }
+	});
+	expect(revalidated.status()).toBe(304);
+	const head = await request.head(/** @type {string} */ (asset));
+	expect(head.status()).toBe(200);
+	expect(head.headers()['content-length']).toBe(immutable.headers()['content-length']);
 
 	const regular = await request.get('/data.json');
 	expect(regular.headers()['cache-control']).toBeUndefined();
