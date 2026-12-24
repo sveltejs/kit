@@ -136,6 +136,11 @@ test.describe('Miscellaneous', () => {
 		expect(headers['cache-control'] || '').not.toContain('immutable');
 	});
 
+	test('prerenders routes with escape sequences', async ({ request }) => {
+		const response = await request.get('/prerendering/C%23');
+		expect(await response.text()).toContain('<h1>C#</h1>');
+	});
+
 	test('serves prerendered non-latin pages', async ({ request }) => {
 		const response = await request.get('/prerendering/中文');
 		expect(response.status()).toBe(200);
