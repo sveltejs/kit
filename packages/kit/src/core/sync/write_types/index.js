@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import MagicString from 'magic-string';
-import { walk, resolve_entry } from '../../../utils/filesystem.js';
+import { resolve_entry } from '../../../utils/filesystem.js';
 import { posixify } from '../../../utils/os.js';
 import { ts } from '../typescript/index.js';
 import { write_if_changed, property_key } from '../utils.js';
@@ -12,7 +12,6 @@ const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
 
 /**
  *  @typedef {{
- *   file_name: string;
  *   modified: boolean;
  *   code: string;
  *   exports: any[];
@@ -27,28 +26,6 @@ const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
  */
 
 /**
- * Recursively remove empty directories under `root`, leaving `root` itself.
- * @param {string} dir
- * @param {string} root
- */
-function remove_empty_directories(dir, root = dir) {
-	if (!fs.existsSync(dir)) return;
-
-	for (const name of fs.readdirSync(dir)) {
-		const child = path.join(dir, name);
-		if (fs.statSync(child).isDirectory()) {
-			remove_empty_directories(child, root);
-		}
-	}
-
-	if (path.resolve(dir) === path.resolve(root)) return;
-
-	if (fs.readdirSync(dir).length === 0) {
-		fs.rmdirSync(dir);
-	}
-}
-
-/**
  * Creates types for the whole manifest
  * @param {import('types').ValidatedConfig} config
  * @param {import('types').ManifestData} manifest_data
@@ -57,44 +34,36 @@ function remove_empty_directories(dir, root = dir) {
 export function write_all_types(config, manifest_data, root) {
 	if (!ts) return;
 
-	const types_dir = `${config.outDir}/types`;
-
-	// empty out files that no longer need to exist
-	const routes_dir = remove_relative_parent_traversals(
-		posixify(path.relative(root, config.files.routes))
-	);
-	const expected_directories = new Set(
-		manifest_data.routes.map((route) => path.posix.join(routes_dir, route.id).replace(/\/$/, ''))
-	);
-
-	if (fs.existsSync(types_dir)) {
-		for (const file of walk(types_dir)) {
-			const dir = path.posix.dirname(file);
-			if (!expected_directories.has(dir)) {
-				fs.rmSync(path.join(types_dir, file), { force: true, recursive: true });
-			}
-		}
-		// Stale files are removed above; empty route directories are left behind.
-		remove_empty_directories(types_dir);
-	}
-
 	const routes_map = create_routes_map(manifest_data);
-	// For each directory, write $types.d.ts
+	/** @type {Map<string, string>} */
+	const files = new Map();
+
 	for (const route of manifest_data.routes) {
 		if (!route.leaf && !route.layout && !route.endpoint) continue; // nothing to do
-
-		const outdir = path.join(config.outDir, 'types', routes_dir, route.id);
-		fs.mkdirSync(outdir, { recursive: true });
-
-		// track which old files end up being surplus to requirements
-		const to_delete = new Set(
-			fs
-				.readdirSync(outdir, { withFileTypes: true })
-				.filter((entry) => entry.isFile())
-				.map((entry) => entry.name)
-		);
-		update_types(config, routes_map, route, root, to_delete);
+		generate_types(config, routes_map, route, root, files);
 	}
+
+	const types_dir = path.join(config.outDir, 'types');
+
+	if (fs.existsSync(types_dir)) {
+		const expected = new Set([types_dir]);
+
+		for (let file of files.keys()) {
+			while (!expected.has(file)) {
+				expected.add(file);
+				file = path.dirname(file);
+			}
+		}
+
+		// this has to happen before writing, otherwise renaming a route from `About` to `about`
+		// would remove its new types on a case-insensitive file system
+		for (const name of fs.readdirSync(types_dir, { recursive: true, encoding: 'utf-8' })) {
+			const file = path.join(types_dir, name);
+			if (!expected.has(file)) fs.rmSync(file, { force: true, recursive: true });
+		}
+	}
+
+	for (const [file, code] of files) write_if_changed(file, code);
 }
 
 /**
@@ -119,7 +88,11 @@ export function write_types(config, manifest_data, file, root) {
 	if (!route) return;
 	if (!route.leaf && !route.layout && !route.endpoint) return; // nothing to do
 
-	update_types(config, create_routes_map(manifest_data), route, root);
+	/** @type {Map<string, string>} */
+	const files = new Map();
+	generate_types(config, create_routes_map(manifest_data), route, root, files);
+
+	for (const [file, code] of files) write_if_changed(file, code);
 }
 
 /**
@@ -138,14 +111,14 @@ function create_routes_map(manifest_data) {
 }
 
 /**
- * Update types for a specific route
+ * Generate the types for a specific route
  * @param {import('types').ValidatedConfig} config
  * @param {RoutesMap} routes
  * @param {import('types').RouteData} route
  * @param {string} root The project root directory
- * @param {Set<string>} [to_delete]
+ * @param {Map<string, string>} files The code of each generated file is added to this
  */
-function update_types(config, routes, route, root, to_delete = new Set()) {
+function generate_types(config, routes, route, root, files) {
 	const routes_dir = remove_relative_parent_traversals(
 		posixify(path.relative(root, config.files.routes))
 	);
@@ -218,23 +191,17 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 			routes.set(route.leaf, route_info);
 		}
 
-		const {
-			declarations: d,
-			exports: e,
-			proxies
-		} = process_node(route.leaf, outdir, true, route_info.proxies, root);
+		const { declarations: d, exports: e } = process_node(
+			route.leaf,
+			outdir,
+			true,
+			route_info.proxies,
+			root,
+			files
+		);
 
 		exports.push(...e);
 		declarations.push(...d);
-
-		if (proxies.server) {
-			route_info.proxies.server = proxies.server;
-			if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		}
-		if (proxies.universal) {
-			route_info.proxies.universal = proxies.universal;
-			if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
-		}
 
 		if (route.leaf.server) {
 			exports.push(
@@ -293,24 +260,18 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 			'type LayoutParams = RouteParams & ' + generate_params_type(layout_params, outdir, config)
 		);
 
-		const {
-			exports: e,
-			declarations: d,
-			proxies
-		} = process_node(
+		const { exports: e, declarations: d } = process_node(
 			route.layout,
 			outdir,
 			false,
 			{ server: null, universal: null },
 			root,
+			files,
 			all_pages_have_load
 		);
 
 		exports.push(...e);
 		declarations.push(...d);
-
-		if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
 
 		exports.push(
 			'export type LayoutProps = { params: LayoutParams; data: LayoutData; children: import("svelte").Snippet }'
@@ -329,12 +290,7 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		.filter(Boolean)
 		.join('\n\n');
 
-	write_if_changed(`${outdir}/$types.d.ts`, output);
-	to_delete.delete('$types.d.ts');
-
-	for (const file of to_delete) {
-		fs.rmSync(path.join(outdir, file), { force: true });
-	}
+	files.set(path.join(outdir, '$types.d.ts'), output);
 }
 
 /**
@@ -343,9 +299,10 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
  * @param {boolean} is_page
  * @param {Proxies} proxies
  * @param {string} root The project root directory
+ * @param {Map<string, string>} files
  * @param {boolean} [all_pages_have_load]
  */
-function process_node(node, outdir, is_page, proxies, root, all_pages_have_load = true) {
+function process_node(node, outdir, is_page, proxies, root, files, all_pages_have_load = true) {
 	const params = `${is_page ? 'Route' : 'Layout'}Params`;
 	const prefix = is_page ? 'Page' : 'Layout';
 
@@ -367,7 +324,7 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 		const basename = path.basename(node.server);
 		const proxy = proxies.server;
 		if (proxy?.modified) {
-			write_if_changed(`${outdir}/proxy${basename}`, proxy.code);
+			files.set(path.join(outdir, `proxy${basename}`), proxy.code);
 		}
 
 		server_data = get_data_type(node.server, 'null', proxy, true);
@@ -420,7 +377,7 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 	if (node.universal) {
 		const proxy = proxies.universal;
 		if (proxy?.modified) {
-			write_if_changed(`${outdir}/proxy${path.basename(node.universal)}`, proxy.code);
+			files.set(path.join(outdir, `proxy${path.basename(node.universal)}`), proxy.code);
 		}
 
 		const type = get_data_type(
@@ -448,7 +405,7 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 
 	exports.push(`export type ${prefix}Data = ${data};`);
 
-	return { declarations, exports, proxies };
+	return { declarations, exports };
 
 	/**
 	 * @param {string} file_path
@@ -502,15 +459,7 @@ function ensureProxies(node, proxies, root) {
  * @returns {Proxy}
  */
 function createProxy(file_path, is_server, root) {
-	const proxy = tweak_types(fs.readFileSync(path.resolve(root, file_path), 'utf8'), is_server);
-	if (proxy) {
-		return {
-			...proxy,
-			file_name: `proxy${path.basename(file_path)}`
-		};
-	} else {
-		return null;
-	}
+	return tweak_types(fs.readFileSync(path.resolve(root, file_path), 'utf8'), is_server);
 }
 
 /**
@@ -594,7 +543,7 @@ function generate_params_type(params, outdir, config) {
 /**
  * @param {string} content
  * @param {boolean} is_server
- * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null}
+ * @returns {Proxy}
  */
 export function tweak_types(content, is_server) {
 	const names = new Set(is_server ? ['load', 'actions'] : ['load']);

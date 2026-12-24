@@ -383,6 +383,31 @@ describe('Cleans up unused files', () => {
 		assert.ok(fs.existsSync(path.join(about_dir, '$types.d.ts')));
 	});
 
+	test('removes types of a removed page that still has an error page and nested routes', () => {
+		const about = path.join(root, 'src/routes/about');
+		fs.mkdirSync(path.join(about, 'team'));
+		fs.writeFileSync(path.join(about, 'team/+page.svelte'), '');
+		fs.writeFileSync(path.join(about, '+error.svelte'), '');
+
+		const about_types = path.join(sync(), 'src/routes/about');
+		assert.ok(fs.existsSync(path.join(about_types, '$types.d.ts')));
+
+		fs.rmSync(path.join(about, '+page.svelte'));
+		sync();
+
+		assert.deepEqual(fs.readdirSync(about_types), ['team']);
+	});
+
+	test('keeps types of a route when only the case of its name changes', () => {
+		sync();
+
+		const routes = path.join(root, 'src/routes');
+		fs.renameSync(path.join(routes, 'about'), path.join(routes, 'temp'));
+		fs.renameSync(path.join(routes, 'temp'), path.join(routes, 'About'));
+
+		assert.ok(fs.existsSync(path.join(sync(), 'src/routes/About/$types.d.ts')));
+	});
+
 	test('removes proxies that are no longer needed', () => {
 		const page = path.join(root, 'src/routes/+page.ts');
 		fs.writeFileSync(page, "export const load: import('./$types').PageLoad = () => ({});");
