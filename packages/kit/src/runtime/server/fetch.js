@@ -173,15 +173,11 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 }
 
 /**
- * Whether an asset imported by the server is known to be served to the client.
- * Anything emitted outside the immutable directory could be private
+ * Whether an asset imported by the server is also served to the client
  * @param {string} file
  */
 function is_public_server_asset(file) {
-	return (
-		file in manifest.server_assets &&
-		(__SVELTEKIT_DEV__ || file.startsWith(`${paths.app_dir}/immutable/`))
-	);
+	return file in manifest.server_assets && (__SVELTEKIT_DEV__ || manifest.assets.has(file));
 }
 
 /**

@@ -90,8 +90,8 @@ export function generate_manifest({
 	for (const file of server_assets) {
 		files[file] = fs.statSync(path.resolve(build_data.out_dir, 'server', file)).size;
 
-		// plugins can publish imported assets outside the immutable directory
-		if (fs.existsSync(path.resolve(build_data.out_dir, 'client', file))) assets.push(file);
+		const client_file = path.resolve(build_data.out_dir, 'client', file);
+		if (fs.statSync(client_file, { throwIfNoEntry: false })?.isFile()) assets.push(file);
 	}
 
 	// prettier-ignore
