@@ -48,6 +48,14 @@ describe('prefers_html', () => {
 		assert.isTrue(prefers_html('text/vnd.turbo-stream.html, text/html, application/xhtml+xml'));
 	});
 
+	test('is true when XHTML is ranked above text/html', () => {
+		// older browsers, and crawlers that imitate them
+		const accept =
+			'text/xml,application/xml,application/xhtml+xml,text/html;q=0.9,text/plain;q=0.8,image/png,*/*;q=0.5';
+
+		assert.isTrue(prefers_html(accept));
+	});
+
 	test('is false when another type is ranked above text/html', () => {
 		// the default accept header of SimplePie-based feed readers such as FreshRSS
 		const feed_reader =

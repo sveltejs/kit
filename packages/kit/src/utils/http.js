@@ -69,17 +69,18 @@ export function negotiate(accept, types) {
 }
 
 /**
- * Returns `true` if an Accept header prioritises `text/html`, meaning it names `text/html`
- * (or `text/*`) with a quality at least as high as any other media range in the header,
- * as browsers do when navigating to a page. A header that only accepts HTML through a
- * catch-all wildcard, or ranks another type above it, does not.
+ * Returns `true` if an Accept header prioritises `text/html`, meaning it names `text/html`,
+ * `text/*` or `application/xhtml+xml` with a quality at least as high as any other media range
+ * in the header, as browsers do when navigating to a page. A header that only accepts HTML
+ * through a catch-all wildcard, or ranks another type above it, does not.
  * @param {string} accept
  */
 export function prefers_html(accept) {
 	const parts = parse_accept(accept);
 
-	const html = parts.find(
-		(part) => part.type === 'text' && (part.subtype === 'html' || part.subtype === '*')
+	// some older browsers and crawlers rank `application/xhtml+xml` above `text/html`
+	const html = parts.find(({ type, subtype }) =>
+		['text/html', 'text/*', 'application/xhtml+xml'].includes(`${type}/${subtype}`)
 	);
 
 	// parts are sorted by quality, highest first
