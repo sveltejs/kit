@@ -30,7 +30,8 @@
 	action="?/fail"
 	use:enhance={() =>
 		async ({ update }) =>
-			update({ refreshAll: true })}
+			update({ refreshAll: true })
+		}
 >
 	<button class="submit-failure-refresh">Submit failure and refresh</button>
 </form>

@@ -28,7 +28,8 @@
 <button
 	data-id="state-only"
 	onclick={() =>
-		goto('', { shallow: true, replace: true, state: { active: true }, persistState: true })}
+		goto('', { shallow: true, replace: true, state: { active: true }, persistState: true })
+	}
 >
 	persist state only
 </button>
