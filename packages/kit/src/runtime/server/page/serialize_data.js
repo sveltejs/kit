@@ -77,6 +77,10 @@ export function serialize_data(fetched, filter, prerendering = false) {
 		attrs.push('data-b64');
 	}
 
+	if (fetched.request_method && fetched.request_method !== 'GET') {
+		attrs.push(`data-method="${escape_html(fetched.request_method, true)}"`);
+	}
+
 	if (fetched.request_headers || fetched.request_body) {
 		attrs.push(`data-hash="${hash_request(fetched.request_headers, fetched.request_body)}"`);
 	}

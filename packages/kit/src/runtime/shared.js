@@ -24,6 +24,16 @@ export function fetch_cache_url(url, page) {
 	return url.origin === page.origin ? url.href.slice(page.origin.length) : url.href;
 }
 
+/**
+ * Hash the same bytes on the server and during hydration, without decoding binary bodies.
+ * Browsers without a Request.body getter can't distinguish an empty body from no body.
+ * @param {Request} request
+ */
+export async function read_request_body(request) {
+	const buffer = await request.arrayBuffer();
+	return buffer.byteLength ? new Uint8Array(buffer) : undefined;
+}
+
 export const INVALIDATED_PARAM = 'x-sveltekit-invalidated';
 
 export const TRAILING_SLASH_PARAM = 'x-sveltekit-trailing-slash';
