@@ -12,7 +12,9 @@
 		page.url.searchParams.set('q', 'test');
 		// @ts-expect-error
 		goto(page.url);
-	}}>test</button
+	}}
 >
+	test
+</button>
 
 <p>{`${q}`}</p>

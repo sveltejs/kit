@@ -1,5 +1,27 @@
 # @sveltejs/kit
 
+## 3.7.0
+
+### Minor Changes
+
+- feat: allow `enhance` from `$app/forms` to be used as an attachment ([#18090](https://github.com/sveltejs/kit/pull/18090))
+
+### Patch Changes
+
+- fix: clear stale issues for `form.for(key)` instances when a preflight schema is set on the remote form function itself ([#18095](https://github.com/sveltejs/kit/pull/18095))
+
+## 3.6.0
+
+### Minor Changes
+
+- feat: add `builder.root`, the Vite `root`, so adapters can resolve their output against it ([#17996](https://github.com/sveltejs/kit/pull/17996))
+
+### Patch Changes
+
+- fix: return an empty string from `response.text()` for null body responses fetched during SSR ([#18092](https://github.com/sveltejs/kit/pull/18092))
+
+- fix: start the client inside lazy-loaded iframes in Safari ([#17460](https://github.com/sveltejs/kit/pull/17460))
+
 ## 3.5.3
 
 ### Patch Changes

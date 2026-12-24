@@ -9,7 +9,7 @@
 	},
 	"exports": {
 		".": {
-			"svelte": "./dist/index.js"
+			"svelte": "./dist/src/index.js"
 		}
 	}
 }

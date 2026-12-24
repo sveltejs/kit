@@ -41,9 +41,7 @@
 </script>
 
 <p id="echo-result">{data.echo_result}</p>
-<p id="count-result">
-	{await count} / {count.current} ({count.loading})
-</p>
+<p id="count-result">{await count} / {count.current} ({count.loading})</p>
 <!-- this is just here to check that it is re-requested after the command -->
 {await add({ a: 2, b: 2 })}
 <p id="command-result">{command_result}</p>

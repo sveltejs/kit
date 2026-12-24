@@ -16,6 +16,7 @@ import { generate_manifest } from '../../../core/generate_manifest/index.js';
 import analyse from '../../../core/postbuild/analyse.js';
 import prerender from '../../../core/postbuild/prerender.js';
 import * as sync from '../../../core/sync/sync.js';
+import { init_typescript } from '../../../core/sync/typescript/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
@@ -108,7 +109,7 @@ export function plugin_compile(
 		config: {
 			// avoids overwriting the base setting that's also set by Vitest
 			order: 'pre',
-			handler(config) {
+			async handler(config) {
 				let kit_global;
 				let sourcemapIgnoreList;
 
@@ -136,6 +137,7 @@ export function plugin_compile(
 
 				manifest_data = create_manifest_data(kit, root);
 				set_manifest_data(manifest_data);
+				await init_typescript(root);
 				sync.all(kit, root, manifest_data);
 
 				// add entry points for every endpoint...
@@ -213,6 +215,14 @@ export function plugin_compile(
 
 				const inline = kit.output.bundleStrategy === 'inline';
 
+				// use the same value for the client and server builds. Otherwise, we can't tell
+				// which styles a page uses and it renders unstyled
+				const css_code_split =
+					!inline &&
+					(initial_config.environments?.client?.build?.cssCodeSplit ??
+						initial_config.build?.cssCodeSplit ??
+						true);
+
 				/** @type {string} */
 				const base = (kit.paths.assets || kit.paths.base) + '/';
 				const root_to_assets = app_immutable + '/assets/';
@@ -233,7 +243,7 @@ export function plugin_compile(
 					// to the current chunk rather than the root.
 					base: relative ? './' : base,
 					build: {
-						cssCodeSplit: !inline,
+						cssCodeSplit: inline ? false : initial_config.build?.cssCodeSplit,
 						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
@@ -282,6 +292,7 @@ export function plugin_compile(
 						ssr: {
 							build: {
 								copyPublicDir: false,
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/server`,
 								target: 'node22',
 								rolldownOptions: {
@@ -302,6 +313,7 @@ export function plugin_compile(
 						},
 						client: {
 							build: {
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/client`,
 								rolldownOptions: {
 									input: inline ? client_input['bundle'] : client_input,
@@ -493,6 +505,10 @@ export function plugin_compile(
 					})};\n`
 				);
 
+				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
+					? undefined
+					: vite_server_manifest['style.css']?.file;
+
 				// first, build server nodes without the client manifest so we can analyse it
 				build_server_nodes(
 					out,
@@ -502,7 +518,8 @@ export function plugin_compile(
 					null,
 					assets_path,
 					server_chunks,
-					root
+					root,
+					server_css_bundle
 				);
 
 				log.info('Analysing routes');
@@ -591,6 +608,8 @@ export function plugin_compile(
 							.map((chunk) => chunk.css ?? [])
 							.flat()
 					);
+
+					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
 
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
@@ -768,6 +787,13 @@ export function plugin_compile(
 						}
 					}
 
+					const client_css_bundle =
+						kit.output.bundleStrategy === 'inline' ||
+						builder.environments.client.config.build.cssCodeSplit
+							? undefined
+							: vite_client_manifest['style.css']?.file;
+					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
+
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
 						out,
@@ -777,7 +803,8 @@ export function plugin_compile(
 						vite_client_manifest,
 						assets_path,
 						client_chunks,
-						root
+						root,
+						client_css_bundle
 					);
 				}
 

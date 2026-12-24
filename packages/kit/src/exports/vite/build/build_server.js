@@ -23,6 +23,7 @@ import { escape_for_interpolation } from '../../../utils/escape.js';
  * @param {string} assets_path
  * @param {(Rolldown.OutputAsset | Rolldown.OutputChunk)[]} chunks
  * @param {string} root
+ * @param {string | undefined} css_bundle file name of the combined stylesheet when `build.cssCodeSplit` is `false`
  * @returns {void}
  */
 export function build_server_nodes(
@@ -33,7 +34,8 @@ export function build_server_nodes(
 	client_manifest,
 	assets_path,
 	chunks,
-	root
+	root,
+	css_bundle
 ) {
 	fs.mkdirSync(`${out}/server/nodes`, { recursive: true });
 	fs.mkdirSync(`${out}/server/stylesheets`, { recursive: true });
@@ -221,6 +223,12 @@ export function build_server_nodes(
 					fonts.push(...entry.fonts);
 				}
 			}
+
+			// The root layout applies to every page. Register the combined stylesheet
+			// there once for CSS inlining and builds that skip the client.
+			if (i === 0 && css_bundle) {
+				stylesheets.push(css_bundle);
+			}
 		}
 
 		exports.push(
@@ -243,6 +251,16 @@ export function build_server_nodes(
 					return decodeURIComponent(asset.replace(`${assets_path}/`, ''));
 				})
 			);
+		}
+
+		// Add every built asset so that the combined stylesheet's URLs are rewritten when it is
+		// inlined, since chunks don't list them. Otherwise, its images and fonts would 404
+		if (i === 0 && css_bundle && stylesheets_to_inline.has(css_bundle)) {
+			for (const { type, fileName } of chunks) {
+				if (type === 'asset' && fileName.startsWith(`${assets_path}/`)) {
+					vite_assets.add(fileName.slice(assets_path.length + 1));
+				}
+			}
 		}
 
 		if (stylesheets_to_inline.size) {

@@ -1,0 +1,11 @@
+{
+	"compilerOptions": {
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"allowArbitraryExtensions": true,
+		"strict": true,
+		"noEmit": true,
+		"types": []
+	},
+	"files": ["consumer.ts"]
+}

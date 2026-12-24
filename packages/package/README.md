@@ -11,7 +11,9 @@ npm install
 npm run dev
 ```
 
-See the [documentation](https://svelte.dev/docs/kit/packaging) to learn more.
+`svelte-package` requires Node.js `^24.22.0 || >=26.9.0` and Svelte 5 or newer. It installs TypeScript 7 as a dependency, even when using `--no-types`.
+
+Runtime files go in `dist/src` and declarations in `dist/types`. See the [migration guide](https://svelte.dev/docs/kit/packaging#Migrating-from-version-3-to-4) if you're upgrading from version 3.
 
 ## Changelog
 
