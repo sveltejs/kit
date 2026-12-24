@@ -1,4 +1,4 @@
-import { get_route_segments } from '../../../utils/routing.js';
+import { decode_escape_sequence, get_route_segments } from '../../../utils/routing.js';
 
 /**
  * @typedef {{
@@ -34,16 +34,41 @@ export function sort_routes(routes) {
 		const parts = [];
 
 		let i = 0;
+		let static_content = '';
+
 		while (i <= id.length) {
 			const start = id.indexOf('[', i);
 			if (start === -1) {
-				parts.push({ type: 'static', content: id.slice(i), matched: false });
+				static_content += id.slice(i);
+				parts.push({ type: 'static', content: static_content, matched: false });
 				break;
 			}
 
-			parts.push({ type: 'static', content: id.slice(i, start), matched: false });
+			static_content += id.slice(i, start);
 
-			const type = id[start + 1] === '[' ? 'optional' : id[start + 1] === '.' ? 'rest' : 'required';
+			const is_optional = id[start + 1] === '[';
+			const is_rest = id[start + 1] === '.';
+			// `[x+nn]` / `[u+nnnn]` are encoded static characters, not params
+			const is_escape =
+				!is_optional &&
+				!is_rest &&
+				(id.startsWith('x+', start + 1) || id.startsWith('u+', start + 1));
+
+			if (is_escape) {
+				const end = id.indexOf(']', start);
+				if (end === -1) {
+					throw new Error(`Invalid route ID ${id}`);
+				}
+
+				static_content += decode_escape_sequence(id.slice(start + 3, end));
+				i = end + 1;
+				continue;
+			}
+
+			parts.push({ type: 'static', content: static_content, matched: false });
+			static_content = '';
+
+			const type = is_optional ? 'optional' : is_rest ? 'rest' : 'required';
 			const delimiter = type === 'optional' ? ']]' : ']';
 			const end = id.indexOf(delimiter, start);
 
