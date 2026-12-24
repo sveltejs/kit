@@ -27,7 +27,7 @@ import {
 	is_remote_module,
 	not_found
 } from '../utils.js';
-import { get_fetch_state, set_dev_fetch } from '../../../utils/dev_fetch.js';
+import { reset_dev_fetch } from '../../../utils/dev_fetch.js';
 import { SCHEME } from '../../../utils/url.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
@@ -37,24 +37,19 @@ import { write_server } from '../../../core/sync/write_server.js';
 import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 
-// Vite creates the new server before closing the old one on restart. Reuse the
-// same wrapper, created outside dev() so it doesn't retain a server's module graph.
-function setup_fetch() {
-	const state = get_fetch_state();
-	const fetch = globalThis.fetch;
-	state.dev =
-		state.wrappers.get(fetch) ??
-		((info, init) => {
-			if (typeof info === 'string' && !SCHEME.test(info)) {
-				e.fetch_relative_url({ url: info });
-			}
+/**
+ * Created outside `dev()` so that it doesn't retain a server's module graph
+ * @param {typeof globalThis.fetch} fetch
+ * @returns {typeof globalThis.fetch}
+ */
+function check_relative_urls(fetch) {
+	return (info, init) => {
+		if (typeof info === 'string' && !SCHEME.test(info)) {
+			e.fetch_relative_url({ url: info });
+		}
 
-			return fetch(info, init);
-		});
-
-	// A new server will run instrumentation again before loading the runtime.
-	state.runtime = undefined;
-	set_dev_fetch(state.dev);
+		return fetch(info, init);
+	};
 }
 
 /** @param {ValidatedConfig['adapter']} adapter */
@@ -90,7 +85,7 @@ export async function dev(
 	set_manifest_data
 ) {
 	const async_local_storage = setup_tracking(svelte_config.adapter);
-	setup_fetch();
+	reset_dev_fetch(check_relative_urls);
 
 	await init_typescript(root);
 	write_tsconfig(svelte_config, root);

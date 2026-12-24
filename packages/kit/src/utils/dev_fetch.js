@@ -5,24 +5,39 @@ const key = Symbol.for('sveltekit.dev_fetch');
 /**
  * @typedef {{
  *   dev?: Fetch;
- *   runtime?: Fetch;
- *   wrappers: WeakMap<Fetch, Fetch>;
+ *   base?: Fetch;
+ *   restarted?: boolean;
  * }} FetchState
  */
 
-export function get_fetch_state() {
+function get_state() {
 	const globals = /** @type {typeof globalThis & { [key]?: FetchState }} */ (globalThis);
-	return (globals[key] ??= { wrappers: new WeakMap() });
+	return (globals[key] ??= {});
 }
 
 /**
- * Map each Kit wrapper to its Vite URL checker, without retaining the
- * wrapper or mistaking a third-party proxy for one of our own wrappers.
- * @param {Fetch} wrapper
+ * Reset `fetch` for a new dev server, dropping everything that was added on top by
+ * the previous one. The wrapper is only created once per process.
+ * @param {(fetch: Fetch) => Fetch} create_wrapper
  */
-export function set_dev_fetch(wrapper) {
-	const state = get_fetch_state();
-	if (state.dev) state.wrappers.set(wrapper, state.dev);
-	globalThis.fetch = wrapper;
-	return wrapper;
+export function reset_dev_fetch(create_wrapper) {
+	const state = get_state();
+	globalThis.fetch = state.dev ??= create_wrapper(globalThis.fetch);
+	state.restarted = true;
+}
+
+/**
+ * Get the `fetch` that the SSR runtime should wrap, i.e. the one in place after instrumentation.
+ * Libraries that only patch `fetch` once per process won't do so again when the server restarts,
+ * so the previous `fetch` is reused unless there is a new one.
+ */
+export function get_base_fetch() {
+	const state = get_state();
+
+	if (state.restarted && globalThis.fetch !== state.dev) {
+		state.base = globalThis.fetch;
+	}
+
+	state.restarted = false;
+	return (state.base ??= globalThis.fetch);
 }

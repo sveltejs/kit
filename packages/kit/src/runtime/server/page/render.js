@@ -11,7 +11,6 @@ import { s } from '../../../utils/misc.js';
 import { Csp } from './csp.js';
 import { uneval_action_response } from './actions.js';
 import { SCHEME } from '../../../utils/url.js';
-import { set_dev_fetch } from '../../../utils/dev_fetch.js';
 import {
 	client_path,
 	create_server_routing_response,
@@ -220,12 +219,13 @@ export async function render_response({
 		};
 
 		const fetch = globalThis.fetch;
+		/** @type {typeof globalThis.fetch | undefined} */
 		let wrapped_fetch;
 
 		try {
 			if (DEV) {
 				let warned = false;
-				wrapped_fetch = set_dev_fetch((info, init) => {
+				globalThis.fetch = wrapped_fetch = (info, init) => {
 					if (typeof info === 'string' && !SCHEME.test(info)) {
 						e.ssr_fetch_relative_url({ url: info });
 					} else if (!warned && !try_get_request_store()?.state.is_in_remote_function) {
@@ -234,7 +234,7 @@ export async function render_response({
 					}
 
 					return fetch(info, init);
-				});
+				};
 			}
 
 			rendered = await with_request_store({ event, state: render_state }, async () => {
