@@ -1,6 +1,6 @@
 /** @import { RemoteCommand, RemoteQueryUpdate } from '$app/server' */
 import { app_dir, base } from '#app/paths';
-import { stringify_command_arg } from '../../shared.js';
+import { serialize_command } from '../../shared.js';
 import * as e from '../../../messages/client-errors.js';
 import * as w from '../../../messages/client-warnings.js';
 import {
@@ -36,10 +36,8 @@ export function command(id) {
 
 		// No one should call commands during rendering, but this is belt and braces.
 		// Do this here, after Svelte's reactivity context is gone.
-		const headers = {
-			'Content-Type': 'application/json',
-			...get_remote_request_headers()
-		};
+		/** @type {Record<string, string>} */
+		const headers = get_remote_request_headers();
 
 		const promise =
 			/** @type {Promise<any> & { updates: (...args: RemoteQueryUpdate[]) => Promise<any> }} */ (
@@ -52,14 +50,16 @@ export function command(id) {
 							throw updates_error;
 						}
 
+						const body = serialize_command(arg, Array.from(refreshes ?? []));
+
+						// for `FormData`, the browser sets the header, including the boundary
+						if (typeof body === 'string') headers['Content-Type'] = 'application/json';
+
 						const response = await remote_request(
 							`${base}/${app_dir}/remote/${id}`,
 							{
 								method: 'POST',
-								body: JSON.stringify({
-									payload: await stringify_command_arg(arg),
-									refreshes: Array.from(refreshes ?? [])
-								}),
+								body,
 								headers
 							},
 							refreshes
