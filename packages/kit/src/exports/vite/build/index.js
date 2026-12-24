@@ -1104,7 +1104,8 @@ const replace_manifest_placeholder_variables = (chunks, output_dir, values) => {
 		let code = chunk.code;
 
 		for (const [identifier, replacement] of Object.entries(replacements)) {
-			code = code.replaceAll(identifier, replacement);
+			// Route IDs and asset paths can contain replacement patterns like `$$` or `$&`.
+			code = code.replaceAll(identifier, () => replacement);
 		}
 
 		const file_path = `${output_dir}/${chunk.fileName}`;
