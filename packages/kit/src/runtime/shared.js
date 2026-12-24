@@ -305,6 +305,12 @@ export async function deserialize_command(request) {
 		json = await request.json();
 	}
 
+	// TODO 4.0 remove. Tabs opened before a deployment can still send the payload as a
+	// base64-encoded string, which was the format up to 3.7.0
+	if (typeof json.payload === 'string') {
+		return { arg: parse_remote_arg(json.payload), refreshes: json.refreshes };
+	}
+
 	const arg = devalue.unflatten(json.payload, {
 		...create_remote_arg_revivers(),
 		[remote_file]: (value) => {

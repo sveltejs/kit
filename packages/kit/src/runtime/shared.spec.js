@@ -303,6 +303,17 @@ describe('commands', () => {
 		expect(await roundtrip(undefined)).toEqual({ arg: undefined, refreshes: [] });
 	});
 
+	test.each([
+		['', undefined],
+		['WzQyXQ', 42],
+		['W3siYSI6MX0sMV0', { a: 1 }]
+	])('accepts the payload %j from a tab opened before a deployment', async (payload, arg) => {
+		const body = JSON.stringify({ payload, refreshes: ['a/b'] });
+		const request = new Request('http://localhost', { method: 'POST', body });
+
+		expect(await deserialize_command(request)).toEqual({ arg, refreshes: ['a/b'] });
+	});
+
 	test('sends files as they are', async () => {
 		const empty = new File([], 'empty.txt');
 		const { arg } = await roundtrip({
