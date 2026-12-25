@@ -6,8 +6,9 @@ const { create_universal_fetch } = await import('./load_data.js');
 
 /**
  * @param {Partial<Pick<import('@sveltejs/kit').RequestEvent, 'fetch' | 'url' | 'request' | 'route'>>} event
+ * @param {import('./types.js').Fetched[]} [fetched]
  */
-function create_fetch(event) {
+function create_fetch(event, fetched = []) {
 	// @ts-expect-error
 	// eslint-disable-next-line @typescript-eslint/require-await
 	event.fetch ||= async () => new Response('foo');
@@ -22,7 +23,7 @@ function create_fetch(event) {
 			event
 		),
 		undefined,
-		[],
+		fetched,
 		true,
 		{
 			filterSerializedResponseHeaders: () => false
@@ -99,4 +100,18 @@ test('returns an empty string from text() for a null body status', async () => {
 	const response = await fetch('https://domain-a.com');
 	const text = await response.text();
 	assert.equal(text, '');
+});
+
+test('omits the body when serializing a binary read of a 204 response', async () => {
+	/** @type {import('./types.js').Fetched[]} */
+	const fetched = [];
+	const fetch = create_fetch(
+		{
+			fetch: () => Promise.resolve(new Response(null, { status: 204 }))
+		},
+		fetched
+	);
+	const response = await fetch('https://domain-a.com');
+	expect(await response.bytes()).toEqual(new Uint8Array());
+	expect(fetched[0]).toMatchObject({ response_body: undefined, is_b64: false });
 });

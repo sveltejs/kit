@@ -389,21 +389,24 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 					return (teed_body = b);
 				}
 
-				if (key === 'arrayBuffer') {
+				if (key === 'arrayBuffer' || key === 'bytes' || key === 'blob') {
 					return async () => {
-						const buffer = await response.arrayBuffer();
-
-						const bytes = new Uint8Array(buffer);
+						const body = await response[key]();
+						const buffer = body instanceof Blob ? await body.arrayBuffer() : body;
+						const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer;
 
 						if (dependency) {
-							dependency.body = bytes;
+							// The caller can mutate or transfer the returned bytes or ArrayBuffer.
+							dependency.body = body instanceof Blob ? bytes : new Uint8Array(bytes);
 						}
 
-						if (buffer instanceof ArrayBuffer) {
+						if (NULL_BODY_STATUS.includes(response.status)) {
+							await push_fetched(undefined, false);
+						} else if (bytes instanceof Uint8Array) {
 							await push_fetched(base64_encode(bytes), true);
 						}
 
-						return buffer;
+						return body;
 					};
 				}
 
