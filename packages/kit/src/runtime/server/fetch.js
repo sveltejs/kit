@@ -86,9 +86,8 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 				).slice(1);
 				const filename_html = `${filename}/index.html`; // path may also match path/index.html
 
-				const is_asset = manifest.assets.has(filename) || is_public_server_asset(filename);
-				const is_asset_html =
-					manifest.assets.has(filename_html) || is_public_server_asset(filename_html);
+				const is_asset = is_public_asset(filename);
+				const is_asset_html = is_public_asset(filename_html);
 
 				if (is_asset || is_asset_html) {
 					const file = is_asset ? filename : filename_html;
@@ -101,7 +100,7 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 						return new Response(state.read(file), {
 							headers: type ? { 'content-type': type } : {}
 						});
-					} else if (read_implementation && is_public_server_asset(file)) {
+					} else if (read_implementation && file in manifest.server_assets) {
 						return new Response(read_implementation(file), {
 							headers: server_asset_headers(file)
 						});
@@ -173,11 +172,12 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 }
 
 /**
- * Whether an asset imported by the server is also served to the client
+ * Whether a file is served to the client. In dev there is no client output,
+ * so every asset imported by the server counts
  * @param {string} file
  */
-function is_public_server_asset(file) {
-	return file in manifest.server_assets && (__SVELTEKIT_DEV__ || manifest.assets.has(file));
+function is_public_asset(file) {
+	return manifest.assets.has(file) || (__SVELTEKIT_DEV__ && file in manifest.server_assets);
 }
 
 /**
