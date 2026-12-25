@@ -3377,7 +3377,9 @@ function _start_router() {
 					}
 				: null;
 
-			if (shallow) {
+			// A previous popstate may have moved the indices without rendering its page yet.
+			// Only skip navigation if the target page is already rendered.
+			if (shallow && current.url && get_page_key(url) === get_page_key(current.url)) {
 				// We don't need to navigate, we just need to update scroll and/or state.
 				// This happens with hash links and `pushState`/`replaceState`. The
 				// exception is if we haven't navigated yet, since we could have
