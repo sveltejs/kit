@@ -10,6 +10,8 @@ const config = {
 	clearScreen: false,
 	plugins: [
 		sveltekit({
+			// doesn't declare support for `read`
+			adapter: { name: 'test-adapter', adapt() {} },
 			embedded: true
 		})
 	],

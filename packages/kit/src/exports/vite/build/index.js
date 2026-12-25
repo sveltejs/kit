@@ -1,4 +1,3 @@
-/** @import { TopLevelFilterExpression } from '@rolldown/pluginutils' */
 /** @import { EnvVarConfig } from '@sveltejs/kit/env' */
 /** @import { BuildData, ManifestData, Prerendered, ServerMetadata, RemoteChunk, ValidatedConfig } from 'types' */
 /** @import { Manifest, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
@@ -6,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { styleText } from 'node:util';
-import { code, include } from '@rolldown/pluginutils';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
 import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
@@ -84,12 +82,6 @@ export function plugin_compile(
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
-	/**
-	 * A map showing which features (such as `$app/server:read`) are defined
-	 * in which chunks, so that we can later determine which routes use which features
-	 * @type {Record<string, string[]>}
-	 */
-	let tracked_features = {};
 	/** @type {Manifest} */
 	let vite_server_manifest;
 	/** @type {Manifest | null} */
@@ -406,29 +398,6 @@ export function plugin_compile(
 			return environment.name !== 'serviceWorker';
 		},
 
-		renderChunk: {
-			// composable filters are not accepted type-wise but still work during build
-			// see https://github.com/vitejs/rolldown-vite/issues/605
-			filter: /** @type {any} */ (
-				/** @satisfies {TopLevelFilterExpression[]} */ ([include(code('__SVELTEKIT_TRACK__'))])
-			),
-			handler(code, chunk) {
-				// composable filters only work during build so we still need this guard for dev
-				// see https://github.com/vitejs/rolldown-vite/issues/605
-				if (code.includes('__SVELTEKIT_TRACK__')) {
-					return {
-						// Rolldown changes our single quotes to double quotes so we need it in the regex too
-						code: code.replace(/__SVELTEKIT_TRACK__\(['"](.+?)['"]\)/g, (_, label) => {
-							(tracked_features[chunk.name + '.js'] ??= []).push(label);
-							// put extra whitespace at the end of the comment to preserve the source size and avoid interfering with source maps
-							return `/* track ${label}            */`;
-						}),
-						map: null // TODO we may need to generate a sourcemap in future
-					};
-				}
-			}
-		},
-
 		generateBundle(_options, bundle) {
 			// a watched build returns a watcher rather than the build output from
 			// `builder.build` so we need to retrieve it from the generateBundle hook
@@ -529,7 +498,6 @@ export function plugin_compile(
 					manifest_path,
 					manifest_data,
 					server_manifest: vite_server_manifest,
-					tracked_features,
 					env,
 					remotes,
 					vite_config_file: vite_config.configFile,
@@ -978,8 +946,6 @@ export function plugin_compile(
 				manifest_data = create_manifest_data(kit, root);
 				set_manifest_data(manifest_data);
 				sync.all(kit, root, manifest_data);
-
-				tracked_features = {};
 
 				finalise = null;
 

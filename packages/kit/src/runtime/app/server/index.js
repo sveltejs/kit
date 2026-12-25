@@ -18,7 +18,7 @@ import * as e from '../../../messages/server-errors.js';
  * @since 2.4.0
  */
 export function read(asset) {
-	__SVELTEKIT_TRACK__('$app/server:read');
+	if (__SVELTEKIT_DEV__) __SVELTEKIT_TRACK__('$app/server:read');
 
 	if (!read_implementation) {
 		e.read_implementation_missing();

@@ -2,7 +2,6 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
 vi.stubGlobal('__SVELTEKIT_APP_VERSION__', 'test');
-vi.stubGlobal('__SVELTEKIT_TRACK__', vi.fn());
 afterAll(() => vi.unstubAllGlobals());
 
 const { read } = await import('./index.js');
