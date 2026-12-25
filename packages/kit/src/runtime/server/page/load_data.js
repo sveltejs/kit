@@ -399,7 +399,9 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 							dependency.body = bytes;
 						}
 
-						if (buffer instanceof ArrayBuffer) {
+						if (bytes.length === 0 && NULL_BODY_STATUS.includes(response.status)) {
+							await push_fetched(undefined, false);
+						} else if (buffer instanceof ArrayBuffer) {
 							await push_fetched(base64_encode(bytes), true);
 						}
 
