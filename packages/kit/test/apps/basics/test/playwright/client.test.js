@@ -2186,6 +2186,28 @@ test.describe('Shallow routing', () => {
 		await expect(page.locator('[data-id="shallow"]')).toHaveText('null');
 	});
 
+	test('Going back twice over a shallow entry while the first navigation is loading', async ({
+		page,
+		app
+	}) => {
+		await page.goto('/shallow-routing/refresh');
+		await page.locator('[data-id="activate"]').click();
+		await expect(page.locator('p')).toHaveText('active: true');
+		await app.goto('/');
+
+		// Go back again before the first traversal can render the page.
+		await page.route(
+			'**/shallow-routing/refresh/__data.json*',
+			async (route) => {
+				await page.goBack();
+				await route.continue();
+			},
+			{ times: 1 }
+		);
+		await page.goBack();
+		await expect(page.locator('p')).toHaveText('active: false');
+	});
+
 	test('serializes custom objects in state', async ({ page }) => {
 		await page.goto('/shallow-routing/push-state/foo');
 		await expect(page.locator('[data-testid=foo]')).toHaveText('foo: nope');
