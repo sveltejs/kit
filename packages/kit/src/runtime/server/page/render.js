@@ -403,26 +403,24 @@ export async function render_response({
 			blocks.push('const deferred = new Map();');
 
 			// streamed data can reject before the page has hydrated
-			properties.push(`defer: (id) => {
-							const promise = new Promise((fulfil, reject) => {
-								deferred.set(id, { fulfil, reject });
-							});
-							promise.catch(() => {});
-							return promise;
-						}`);
+			blocks.push(`const defer = (id) => {
+						const promise = new Promise((fulfil, reject) => {
+							deferred.set(id, { fulfil, reject });
+						});
+						promise.catch(() => {});
+						return promise;
+					};`);
 
 			// `deferred` has no entry for a promise whose parent failed to serialize
-			properties.push(`resolve: async (id, fn) => {
-							const { app } = await ready;
-							const [data, error] = fn(app);
+			properties.push(`resolve: (id, fn) => ready.then(({ app }) => {
+							const [data, error] = fn(app, defer);
 							const promise = deferred.get(id);
 							deferred.delete(id);
 							if (error) promise?.reject(error);
 							else promise?.fulfil(data);
-						}`);
+						}, () => {})`);
 		}
 
-		// create this before declaring `data`, which may contain references to `${global}`
 		blocks.push(`${global} = {
 						${properties.join(',\n\t\t\t\t\t\t')}
 					};`);
@@ -468,8 +466,9 @@ export async function render_response({
 				hydrate.push(`params: ${devalue.uneval(event.params)}`, `route: ${s(event.route)}`);
 			}
 
-			const indent = '\t'.repeat(6);
-			args.push(`{\n${indent}\t${hydrate.join(`,\n${indent}\t`)}\n${indent}}`);
+			args.push(`{
+							${hydrate.join(',\n\t\t\t\t\t\t\t')}
+						}`);
 		}
 
 		const remote_data = await collect_remote_data({}, event, state);
@@ -487,8 +486,7 @@ export async function render_response({
 
 		// `client.app` is a proxy for `bundleStrategy === 'split'`
 		const load_client = client.inline
-			? `${client.inline.script}
-
+			? `load_bundle();
 						return ${global}.app;`
 			: client.app
 				? `const kit = await import(${s(prefixed(client.start))});
@@ -528,9 +526,21 @@ export async function render_response({
 					}`);
 		}
 
-		const init_app = `
+		const page_script = blocks.join('\n\n\t\t\t\t\t');
+
+		// the inlined bundle is passed in from outside, so that our variables can't
+		// shadow globals that it uses
+		const init_app = client.inline
+			? `
+				((load_bundle) => {
+					${page_script}
+				})(() => {
+					${client.inline.script}
+				});
+			`
+			: `
 				{
-					${blocks.join('\n\n\t\t\t\t\t')}
+					${page_script}
 				}
 			`;
 		await csp.add_script(init_app);

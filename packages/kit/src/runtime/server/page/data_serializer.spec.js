@@ -67,3 +67,33 @@ test('passes an unserializable promise result to handleError, with the devalue e
 	expect(output.join('')).toContain('"error"');
 	expect(output.join('')).toContain('handled');
 });
+
+test.each([
+	['uneval', server_data_serializer],
+	['stringify', server_data_serializer_json]
+])(
+	'streams a promise created by a library before the promises inside it with %s',
+	async (_, create) => {
+		const inner = Promise.resolve('done');
+		/** @param {Promise<any>} promise */
+		const slow = (promise) => ({
+			// like Bluebird, schedules callbacks later than native promises do
+			then: (/** @type {any} */ fulfil, /** @type {any} */ reject) =>
+				slow(
+					promise.then((value) => new Promise((f) => setTimeout(f, 0, value))).then(fulfil, reject)
+				),
+			catch: (/** @type {any} */ reject) => slow(promise.catch(reject))
+		});
+
+		const serializer = create(event, state);
+		serializer.add_node(0, node({ outer: slow(Promise.resolve({ inner })) }));
+
+		const { chunks } = serializer.get_data(/** @type {any} */ ({ script_needs_nonce: false }));
+		/** @type {string[]} */
+		const output = [];
+		for await (const chunk of /** @type {AsyncIterable<string>} */ (chunks)) output.push(chunk);
+
+		expect(output).toHaveLength(2);
+		expect(output[1]).toContain('"done"');
+	}
+);

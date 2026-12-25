@@ -32,6 +32,11 @@ test.describe("bundleStrategy: 'inline'", () => {
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
 	});
 
+	test('does not shadow globals used by the inlined bundle', async ({ page }) => {
+		await page.goto('/serialization-stream');
+		await expect(page.locator('html')).toHaveAttribute('data-globals', 'host,host,host,host');
+	});
+
 	test('does not emit the inlined bundle and stylesheet files', () => {
 		const files = fs.readdirSync(`${client}/_app/immutable`, { recursive: true });
 		expect(files.some((file) => file.includes('bundle.'))).toBe(false);

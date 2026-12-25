@@ -3,6 +3,13 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<script>
+			// globals that the page's own scripts might define
+			var ready = 'host',
+				defer = 'host',
+				deferred = 'host',
+				element = 'host';
+		</script>
 		%sveltekit.head%
 	</head>
 	<body>

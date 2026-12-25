@@ -18,6 +18,17 @@ test.describe('embed', () => {
 			expect(await page.textContent('[data-testid="b"]')).toBe('b (server)');
 		}
 	});
+
+	test('keeps the streamed data of each component separate', async ({
+		page,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.goto('/embed');
+		await expect(page.getByTestId('streamed-a')).toHaveText('streamed a');
+		await expect(page.getByTestId('streamed-b')).toHaveText('streamed b');
+	});
 });
 
 test.describe('build', () => {

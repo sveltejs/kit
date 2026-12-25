@@ -23,10 +23,7 @@ export function server_data_serializer(event, state) {
 	const global = __SVELTEKIT_GLOBAL_NAME__;
 
 	/** @type {(js: JavaScriptTag, id: number) => any} */
-	const defer = is_devalue_5
-		? (_, id) => `${global}.defer(${id})`
-		: // template text must be static, so the global's name goes in as a value
-			(js, id) => js`globalThis[${global}].defer(${id})`;
+	const defer = is_devalue_5 ? (_, id) => `defer(${id})` : (js, id) => js`defer(${id})`;
 
 	/** @param {number} index */
 	function get_replacer(index) {
@@ -38,7 +35,8 @@ export function server_data_serializer(event, state) {
 			if (typeof thing?.then === 'function') {
 				const id = promise_id++;
 
-				const promise = thing
+				// a library's promise can settle more slowly than the promises inside it
+				const promise = Promise.resolve(thing)
 					.then(/** @param {any} data */ (data) => ({ data }))
 					.catch(
 						/** @param {any} error */ async (error) => ({
@@ -47,7 +45,7 @@ export function server_data_serializer(event, state) {
 					)
 					.then(
 						/**
-						 * @param {{data: any; error: any}} result
+						 * @param {{ data?: any; error?: any }} result
 						 */
 						async ({ data, error }) => {
 							let str;
@@ -69,7 +67,7 @@ export function server_data_serializer(event, state) {
 
 							return {
 								index,
-								str: `${global}.resolve(${id}, (app) => ${str})`
+								str: `${global}.resolve(${id}, (app, defer) => ${str})`
 							};
 						}
 					);
@@ -154,7 +152,8 @@ export function server_data_serializer_json(event, state) {
 			/** @type {'data' | 'error'} */
 			let key = 'data';
 
-			const promise = thing
+			// a library's promise can settle more slowly than the promises inside it
+			const promise = Promise.resolve(thing)
 				.catch(
 					/** @param {any} error */ async (error) => {
 						key = 'error';
