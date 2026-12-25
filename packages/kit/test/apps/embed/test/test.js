@@ -20,6 +20,18 @@ test.describe('embed', () => {
 	});
 });
 
+test('using `read` without adapter support fails during dev but not the build', async ({
+	request
+}) => {
+	const response = await request.get('/read');
+
+	if (process.env.DEV) {
+		expect(response.status()).toBe(500);
+	} else {
+		expect(await response.text()).toBe('hello from a file\n');
+	}
+});
+
 test.describe('build', () => {
 	test.skip(() => !!process.env.DEV);
 

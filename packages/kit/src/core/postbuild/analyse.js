@@ -6,7 +6,6 @@ import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { forked } from '../../utils/fork.js';
 import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS } from '../../constants.js';
 import { has_server_load, resolve_route } from '../../utils/routing.js';
-import { check_feature } from '../features.js';
 import { load_and_validate_params } from '../params.js';
 import { createReadableStream } from '@sveltejs/kit/node';
 import { PageNodes } from '../../utils/page_nodes.js';
@@ -23,7 +22,6 @@ export default forked(import.meta.url, analyse);
  *   manifest_path: string;
  *   manifest_data: import('types').ManifestData;
  *   server_manifest: import('vite').Manifest;
- *   tracked_features: Record<string, string[]>;
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
  *   vite_config_file: string | undefined;
@@ -36,7 +34,6 @@ async function analyse({
 	manifest_path,
 	manifest_data,
 	server_manifest,
-	tracked_features,
 	env,
 	remotes,
 	vite_config_file,
@@ -135,17 +132,6 @@ async function analyse({
 
 		const route_config = page?.config ?? endpoint?.config ?? {};
 		const prerender = page?.prerender ?? endpoint?.prerender;
-
-		if (prerender !== true) {
-			for (const feature of list_features(
-				route,
-				manifest_data,
-				server_manifest,
-				tracked_features
-			)) {
-				check_feature(route.id, route_config, feature, config.adapter);
-			}
-		}
 
 		const page_methods = page?.methods ?? [];
 		const api_methods = endpoint?.methods ?? [];
@@ -246,58 +232,4 @@ function analyse_page(layouts, leaf) {
 		methods,
 		prerender: nodes.prerender()
 	};
-}
-
-/**
- * @param {import('types').SSRRoute} route
- * @param {import('types').ManifestData} manifest_data
- * @param {import('vite').Manifest} server_manifest
- * @param {Record<string, string[]>} tracked_features
- */
-function list_features(route, manifest_data, server_manifest, tracked_features) {
-	const features = new Set();
-
-	const route_data = /** @type {import('types').RouteData} */ (
-		manifest_data.routes.find((r) => r.id === route.id)
-	);
-
-	const visited = new Set();
-	/** @param {string} id */
-	function visit(id) {
-		if (visited.has(id)) return;
-		visited.add(id);
-
-		const chunk = server_manifest[id];
-		if (!chunk) return;
-
-		if (chunk.file in tracked_features) {
-			for (const feature of tracked_features[chunk.file]) {
-				features.add(feature);
-			}
-		}
-
-		if (chunk.imports) {
-			for (const id of chunk.imports) {
-				visit(id);
-			}
-		}
-	}
-
-	let page_node = route_data?.leaf;
-	while (page_node) {
-		if (page_node.server) visit(page_node.server);
-		page_node = page_node.parent ?? null;
-	}
-
-	if (route_data.endpoint) {
-		visit(route_data.endpoint.file);
-	}
-
-	if (manifest_data.hooks.server) {
-		// TODO if hooks.server.js imports `read`, it will be in the entry chunk
-		// we don't currently account for that case
-		visit(manifest_data.hooks.server);
-	}
-
-	return Array.from(features);
 }
