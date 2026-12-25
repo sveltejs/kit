@@ -182,6 +182,14 @@ test.describe("bundleStrategy: 'single'", () => {
 		await expect(page.locator('p')).toHaveText('Hello world!');
 	});
 
+	test('hydrates custom types returned from load functions and form actions', async ({ page }) => {
+		await page.goto('/basepath/serialization');
+		await expect(page.locator('body.started h1')).toHaveText('Loaded!');
+
+		await page.locator('button').click();
+		await expect(page.locator('body.started h2')).toHaveText('Submitted!');
+	});
+
 	test('serialization works with streaming', async ({ page }) => {
 		await page.goto('/basepath/serialization-stream');
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();

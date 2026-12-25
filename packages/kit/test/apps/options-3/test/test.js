@@ -18,6 +18,20 @@ test.describe("bundleStrategy: 'inline'", () => {
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
 	});
 
+	test('hydrates custom types returned from load functions and form actions', async ({ page }) => {
+		await page.goto('/serialization');
+		await expect(page.locator('body.started h1')).toHaveText('Loaded!');
+
+		await page.locator('button').click();
+		await expect(page.locator('body.started h2')).toHaveText('Submitted!');
+	});
+
+	test('waits for dynamic public env vars before decoding streamed data', async ({ page }) => {
+		await page.goto('/serialization-stream/prerendered');
+		await expect(page.locator('p')).toHaveText('hello');
+		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
+	});
+
 	test('does not emit the inlined bundle and stylesheet files', () => {
 		const files = fs.readdirSync(`${client}/_app/immutable`, { recursive: true });
 		expect(files.some((file) => file.includes('bundle.'))).toBe(false);

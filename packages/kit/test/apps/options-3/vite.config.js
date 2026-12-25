@@ -10,6 +10,9 @@ const config = {
 	clearScreen: false,
 	plugins: [
 		sveltekit({
+			env: {
+				dir: '../../env'
+			},
 			output: {
 				bundleStrategy: 'inline'
 			},

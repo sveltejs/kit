@@ -69,7 +69,7 @@ export function server_data_serializer(event, state) {
 
 							return {
 								index,
-								str: `${global}.resolve(${id}, ${str.includes('app.decode') ? `(app) => ${str}` : `() => ${str}`})`
+								str: `${global}.resolve(${id}, (app) => ${str})`
 							};
 						}
 					);
