@@ -252,8 +252,9 @@ export async function internal_respond(request, state) {
 	/** @type {string | null} */
 	let resolved_path = url.pathname;
 
-	// `reroute` hooks receive pathnames, so they must not run for route-ID resolution requests
-	if (!remote_id && !is_route_id_resolution_request) {
+	// `reroute` hooks receive pathnames, so they must not run for route-ID resolution requests,
+	// or for remote function requests that don't tell us which page they were made from
+	if (!skip_route_resolution && !is_route_id_resolution_request) {
 		const prerendering_reroute_state = state.prerendering?.inside_reroute;
 		try {
 			// For the duration or a reroute, disable the prerendering state as reroute could call API endpoints
@@ -264,7 +265,7 @@ export async function internal_respond(request, state) {
 			resolved_path =
 				(await hooks.reroute({ url: new URL(url), fetch: event.fetch })) ?? url.pathname;
 
-			if (!manifest.routes.length && resolved_path !== url.pathname) {
+			if (!remote_id && !manifest.routes.length && resolved_path !== url.pathname) {
 				state.rerouted_url = denormalise_url({
 					request_url: request.url,
 					resolved_path,
