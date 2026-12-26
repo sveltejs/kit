@@ -88,3 +88,55 @@ describe('redirect handling', () => {
 		expect(body).toBe(external ? 'private data' : 'redirect');
 	});
 });
+
+describe('static assets with paths.base', () => {
+	test.each([
+		{ name: 'no paths.assets', assets: '/app' },
+		{ name: 'external paths.assets', assets: 'https://cdn.example.com' },
+		{ name: 'dev and preview paths.assets placeholder', assets: '/_svelte_kit_assets' }
+	])('fetches a static file under the base with $name', async ({ assets }) => {
+		vi.resetModules();
+		vi.doMock('#app/paths', () => ({ base: '/app', assets }));
+
+		const { create_fetch } = await import('./fetch.js');
+		const internal = await import('./internal.js');
+
+		internal.set_hooks({
+			handle: ({ event, resolve }) => resolve(event),
+			handleFetch: ({ request, fetch }) => fetch(request),
+			handleError: () => {},
+			reroute: () => undefined
+		});
+		internal.set_manifest(
+			/** @type {SSRManifest} */ (
+				/** @type {unknown} */ ({
+					assets: new Set(['info.json']),
+					server_assets: {},
+					mime_types: { '.json': 'application/json' },
+					prerendered_routes: new Set(),
+					routes: [],
+					matchers: () => Promise.resolve({})
+				})
+			)
+		);
+
+		const url = new URL('http://localhost/app/');
+		const state = create_request_state(
+			/** @type {InternalRequestOptions} */ (
+				/** @type {unknown} */ ({ read: () => '{"status":"ok"}' })
+			)
+		);
+		const fetch = create_fetch({
+			event: /** @type {RequestEvent} */ ({ url, request: new Request(url) }),
+			state,
+			get_cookie_header: () => '',
+			set_internal: () => {}
+		});
+
+		const response = await fetch('/app/info.json');
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-type')).toBe('application/json');
+		expect(await response.text()).toBe('{"status":"ok"}');
+	});
+});

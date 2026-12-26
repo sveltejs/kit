@@ -81,9 +81,10 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 
 				// handle fetch requests for static assets. e.g. prebaked data, etc.
 				// we need to support everything the browser's fetch supports
-				const filename = (
-					decoded.startsWith(paths.assets) ? decoded.slice(paths.assets.length) : decoded
-				).slice(1);
+				// `paths.assets` is only a path prefix when it equals `paths.base` or is the
+				// `/_svelte_kit_assets` placeholder; if it is an external URL, strip the base instead
+				const prefix = decoded.startsWith(paths.assets) ? paths.assets : paths.base;
+				const filename = decoded.slice(prefix.length + 1);
 				const filename_html = `${filename}/index.html`; // path may also match path/index.html
 
 				const is_asset = manifest.assets.has(filename) || filename in manifest.server_assets;
