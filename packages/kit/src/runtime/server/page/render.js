@@ -219,11 +219,13 @@ export async function render_response({
 		};
 
 		const fetch = globalThis.fetch;
+		/** @type {typeof globalThis.fetch | undefined} */
+		let wrapped_fetch;
 
 		try {
 			if (DEV) {
 				let warned = false;
-				globalThis.fetch = (info, init) => {
+				globalThis.fetch = wrapped_fetch = (info, init) => {
 					if (typeof info === 'string' && !SCHEME.test(info)) {
 						e.ssr_fetch_relative_url({ url: info });
 					} else if (!warned && !try_get_request_store()?.state.is_in_remote_function) {
@@ -243,7 +245,8 @@ export async function render_response({
 				csp.add_script_hashes(rendered.hashes.script);
 			}
 		} finally {
-			if (DEV) {
+			// Don't reinstate an old runtime if Vite restarted during an async render.
+			if (DEV && globalThis.fetch === wrapped_fetch) {
 				globalThis.fetch = fetch;
 			}
 		}
