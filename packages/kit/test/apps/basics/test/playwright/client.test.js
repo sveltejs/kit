@@ -1599,6 +1599,184 @@ test.describe('Snapshots', () => {
 		await page.goForward();
 		await expect(input).toHaveValue('two');
 	});
+
+	/**
+	 * What each part of the page saw when it first looked, without the order they ran in.
+	 * @param {import('@playwright/test').Page} page
+	 */
+	const seen = (page) => page.evaluate(() => /** @type {any} */ (window).seen.toSorted());
+
+	/** @param {string} value */
+	const everyone_sees = (value) =>
+		['afterNavigate', 'child onMount', 'child script', 'onMount', 'script', 'transition'].map(
+			(who) => `${who}: ${value}`
+		);
+
+	test('has the saved value before anything looks at the page when going back', async ({
+		page,
+		clicknav
+	}) => {
+		await page.goto('/snapshot/value');
+		await page.getByTestId('text').fill('one');
+		await clicknav('[href="/snapshot/value/other"]');
+
+		await page.goBack();
+		await expect(page.getByTestId('text')).toHaveValue('one');
+		await expect.poll(() => seen(page)).toEqual(everyone_sees('one'));
+	});
+
+	test('has no saved value on a new visit to the same page', async ({ page, clicknav, app }) => {
+		await page.goto('/snapshot/value');
+		await page.getByTestId('text').fill('one');
+		await clicknav('[href="/snapshot/value/other"]');
+
+		await app.goto('/snapshot/value');
+		await expect.poll(() => seen(page)).toEqual(everyone_sees(''));
+		await expect(page.getByTestId('text')).toHaveValue('');
+	});
+
+	test('has the saved value in time for onMount on reload', async ({ page }) => {
+		await page.goto('/snapshot/value');
+		await page.getByTestId('text').fill('one');
+		await page.reload();
+
+		await expect(page.getByTestId('text')).toHaveValue('one');
+		// the server rendered the page without it, so hydration has to start without it too
+		expect(
+			(await seen(page)).filter((/** @type {string} */ s) => !s.includes('transition'))
+		).toEqual([
+			'afterNavigate: one',
+			'child onMount: one',
+			'child script: ',
+			'onMount: one',
+			'script: '
+		]);
+	});
+
+	test('has the saved value from the start on reload when ssr is disabled', async ({ page }) => {
+		await page.goto('/no-ssr/snapshot/value');
+		await page.getByTestId('text').fill('one');
+		await page.reload();
+
+		await expect(page.getByTestId('text')).toHaveValue('one');
+		const all = await seen(page);
+		expect(all).toContain('script: one');
+		expect(all).toContain('child script: one');
+		expect(all).toContain('onMount: one');
+	});
+
+	test('keeps what was typed on a new shallow entry', async ({ page }) => {
+		await page.goto('/snapshot/value');
+		const text = page.getByTestId('text');
+		const shallow = page.getByRole('button', { name: 'shallow', exact: true });
+
+		await text.fill('one');
+		await shallow.click();
+		await expect(text).toHaveValue('one');
+
+		// also once a value has been restored
+		await page.goBack();
+		await text.fill('two');
+		await shallow.click();
+		await page.waitForFunction(() => history.state['sveltekit:metadata'].state?.includes('active'));
+		await expect(text).toHaveValue('two');
+	});
+
+	test('restores a saved value that equals the one before', async ({ page }) => {
+		await page.goto('/snapshot/value');
+		const text = page.getByTestId('text');
+
+		await text.fill('one');
+		await page.getByRole('button', { name: 'shallow', exact: true }).click();
+		await page.goBack();
+		await page.goForward();
+		await expect(text).toHaveValue('one');
+
+		await text.fill('two');
+		await page.goBack();
+		await expect(text).toHaveValue('one');
+
+		await page.goForward();
+		await expect(text).toHaveValue('two');
+	});
+
+	test('keeps what was typed when a hash link replaces an abandoned entry', async ({ page }) => {
+		await page.goto('/snapshot/value');
+		const text = page.getByTestId('text');
+
+		await page.getByRole('button', { name: 'shallow', exact: true }).click();
+		await text.fill('abandoned');
+		await page.goBack();
+		await text.fill('typed');
+
+		await page.locator('[href="#hash"]').click();
+		await expect(page).toHaveURL(/#hash$/);
+		await page.waitForFunction(() => history.state?.['sveltekit:metadata']);
+		await page.evaluate(() => new Promise((fulfil) => requestAnimationFrame(fulfil)));
+		await expect(text).toHaveValue('typed');
+	});
+
+	test('has no saved value for a component that mounts after a hash link', async ({ page }) => {
+		await page.goto('/snapshot/value');
+		const late = page.getByTestId('late');
+		const toggle = page.getByRole('button', { name: 'late' });
+
+		await toggle.click();
+		await page.getByRole('button', { name: 'shallow', exact: true }).click();
+		await toggle.click();
+		await page.goBack();
+		await toggle.click();
+		await expect(late).toHaveText('saved');
+
+		await page.locator('[href="#hash"]').click();
+		await expect(page).toHaveURL(/#hash$/);
+		await page.waitForFunction(() => history.state?.['sveltekit:metadata']);
+		await toggle.click();
+		await expect(late).toHaveCount(0);
+		await toggle.click();
+		await expect(late).toHaveText('none');
+	});
+
+	test('forgets the saved value on a new entry with `reset: true`', async ({ page, clicknav }) => {
+		await page.goto('/snapshot/value');
+		await page.getByRole('button', { name: 'count' }).click();
+		await clicknav('[href="/snapshot/value/other"]');
+
+		await page.goBack();
+		await expect(page.getByTestId('kept')).toHaveText('1');
+		await expect(page.getByTestId('fresh')).toHaveText('1');
+
+		await clicknav('[href="/snapshot/value/other"]');
+		await expect(page.getByTestId('kept')).toHaveText('1');
+		await expect(page.getByTestId('fresh')).toHaveText('none');
+	});
+
+	test('restores a scrolled list in time for crossfade', async ({ page, clicknav }) => {
+		await page.goto('/snapshot/value/crossfade');
+		await page.getByTestId('list').evaluate((list) => (list.scrollTop = 2000));
+		await clicknav('[href="/snapshot/value/crossfade/35"]');
+
+		const item = page.getByTestId('item');
+		await expect
+			.poll(() => item.evaluate((node) => node.getAnimations({ subtree: true }).length))
+			.toBe(0);
+		const top = await item.evaluate((node) => node.getBoundingClientRect().top);
+
+		await page.evaluate(() => history.back());
+		const start = await page.waitForFunction(() => {
+			// only once the list is back in its place: before that, a wrong start looks right
+			if (document.querySelector('[data-testid="list"]')?.scrollTop !== 2000) return;
+			const row = document.querySelector('[data-testid="row-35"]');
+			const animation = row
+				?.getAnimations()
+				.find((animation) => animation.effect?.getTiming().duration === 1000);
+			if (!row || !animation) return;
+			animation.pause();
+			animation.currentTime = 0;
+			return { top: row.getBoundingClientRect().top };
+		});
+		expect(Math.abs(/** @type {any} */ (await start.jsonValue()).top - top)).toBeLessThan(2);
+	});
 });
 
 test.describe('Streaming', () => {

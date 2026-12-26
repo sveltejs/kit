@@ -37,9 +37,13 @@ import {
 	capture_navigation_snapshot,
 	current_registrations,
 	delete_navigation_snapshot,
+	enter_navigation_snapshot,
+	has_navigation_snapshot,
+	has_unmounted_value,
 	init_snapshots,
 	persist_navigation_snapshots,
-	restore_navigation_snapshot
+	restore_navigation_snapshot,
+	without_snapshot_values
 } from './snapshots.js';
 import { validate_page_exports } from '../../utils/exports.js';
 import { add_deprecated_handle_error_properties } from '../../utils/error.js';
@@ -789,9 +793,12 @@ async function _preload_data(intent) {
 				// resolve, bail rather than creating an orphan fork
 				if (lc === load_cache && result.type === 'loaded') {
 					try {
-						return fork(() => {
-							apply_navigation_result(result);
-						});
+						// the page is prepared while the current history entry is still the old one
+						return without_snapshot_values(() =>
+							fork(() => {
+								apply_navigation_result(result);
+							})
+						);
 					} catch {
 						// if it errors, it's because the experimental flag isn't enabled in Svelte
 					}
@@ -904,6 +911,8 @@ async function initialize(result, target, should_hydrate) {
 	// TODO treeshake `hydrate` in csr mode
 	const render = should_hydrate ? hydrate : mount;
 
+	if (!should_hydrate) enter_navigation_snapshot(current_history_index);
+
 	render(Root, {
 		target,
 		props,
@@ -913,6 +922,10 @@ async function initialize(result, target, should_hydrate) {
 			return error;
 		}
 	});
+
+	// The HTML was rendered without the saved values, so components can only see them now.
+	// This is still before `onMount`
+	if (should_hydrate) enter_navigation_snapshot(current_history_index);
 
 	// Wait for a microtask in case svelte experimental async is enabled,
 	// which causes component script blocks to run asynchronously
@@ -2188,7 +2201,20 @@ async function navigate({
 		// handlers fire while the old component's data is still valid (#14575)
 		blur_active_element(reset);
 
-		const fork = load_cache_fork && (await load_cache_fork);
+		let fork = load_cache_fork && (await load_cache_fork);
+
+		// The fork was prepared as a new entry. If this one has saved values, its components have
+		// to see them from the start, so create them anew. The same goes for components that
+		// called `snapshot` after an `await`, and got a value of the entry we are leaving
+		if (
+			fork &&
+			((popped && has_navigation_snapshot(current_history_index)) || has_unmounted_value())
+		) {
+			fork.discard();
+			fork = null;
+		}
+
+		enter_navigation_snapshot(current_history_index);
 
 		if (fork) {
 			commit_promise = fork.commit();
@@ -2963,6 +2989,7 @@ async function update_state(intent, state, { replace, persist_state, reset }, ca
 
 	blur_active_element(reset);
 
+	enter_navigation_snapshot(current_history_index);
 	update_page({
 		state,
 		shallow: {
@@ -3385,6 +3412,7 @@ function _start_router() {
 
 				blur_active_element(reset);
 
+				enter_navigation_snapshot(current_history_index);
 				update_page({
 					state,
 					shallow: shallow_target
@@ -3456,6 +3484,8 @@ function _start_router() {
 				location.href
 			);
 			set_history_options(current_history_index, history_metadata);
+			clear_onward_history(current_history_index, current_navigation_index);
+			enter_navigation_snapshot(current_history_index);
 		}
 	});
 
