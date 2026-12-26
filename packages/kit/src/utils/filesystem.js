@@ -9,6 +9,7 @@ import { rebase_sourcemap } from './sourcemap.js';
  * @param {{
  *   filter?: (basename: string) => boolean;
  *   replace?: Record<string, string>;
+ *   link?: boolean;
  * }} opts
  */
 export function copy(source, target, opts = {}) {
@@ -63,6 +64,22 @@ export function copy(source, target, opts = {}) {
 			}
 			if (is_sourcemap) data = rebase_sourcemap(data, from, to);
 			fs.writeFileSync(to, data);
+		} else if (opts.link) {
+			try {
+				fs.linkSync(from, to);
+			} catch (err) {
+				const error = /** @type {NodeJS.ErrnoException} */ (err);
+				if (error.code === 'EEXIST') {
+					fs.unlinkSync(to);
+					try {
+						fs.linkSync(from, to);
+					} catch {
+						fs.copyFileSync(from, to);
+					}
+				} else {
+					fs.copyFileSync(from, to);
+				}
+			}
 		} else {
 			fs.copyFileSync(from, to);
 		}
