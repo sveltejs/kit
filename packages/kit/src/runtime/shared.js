@@ -1,6 +1,7 @@
 import * as devalue from 'devalue';
 import { base64_decode, base64_encode, text_decoder, text_encoder } from './utils.js';
 import { decoders, encoders } from '#app/internal/transport';
+import { matches_content_type } from '../utils/http.js';
 import * as e from '../messages/shared-errors.js';
 import * as w from '../messages/shared-warnings.js';
 
@@ -109,6 +110,12 @@ function create_remote_arg_reducers(sort) {
 		[remote_regex_guard]: (value) => {
 			if (value instanceof RegExp) {
 				e.remote_argument_unsupported({ type: 'Regular expressions' });
+			}
+		},
+		/** @param {unknown} value */
+		[remote_promise_guard]: (value) => {
+			if (value instanceof Promise) {
+				e.remote_argument_unsupported({ type: 'Promises' });
 			}
 		}
 	};
@@ -224,24 +231,6 @@ function create_remote_arg_revivers() {
 			}
 
 			return set;
-		},
-		/** @type {(value: any) => File} */
-		[remote_file]: (value) => {
-			if (
-				!value ||
-				typeof value !== 'object' ||
-				typeof value.name !== 'string' ||
-				typeof value.type !== 'string' ||
-				typeof value.size !== 'number' ||
-				typeof value.lastModified !== 'number' ||
-				!(value.data instanceof ArrayBuffer)
-			) {
-				throw new Error('Invalid data for File reviver');
-			}
-
-			const { data, name, ...meta } = value;
-
-			return new File([data], name, meta);
 		}
 	};
 
@@ -268,48 +257,86 @@ export function stringify_remote_arg(value) {
 }
 
 /**
- * Stringifies command arguments, including `File` objects.
- * @param {any} value
+ * Serializes a command invocation as JSON. If the argument contains files, the JSON is
+ * wrapped in `FormData` so that the files can be sent as they are
+ * @param {any} arg
+ * @param {string[]} refreshes
+ * @returns {string | FormData}
  */
-export async function stringify_command_arg(value) {
-	if (value === undefined) return '';
+export function serialize_command(arg, refreshes) {
+	/** @type {File[]} */
+	const files = [];
 
-	const reducers = create_remote_arg_reducers(false);
-
-	/** @type {Set<Promise<any>>} */
-	const allowed_promises = new Set();
-
-	/** @param {any} value */
-	reducers[remote_file] = (value) => {
-		if (value instanceof File) {
-			const promise = value.arrayBuffer().then((data) => ({
-				data,
-				lastModified: value.lastModified,
-				name: value.name,
-				size: value.size,
-				type: value.type
-			}));
-
-			allowed_promises.add(promise);
-
-			return promise;
+	const payload = devalue.stringify(arg, {
+		...create_remote_arg_reducers(false),
+		[remote_file]: (value) => {
+			if (value instanceof File) {
+				return [files.push(value) - 1, value.name, value.type, value.lastModified];
+			}
 		}
-	};
+	});
 
-	// we don't want to allow arbitrary promises, because they won't
-	// show up as promises on the other side. this is something
-	// we could potentially change in future. stringifyAsync
-	// will await them, so we need to explicitly deny them
-	/** @param {unknown} value */
-	reducers[remote_promise_guard] = (value) => {
-		if (value instanceof Promise && !allowed_promises.has(value)) {
-			e.remote_argument_unsupported({ type: 'Promises' });
+	const json = `{"payload":${payload},"refreshes":${JSON.stringify(refreshes)}}`;
+
+	if (files.length === 0) return json;
+
+	const body = new FormData();
+	body.append('json', json);
+	for (const file of files) body.append('file', file);
+	return body;
+}
+
+/**
+ * @param {Request} request
+ * @returns {Promise<{ arg: any, refreshes: string[] }>}
+ */
+export async function deserialize_command(request) {
+	/** @type {{ payload: any, refreshes: string[] }} */
+	let json;
+
+	/** @type {Array<FormDataEntryValue | undefined>} */
+	let files = [];
+
+	if (matches_content_type(request.headers.get('content-type'), 'multipart/form-data')) {
+		const body = await request.formData();
+		json = JSON.parse(/** @type {string} */ (body.get('json')));
+		files = body.getAll('file');
+	} else {
+		json = await request.json();
+	}
+
+	// TODO 4.0 remove. Tabs opened before a deployment can still send the payload as a
+	// base64-encoded string, which was the format up to 3.7.0
+	if (typeof json.payload === 'string') {
+		return { arg: parse_remote_arg(json.payload), refreshes: json.refreshes };
+	}
+
+	const arg = devalue.unflatten(json.payload, {
+		...create_remote_arg_revivers(),
+		[remote_file]: (value) => {
+			const [index, name, type, lastModified] = Array.isArray(value) ? value : [];
+
+			// check the types first, as converting nested arrays to strings can take exponential time
+			const file = typeof index === 'number' && files[index];
+
+			if (
+				!(file instanceof File) ||
+				typeof name !== 'string' ||
+				typeof type !== 'string' ||
+				typeof lastModified !== 'number'
+			) {
+				throw new Error('Invalid data for File reviver');
+			}
+
+			// each file can only be used once, so that a small request can't create lots of work
+			files[index] = undefined;
+
+			// `FormData` doesn't preserve `lastModified`
+			return new File([file], name, { type, lastModified });
 		}
-	};
+	});
 
-	const json = await devalue.stringifyAsync(value, reducers);
-
-	return url_friendly_base64_encode(json);
+	return { arg, refreshes: json.refreshes };
 }
 
 /**

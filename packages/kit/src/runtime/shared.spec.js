@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+	deserialize_command,
 	parse_remote_arg,
-	stringify_command_arg,
+	serialize_command,
 	stringify_remote_arg,
 	validate_depends,
 	validate_load_response
@@ -262,32 +263,92 @@ describe('stringify_remote_arg', () => {
 	});
 });
 
-describe('stringify_command_arg', () => {
-	test('rejects promises without changing file serialization', async () => {
-		await expect(stringify_command_arg({ value: Promise.resolve(1) })).rejects.toThrowKitError(
-			'remote_argument_unsupported',
-			{ contains: ['Promises'] }
+describe('commands', () => {
+	/**
+	 * @param {any} arg
+	 * @param {string[]} [refreshes]
+	 */
+	const roundtrip = (arg, refreshes = []) =>
+		deserialize_command(
+			new Request('http://localhost', { method: 'POST', body: serialize_command(arg, refreshes) })
 		);
+
+	const file = new File([new Uint8Array([0, 13, 10, 255])], 'é "q".bin', {
+		type: 'image/png',
+		lastModified: -1
 	});
-	test('preserves input ordering', async () => {
-		const a = await stringify_command_arg({ limit: 10, offset: 20 });
-		const b = await stringify_command_arg({ offset: 20, limit: 10 });
+
+	test.each([
+		[{ value: Promise.resolve(1) }, 'Promises'],
+		[/a/, 'Regular expressions']
+	])('rejects %o', (value, type) => {
+		expect(() => serialize_command(value, [])).toThrowKitError('remote_argument_unsupported', {
+			contains: [type]
+		});
+	});
+
+	test('preserves input ordering', () => {
+		const a = serialize_command({ limit: 10, offset: 20 }, []);
+		const b = serialize_command({ offset: 20, limit: 10 }, []);
 
 		expect(a).not.toBe(b);
 	});
 
-	test('serializes files', async () => {
-		const serialized = await stringify_command_arg({
-			myfile: new File(['hello'], 'hello.md', {
-				type: 'text/markdown',
-				lastModified: -1
-			})
+	test('sends JSON when there are no files', async () => {
+		const arg = { text: 'a\nb\r\n😀', map: new Map([['a', new Set([1n])]]) };
+		const body = serialize_command(arg, ['a/b']);
+
+		expect(() => JSON.parse(/** @type {string} */ (body))).not.toThrow();
+		expect(await roundtrip(arg, ['a/b'])).toEqual({ arg, refreshes: ['a/b'] });
+		expect(await roundtrip(undefined)).toEqual({ arg: undefined, refreshes: [] });
+	});
+
+	test.each([
+		['', undefined],
+		['WzQyXQ', 42],
+		['W3siYSI6MX0sMV0', { a: 1 }]
+	])('accepts the payload %j from a tab opened before a deployment', async (payload, arg) => {
+		const body = JSON.stringify({ payload, refreshes: ['a/b'] });
+		const request = new Request('http://localhost', { method: 'POST', body });
+
+		expect(await deserialize_command(request)).toEqual({ arg, refreshes: ['a/b'] });
+	});
+
+	test('sends files as they are', async () => {
+		const empty = new File([], 'empty.txt');
+		const { arg } = await roundtrip({
+			nested: [{ file }, new Map([['empty', empty]])],
+			again: file
 		});
 
-		const parsed = parse_remote_arg(serialized);
+		const actual = arg.nested[0].file;
+		expect(new Uint8Array(await actual.arrayBuffer())).toEqual(new Uint8Array([0, 13, 10, 255]));
+		expect(actual).toMatchObject({ name: 'é "q".bin', type: 'image/png', lastModified: -1 });
+		expect(arg.again).toBe(actual);
+		expect(arg.nested[1].get('empty')).toMatchObject({ name: 'empty.txt', size: 0 });
 
-		expect(parsed.myfile).toBeInstanceOf(File);
-		expect(parsed.myfile.name).toBe('hello.md');
+		// a genuine `File`, rather than something that only looks like one
+		expect(await new Blob([actual]).arrayBuffer()).toEqual(await file.arrayBuffer());
+	});
+
+	test.each([
+		['a missing file', '[["__skraf",1],[2,3,3,4],1,"",0]'],
+		['a reused file', '[[1,6],["__skraf",2],[3,4,4,5],0,"",0,["__skraf",7],[3,4,4,5]]'],
+		['a property of the files array', '[["__skraf",1],[2,3,3,4],"length","",0]'],
+		['malformed metadata', '[["__skraf",1],null]'],
+		// these would be valid if they were converted to primitives
+		['a non-number index', '[["__skraf",1],[2,4,4,3],[3],0,""]'],
+		['a non-string name', '[["__skraf",1],[2,3,4,2],0,[4],""]'],
+		['a non-string type', '[["__skraf",1],[2,4,3,2],0,[4],""]'],
+		['a non-number `lastModified`', '[["__skraf",1],[2,4,4,3],0,[2],""]']
+	])('rejects %s', async (_, payload) => {
+		const body = new FormData();
+		body.append('json', `{"payload":${payload},"refreshes":[]}`);
+		body.append('file', file);
+
+		await expect(
+			deserialize_command(new Request('http://localhost', { method: 'POST', body }))
+		).rejects.toThrow('Invalid data for File reviver');
 	});
 });
 
@@ -296,8 +357,7 @@ describe('parse_remote_arg', () => {
 		['[["__skram",1],null]', 'Invalid data for Map reviver'],
 		['[["__skram",1],[2],null]', 'Invalid data for Map reviver'],
 		['[["__skras",1],null]', 'Invalid data for Set reviver'],
-		['[["__skras",1],[2],null]', 'Invalid data for Set reviver'],
-		['[["__skraf",1],null]', 'Invalid data for File reviver']
+		['[["__skras",1],[2],null]', 'Invalid data for Set reviver']
 	])('malformed wire payload %s retains its opaque reviver failure', (payload, message) => {
 		expect(() => parse_remote_arg(Buffer.from(payload).toString('base64url'))).toThrow(message);
 	});

@@ -278,6 +278,29 @@ test.describe('remote function mutations', () => {
 		);
 	});
 
+	test('commands receive files as genuine `File` objects', async ({ page }) => {
+		await page.goto('/remote/command-file');
+
+		const file_request = page.waitForRequest((r) => r.url().includes('/_app/remote/'));
+		await page.click('#file');
+		await expect(page.locator('#result')).toHaveText(
+			JSON.stringify({
+				name: 'é "q".txt',
+				type: 'text/plain',
+				last_modified: 5,
+				text: 'hello\nworld',
+				forwarded: 'hello\nworld',
+				same: true
+			})
+		);
+		expect((await file_request).headers()['content-type']).toMatch(/^multipart\/form-data/);
+
+		const json_request = page.waitForRequest((r) => r.url().includes('/_app/remote/'));
+		await page.click('#json');
+		await expect(page.locator('#result')).toHaveText(JSON.stringify({ a: 'x\ny' }));
+		expect((await json_request).headers()['content-type']).toBe('application/json');
+	});
+
 	test('command returns correct sum but does not refresh data by default', async ({ page }) => {
 		await page.goto('/remote');
 		await expect(page.locator('#count-result')).toHaveText('0 / 0 (false)');
