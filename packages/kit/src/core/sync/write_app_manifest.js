@@ -12,9 +12,8 @@ import { dedent, write_if_changed } from './utils.js';
  * During build, bare identifier placeholders (fake globals) are emitted.
  * The bundler leaves these as unresolved global references in the output,
  * which are then replaced with real values by scanning the output chunks
- * after each build completes. This avoids the content-hash feedback loop:
- * the manifest data lives in its own chunk with a fixed filename, so
- * importers' hashes are stable regardless of the manifest content.
+ * after each build completes. Filenames can't be derived from that data, since it
+ * includes them, so `augmentChunkHash` adds what is known beforehand to their hashes.
  *
  * @param {string} out
  * @param {ManifestData | undefined} manifest_data

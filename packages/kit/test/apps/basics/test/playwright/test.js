@@ -824,19 +824,10 @@ test.describe('$app/manifest', () => {
 		expect(paths.every((/** @type {string} */ f) => f.includes('_app/immutable/'))).toBe(true);
 	});
 
-	test('only exposes immutable chunks to the service worker', async ({ request }) => {
+	test('exposes immutable assets to the service worker', async ({ request }) => {
 		test.skip(!!process.env.DEV, 'only known after build');
 		const body = await (await request.get('/service-worker.js')).text();
 		expect(body).toContain('_app/immutable/');
-		// the manifest chunk has a fixed filename and must not be cached as if it were immutable
-		expect(body).not.toContain('_app/manifest.js');
-	});
-
-	test('keeps the data out of files that are cached forever', async ({ request }) => {
-		test.skip(!!process.env.DEV, 'only applies to the build');
-		const response = await request.get('/_app/manifest.js');
-		expect(response.status()).toBe(200);
-		expect(await response.text()).toContain('favicon.png');
 	});
 
 	test('exposes prerendered paths', async ({ page }) => {

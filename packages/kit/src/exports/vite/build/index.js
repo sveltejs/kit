@@ -320,27 +320,8 @@ export function plugin_compile(
 									output: {
 										format: inline ? 'iife' : 'esm',
 										entryFileNames: `${app_immutable}/[name].[hash].js`,
-										chunkFileNames: (/** @type {Rolldown.PreRenderedChunk} */ chunk_info) => {
-											// The manifest data chunk gets a fixed (non-hashed) filename so
-											// that importers' content hashes are stable regardless of the
-											// manifest content — this breaks the content-hash feedback loop
-											if (chunk_info.name === 'sveltekit-manifest') {
-												return `${kit.appDir}/manifest.js`;
-											}
-											return `${app_immutable}/chunks/[hash].js`;
-										},
-										codeSplitting:
-											kit.output.bundleStrategy === 'split'
-												? {
-														groups: [
-															{
-																name: 'sveltekit-manifest',
-																// this is matched against the resolved id, not the import specifier
-																test: /[\\/]generated[\\/]build[\\/]app-manifest\.js$/
-															}
-														]
-													}
-												: false
+										chunkFileNames: `${app_immutable}/chunks/[hash].js`,
+										codeSplitting: kit.output.bundleStrategy === 'split' ? undefined : false
 									},
 									// This silences Rolldown warnings about not supporting `import.meta`
 									// for the `iife` output format. We don't care because it's
@@ -427,6 +408,21 @@ export function plugin_compile(
 						map: null // TODO we may need to generate a sourcemap in future
 					};
 				}
+			}
+		},
+
+		// The `$app/manifest` data is added after the chunks are named, so the names have to account for it.
+		// The version stands in for the data that isn't known yet
+		augmentChunkHash(chunk) {
+			if (
+				this.environment.config.consumer === 'client' &&
+				chunk.moduleIds.some((id) => /[\\/]generated[\\/]build[\\/]app-manifest\.js$/.test(id))
+			) {
+				return s([
+					kit.version.name,
+					manifest_data.assets.map((asset) => asset.file),
+					get_manifest_routes(manifest_data.routes)
+				]);
 			}
 		},
 

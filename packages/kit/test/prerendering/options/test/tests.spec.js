@@ -1,4 +1,6 @@
+import { execSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { assert, expect, test } from 'vitest';
 import { replace_hydration_attrs } from '../../test-utils';
@@ -67,4 +69,33 @@ test('adds CSP hashes for hydratable scripts via meta tag', () => {
 	expect(content).toMatch(
 		/<meta http-equiv="content-security-policy" content=".*'sha256-xWnzKGZbZBWKfvJVEFtrpB\/s9zyyMDyQZt49JX2PAJQ='.*"/
 	);
+});
+
+test('renames immutable files when their `$app/manifest` data changes', { timeout: 60_000 }, () => {
+	const cwd = fileURLToPath(new URL('..', import.meta.url));
+
+	const [before, after] = ['before', 'after'].map((name) => {
+		const dir = `.svelte-kit/manifest-${name}`;
+		fs.mkdirSync(`${cwd}/${dir}/assets`, { recursive: true });
+		fs.writeFileSync(`${cwd}/${dir}/assets/${name}.txt`, '');
+		execSync('pnpm build', {
+			cwd,
+			env: { ...process.env, ASSETS: `${dir}/assets`, OUT_DIR: `${dir}/out` }
+		});
+
+		const immutable = `${cwd}/${dir}/out/output/client/_app/immutable`;
+		const files = fs.readdirSync(immutable, { recursive: true, encoding: 'utf-8' });
+		return new Map(
+			files
+				.filter((file) => file.endsWith('.js'))
+				.map((file) => [file, fs.readFileSync(`${immutable}/${file}`, 'utf-8')])
+		);
+	});
+
+	expect([...before.values()].join()).toContain('before.txt');
+	expect([...after.values()].join()).toContain('after.txt');
+
+	for (const [file, content] of before) {
+		if (after.has(file)) expect(after.get(file), file).toBe(content);
+	}
 });

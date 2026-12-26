@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import process from 'node:process';
 import { sveltekit } from '@sveltejs/kit/vite';
 import adapter from '../../../../adapter-static/index.js';
 
@@ -15,7 +16,8 @@ const config = ({ mode }) => ({
 	plugins: [
 		sveltekit({
 			adapter: adapter({
-				fallback: '200.html'
+				fallback: '200.html',
+				pages: process.env.OUT_DIR && `${process.env.OUT_DIR}/build`
 			}),
 
 			compilerOptions: {
@@ -31,8 +33,10 @@ const config = ({ mode }) => ({
 			},
 
 			files: {
-				assets: 'public'
+				assets: process.env.ASSETS ?? 'public'
 			},
+
+			outDir: process.env.OUT_DIR,
 
 			paths: {
 				base: '/path-base',
@@ -42,6 +46,10 @@ const config = ({ mode }) => ({
 			prerender: {
 				// nothing links to this route
 				entries: ['*', `/mode/${mode}`]
+			},
+
+			version: {
+				name: 'test'
 			}
 		})
 	],
