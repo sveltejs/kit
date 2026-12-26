@@ -117,6 +117,36 @@ test('only skips a tsconfig that was validated before', async () => {
 	expect(warn).toContainKitDiagnostic('tsconfig_extends_missing');
 });
 
+test('validates a tsconfig that is replaced with an older file', async () => {
+	await validate('typescript', JSON.stringify({ extends: '$app/tsconfig' }));
+
+	const root = dirs[0];
+	const file = path.join(root, 'tsconfig.json');
+	fs.writeFileSync(file, '{ @ }');
+	fs.utimesSync(file, new Date(0), new Date(0));
+
+	await expect(
+		validate_tsconfig(process_config(validate_config({}), root), root)
+	).rejects.toThrowKitError('tsconfig_parse_failed');
+});
+
+test('does not repeat that TypeScript is unsupported', async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
+	dirs.push(root);
+
+	const typescript = path.join(root, 'node_modules/typescript');
+	fs.mkdirSync(typescript, { recursive: true });
+	fs.writeFileSync(path.join(typescript, 'package.json'), '{ "main": "index.cjs" }');
+	fs.writeFileSync(path.join(typescript, 'index.cjs'), 'exports.version = "7.0.2";');
+	fs.writeFileSync(path.join(root, 'tsconfig.json'), '{ "extends": "$app/tsconfig" }');
+
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const config = process_config(validate_config({}), root);
+	await validate_tsconfig(config, root);
+	await validate_tsconfig(config, root);
+	expect(warn).toHaveBeenCalledOnce();
+});
+
 describe.each([
 	['TypeScript 6', 'typescript'],
 	['TypeScript 7', '@typescript/native']

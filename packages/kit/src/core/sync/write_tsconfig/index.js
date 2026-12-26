@@ -20,7 +20,8 @@ import { bullet_list } from '../../../utils/format.js';
 const required_types = ['$app/types'];
 
 /**
- * The modification times of the user's tsconfigs when they were last validated
+ * The modification times of the user's tsconfigs when they were last validated, or skipped
+ * because there is no supported TypeScript installation
  * @type {Map<string, number>}
  */
 const mtimes = new Map();
@@ -94,22 +95,22 @@ export async function validate_tsconfig(kit, root) {
 		if (!file) return [];
 
 		const { mtimeMs } = fs.statSync(file);
-		return mtimeMs > (mtimes.get(file) ?? -1) ? { ...config, file, mtimeMs } : [];
+		return mtimeMs !== mtimes.get(file) ? { ...config, file, mtimeMs } : [];
 	});
 
 	if (configs.length === 0) return;
 
 	const ts = await load_typescript(root);
-	if (!ts) return;
 
 	try {
 		const paths = get_paths(kit, root);
 		for (const config of configs) {
-			validate_config(ts, config, paths);
+			if (ts) validate_config(ts, config, paths);
+			// without TypeScript too, so that `load_typescript` doesn't repeat its warnings on every sync
 			mtimes.set(config.file, config.mtimeMs);
 		}
 	} finally {
-		ts.close?.();
+		ts?.close?.();
 	}
 }
 
