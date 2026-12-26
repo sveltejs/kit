@@ -1,6 +1,11 @@
+import { exec } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { assert, expect, test } from 'vitest';
+import { promisify } from 'node:util';
+import { parseSync } from 'vite';
+import { assert, describe, expect, test } from 'vitest';
 import { replace_hydration_attrs } from '../../test-utils';
 
 const build = fileURLToPath(new URL('../build', import.meta.url));
@@ -66,5 +71,114 @@ test('adds CSP hashes for hydratable scripts via meta tag', () => {
 	// having to update this
 	expect(content).toMatch(
 		/<meta http-equiv="content-security-policy" content=".*'sha256-xWnzKGZbZBWKfvJVEFtrpB\/s9zyyMDyQZt49JX2PAJQ='.*"/
+	);
+});
+
+describe('`$app/manifest` data in immutable files', () => {
+	const cwd = fileURLToPath(new URL('..', import.meta.url));
+
+	/**
+	 * Builds an app with a page and a worker that only use one export of `$app/manifest`, and
+	 * returns the contents of its immutable JavaScript files
+	 * @param {string} used
+	 * @param {{ asset?: string, page?: string, route?: string, strategy?: string, minify?: boolean }} [options]
+	 */
+	async function build(
+		used,
+		{ asset = 'one', page = 'one', route = 'one', strategy = 'split', minify = false } = {}
+	) {
+		// always the same directory, because the output includes paths
+		const dir = `.svelte-kit/manifest-${used}-${strategy}`;
+
+		/** @type {Record<string, string>} */
+		const app = {
+			// linked from `src/app.html`
+			'assets/favicon.png': '',
+			[`assets/${asset}.txt`]: '',
+			[`routes/${route}/+server.js`]: 'export const GET = () => new Response();',
+			// building this must not undo changes to other files
+			'service-worker.js': `self.addEventListener('install', () => {});`,
+			'worker.js': `import { ${used} } from '$app/manifest'; postMessage(${used});`,
+			'inline-worker.js': `import { prerendered } from '$app/manifest'; postMessage(prerendered);`,
+			'routes/+page.svelte': `<script>
+				import { ${used} } from '$app/manifest';
+				import InlineWorker from '../inline-worker.js?worker&inline';
+				const start = () => new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+			</script>
+			<button onclick={start}>{JSON.stringify(${used})}</button>
+			<button onclick={() => new InlineWorker()}>inline</button>`,
+			// `prerendered` is an empty array while prerendering
+			'routes/mode/[mode]/+page.server.js': `
+				import { prerendered } from '$app/manifest';
+				export const prerender = true;
+				export const load = () => ({ paths: prerendered.map((page) => page.path) });
+			`,
+			'routes/mode/[mode]/+page.svelte': ''
+		};
+
+		fs.rmSync(`${cwd}/${dir}`, { recursive: true, force: true });
+		for (const [file, content] of Object.entries(app)) {
+			fs.mkdirSync(path.dirname(`${cwd}/${dir}/${file}`), { recursive: true });
+			fs.writeFileSync(`${cwd}/${dir}/${file}`, content);
+		}
+
+		await promisify(exec)(`pnpm vite build --mode ${page}`, {
+			cwd,
+			env: { ...process.env, APP_DIR: dir, BUNDLE_STRATEGY: strategy, MINIFY: minify ? 'true' : '' }
+		});
+
+		const immutable = `${cwd}/${dir}/out/output/client/_app/immutable`;
+		return Object.fromEntries(
+			fs
+				.readdirSync(immutable, { recursive: true, encoding: 'utf-8' })
+				.filter((file) => file.endsWith('.js'))
+				.map((file) => [file, fs.readFileSync(`${immutable}/${file}`, 'utf-8')])
+		);
+	}
+
+	test.concurrent.each([
+		// minifying can change the quotes around inline workers
+		{
+			used: 'assets',
+			content: 'one.txt',
+			change: { asset: 'two' },
+			unrelated: { page: 'two' },
+			minify: true
+		},
+		{ used: 'routes', content: '"/one"', change: { route: 'two' }, unrelated: { asset: 'two' } },
+		{ used: 'prerendered', content: 'mode/one', change: { page: 'two' } }
+	])(
+		'renames files that use `$used` when it changes',
+		{ timeout: 60_000 },
+		async ({ used, content, change, unrelated, minify }) => {
+			const before = await build(used, { minify });
+			const after = await build(used, { ...change, minify });
+
+			// the page and the worker
+			expect(Object.values(before).filter((code) => code.includes(content))).toHaveLength(2);
+			expect(Object.values(after).join()).not.toContain(content);
+
+			for (const [file, code] of Object.entries(before)) {
+				expect(parseSync(file, code).errors).toEqual([]);
+			}
+
+			// the same URL always has the same content
+			expect(after).toMatchObject(
+				Object.fromEntries(Object.entries(before).filter(([file]) => file in after))
+			);
+
+			if (unrelated) expect(await build(used, { ...unrelated, minify })).toEqual(before);
+		}
+	);
+
+	test(
+		'includes the data in a fallback page with an inline bundle',
+		{ timeout: 60_000 },
+		async () => {
+			await build('prerendered', { strategy: 'inline' });
+
+			const file = `${cwd}/.svelte-kit/manifest-prerendered-inline/build/200.html`;
+			expect(fs.readFileSync(file, 'utf-8')).toContain('mode/one');
+		}
 	);
 });

@@ -36,6 +36,7 @@ import { plugin_guard } from './plugins/guard.js';
 import { plugin_remote, plugin_remote_guard } from './plugins/remote.js';
 import { write_app_manifest } from '../../core/sync/write_app_manifest.js';
 import { plugin_service_worker_build } from './build/service-worker.js';
+import { plugin_app_manifest } from './build/app-manifest.js';
 import { plugin_adapter, plugin_compile } from './build/index.js';
 import { bullet_list } from '../../utils/format.js';
 
@@ -661,6 +662,8 @@ function kit({ svelte_config }) {
 				out
 			})),
 			plugin_service_worker_env_vars(() => service_worker_entry_file),
+			// before `plugin_compile`, which collects the output in watch mode
+			plugin_app_manifest(),
 			plugin_compile(
 				svelte_config,
 				() => ({
