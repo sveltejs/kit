@@ -413,11 +413,12 @@ export async function render_response({
 
 			// `deferred` has no entry for a promise whose parent failed to serialize
 			properties.push(`resolve: (id, fn) => ready.then(({ app }) => {
-							const [data, error] = fn(app, defer);
 							const promise = deferred.get(id);
+							if (!promise) return;
 							deferred.delete(id);
-							if (error) promise?.reject(error);
-							else promise?.fulfil(data);
+							const [data, error] = fn(app, defer);
+							if (error) promise.reject(error);
+							else promise.fulfil(data);
 						}, () => {})`);
 		}
 
