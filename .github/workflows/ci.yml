@@ -28,10 +28,10 @@ env:
   # we call `pnpm playwright install` instead
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
-# dedupe push/pull_request runs for the same ref and cancel superseded runs
+# cancel superseded pull_request runs without cross-fork collisions or cancelling pushes to main
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read # to fetch code (actions/checkout)
