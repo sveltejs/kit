@@ -416,19 +416,15 @@ export function plugin_compile(
 		augmentChunkHash(chunk) {
 			if (this.environment.config.consumer !== 'client') return;
 
-			const id = chunk.moduleIds.find((id) =>
-				/[\\/]generated[\\/]build[\\/]app-manifest\.js$/.test(id)
-			);
-			if (!id) return;
-
-			const used = new Set(chunk.modules[id].renderedExports);
+			const used = get_used_manifest_exports(chunk);
+			if (used.length === 0) return;
 
 			return s([
-				used.has('assets') && manifest_data.assets.map((asset) => asset.file),
-				used.has('routes') && get_manifest_routes(manifest_data.routes),
+				used.includes('assets') && manifest_data.assets.map((asset) => asset.file),
+				used.includes('routes') && get_manifest_routes(manifest_data.routes),
 				// `immutable` includes the names, and `prerendered` depends on the finished build,
 				// so there is nothing to derive the name from
-				(used.has('immutable') || used.has('prerendered')) && randomUUID()
+				(used.includes('immutable') || used.includes('prerendered')) && randomUUID()
 			]);
 		},
 
@@ -1074,6 +1070,17 @@ const collect_immutable = (manifest, app_dir, inlined) => {
 };
 
 /**
+ * Returns the names of the `$app/manifest` exports that are used, if the chunk contains the module
+ * @param {Pick<Rolldown.RenderedChunk, 'modules'>} chunk
+ */
+const get_used_manifest_exports = (chunk) => {
+	const id = Object.keys(chunk.modules).find((id) =>
+		/[\\/]generated[\\/]build[\\/]app-manifest\.js$/.test(id)
+	);
+	return id ? chunk.modules[id].renderedExports : [];
+};
+
+/**
  * Replaces manifest data placeholder identifiers in output chunks with real
  * values, or strings that are valid JS (so thecode doesn't crash during prerendering)
  * but findable on disk for later replacement by `replace_manifest_placeholder_strings`.
@@ -1088,16 +1095,11 @@ const collect_immutable = (manifest, app_dir, inlined) => {
  * }} values
  */
 const replace_manifest_placeholder_variables = (chunks, output_dir, values) => {
-	/** @type {Record<string, string>} */
 	const replacements = {
-		__SVELTEKIT_MANIFEST_IMMUTABLE__: JSON.stringify(
-			values.immutable ?? '__sveltekit_manifest_build__'
-		),
-		__SVELTEKIT_MANIFEST_ASSETS__: JSON.stringify(values.assets ?? '__sveltekit_manifest_files__'),
-		__SVELTEKIT_MANIFEST_PRERENDERED__: JSON.stringify(
-			values.prerendered ?? '__sveltekit_manifest_prerendered__'
-		),
-		__SVELTEKIT_MANIFEST_ROUTES__: JSON.stringify(values.routes ?? '__sveltekit_manifest_routes__')
+		immutable: values.immutable ?? '__sveltekit_manifest_build__',
+		assets: values.assets ?? '__sveltekit_manifest_files__',
+		prerendered: values.prerendered ?? '__sveltekit_manifest_prerendered__',
+		routes: values.routes ?? '__sveltekit_manifest_routes__'
 	};
 
 	for (const chunk of chunks) {
@@ -1105,9 +1107,12 @@ const replace_manifest_placeholder_variables = (chunks, output_dir, values) => {
 		if (!chunk.code.includes('__SVELTEKIT_MANIFEST_')) continue;
 
 		let code = chunk.code;
+		const used = get_used_manifest_exports(chunk);
 
-		for (const [identifier, replacement] of Object.entries(replacements)) {
-			code = code.replaceAll(identifier, replacement);
+		for (const [name, value] of Object.entries(replacements)) {
+			// the bundler keeps the placeholders of unused exports, since reading a global can have side effects
+			const replacement = used.includes(name) ? JSON.stringify(value) : '0';
+			code = code.replaceAll(`__SVELTEKIT_MANIFEST_${name.toUpperCase()}__`, () => replacement);
 		}
 
 		const file_path = `${output_dir}/${chunk.fileName}`;

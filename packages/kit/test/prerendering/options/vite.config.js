@@ -3,6 +3,9 @@ import process from 'node:process';
 import { sveltekit } from '@sveltejs/kit/vite';
 import adapter from '../../../../adapter-static/index.js';
 
+// some tests build a different app
+const app_dir = process.env.APP_DIR;
+
 /** @type {import('vitest/config').ViteUserConfigFnObject} */
 const config = ({ mode }) => ({
 	build: {
@@ -17,7 +20,8 @@ const config = ({ mode }) => ({
 		sveltekit({
 			adapter: adapter({
 				fallback: '200.html',
-				pages: process.env.OUT_DIR && `${process.env.OUT_DIR}/build`
+				pages: app_dir && `${app_dir}/build`,
+				strict: !app_dir
 			}),
 
 			compilerOptions: {
@@ -33,10 +37,11 @@ const config = ({ mode }) => ({
 			},
 
 			files: {
-				assets: process.env.ASSETS ?? 'public'
+				assets: app_dir ? `${app_dir}/assets` : 'public',
+				routes: app_dir && `${app_dir}/routes`
 			},
 
-			outDir: process.env.OUT_DIR,
+			outDir: app_dir && `${app_dir}/out`,
 
 			paths: {
 				base: '/path-base',
