@@ -186,14 +186,25 @@ export function create_builder({
 		},
 
 		generateEnvModule() {
-			if (!build_data.client?.uses_env_dynamic_public) return;
+			const variables = explicit_env_config ?? {};
+			const has_dynamic_public = Object.values(variables).some(
+				(variable) => variable.public && !variable.static
+			);
+
+			// the service worker imports `env.js` at runtime when there are dynamic public variables,
+			// even if no client module imports `$app/env/public`
+			if (
+				!build_data.client?.uses_env_dynamic_public &&
+				!(build_data.service_worker && has_dynamic_public)
+			) {
+				return;
+			}
 
 			const dest = `${config.outDir}/output/prerendered/dependencies/${config.appDir}`;
 			const env = loadEnv(vite_config.mode, config.env.dir, '');
 
 			/** @type {Record<string, any>} */
 			const values = {};
-			const variables = explicit_env_config ?? {};
 
 			/** @type {Record<string, StandardSchemaV1.Issue[]>} */
 			const issues = {};
