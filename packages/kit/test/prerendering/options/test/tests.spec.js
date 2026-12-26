@@ -77,8 +77,8 @@ describe('`$app/manifest` data in immutable files', () => {
 	const cwd = fileURLToPath(new URL('..', import.meta.url));
 
 	/**
-	 * Builds an app with a page that only uses one export of `$app/manifest`, and returns the
-	 * contents of its immutable JavaScript files
+	 * Builds an app with a page and a worker that only use one export of `$app/manifest`, and
+	 * returns the contents of its immutable JavaScript files
 	 * @param {string} used
 	 * @param {{ asset?: string, page?: string, route?: string }} [options]
 	 */
@@ -90,8 +90,18 @@ describe('`$app/manifest` data in immutable files', () => {
 		const app = {
 			[`assets/${asset}.txt`]: '',
 			[`routes/${route}/+server.js`]: 'export const GET = () => new Response();',
-			'routes/+page.svelte': `<script>import { ${used} } from '$app/manifest';</script>{JSON.stringify(${used})}`,
-			'routes/mode/[mode]/+page.js': 'export const prerender = true;',
+			'worker.js': `import { ${used} } from '$app/manifest'; postMessage(${used});`,
+			'routes/+page.svelte': `<script>
+				import { ${used} } from '$app/manifest';
+				const start = () => new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
+			</script>
+			<button onclick={start}>{JSON.stringify(${used})}</button>`,
+			// `prerendered` is an empty array while prerendering
+			'routes/mode/[mode]/+page.server.js': `
+				import { prerendered } from '$app/manifest';
+				export const prerender = true;
+				export const load = () => ({ paths: prerendered.map((page) => page.path) });
+			`,
 			'routes/mode/[mode]/+page.svelte': ''
 		};
 
@@ -126,7 +136,8 @@ describe('`$app/manifest` data in immutable files', () => {
 			const before = await build(used);
 			const after = await build(used, change);
 
-			expect(Object.values(before).join()).toContain(content);
+			// the page and the worker
+			expect(Object.values(before).filter((code) => code.includes(content))).toHaveLength(2);
 			expect(Object.values(after).join()).not.toContain(content);
 
 			// the same URL always has the same content

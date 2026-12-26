@@ -2,12 +2,16 @@
 /** @import { EnvVarConfig } from '@sveltejs/kit/env' */
 /** @import { BuildData, ManifestData, Prerendered, ServerMetadata, RemoteChunk, ValidatedConfig } from 'types' */
 /** @import { Manifest, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
-import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
+import {
+	plugin_app_manifest,
+	replace_manifest_placeholders,
+	replace_manifest_placeholders_in_dir
+} from './app-manifest.js';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
 import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
@@ -23,7 +27,7 @@ import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
 import { logger, runtime_directory } from '../../../core/utils.js';
 import { compact } from '../../../utils/array.js';
-import { copy, read, resolve_entry, walk } from '../../../utils/filesystem.js';
+import { copy, read, resolve_entry } from '../../../utils/filesystem.js';
 import { posixify } from '../../../utils/os.js';
 import { stackless } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -277,6 +281,7 @@ export function plugin_compile(
 						ssrEmitAssets: true
 					},
 					worker: {
+						plugins: () => [plugin_app_manifest()],
 						rolldownOptions: {
 							output: {
 								entryFileNames: `${app_immutable}/workers/[name]-[hash].js`,
@@ -412,22 +417,6 @@ export function plugin_compile(
 			}
 		},
 
-		// The `$app/manifest` data is added after the chunks are named, so the names have to account for it
-		augmentChunkHash(chunk) {
-			if (this.environment.config.consumer !== 'client') return;
-
-			const used = get_used_manifest_exports(chunk);
-			if (used.length === 0) return;
-
-			return s([
-				used.includes('assets') && manifest_data.assets.map((asset) => asset.file),
-				used.includes('routes') && get_manifest_routes(manifest_data.routes),
-				// `immutable` includes the names, and `prerendered` depends on the finished build,
-				// so there is nothing to derive the name from
-				(used.includes('immutable') || used.includes('prerendered')) && randomUUID()
-			]);
-		},
-
 		generateBundle(_options, bundle) {
 			// a watched build returns a watcher rather than the build output from
 			// `builder.build` so we need to retrieve it from the generateBundle hook
@@ -461,15 +450,6 @@ export function plugin_compile(
 
 			/** @param {Rolldown.RolldownOutput['output']} server_chunks */
 			const process_ssr_build = async (server_chunks) => {
-				// Replace manifest placeholders in SSR output. `assets` and `routes`
-				// are known from `manifest_data`. `immutable` and `prerendered` are not
-				// known yet — they get sentinel strings that are replaced after
-				// the client build and after prerendering respectively.
-				replace_manifest_placeholder_variables(server_chunks, `${out}/server`, {
-					assets: manifest_data.assets.map((asset) => ({ path: asset.file })),
-					routes: get_manifest_routes(manifest_data.routes)
-				});
-
 				vite_server_manifest = /** @type {Manifest} */ (
 					JSON.parse(read(`${out}/server/.vite/manifest.json`))
 				);
@@ -664,21 +644,10 @@ export function plugin_compile(
 						if (inline_style) inlined.add(inline_style.fileName);
 					}
 
-					// Replace manifest placeholders in client output. `immutable` is
-					// computed from the Vite client manifest, `assets` and `routes`
-					// from `manifest_data`. `prerendered` is left as a placeholder
-					// for now — it's replaced after prerendering completes.
 					immutable = collect_immutable(vite_client_manifest, kit.appDir, inlined);
 
-					replace_manifest_placeholder_variables(client_chunks, `${out}/client`, {
-						immutable,
-						assets: manifest_data.assets.map((asset) => ({ path: asset.file })),
-						routes: get_manifest_routes(manifest_data.routes)
-					});
-
-					// Now that the client build is done, replace the `build` sentinel
-					// in the SSR output with the real build files
-					replace_manifest_placeholder_strings(`${out}/server`, { immutable });
+					replace_manifest_placeholders_in_dir(`${out}/server`, { immutable });
+					replace_manifest_placeholders_in_dir(`${out}/client`, { immutable });
 
 					const has_explicit_dynamic_public_env = Object.values(explicit_env_config ?? {}).some(
 						(variable) => variable.public && !variable.static
@@ -850,22 +819,19 @@ export function plugin_compile(
 
 				prerendered = prerender_results.prerendered;
 
-				// Replace the `prerendered` sentinel in both SSR and client output
-				// with the real prerendered paths. The other sentinels (`build`)
-				// were already replaced after the client build.
 				const prerendered_paths = prerendered.paths.map((p) => {
 					return { path: p.replace(kit.paths.base, '').slice(1) };
 				});
 
-				replace_manifest_placeholder_strings(`${out}/server`, { prerendered: prerendered_paths });
-				replace_manifest_placeholder_strings(`${out}/client`, { prerendered: prerendered_paths });
+				replace_manifest_placeholders_in_dir(`${out}/server`, { prerendered: prerendered_paths });
+				replace_manifest_placeholders_in_dir(`${out}/client`, { prerendered: prerendered_paths });
 
 				// For `inline` strategy, the entry file was deleted and read into
-				// `build_data.client.inline.script` — replace the sentinel there too
+				// `build_data.client.inline.script` — replace the placeholder there too
 				if (build_data.client?.inline?.script) {
-					build_data.client.inline.script = build_data.client.inline.script.replaceAll(
-						'"__sveltekit_manifest_prerendered__"',
-						JSON.stringify(prerendered_paths)
+					build_data.client.inline.script = replace_manifest_placeholders(
+						build_data.client.inline.script,
+						{ prerendered: prerendered_paths }
 					);
 				}
 
@@ -910,14 +876,12 @@ export function plugin_compile(
 					if (service_worker_entry_file) {
 						log.info('Building service worker');
 
-						// Add defines for `$app/manifest`
+						// everything in `$app/manifest` is known by now
 						builder.environments.serviceWorker.config.define = {
 							...builder.environments.serviceWorker.config.define,
 
-							__SVELTEKIT_MANIFEST_ASSETS__: s(app_manifest.assets),
 							__SVELTEKIT_MANIFEST_IMMUTABLE__: s(app_manifest.immutable),
-							__SVELTEKIT_MANIFEST_PRERENDERED__: s(app_manifest.prerendered),
-							__SVELTEKIT_MANIFEST_ROUTES__: s(app_manifest.routes)
+							__SVELTEKIT_MANIFEST_PRERENDERED__: s(app_manifest.prerendered)
 						};
 
 						// we have to overwrite this because it can't be configured per environment in the config hook
@@ -1067,100 +1031,6 @@ const collect_immutable = (manifest, app_dir, inlined) => {
 	}
 
 	return Array.from(files, (path) => ({ path }));
-};
-
-/**
- * Returns the names of the `$app/manifest` exports that are used, if the chunk contains the module
- * @param {Pick<Rolldown.RenderedChunk, 'modules'>} chunk
- */
-const get_used_manifest_exports = (chunk) => {
-	const id = Object.keys(chunk.modules).find((id) =>
-		/[\\/]generated[\\/]build[\\/]app-manifest\.js$/.test(id)
-	);
-	return id ? chunk.modules[id].renderedExports : [];
-};
-
-/**
- * Replaces manifest data placeholder identifiers in output chunks with real
- * values, or strings that are valid JS (so thecode doesn't crash during prerendering)
- * but findable on disk for later replacement by `replace_manifest_placeholder_strings`.
- *
- * @param {Rolldown.RolldownOutput['output']} chunks
- * @param {string} output_dir
- * @param {{
- *   immutable?: Array<{ path: string }>;
- *   assets?: Array<{ path: string }>;
- *   prerendered?: Array<{ path: string }>;
- *   routes?: Array<{ id: string; page: boolean; endpoint: boolean }>;
- * }} values
- */
-const replace_manifest_placeholder_variables = (chunks, output_dir, values) => {
-	const replacements = {
-		immutable: values.immutable ?? '__sveltekit_manifest_build__',
-		assets: values.assets ?? '__sveltekit_manifest_files__',
-		prerendered: values.prerendered ?? '__sveltekit_manifest_prerendered__',
-		routes: values.routes ?? '__sveltekit_manifest_routes__'
-	};
-
-	for (const chunk of chunks) {
-		if (chunk.type !== 'chunk') continue;
-		if (!chunk.code.includes('__SVELTEKIT_MANIFEST_')) continue;
-
-		let code = chunk.code;
-		const used = get_used_manifest_exports(chunk);
-
-		for (const [name, value] of Object.entries(replacements)) {
-			// the bundler keeps the placeholders of unused exports, since reading a global can have side effects
-			const replacement = used.includes(name) ? JSON.stringify(value) : '0';
-			code = code.replaceAll(`__SVELTEKIT_MANIFEST_${name.toUpperCase()}__`, () => replacement);
-		}
-
-		const file_path = `${output_dir}/${chunk.fileName}`;
-		fs.writeFileSync(file_path, code);
-	}
-};
-
-/**
- * Replaces manifest sentinel strings in files on disk with real values.
- * This is used for values that weren't known when the first replacement
- * pass ran (e.g. `build` wasn't known until after the client build,
- * `prerendered` wasn't known until after prerendering).
- *
- * @param {string} dir Directory to scan for .js files
- * @param {{
- *   immutable?: Array<{ path: string }>;
- *   prerendered?: Array<{ path: string }>;
- * }} values
- */
-const replace_manifest_placeholder_strings = (dir, values) => {
-	/** @type {Array<[string, string]>} */
-	const replacements = [];
-
-	if (values.immutable !== undefined) {
-		replacements.push(['__sveltekit_manifest_build__', JSON.stringify(values.immutable)]);
-	}
-	if (values.prerendered !== undefined) {
-		replacements.push(['__sveltekit_manifest_prerendered__', JSON.stringify(values.prerendered)]);
-	}
-
-	for (const file of walk(dir)) {
-		if (!file.endsWith('.js')) continue;
-
-		const file_path = `${dir}/${file}`;
-		let code = read(file_path);
-		let changed = false;
-
-		for (const [sentinel, replacement] of replacements) {
-			if (code.includes(sentinel)) {
-				code = code.replaceAll(`"${sentinel}"`, replacement);
-				changed = true;
-			}
-		}
-
-		if (changed) {
-			fs.writeFileSync(file_path, code);
-		}
-	}
 };
 
 /**
