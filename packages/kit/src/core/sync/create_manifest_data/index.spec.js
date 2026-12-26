@@ -222,7 +222,7 @@ test('encodes invalid characters', () => {
 	]);
 
 	expect(routes.map((p) => p.pattern.toString())).toEqual(
-		[/^\/$/, /^\/\]\/?$/, /^\/\[\/?$/, /^\/%3[Ff]\/?$/, /^\/%23\/?$/, /^\/"\/?$/, /^\/😀\/?$/].map(
+		[/^\/$/, /^\/"\/?$/, /^\/%23\/?$/, /^\/%3[Ff]\/?$/, /^\/\[\/?$/, /^\/\]\/?$/, /^\/😀\/?$/].map(
 			(pattern) => pattern.toString()
 		)
 	);
@@ -241,6 +241,13 @@ test('sorts routes correctly', () => {
 		'/c/foo',
 		'/d/e',
 		'/d/e[...rest]',
+		'/esc/[x+2e]well-known',
+		'/esc/.[slug=matcher]',
+		'/esc/😀café-menu',
+		'/esc/[u+1f600]cafe\u0301-[slug]',
+		'/esc/[u+1f600]',
+		'/esc/[slug=matcher]',
+		'/esc/[z]',
 		'/e/f',
 		'/e/[...rest]/f',
 		'/f/static[...rest]',
@@ -665,6 +672,8 @@ test.each(
 		['[x+3f3]/+page.svelte', 'route_escape_hex_length', ['/[x+3f3]']],
 		['[u+3f]/+page.svelte', 'route_escape_unicode_length', ['/[u+3f]']],
 		['[foo/+page.svelte', 'route_unbalanced_brackets', ['/[foo']],
+		[']foo[/+page.svelte', 'route_unbalanced_brackets', ['/]foo[']],
+		['[[lang]-bar]/+page.svelte', 'route_unbalanced_brackets', ['/[[lang]-bar]']],
 		// the suggested name is computed from the route ID
 		['a#b/+page.svelte', 'route_hash_character', ['/a#b', '/a[x+23]b']],
 		[

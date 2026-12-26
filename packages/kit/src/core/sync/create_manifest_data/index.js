@@ -215,7 +215,9 @@ function create_routes_and_nodes(cwd, config, fallback) {
 				e.route_params_adjacent({ id });
 			}
 
-			if (count_occurrences('[', id) !== count_occurrences(']', id)) {
+			// Equal bracket counts aren't enough: `]foo[` and `[[lang]-bar]` are both invalid.
+			const outside_brackets = segment.replace(/\[\[[^[\]]*\]\]|\[[^[\]]*\]/g, '');
+			if (/[[\]]/.test(outside_brackets)) {
 				e.route_unbalanced_brackets({ id });
 			}
 
@@ -635,16 +637,4 @@ function analyze(project_relative, file, component_extensions, module_extensions
 	}
 
 	e.route_file_reserved({ file: project_relative });
-}
-
-/**
- * @param {string} needle
- * @param {string} haystack
- */
-function count_occurrences(needle, haystack) {
-	let count = 0;
-	for (let i = 0; i < haystack.length; i += 1) {
-		if (haystack[i] === needle) count += 1;
-	}
-	return count;
 }
