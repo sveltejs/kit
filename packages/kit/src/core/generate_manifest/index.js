@@ -30,6 +30,9 @@ export function generate_manifest({
 	remotes,
 	root
 }) {
+	// modules are transformed concurrently, so the order in which remotes are discovered varies
+	remotes = remotes.toSorted((a, b) => (a.file < b.file ? -1 : 1));
+
 	/**
 	 * @type {Map<any, number>} The new index of each node in the filtered nodes array
 	 */
