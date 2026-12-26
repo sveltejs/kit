@@ -558,8 +558,9 @@ function kit({ svelte_config }) {
 		 * Stores the final config.
 		 */
 		configResolved(config) {
-			if (!is_build) {
-				// Dependency scanning starts before configureServer creates the full manifest
+			if (!is_build && !fs.existsSync(`${out_dir}/generated/dev/app-manifest.js`)) {
+				// Dependency scanning starts before configureServer creates the full manifest.
+				// Don't overwrite an existing manifest — another dev server may be using it.
 				write_app_manifest(`${out_dir}/generated/dev`, undefined, false);
 			}
 
