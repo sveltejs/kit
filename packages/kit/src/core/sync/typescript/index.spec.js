@@ -1,71 +1,24 @@
-/** @import { TsFacade } from './facade.js' */
+/** @import { TsFacade } from './index.js' */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { FACADE_MEMBERS } from './facade.js';
 import { init_typescript, load_typescript, ts } from './index.js';
 
 const ts6 = /** @type {TsFacade} */ (await load_typescript('typescript'));
 const ts7 = /** @type {TsFacade} */ (await load_typescript('@typescript/native'));
 
-const guards = FACADE_MEMBERS.filter((name) => name.startsWith('is'));
-
-/**
- * Describes the AST of `content` through the facade, in a way that doesn't depend on the TypeScript version
- * @param {TsFacade} ts
- * @param {string} content
- */
-function describe_ast(ts, content) {
-	const ast = ts.createSourceFile(
-		'filename.ts',
-		content,
-		ts.ScriptTarget.Latest,
-		false,
-		ts.ScriptKind.TS
-	);
-
-	/** @type {any[]} */
-	const nodes = [];
-
-	/** @param {import('typescript').Node} node */
-	function visit(node) {
-		nodes.push({
-			range: [node.pos, node.end],
-			is: guards.filter((guard) => /** @type {(node: any) => boolean} */ (ts[guard])(node)),
-			modifiers: ts.canHaveModifiers(node)
-				? ts.getModifiers(node)?.map((modifier) => ({
-						text: content.slice(modifier.pos, modifier.end).trim(),
-						export: modifier.kind === ts.SyntaxKind.ExportKeyword
-					}))
-				: 'none',
-			// @ts-ignore
-			jsdoc: node.jsDoc?.flatMap((/** @type {import('typescript').JSDoc} */ comment) =>
-				(comment.tags ?? []).map((tag) => ({
-					type_tag: ts.isJSDocTypeTag(tag),
-					range: [tag.pos, tag.end],
-					name: [tag.tagName.pos, tag.tagName.end],
-					// @ts-ignore
-					type: [tag.typeExpression?.pos, tag.typeExpression?.end]
-				}))
-			)
-		});
-
-		node.forEachChild(visit);
-	}
-
-	ast.forEachChild(visit);
-
-	return nodes;
-}
+// the facade is a new object every time, and unlike the `ts` namespace it only has these members
+const is_ts7 = {
+	parseJsonConfigFileContent: expect.any(Function),
+	readConfigFile: expect.any(Function),
+	sys: expect.any(Object)
+};
 
 test('loads the implementation for the installed version', async () => {
 	expect(ts6).toBe((await import('typescript')).default);
 	expect(ts7).not.toBe(ts6);
-
-	for (const name of FACADE_MEMBERS) {
-		expect(ts7[name], name).toBeDefined();
-	}
 
 	expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
 });
@@ -82,7 +35,7 @@ test('prefers the TypeScript installation of each app over Kit’s', async () =>
 		);
 
 		await init_typescript(root);
-		expect(ts.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(ts).toEqual(is_ts7);
 
 		await init_typescript(import.meta.dirname);
 		expect(ts).toBe(ts6);
@@ -97,18 +50,10 @@ describe('package discovery', () => {
 	beforeEach(() => {
 		vi.doMock('tsrs', load_tsrs);
 		vi.doMock('tsrs/sync', () => import('@typescript/native/sync'));
-		vi.doMock('tsrs/ast', () => import('@typescript/native/ast'));
 	});
 
 	afterEach(() => {
-		for (const name of [
-			'typescript',
-			'typescript/sync',
-			'typescript/ast',
-			'tsrs',
-			'tsrs/sync',
-			'tsrs/ast'
-		]) {
+		for (const name of ['typescript', 'typescript/sync', 'tsrs', 'tsrs/sync']) {
 			vi.doUnmock(name);
 		}
 		vi.restoreAllMocks();
@@ -117,7 +62,6 @@ describe('package discovery', () => {
 	function mock_typescript_7() {
 		vi.doMock('typescript', () => ({ default: { version: '7.1.0-beta' } }));
 		vi.doMock('typescript/sync', () => import('@typescript/native/sync'));
-		vi.doMock('typescript/ast', () => import('@typescript/native/ast'));
 	}
 
 	function mock_missing_typescript() {
@@ -134,26 +78,22 @@ describe('package discovery', () => {
 	test('prefers TypeScript 7 over tsrs', async () => {
 		mock_typescript_7();
 
-		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(await load_typescript()).toEqual(is_ts7);
 		expect(load_tsrs).not.toHaveBeenCalled();
 	});
 
 	test('falls back to tsrs when TypeScript is not installed', async () => {
 		mock_missing_typescript();
 
-		const facade = await load_typescript();
+		expect(await load_typescript()).toEqual(is_ts7);
 		expect(load_tsrs).toHaveBeenCalledOnce();
-		expect(facade?.SyntaxKind).toBe(ts7.SyntaxKind);
-		expect(
-			describe_ast(/** @type {TsFacade} */ (facade), 'export const load = () => ({});')
-		).toEqual(describe_ast(ts7, 'export const load = () => ({});'));
 	});
 
 	test('falls back to tsrs when TypeScript is unsupported', async () => {
 		vi.doMock('typescript', () => ({ default: { version: '7.0.2' } }));
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(await load_typescript()).toEqual(is_ts7);
 		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
 			contains: ['7.0.2', 'SvelteKit needs TypeScript 7.1 or later']
 		});
@@ -166,13 +106,13 @@ describe('package discovery', () => {
 		});
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		expect((await load_typescript())?.SyntaxKind).toBe(ts7.SyntaxKind);
+		expect(await load_typescript()).toEqual(is_ts7);
 		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
 			contains: ['7.1.0-beta']
 		});
 	});
 
-	test('silently skips type generation when neither compiler is installed', async () => {
+	test('silently continues when neither compiler is installed', async () => {
 		mock_missing_typescript();
 		vi.doMock('tsrs', () => {
 			throw new Error('tsrs is not installed');
@@ -181,6 +121,28 @@ describe('package discovery', () => {
 
 		expect(await load_typescript()).toBeUndefined();
 		expect(warn).not.toHaveBeenCalled();
+	});
+
+	test('does not start the TypeScript 7 API in Bun', async () => {
+		const load_api = vi.fn(() => import('@typescript/native/sync'));
+		mock_typescript_7();
+		vi.doMock('typescript/sync', load_api);
+		vi.doMock('tsrs', () => {
+			throw new Error('tsrs is not installed');
+		});
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		process.versions.bun = '1.5.0';
+		try {
+			expect(await load_typescript()).toBeUndefined();
+		} finally {
+			delete process.versions.bun;
+		}
+
+		expect(load_api).not.toHaveBeenCalled();
+		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
+			contains: ['7.1.0-beta', 'Bun']
+		});
 	});
 
 	test('warns when the tsrs API cannot be loaded', async () => {
@@ -200,44 +162,6 @@ describe('package discovery', () => {
 		expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
 		expect(load_tsrs).not.toHaveBeenCalled();
 	});
-});
-
-describe('createSourceFile', () => {
-	const sources = {
-		'JavaScript module': `
-			/** @type {import('./$types').PageLoad} */
-			export async function load({ params }) {
-				return {};
-			}
-
-			/** @type {import('./$types').Actions} */
-			export const actions = {
-				a: async (event) => {},
-				/** @type {import('./$types').Action} */
-				b: function (x) {},
-				c: y => y
-			};
-		`,
-		'TypeScript module': `
-			import type { Actions, PageServerLoad } from './$types';
-			export const load: PageServerLoad = async ({ params }) => ({ a: 1 });
-			export const actions: Actions = { a: (param: RequestEvent) => {} };
-			export const { foo, bar: [baz, , qux] } = create();
-			export { x as load2, y, 'z' as z };
-			export default class {}
-		`,
-		'satisfies operator': `
-			export function load() {} satisfies PageServerLoad;
-			export const actions = {} satisfies Actions;
-		`,
-		'syntax errors': `export const load = (;`
-	};
-
-	for (const [name, content] of Object.entries(sources)) {
-		test(`TypeScript 7 parses a ${name} like TypeScript 6`, () => {
-			expect(describe_ast(ts7, content)).toEqual(describe_ast(ts6, content));
-		});
-	}
 });
 
 describe('tsconfig', () => {

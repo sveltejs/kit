@@ -1,15 +1,15 @@
+/** @import { ESTree } from 'vite' */
 import fs from 'node:fs';
 import path from 'node:path';
 import MagicString from 'magic-string';
+import { parseSync } from 'vite';
 import { walk, resolve_entry } from '../../../utils/filesystem.js';
 import { compact } from '../../../utils/array.js';
 import { posixify } from '../../../utils/os.js';
-import { ts } from '../typescript/index.js';
 import { write_if_changed, property_key } from '../utils.js';
 import { is_page_route } from '../create_manifest_data/index.js';
 const remove_relative_parent_traversals = (/** @type {string} */ path) =>
 	path.replace(/\.\.\//g, '');
-const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
 
 /**
  *  @typedef {{
@@ -56,8 +56,6 @@ function remove_empty_directories(dir, root = dir) {
  * @param {string} root The project root directory
  */
 export function write_all_types(config, manifest_data, root) {
-	if (!ts) return;
-
 	const types_dir = `${config.outDir}/types`;
 
 	// empty out files that no longer need to exist
@@ -173,8 +171,6 @@ export function write_all_types(config, manifest_data, root) {
  * @param {string} root The project root directory
  */
 export function write_types(config, manifest_data, file, root) {
-	if (!ts) return;
-
 	if (!path.basename(file).startsWith('+')) {
 		// Not a route file
 		return;
@@ -659,255 +655,250 @@ function generate_params_type(params, outdir, config) {
 }
 
 /**
+ * @param {ESTree.Node | null | undefined} node
+ * @returns {node is ESTree.Function | ESTree.ArrowFunctionExpression}
+ */
+function is_function(node) {
+	return (
+		node?.type === 'FunctionDeclaration' ||
+		node?.type === 'FunctionExpression' ||
+		node?.type === 'ArrowFunctionExpression'
+	);
+}
+
+/**
+ * Returns the binding of a function's first parameter, without its default value
+ * @param {ESTree.Function | ESTree.ArrowFunctionExpression} fn
+ * @returns {ESTree.BindingPattern}
+ */
+function get_first_binding(fn) {
+	const param = fn.params[0];
+	if (param.type === 'AssignmentPattern') return param.left;
+	if (param.type === 'RestElement') return param.argument;
+	return /** @type {ESTree.BindingPattern} */ (param);
+}
+
+/**
+ * @param {ESTree.Function | ESTree.ArrowFunctionExpression} fn
+ */
+function get_first_param_name(fn) {
+	const binding = get_first_binding(fn);
+	return binding.type === 'Identifier' ? binding.name : 'event';
+}
+
+/**
+ * Returns the names that a pattern declares
+ * @param {ESTree.Node | null} pattern
+ * @returns {string[]}
+ */
+function get_declared_names(pattern) {
+	switch (pattern?.type) {
+		case 'Identifier':
+			return [pattern.name];
+		case 'AssignmentPattern':
+			return get_declared_names(pattern.left);
+		case 'RestElement':
+			return get_declared_names(pattern.argument);
+		case 'Property':
+			return get_declared_names(pattern.value);
+		case 'ArrayPattern':
+			return pattern.elements.flatMap(get_declared_names);
+		case 'ObjectPattern':
+			return pattern.properties.flatMap(get_declared_names);
+		default:
+			return [];
+	}
+}
+
+/**
+ * Finds the `@type {...}` tags in a JSDoc comment
+ * @param {string} content
+ * @param {{ start: number, end: number }} comment
+ */
+function find_type_tags(content, comment) {
+	/** @type {Array<{ start: number, type_start: number, type_end: number }>} */
+	const tags = [];
+
+	for (const match of content.slice(comment.start, comment.end).matchAll(/@type\s*\{/g)) {
+		const start = comment.start + match.index;
+		const type_start = start + match[0].length;
+
+		let type_end = type_start;
+		for (let depth = 1; type_end < comment.end; type_end += 1) {
+			if (content[type_end] === '{') depth += 1;
+			if (content[type_end] === '}' && --depth === 0) {
+				tags.push({ start, type_start, type_end });
+				break;
+			}
+		}
+	}
+
+	return tags;
+}
+
+/**
+ * Moves the types of `load` and `actions` to their parameters, so that
+ * their return types are inferred when the file is typechecked
  * @param {string} content
  * @param {boolean} is_server
- * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null}
+ * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null} `null` if the file has syntax errors
  */
 export function tweak_types(content, is_server) {
 	const names = new Set(is_server ? ['load', 'actions'] : ['load']);
 
-	try {
-		let modified = false;
+	const { program, comments, errors } = parseSync('filename.ts', content, { sourceType: 'module' });
+	if (errors.length > 0) return null;
 
-		const ast = ts.createSourceFile(
-			'filename.ts',
-			content,
-			ts.ScriptTarget.Latest,
-			false,
-			ts.ScriptKind.TS
+	const code = new MagicString(content);
+	let modified = false;
+
+	/** @type {Set<string>} */
+	const exports = new Set();
+
+	for (const node of program.body) {
+		if (node.type !== 'ExportNamedDeclaration') continue;
+
+		const exported = node.specifiers.map(({ exported }) =>
+			exported.type === 'Literal' ? exported.value : exported.name
 		);
 
-		const code = new MagicString(content);
-
-		const exports = new Map();
-		/** @param {import('typescript').BindingName} name */
-		function add_export(name) {
-			if (ts.isIdentifier(name)) {
-				if (names.has(name.text)) exports.set(name.text, name.text);
-			} else {
-				for (const element of name.elements) {
-					if (ts.isBindingElement(element)) add_export(element.name);
-				}
-			}
+		if (node.declaration?.type === 'VariableDeclaration') {
+			exported.push(...node.declaration.declarations.flatMap(({ id }) => get_declared_names(id)));
+		} else if (node.declaration?.type === 'FunctionDeclaration') {
+			exported.push(...get_declared_names(node.declaration.id));
 		}
 
-		ast.forEachChild((node) => {
-			if (
-				ts.isExportDeclaration(node) &&
-				node.exportClause &&
-				ts.isNamedExports(node.exportClause)
-			) {
-				node.exportClause.elements.forEach((element) => {
-					const exported = element.name;
-					if (names.has(element.name.text)) {
-						const local = element.propertyName || element.name;
-						exports.set(exported.text, local.text);
-					}
-				});
-			}
-
-			if (
-				ts.canHaveModifiers(node) &&
-				ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
-			) {
-				if (ts.isFunctionDeclaration(node) && node.name?.text && names.has(node.name?.text)) {
-					exports.set(node.name.text, node.name.text);
-				}
-
-				if (ts.isVariableStatement(node)) {
-					node.declarationList.declarations.forEach((declaration) => {
-						add_export(declaration.name);
-					});
-				}
-			}
-		});
-
-		/**
-		 * @param {import('typescript').Node} node
-		 * @param {import('typescript').Node} value
-		 */
-		function replace_jsdoc_type_tags(node, value) {
-			let _modified = false;
-			// @ts-ignore
-			if (node.jsDoc) {
-				// @ts-ignore
-				for (const comment of node.jsDoc) {
-					for (const tag of comment.tags ?? []) {
-						if (ts.isJSDocTypeTag(tag)) {
-							const is_fn =
-								ts.isFunctionDeclaration(value) ||
-								ts.isFunctionExpression(value) ||
-								ts.isArrowFunction(value);
-
-							if (is_fn && value.parameters?.length > 0) {
-								const name = ts.isIdentifier(value.parameters[0].name)
-									? value.parameters[0].name.text
-									: 'event';
-								code.overwrite(tag.tagName.pos, tag.tagName.end, 'param');
-								code.prependRight(tag.typeExpression.pos + 1, 'Parameters<');
-								code.appendLeft(tag.typeExpression.end - 1, '>[0]');
-								code.appendLeft(tag.typeExpression.end, ` ${name}`);
-							} else {
-								code.overwrite(tag.pos, tag.end, '');
-							}
-							_modified = true;
-						}
-					}
-				}
-			}
-			modified = modified || _modified;
-			return _modified;
+		for (const name of exported) {
+			if (names.has(name)) exports.add(name);
 		}
-
-		/**
-		 * @param {number} name_end position of the identifier the annotation is attached to
-		 * @param {import('typescript').TypeNode} type_node
-		 * @returns {string} the removed annotation's text
-		 */
-		function strip_type_annotation(name_end, type_node) {
-			let a = type_node.pos;
-			const b = type_node.end;
-			while (is_whitespace(content[a])) a += 1;
-
-			const type = content.slice(a, b);
-			code.remove(name_end, type_node.end);
-			modified = true;
-			return type;
-		}
-
-		/**
-		 * Types the first parameter of an untyped arrow/function expression.
-		 * @param {import('typescript').Expression | undefined} rhs
-		 * @param {string} type
-		 * @returns {boolean} `false` if there was nothing to annotate
-		 */
-		function annotate_first_param(rhs, type) {
-			if (
-				!rhs ||
-				!(ts.isArrowFunction(rhs) || ts.isFunctionExpression(rhs)) ||
-				!rhs.parameters.length
-			) {
-				return false;
-			}
-
-			const arg = rhs.parameters[0];
-			const add_parens = content[arg.pos - 1] !== '(';
-
-			if (add_parens) code.prependRight(arg.pos, '(');
-
-			if (arg.type) return false;
-
-			code.appendLeft(arg.name.end, `: ${type}` + (add_parens ? ')' : ''));
-			return true;
-		}
-
-		/**
-		 * @param {import('typescript').Expression | undefined} initializer
-		 * @param {(prop: import('typescript').PropertyAssignment) => void} callback
-		 */
-		function for_each_action(initializer, callback) {
-			if (initializer && ts.isObjectLiteralExpression(initializer)) {
-				for (const prop of initializer.properties) {
-					if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
-						callback(prop);
-					}
-				}
-			}
-		}
-
-		ast.forEachChild((node) => {
-			if (ts.isFunctionDeclaration(node) && node.name?.text && node.name?.text === 'load') {
-				// remove JSDoc comment above `export function load ...`
-				replace_jsdoc_type_tags(node, node);
-			}
-
-			if (ts.isVariableStatement(node)) {
-				// remove JSDoc comment above `export const load = ...`
-				if (
-					ts.isIdentifier(node.declarationList.declarations[0].name) &&
-					names.has(node.declarationList.declarations[0].name.text) &&
-					node.declarationList.declarations[0].initializer
-				) {
-					replace_jsdoc_type_tags(node, node.declarationList.declarations[0].initializer);
-				}
-
-				for (const declaration of node.declarationList.declarations) {
-					if (
-						ts.isIdentifier(declaration.name) &&
-						declaration.name.text === 'load' &&
-						declaration.initializer
-					) {
-						// edge case — remove JSDoc comment above individual export
-						replace_jsdoc_type_tags(declaration, declaration.initializer);
-
-						if (declaration.type) {
-							const type = strip_type_annotation(declaration.name.end, declaration.type);
-
-							if (!annotate_first_param(declaration.initializer, `Parameters<${type}>[0]`)) {
-								// prevent "type X is imported but not used" (isn't silenced by @ts-nocheck) when svelte-check runs
-								code.append(`;null as any as ${type};`);
-							}
-						}
-					} else if (
-						is_server &&
-						ts.isIdentifier(declaration.name) &&
-						declaration.name?.text === 'actions' &&
-						declaration.initializer
-					) {
-						// remove JSDoc comment from `export const actions = ..`
-						const removed = replace_jsdoc_type_tags(node, declaration.initializer);
-						// ... and move type to each individual action
-						if (removed) {
-							for_each_action(declaration.initializer, (prop) => {
-								const rhs = prop.initializer;
-								const replaced = replace_jsdoc_type_tags(prop, rhs);
-								if (
-									!replaced &&
-									rhs &&
-									(ts.isArrowFunction(rhs) || ts.isFunctionExpression(rhs)) &&
-									rhs.parameters?.[0]
-								) {
-									const name = ts.isIdentifier(rhs.parameters[0].name)
-										? rhs.parameters[0].name.text
-										: 'event';
-									code.prependRight(
-										rhs.pos,
-										`/** @param {import('./$types').RequestEvent} ${name} */ `
-									);
-								}
-							});
-						}
-
-						if (declaration.type) {
-							const type = strip_type_annotation(declaration.name.end, declaration.type);
-							code.append(`;null as any as ${type};`);
-
-							// ... and move type to each individual action
-							for_each_action(declaration.initializer, (prop) => {
-								annotate_first_param(prop.initializer, "import('./$types').RequestEvent");
-							});
-						}
-					}
-				}
-			}
-		});
-
-		if (modified) {
-			// Ignore all type errors so they don't show up twice when svelte-check runs
-			// Account for possible @ts-check which would overwrite @ts-nocheck
-			if (code.original.startsWith('// @ts-check')) {
-				code.prependLeft('// @ts-check'.length, '\n// @ts-nocheck\n');
-			} else {
-				code.prepend('// @ts-nocheck\n');
-			}
-		}
-
-		return {
-			modified,
-			code: code.toString(),
-			exports: Array.from(exports.keys())
-		};
-	} catch {
-		return null;
 	}
+
+	/**
+	 * Replaces the `@type` tags in the JSDoc comments right before `node`
+	 * @param {ESTree.Node} node
+	 * @param {ESTree.Node} value
+	 */
+	function replace_jsdoc_type_tags(node, value) {
+		let replaced = false;
+		let end = node.start;
+
+		for (const comment of comments.toReversed()) {
+			if (comment.end > end) continue;
+			if (content.slice(comment.end, end).trim()) break;
+			end = comment.start;
+
+			if (!content.startsWith('/**', comment.start)) continue;
+
+			for (const { start, type_start, type_end } of find_type_tags(content, comment)) {
+				if (is_function(value) && value.params.length > 0) {
+					code.overwrite(start, start + '@type'.length, '@param');
+					code.appendLeft(type_start, 'Parameters<');
+					code.appendLeft(type_end, '>[0]');
+					code.appendLeft(type_end + 1, ` ${get_first_param_name(value)}`);
+				} else {
+					code.remove(start, content[type_end + 1] === ' ' ? type_end + 2 : type_end + 1);
+				}
+				replaced = modified = true;
+			}
+		}
+
+		return replaced;
+	}
+
+	/**
+	 * @param {ESTree.TSTypeAnnotation} annotation
+	 * @returns {string} the removed type
+	 */
+	function strip_type_annotation({ start, end, typeAnnotation }) {
+		code.remove(start, end);
+		modified = true;
+		return content.slice(typeAnnotation.start, typeAnnotation.end);
+	}
+
+	/**
+	 * Types the first parameter of an untyped function
+	 * @param {ESTree.Node} fn
+	 * @param {string} type
+	 * @returns {boolean} `false` if there was nothing to annotate
+	 */
+	function annotate_first_param(fn, type) {
+		if (!is_function(fn) || fn.params.length === 0) return false;
+
+		const binding = get_first_binding(fn);
+		if (binding.typeAnnotation) return false;
+
+		const { start } = fn.params[0];
+		const add_parens = !content.slice(fn.start, start).includes('(');
+
+		if (add_parens) code.prependRight(start, '(');
+		code.appendLeft(binding.end, `: ${type}` + (add_parens ? ')' : ''));
+		return true;
+	}
+
+	for (const node of program.body) {
+		const statement = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+
+		if (statement?.type === 'FunctionDeclaration' && statement.id?.name === 'load') {
+			replace_jsdoc_type_tags(node, statement);
+		}
+
+		if (statement?.type !== 'VariableDeclaration') continue;
+
+		for (const declaration of statement.declarations) {
+			const { id, init } = declaration;
+			if (id.type !== 'Identifier' || !names.has(id.name) || !init) continue;
+
+			let replaced = replace_jsdoc_type_tags(declaration, init);
+			if (declaration === statement.declarations[0]) {
+				replaced = replace_jsdoc_type_tags(node, init) || replaced;
+			}
+
+			const type = id.typeAnnotation && strip_type_annotation(id.typeAnnotation);
+
+			if (id.name === 'load') {
+				if (type && !annotate_first_param(init, `Parameters<${type}>[0]`)) {
+					// prevent "type X is imported but not used" (isn't silenced by @ts-nocheck) when svelte-check runs
+					code.append(`;null as any as ${type};`);
+				}
+				continue;
+			}
+
+			if (type) code.append(`;null as any as ${type};`);
+			if (init.type !== 'ObjectExpression') continue;
+
+			// move the type of `actions` to each individual action
+			for (const action of init.properties) {
+				if (action.type !== 'Property' || action.method || action.key.type !== 'Identifier')
+					continue;
+
+				const { value } = action;
+
+				if (type) {
+					annotate_first_param(value, "import('./$types').RequestEvent");
+				} else if (
+					replaced &&
+					!replace_jsdoc_type_tags(action, value) &&
+					is_function(value) &&
+					value.params.length > 0
+				) {
+					code.prependRight(
+						value.start,
+						`/** @param {import('./$types').RequestEvent} ${get_first_param_name(value)} */ `
+					);
+				}
+			}
+		}
+	}
+
+	if (modified) {
+		// Ignore all type errors so they don't show up twice when svelte-check runs
+		// Account for possible @ts-check which would overwrite @ts-nocheck
+		if (content.startsWith('// @ts-check')) {
+			code.prependLeft('// @ts-check'.length, '\n// @ts-nocheck\n');
+		} else {
+			code.prepend('// @ts-nocheck\n');
+		}
+	}
+
+	return { modified, code: code.toString(), exports: [...exports] };
 }

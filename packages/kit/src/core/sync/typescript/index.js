@@ -1,8 +1,18 @@
-/** @import { TsFacade } from './facade.js' */
+import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import * as w from '../../../messages/build-warnings.js';
 import { resolve_peer } from '../../../utils/import.js';
 import { create_ts7_facade } from './ts7.js';
+
+/**
+ * The part of the TypeScript API that is used to validate the user's `tsconfig.json`. The signatures
+ * are the ones of TypeScript 6, `ts7.js` adapts the TypeScript 7 API to them.
+ *
+ * The errors of `readConfigFile` only have `messageText`, `start` and `file.text`, and `sys`
+ * only has to work as the host of the other two.
+ *
+ * @typedef {Pick<typeof import('typescript'), 'parseJsonConfigFileContent' | 'readConfigFile'> & { sys: import('typescript').ParseConfigHost }} TsFacade
+ */
 
 /**
  * The TypeScript-compatible API that `sync` uses, or `undefined` if neither compiler is available.
@@ -65,14 +75,16 @@ export async function load_typescript(name, root) {
 			continue;
 		}
 
-		try {
-			// TypeScript 7 and tsrs expose their APIs through these subpaths
-			const [sync, ast] = await Promise.all([
-				import_package(`${package_name}/sync`),
-				import_package(`${package_name}/ast`)
-			]);
+		// Starting the API in Bun fails, and leaves a process behind that prevents Bun from exiting.
+		// TODO remove once https://github.com/oven-sh/bun/issues/39747 is fixed
+		if (process.versions.bun) {
+			w.typescript_unsupported({ version, details: 'its API does not work in Bun' });
+			continue;
+		}
 
-			return create_ts7_facade({ sync, ast });
+		try {
+			// TypeScript 7 and tsrs expose their API through this subpath
+			return create_ts7_facade(await import_package(`${package_name}/sync`));
 		} catch (error) {
 			w.typescript_unsupported({ version, details: /** @type {Error} */ (error).message });
 		}
