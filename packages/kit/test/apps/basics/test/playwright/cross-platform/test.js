@@ -1207,4 +1207,11 @@ test.describe('$app/server', () => {
 		await page.goto('/read-file/dynamic-import');
 		await expect(page.getByTestId('text')).toHaveText('Imported through a dynamic import 😎');
 	});
+
+	if (process.platform !== 'win32') {
+		test('can read a file in a symlinked route', async ({ page }) => {
+			await page.goto('/read-file/symlink-from');
+			await expect(page.getByTestId('text')).toHaveText('Imported through a dynamic import 😎');
+		});
+	}
 });

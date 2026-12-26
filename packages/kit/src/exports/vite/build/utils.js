@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { normalizePath } from 'vite';
+import { read } from '../../../utils/filesystem.js';
 
 /**
  * Adds transitive JS and CSS dependencies to the js and css inputs.
@@ -40,7 +41,7 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 		if (seen.has(current) && (seen.get(current) || !add_js)) return;
 		seen.set(current, add_js);
 
-		const { chunk } = resolve_symlinks(manifest, current, root);
+		const chunk = manifest[current];
 
 		if (add_js) imports.add(chunk.file);
 
@@ -86,15 +87,13 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 		}
 	}
 
-	const { chunk, file } = resolve_symlinks(manifest, entry, root);
-
-	traverse(file, true, entry, 0);
+	traverse(entry, true, entry, 0);
 
 	const assets = Array.from(imported_assets);
 
 	return {
 		assets,
-		file: chunk.file,
+		file: manifest[entry].file,
 		imports: Array.from(imports),
 		stylesheets: Array.from(stylesheets),
 		// TODO do we need this separately?
@@ -104,20 +103,28 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 }
 
 /**
- * @param {import('vite').Manifest} manifest
- * @param {string} file
+ * Reads a Vite manifest. Vite lists files by their real path, so files that are symlinked,
+ * such as routes, are also added by the path that the rest of Kit knows them by
+ * @param {string} manifest_file
+ * @param {string[]} files
  * @param {string} root
+ * @returns {import('vite').Manifest}
  */
-export function resolve_symlinks(manifest, file, root) {
-	while (!manifest[file]) {
-		const next = normalizePath(path.relative(root, fs.realpathSync(file)));
-		if (next === file) throw new Error(`Could not find file "${file}" in Vite manifest`);
-		file = next;
+export function read_vite_manifest(manifest_file, files, root) {
+	/** @type {import('vite').Manifest} */
+	const manifest = JSON.parse(read(manifest_file));
+
+	for (const file of files) {
+		const resolved = path.resolve(root, file);
+		const id = normalizePath(path.relative(root, resolved));
+		if (id in manifest) continue;
+
+		const chunk = manifest[normalizePath(path.relative(root, fs.realpathSync(resolved)))];
+		// a file that was added in watch mode is only in the manifest if something imports it
+		if (chunk) manifest[id] = chunk;
 	}
 
-	const chunk = manifest[file];
-
-	return { chunk, file };
+	return manifest;
 }
 
 /** @type {WeakMap<import('vite').Manifest, Map<string, string>>} */

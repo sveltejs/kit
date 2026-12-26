@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { find_server_assets } from './find_server_assets.js';
 
 /**
@@ -62,7 +62,7 @@ test('includes assets imported by dynamically imported modules', () => {
 		}
 	);
 
-	expect(find_server_assets(build_data, [endpoint_route], [], '.').sort()).toEqual([
+	expect(find_server_assets(build_data, [endpoint_route], []).sort()).toEqual([
 		'_app/immutable/assets/lazier.txt',
 		'_app/immutable/assets/shared.txt',
 		'_app/immutable/assets/static.txt'
@@ -87,7 +87,7 @@ test('includes assets imported by remote functions', () => {
 	);
 
 	expect(
-		find_server_assets(build_data, [], [{ hash: 'abc123', file: 'src/routes/data.remote.js' }], '.')
+		find_server_assets(build_data, [], [{ hash: 'abc123', file: 'src/routes/data.remote.js' }])
 	).toEqual(['_app/immutable/assets/remote.txt']);
 });
 
@@ -103,5 +103,37 @@ test('includes assets imported by param matchers', () => {
 		}
 	);
 
-	expect(find_server_assets(build_data, [], [], '.')).toEqual(['_app/immutable/assets/params.txt']);
+	expect(find_server_assets(build_data, [], [])).toEqual(['_app/immutable/assets/params.txt']);
+});
+
+test('visits chunks once, even if they are shared or import each other', () => {
+	const read = vi.fn();
+	const build_data = create_build_data(
+		{ routes: [endpoint_route], params: 'src/params.js' },
+		{
+			'src/routes/api/+server.js': { file: 'api.js', imports: ['_shared.js'] },
+			'src/params.js': { file: 'params.js', dynamicImports: ['_shared.js'] },
+			'_shared.js': {
+				file: 'shared.js',
+				imports: ['_cycle.js'],
+				get assets() {
+					read();
+					return ['shared.txt'];
+				}
+			},
+			'_cycle.js': { file: 'cycle.js', assets: ['cycle.txt'], imports: ['_shared.js'] }
+		}
+	);
+
+	expect(find_server_assets(build_data, [endpoint_route], []).sort()).toEqual([
+		'cycle.txt',
+		'shared.txt'
+	]);
+	expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('ignores files that are not part of the build', () => {
+	const build_data = create_build_data({ params: 'src/params.js' }, {});
+
+	expect(find_server_assets(build_data, [], [])).toEqual([]);
 });
