@@ -352,6 +352,30 @@ describe('Cleans up unused files', () => {
 		return path.join(config.outDir, 'types');
 	}
 
+	test('lets a layout omit data if every module of the pages below it has a `load`', () => {
+		const write = (/** @type {string} */ file, /** @type {string} */ content) =>
+			fs.writeFileSync(path.join(root, 'src/routes', file), content);
+		const read = () => fs.readFileSync(path.join(sync(), 'src/routes/$types.d.ts'), 'utf-8');
+		const strict = 'type LayoutOutputDataShape<T> = OutputDataShape<T>;';
+
+		const load = 'export const load = () => {};';
+
+		write('+layout.js', load);
+		write('about/+page.js', load);
+		write('about/+page.server.js', load);
+		// the root page only has a component
+		assert.include(read(), strict);
+
+		write('+page.js', load);
+		const types = read();
+		assert.notInclude(types, strict);
+		// this would add the page to TypeScript projects that exclude it
+		assert.notMatch(types, /import\([^)]*about/);
+
+		write('about/+page.server.js', '');
+		assert.include(read(), strict);
+	});
+
 	test('removes empty output directories for removed routes', () => {
 		const types_dir = sync();
 		const route_types_dir = path.join(types_dir, 'src/routes/about');
