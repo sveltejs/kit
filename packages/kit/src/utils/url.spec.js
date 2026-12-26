@@ -1,5 +1,6 @@
 import { assert, describe, expect } from 'vitest';
 import {
+	has_base,
 	resolve,
 	normalize_path,
 	relative_pathname,
@@ -7,6 +8,14 @@ import {
 	disable_search,
 	matches_external_allowlist_entry
 } from './url.js';
+
+describe('has_base', (test) => {
+	test('matches the base at a path segment boundary', () => {
+		expect(has_base('/app', '/app')).toBe(true);
+		expect(has_base('/app/page', '/app')).toBe(true);
+		expect(has_base('/app2/page', '/app')).toBe(false);
+	});
+});
 
 describe('resolve', (test) => {
 	test('resolves a root-relative path', () => {
