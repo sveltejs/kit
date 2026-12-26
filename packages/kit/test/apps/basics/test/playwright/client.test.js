@@ -1585,6 +1585,26 @@ test.describe('Snapshots', () => {
 		await expect(page.locator('[data-testid="stale-input"]')).toHaveValue('');
 	});
 
+	test('starts fresh when a hash link reuses an abandoned history index', async ({
+		page,
+		clicknav
+	}) => {
+		await page.goto('/snapshot/stale/b');
+		const toggle = page.locator('[data-testid="toggle"]');
+		const input = page.locator('[data-testid="stale-input"]');
+
+		await clicknav('[href="#one"]');
+		await toggle.click();
+		await input.fill('abandoned value');
+
+		await page.goBack();
+		await toggle.click();
+
+		await clicknav('[href="#two"]');
+		await toggle.click();
+		await expect(input).toHaveValue('');
+	});
+
 	test('captures and restores function snapshots on shallow navigations', async ({ page }) => {
 		await page.goto('/snapshot/helper');
 		const input = page.locator('[data-testid="default"]');

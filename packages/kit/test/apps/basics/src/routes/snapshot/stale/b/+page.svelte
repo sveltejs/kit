@@ -11,3 +11,5 @@
 {/if}
 
 <a href="/snapshot/stale/a">a</a>
+<a href="#one">one</a>
+<a href="#two">two</a>

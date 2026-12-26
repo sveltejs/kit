@@ -3456,6 +3456,7 @@ function _start_router() {
 				location.href
 			);
 			set_history_options(current_history_index, history_metadata);
+			clear_onward_history(current_history_index, current_navigation_index);
 		}
 	});
 
