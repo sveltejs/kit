@@ -9,7 +9,7 @@ import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
 import { extract_svelte_config, load_vite_config } from '../config/index.js';
-import { get_route_segments } from '../../utils/routing.js';
+import { resolve_route } from '../../utils/routing.js';
 import { queue } from './queue.js';
 import { crawl } from './crawl.js';
 import { forked } from '../../utils/fork.js';
@@ -685,16 +685,13 @@ async function prerender({
 
 	for (const entry of config.prerender.entries) {
 		if (entry === '*') {
-			for (const [id, prerender] of prerender_map) {
-				if (prerender) {
-					// remove optional parameters from the route
-					const segments = get_route_segments(id).filter((segment) => !segment.startsWith('[['));
-					const processed_id = '/' + segments.join('/');
+			for (const { id, params } of manifest.routes) {
+				if (!prerender_map.get(id) || params.some((param) => !param.optional)) continue;
 
-					if (processed_id.includes('[')) continue;
-					const path = `/${get_route_segments(processed_id).join('/')}`;
-					void enqueue(null, config.paths.base + path);
-				}
+				// escape literal percent signs so they aren't confused with the ones from resolve_route
+				const path =
+					config.paths.base + resolve_route(id.replaceAll('%', '%25'), Object.create(null));
+				void enqueue(null, decode_uri(path), path);
 			}
 		} else {
 			void enqueue(null, config.paths.base + entry);
