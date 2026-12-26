@@ -17,7 +17,13 @@ import * as w from '../../../messages/build-warnings.js';
 import { posixify } from '../../../utils/os.js';
 import { bullet_list } from '../../../utils/format.js';
 
-const types = ['$app/types'];
+const required_types = ['$app/types'];
+
+/**
+ * The modification times of the user's tsconfigs when they were last validated
+ * @type {Map<string, number>}
+ */
+const mtimes = new Map();
 
 /**
  * Generates the tsconfigs that the user's tsconfigs inherit from.
@@ -26,6 +32,9 @@ const types = ['$app/types'];
  */
 export function write_tsconfig(kit, root) {
 	const paths = get_paths(kit, root);
+	// `typescript.config` can modify the generated config in place
+	const types = [...required_types];
+
 	write_parent_tsconfig(
 		root,
 		'$app/tsconfig',
@@ -82,7 +91,10 @@ export async function validate_tsconfig(kit, root) {
 		}
 	].flatMap((config) => {
 		const file = maybe_file(config.dir, 'tsconfig.json') || maybe_file(config.dir, 'jsconfig.json');
-		return file && modified_since_last_check(file) ? { ...config, file } : [];
+		if (!file) return [];
+
+		const { mtimeMs } = fs.statSync(file);
+		return mtimeMs > (mtimes.get(file) ?? -1) ? { ...config, file, mtimeMs } : [];
 	});
 
 	if (configs.length === 0) return;
@@ -92,7 +104,10 @@ export async function validate_tsconfig(kit, root) {
 
 	try {
 		const paths = get_paths(kit, root);
-		for (const config of configs) validate_config(ts, config, paths);
+		for (const config of configs) {
+			validate_config(ts, config, paths);
+			mtimes.set(config.file, config.mtimeMs);
+		}
 	} finally {
 		ts.close?.();
 	}
@@ -137,7 +152,7 @@ function validate_config(ts, { dir, file, exclusions, example }, paths) {
 	}
 
 	const resolved = ts.parseJsonConfigFileContent(options, ts.sys, dir);
-	const warnings = validate_resolved_config(dir, resolved, paths, types, exclusions);
+	const warnings = validate_resolved_config(dir, resolved, paths, required_types, exclusions);
 
 	if (warnings.length > 0) {
 		w.tsconfig_invalid({
@@ -145,22 +160,6 @@ function validate_config(ts, { dir, file, exclusions, example }, paths) {
 			issues: bullet_list(warnings)
 		});
 	}
-}
-
-/** @type {Map<string, number>} */
-const mtimes = new Map();
-
-/**
- * Returns true if the file was modified since we last got here,
- * otherwise we can skip warnings
- * @param {string} file
- */
-function modified_since_last_check(file) {
-	const a = mtimes.get(file) ?? -1;
-	const b = fs.statSync(file).mtimeMs;
-	mtimes.set(file, b);
-
-	return b > a;
 }
 
 /**

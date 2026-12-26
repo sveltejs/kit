@@ -70,6 +70,53 @@ test('generates rootDirs for a custom outDir', () => {
 	expect(generated.compilerOptions.rootDirs).toEqual(['../..', '../../build-output/types']);
 });
 
+test('does not reuse a config that was modified by `typescript.config`', () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
+	dirs.push(root);
+
+	/** @param {import('@sveltejs/kit/vite').Config} options */
+	const get_types = (options) => {
+		write_tsconfig(process_config(validate_config(options), root), root);
+		const file = path.join(root, 'node_modules/$app/tsconfig.json');
+		return JSON.parse(fs.readFileSync(file, 'utf8')).compilerOptions.types;
+	};
+
+	const config = (/** @type {any} */ tsconfig) => {
+		tsconfig.compilerOptions.types.push('vite/client');
+	};
+
+	expect(get_types({ typescript: { config } })).toEqual(['$app/types', 'vite/client']);
+	expect(get_types({ typescript: { config } })).toEqual(['$app/types', 'vite/client']);
+	expect(get_types({})).toEqual(['$app/types']);
+});
+
+test('only skips a tsconfig that was validated before', async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
+	dirs.push(root);
+
+	const config = process_config(validate_config({}), root);
+	const file = path.join(root, 'tsconfig.json');
+	const service_worker_file = path.join(config.files.serviceWorker, 'tsconfig.json');
+	const validate = () => validate_tsconfig(config, root).catch((error) => error);
+
+	fs.mkdirSync(config.files.serviceWorker, { recursive: true });
+	fs.writeFileSync(file, '{ @ }');
+	fs.writeFileSync(service_worker_file, '{ @ }');
+	write_tsconfig(config, root);
+
+	expect(await validate()).toBeKitError('tsconfig_parse_failed');
+	expect(await validate()).toBeKitError('tsconfig_parse_failed');
+
+	fs.writeFileSync(file, '{}');
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+	// the root config is valid now, but the other one was never read
+	expect(await validate()).toBeKitError('tsconfig_parse_failed');
+	expect(await validate()).toBeKitError('tsconfig_parse_failed');
+	expect(warn).toHaveBeenCalledOnce();
+	expect(warn).toContainKitDiagnostic('tsconfig_extends_missing');
+});
+
 describe.each([
 	['TypeScript 6', 'typescript'],
 	['TypeScript 7', '@typescript/native']
