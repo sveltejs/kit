@@ -1,5 +1,19 @@
 # @sveltejs/kit
 
+## 3.7.1
+
+### Patch Changes
+
+- perf: check the request method before negotiating the `accept` header for form actions ([#18077](https://github.com/sveltejs/kit/pull/18077))
+
+- fix: prefer the app's TypeScript installation over a hoisted one when generating types and validating `tsconfig.json` ([#18141](https://github.com/sveltejs/kit/pull/18141))
+
+- perf: pass request headers to `Request` as an object in `getRequest` ([#18088](https://github.com/sveltejs/kit/pull/18088))
+
+- fix: prerender the right page when a redirect or entry contains `?` or `#` ([#18136](https://github.com/sveltejs/kit/pull/18136))
+
+- fix: allow setting `build.cssCodeSplit` to `false` in the Vite config to emit a single stylesheet ([#17981](https://github.com/sveltejs/kit/pull/17981))
+
 ## 3.7.0
 
 ### Minor Changes
