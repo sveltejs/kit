@@ -1,9 +1,6 @@
 import { expect, test } from 'vitest';
-import {
-	collect_matcher_names,
-	load_and_validate_params,
-	validate_param_matchers
-} from './params.js';
+import { load_and_validate_params } from './params.js';
+import { collect_matcher_names, validate_param_matchers } from '../utils/params.js';
 
 test('collect_matcher_names collects matcher names from routes', () => {
 	const names = collect_matcher_names([
