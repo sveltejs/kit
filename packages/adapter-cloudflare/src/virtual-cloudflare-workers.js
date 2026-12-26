@@ -1,12 +1,73 @@
 /** @import { CloudflareWorkersModule, Span as CfSpan } from '@cloudflare/workers-types/experimental/index.js'; */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import process from 'node:process';
+import { BINDINGS_ENV_KEY } from '../utils.js';
 
 const als = new AsyncLocalStorage();
 
 const proxy = globalThis.__sveltekit_cloudflare_platform;
 
+/**
+ * A binding that can be passed around outside workerd, such as `drizzle(env.DB)`, but throws when used
+ * @param {string} name
+ * @returns {unknown}
+ */
+function placeholder(name) {
+	/**
+	 * @param {string | symbol} property
+	 * @returns {never}
+	 */
+	const fail = (property) => {
+		throw new Error(
+			`Cannot access \`${String(property)}\` on the \`${name}\` binding outside the Workers runtime. Only text, JSON and secret bindings are available while SvelteKit analyses and prerenders your app`
+		);
+	};
+
+	return new Proxy(
+		{},
+		{
+			get(_, property) {
+				// logging and awaiting the placeholder read these
+				if (typeof property === 'symbol' || property === 'then') return undefined;
+				return fail(property);
+			},
+			set: (_, property) => fail(property),
+			has: (_, property) => fail(property)
+		}
+	);
+}
+
+/** @returns {Record<string, unknown>} */
+function create_build_env() {
+	/** @type {import('../utils.js').SerializedBindings} */
+	const bindings = JSON.parse(process.env[BINDINGS_ENV_KEY] ?? '{}');
+
+	/** @type {Record<string, unknown>} */
+	const env = {};
+
+	for (const [name, binding] of Object.entries(bindings)) {
+		if (binding.type === 'text' || binding.type === 'json') {
+			env[name] = binding.value;
+		} else if (binding.type === 'secret') {
+			Object.defineProperty(env, name, {
+				get: () => process.env[name],
+				enumerable: true,
+				configurable: true
+			});
+		} else {
+			env[name] = placeholder(name);
+		}
+	}
+
+	return env;
+}
+
+// the platform proxy only exists during dev
+const default_env = proxy?.env ?? create_build_env();
+
+/** @returns {object} */
 function get_current_env() {
-	return als.getStore() ?? proxy?.env;
+	return als.getStore() ?? default_env;
 }
 
 /** @typedef {typeof CloudflareWorkersModule} Module */
@@ -14,82 +75,13 @@ function get_current_env() {
 export const env = new Proxy(
 	{},
 	{
-		get(_, prop) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.get(inner, prop);
-			}
-			return undefined;
-		},
-
-		set(_, prop, newValue) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.set(inner, prop, newValue);
-			}
-			return true;
-		},
-
-		has(_, prop) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.has(inner, prop);
-			}
-			return false;
-		},
-
-		ownKeys(_) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.ownKeys(inner);
-			}
-			return [];
-		},
-
-		deleteProperty(_, prop) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.deleteProperty(inner, prop);
-			}
-			return true;
-		},
-
-		defineProperty(_, prop, attr) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.defineProperty(inner, prop, attr);
-			}
-			return true;
-		},
-
-		getOwnPropertyDescriptor(_, prop) {
-			if (!proxy) {
-				throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
-			}
-			const inner = get_current_env();
-			if (inner) {
-				return Reflect.getOwnPropertyDescriptor(inner, prop);
-			}
-			return undefined;
-		}
+		get: (_, prop) => Reflect.get(get_current_env(), prop),
+		set: (_, prop, value) => Reflect.set(get_current_env(), prop, value),
+		has: (_, prop) => Reflect.has(get_current_env(), prop),
+		ownKeys: () => Reflect.ownKeys(get_current_env()),
+		deleteProperty: (_, prop) => Reflect.deleteProperty(get_current_env(), prop),
+		defineProperty: (_, prop, attr) => Reflect.defineProperty(get_current_env(), prop, attr),
+		getOwnPropertyDescriptor: (_, prop) => Reflect.getOwnPropertyDescriptor(get_current_env(), prop)
 	}
 );
 
