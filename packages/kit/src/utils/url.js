@@ -38,6 +38,14 @@ export function is_root_relative(path) {
 }
 
 /**
+ * @param {string} pathname
+ * @param {string} base
+ */
+export function has_base_path(pathname, base) {
+	return !base || pathname === base || pathname.startsWith(base + '/');
+}
+
+/**
  * Relative reference from `from` to `to`, which must differ only by a trailing slash
  * @param {string} from
  * @param {string} to

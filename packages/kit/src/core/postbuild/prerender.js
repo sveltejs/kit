@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
 import { noop } from '../../utils/functions.js';
-import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
+import { decode_uri, has_base_path, is_root_relative, resolve } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
@@ -190,7 +190,7 @@ async function prerender({
 		config.prerender.handleHttpError,
 		({ status, path, referrer, referenceType }) => {
 			if (status === 404) {
-				if (!path.startsWith(config.paths.base)) {
+				if (!has_base_path(path, config.paths.base)) {
 					return capture_message(() =>
 						e.prerender_path_outside_base(
 							referrer ? { path, reference_type: referenceType, referrer } : { path }
@@ -365,6 +365,12 @@ async function prerender({
 		if (seen.has(decoded)) return;
 		seen.add(decoded);
 
+		if (!has_base_path(decoded, config.paths.base)) {
+			return q.add(() =>
+				handle_http_error({ status: 404, path: decoded, referrer, referenceType: 'linked' })
+			);
+		}
+
 		const file = decoded.slice(config.paths.base.length + 1);
 		if (files.has(file)) return;
 
@@ -378,11 +384,6 @@ async function prerender({
 	 * @param {string} [generated_from_id]
 	 */
 	async function visit(decoded, encoded, referrer, generated_from_id) {
-		if (!decoded.startsWith(config.paths.base)) {
-			handle_http_error({ status: 404, path: decoded, referrer, referenceType: 'linked' });
-			return;
-		}
-
 		/** @type {Map<string, import('types').PrerenderDependency>} */
 		const dependencies = new Map();
 
@@ -569,7 +570,8 @@ async function prerender({
 			if (location) {
 				const resolved = resolve(encoded, location);
 				if (is_root_relative(resolved)) {
-					void enqueue(decoded, decode_uri(resolved), resolved);
+					const { pathname } = new URL(resolved, 'http://localhost');
+					void enqueue(decoded, decode_uri(pathname), pathname);
 				}
 
 				if (!headers['x-sveltekit-normalize']) {

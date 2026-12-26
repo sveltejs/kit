@@ -1,5 +1,6 @@
 import { parseSetCookie } from 'cookie';
 import { noop } from '../../utils/functions.js';
+import { has_base_path } from '../../utils/url.js';
 import { respond } from './respond.js';
 import * as paths from '#app/paths';
 import { hooks, manifest, read_implementation, server_asset_headers } from './internal.js';
@@ -57,10 +58,7 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 
 				const decoded = decodeURIComponent(url.pathname);
 
-				if (
-					url.origin !== event.url.origin ||
-					(paths.base && decoded !== paths.base && !decoded.startsWith(`${paths.base}/`))
-				) {
+				if (url.origin !== event.url.origin || !has_base_path(decoded, paths.base)) {
 					// Allow cookie passthrough for "credentials: same-origin" and "credentials: include"
 					// if SvelteKit is serving my.domain.com:
 					// -        domain.com WILL NOT receive cookies
@@ -82,7 +80,7 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 				// handle fetch requests for static assets. e.g. prebaked data, etc.
 				// we need to support everything the browser's fetch supports
 				const filename = (
-					decoded.startsWith(paths.assets) ? decoded.slice(paths.assets.length) : decoded
+					has_base_path(decoded, paths.assets) ? decoded.slice(paths.assets.length) : decoded
 				).slice(1);
 				const filename_html = `${filename}/index.html`; // path may also match path/index.html
 

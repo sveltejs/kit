@@ -9,7 +9,13 @@
 import { DEV } from 'esm-env';
 import { settled, tick, fork, onMount, hydrate, mount } from 'svelte';
 import { HttpError, Redirect, SvelteKitError, HandledHttpError } from '@sveltejs/kit/internal';
-import { decode_pathname, strip_hash, make_trackable, normalize_path } from '../../utils/url.js';
+import {
+	decode_pathname,
+	has_base_path,
+	strip_hash,
+	make_trackable,
+	normalize_path
+} from '../../utils/url.js';
 import { dev_fetch, initial_fetch, lock_fetch, subsequent_fetch, unlock_fetch } from './fetcher.js';
 import { parse_routes, parse_server_route } from './parse.js';
 import * as storage from './session-storage.js';
@@ -2607,7 +2613,7 @@ let warned_on_replace_state_function = false;
 async function resolve_intent(url, caller) {
 	const resolved = new URL(resolve_url(url));
 
-	if (resolved.origin !== origin) {
+	if (is_external_url(resolved, base, app.hash)) {
 		e.navigation_external_url({ caller, url: String(url) });
 	}
 
@@ -2830,7 +2836,7 @@ export async function preloadCode(id) {
 			// indistinguishable from a typo — the client manifest only contains routes with a `+page`
 			// the most common migration mistake is passing a pathname, which used to work
 			const candidates = [id];
-			if (base && id.startsWith(base)) candidates.push(id.slice(base.length) || '/');
+			if (base && has_base_path(id, base)) candidates.push(id.slice(base.length) || '/');
 
 			if (
 				__SVELTEKIT_CLIENT_ROUTING__ &&

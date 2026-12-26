@@ -27,7 +27,7 @@ import {
 	is_remote_module,
 	not_found
 } from '../utils.js';
-import { SCHEME } from '../../../utils/url.js';
+import { has_base_path, SCHEME } from '../../../utils/url.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
@@ -292,7 +292,7 @@ export async function dev(
 			return next();
 		}
 
-		if (decoded.startsWith(assets)) {
+		if (has_base_path(decoded, assets)) {
 			const pathname = decoded.slice(assets.length);
 			const file = svelte_config.files.assets + pathname;
 
@@ -344,26 +344,30 @@ export async function dev(
 				} catch {
 					// malformed URI — the runtime will respond with a 400
 				}
-				const file = posixify(
-					path.resolve(root, decoded.slice(svelte_config.paths.base.length + 1))
-				);
-				const is_file = fs.existsSync(file) && !fs.statSync(file).isDirectory();
-				const allowed =
-					!vite_dev_server.config.server.fs.strict ||
-					vite_dev_server.config.server.fs.allow.some((dir) => file.startsWith(dir));
 
-				if (is_file && allowed) {
-					req.url = original_url;
-					// @ts-expect-error
-					serve_static_middleware.handle(req, res);
-					return;
+				const in_base = has_base_path(decoded, svelte_config.paths.base);
+				if (in_base) {
+					const file = posixify(
+						path.resolve(root, decoded.slice(svelte_config.paths.base.length + 1))
+					);
+					const is_file = fs.existsSync(file) && !fs.statSync(file).isDirectory();
+					const allowed =
+						!vite_dev_server.config.server.fs.strict ||
+						vite_dev_server.config.server.fs.allow.some((dir) => file.startsWith(dir));
+
+					if (is_file && allowed) {
+						req.url = original_url;
+						// @ts-expect-error
+						serve_static_middleware.handle(req, res);
+						return;
+					}
 				}
 
 				if (is_chrome_devtools_request(decoded, res)) {
 					return;
 				}
 
-				if (!decoded.startsWith(svelte_config.paths.base)) {
+				if (!in_base) {
 					return not_found(req, res, svelte_config.paths.base);
 				}
 
