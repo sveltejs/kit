@@ -2,203 +2,205 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { process_config, validate_config } from '../../config/index.js';
 import { validate_tsconfig, write_tsconfig } from './index.js';
 
-/** @type {string[]} */
-const dirs = [];
+/** @type {string} */
+let root;
+
+beforeEach(() => {
+	root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-')));
+	vi.spyOn(process, 'cwd').mockReturnValue(root);
+});
 
 afterEach(() => {
 	vi.restoreAllMocks();
-
-	for (const dir of dirs) {
-		fs.rmSync(dir, { recursive: true, force: true });
-	}
-
-	dirs.length = 0;
+	fs.rmSync(root, { recursive: true, force: true });
 });
 
 /**
- * Creates an app with a `tsconfig.json` and a version of TypeScript, and validates the config
- * @param {string} name The package that is installed as `typescript`
- * @param {string} tsconfig
+ * @param {string} file
+ * @param {string} content
  */
-async function validate(name, tsconfig) {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
-	dirs.push(root);
-	vi.spyOn(process, 'cwd').mockReturnValue(root);
+function write(file, content) {
+	fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+	fs.writeFileSync(path.join(root, file), content);
+}
 
+/**
+ * Writes the generated configs, and returns the `compilerOptions` that the root config inherits
+ * @param {import('@sveltejs/kit/vite').Config} [options]
+ */
+function generate(options = {}) {
+	write_tsconfig(process_config(validate_config(options), root), root);
+
+	const file = path.join(root, 'node_modules/$app/tsconfig.json');
+	return JSON.parse(fs.readFileSync(file, 'utf8')).compilerOptions;
+}
+
+/** @param {string} name The package that is installed as `typescript` */
+function install_typescript(name) {
 	fs.mkdirSync(path.join(root, 'node_modules'));
 	fs.symlinkSync(
 		path.resolve(import.meta.dirname, '../../../../node_modules', name),
 		path.join(root, 'node_modules/typescript'),
 		'junction'
 	);
-	fs.writeFileSync(path.join(root, 'tsconfig.json'), tsconfig);
-
-	const config = process_config(validate_config({}), root);
-	write_tsconfig(config, root);
-	await validate_tsconfig(config, root);
 }
 
-test('generates rootDirs relative to the project root', () => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
-	dirs.push(root);
-
+/** @param {Record<string, string>} [alias] */
+function validate(alias = {}) {
 	const config = process_config(validate_config({}), root);
+	config.alias = alias; // the option itself is deprecated, and would add a warning
+
 	write_tsconfig(config, root);
+	return validate_tsconfig(config, root);
+}
 
-	const generated = JSON.parse(
-		fs.readFileSync(path.join(root, 'node_modules/$app/tsconfig.json'), 'utf8')
-	);
-
-	expect(generated.compilerOptions.rootDirs).toEqual(['../..', '../../.svelte-kit/types']);
-});
-
-test('generates rootDirs for a custom outDir', () => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
-	dirs.push(root);
-
-	const config = process_config(validate_config({ outDir: 'build-output' }), root);
-	write_tsconfig(config, root);
-
-	const generated = JSON.parse(
-		fs.readFileSync(path.join(root, 'node_modules/$app/tsconfig.json'), 'utf8')
-	);
-
-	expect(generated.compilerOptions.rootDirs).toEqual(['../..', '../../build-output/types']);
+test.each([
+	[undefined, '.svelte-kit'],
+	['build-output', 'build-output']
+])('generates rootDirs relative to the project root (outDir: %s)', (outDir, expected) => {
+	expect(generate({ outDir }).rootDirs).toEqual(['../..', `../../${expected}/types`]);
 });
 
 test('does not reuse a config that was modified by `typescript.config`', () => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
-	dirs.push(root);
-
-	/** @param {import('@sveltejs/kit/vite').Config} options */
-	const get_types = (options) => {
-		write_tsconfig(process_config(validate_config(options), root), root);
-		const file = path.join(root, 'node_modules/$app/tsconfig.json');
-		return JSON.parse(fs.readFileSync(file, 'utf8')).compilerOptions.types;
-	};
-
 	const config = (/** @type {any} */ tsconfig) => {
 		tsconfig.compilerOptions.types.push('vite/client');
 	};
 
-	expect(get_types({ typescript: { config } })).toEqual(['$app/types', 'vite/client']);
-	expect(get_types({ typescript: { config } })).toEqual(['$app/types', 'vite/client']);
-	expect(get_types({})).toEqual(['$app/types']);
-});
-
-test('only skips a tsconfig that was validated before', async () => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
-	dirs.push(root);
-
-	const config = process_config(validate_config({}), root);
-	const file = path.join(root, 'tsconfig.json');
-	const service_worker_file = path.join(config.files.serviceWorker, 'tsconfig.json');
-	const validate = () => validate_tsconfig(config, root).catch((error) => error);
-
-	fs.mkdirSync(config.files.serviceWorker, { recursive: true });
-	fs.writeFileSync(file, '{ @ }');
-	fs.writeFileSync(service_worker_file, '{ @ }');
-	write_tsconfig(config, root);
-
-	expect(await validate()).toBeKitError('tsconfig_parse_failed');
-	expect(await validate()).toBeKitError('tsconfig_parse_failed');
-
-	fs.writeFileSync(file, '{}');
-	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-	// the root config is valid now, but the other one was never read
-	expect(await validate()).toBeKitError('tsconfig_parse_failed');
-	expect(await validate()).toBeKitError('tsconfig_parse_failed');
-	expect(warn).toHaveBeenCalledOnce();
-	expect(warn).toContainKitDiagnostic('tsconfig_extends_missing');
-});
-
-test('validates a tsconfig that is replaced with an older file', async () => {
-	await validate('typescript', JSON.stringify({ extends: '$app/tsconfig' }));
-
-	const root = dirs[0];
-	const file = path.join(root, 'tsconfig.json');
-	fs.writeFileSync(file, '{ @ }');
-	fs.utimesSync(file, new Date(0), new Date(0));
-
-	await expect(
-		validate_tsconfig(process_config(validate_config({}), root), root)
-	).rejects.toThrowKitError('tsconfig_parse_failed');
-});
-
-test('does not repeat that TypeScript is unsupported', async () => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svelte-kit-tsconfig-'));
-	dirs.push(root);
-
-	const typescript = path.join(root, 'node_modules/typescript');
-	fs.mkdirSync(typescript, { recursive: true });
-	fs.writeFileSync(path.join(typescript, 'package.json'), '{ "main": "index.cjs" }');
-	fs.writeFileSync(path.join(typescript, 'index.cjs'), 'exports.version = "7.0.2";');
-	fs.writeFileSync(path.join(root, 'tsconfig.json'), '{ "extends": "$app/tsconfig" }');
-
-	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-	const config = process_config(validate_config({}), root);
-	await validate_tsconfig(config, root);
-	await validate_tsconfig(config, root);
-	expect(warn).toHaveBeenCalledOnce();
+	expect(generate({ typescript: { config } }).types).toEqual(['$app/types', 'vite/client']);
+	expect(generate({ typescript: { config } }).types).toEqual(['$app/types', 'vite/client']);
+	expect(generate().types).toEqual(['$app/types']);
 });
 
 describe.each([
 	['TypeScript 6', 'typescript'],
 	['TypeScript 7', '@typescript/native']
 ])('validates the tsconfig with %s', (_, name) => {
-	test('warns with a safe root tsconfig', async () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		await validate(name, JSON.stringify({ extends: './.svelte-kit/tsconfig.json' }));
+	/** @type {import('vitest').MockInstance} */
+	let warn;
 
-		const example = JSON.stringify(
-			{
-				extends: '$app/tsconfig',
-				include: ['src', 'test', '*'],
-				exclude: ['src/service-worker']
-			},
-			null,
-			'  '
-		);
+	beforeEach(() => {
+		warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		install_typescript(name);
+	});
+
+	test('warns if it does not extend the generated config', async () => {
+		write('tsconfig.json', JSON.stringify({ extends: './.svelte-kit/tsconfig.json' }));
+		await validate();
+
+		const example = {
+			extends: '$app/tsconfig',
+			include: ['src', 'test', '*'],
+			exclude: ['src/service-worker']
+		};
 
 		expect(warn).toHaveBeenCalledOnce();
 		expect(warn).toContainKitDiagnostic('tsconfig_extends_missing', {
-			contains: ['tsconfig.json', example]
+			contains: ['tsconfig.json', JSON.stringify(example, null, '  ')]
 		});
 	});
 
-	test('reports all tsconfig issues in a single warning', async () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		await validate(
-			name,
-			JSON.stringify({
-				extends: '$app/tsconfig',
-				compilerOptions: { types: ['node'], isolatedModules: false }
-			})
+	test('reports all issues in a single warning', async () => {
+		write('src/service-worker/index.ts', '');
+		write('base.json', '{ "compilerOptions": { "isolatedModules": false } }');
+		write(
+			'tsconfig.json',
+			`{
+				// comments and trailing commas are allowed
+				"extends": ["$app/tsconfig", "./base.json"],
+				"compilerOptions": { "types": ["node"], "paths": { "$utils": ["./elsewhere"] } },
+			}`
 		);
+		await validate({ $utils: 'src/utils' });
 
-		// the issues themselves are covered by validate.spec.js
 		expect(warn).toHaveBeenCalledOnce();
 		expect(warn).toContainKitDiagnostic('tsconfig_invalid', {
-			contains: ['tsconfig.json', '"types"', '"isolatedModules"']
+			contains: ['"types"', '"paths"', '"src/service-worker"', '"isolatedModules"']
 		});
 	});
 
-	test('does not warn about a valid tsconfig', async () => {
-		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-		await validate(name, JSON.stringify({ extends: '$app/tsconfig' }));
+	test('does not warn about a valid config', async () => {
+		write('src/service-worker/index.ts', '');
+		write('src/service-worker/tsconfig.json', '{ "extends": "$app/tsconfig/service-worker" }');
+		write('tsconfig.json', '{ "extends": "$app/tsconfig", "exclude": ["src/service-worker"] }');
+		await validate();
 
 		expect(warn).not.toHaveBeenCalled();
 	});
 
-	test('reports tsconfig parse errors with their location and no stack trace', async () => {
-		const error = await validate(name, '{\n\t"extends": "$app/tsconfig",\n\t@\n}').catch((e) => e);
+	test('reports parse errors with their location and no stack trace', async () => {
+		write('tsconfig.json', '{\n\t"extends": "$app/tsconfig",\n\t@\n}');
+		const error = await validate().catch((error) => error);
 
-		expect(error).toBeKitError('tsconfig_parse_failed');
+		expect(error).toBeKitError('tsconfig_parse_failed', {
+			contains: ['Property assignment expected']
+		});
 		expect(error.stack).toBe(`${error.message}\n    at tsconfig.json:3:2`);
+	});
+});
+
+test('stops the process of TypeScript 7, even if a config is broken', async () => {
+	const close = vi.fn();
+	vi.doMock('typescript', () => ({ default: { version: '7.1.0' } }));
+	vi.doMock('typescript/sync', () => ({
+		API: class {
+			readConfigFile = () => ({ error: { pos: -1, text: 'oops' } });
+			close = close;
+		}
+	}));
+
+	try {
+		write('tsconfig.json', '{ @ }');
+		await expect(validate()).rejects.toThrowKitError('tsconfig_parse_failed');
+	} finally {
+		vi.doUnmock('typescript');
+		vi.doUnmock('typescript/sync');
+	}
+
+	expect(close).toHaveBeenCalledOnce();
+});
+
+describe('only skips configs that have not changed', () => {
+	const valid = '{ "extends": "$app/tsconfig" }';
+
+	test('reports a broken config until it is fixed', async () => {
+		write('tsconfig.json', '{ @ }');
+		write('src/service-worker/tsconfig.json', '{ @ }');
+		await expect(validate()).rejects.toThrowKitError('tsconfig_parse_failed');
+		await expect(validate()).rejects.toThrowKitError('tsconfig_parse_failed');
+
+		// the other config was never read
+		write('tsconfig.json', valid);
+		await expect(validate()).rejects.toThrowKitError('tsconfig_parse_failed');
+	});
+
+	test('validates a config that is replaced with an older file', async () => {
+		write('tsconfig.json', valid);
+		await validate();
+
+		write('tsconfig.json', '{ @ }');
+		fs.utimesSync(path.join(root, 'tsconfig.json'), new Date(0), new Date(0));
+		await expect(validate()).rejects.toThrowKitError('tsconfig_parse_failed');
+	});
+
+	test('does not repeat warnings about a config', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		write('tsconfig.json', '{}');
+		await validate();
+		await validate();
+		expect(warn).toHaveBeenCalledOnce();
+	});
+
+	test('does not repeat that TypeScript is unsupported', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		write('node_modules/typescript/package.json', '{ "main": "index.cjs" }');
+		write('node_modules/typescript/index.cjs', 'exports.version = "7.0.2";');
+		write('tsconfig.json', valid);
+		await validate();
+		await validate();
+		expect(warn).toHaveBeenCalledOnce();
 	});
 });
