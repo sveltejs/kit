@@ -1,6 +1,6 @@
 /** @import { JavaScriptTag } from 'devalue' */
 import * as devalue from 'devalue';
-import { compact } from '../../../utils/array.js';
+import { compact, join } from '../../../utils/array.js';
 import { create_async_iterator } from '../../../utils/streaming.js';
 import { serialize_uses, throw_devalue_error } from '../utils.js';
 import { handle_error_and_jsonify } from '../errors.js';
@@ -113,7 +113,7 @@ export function server_data_serializer(event, state) {
 			const close = `</script>\n`;
 
 			return {
-				data: `[${compact(max_nodes > -1 ? strings.slice(0, max_nodes) : strings).join(',')}]`,
+				data: `[${join(compact(max_nodes > -1 ? strings.slice(0, max_nodes) : strings), ',')}]`,
 				chunks:
 					promise_id > 1
 						? iterator.iterate(({ index, str }) => {
@@ -220,7 +220,7 @@ export function server_data_serializer_json(event, state) {
 
 		get_data() {
 			return {
-				data: `{"type":"data","nodes":[${strings.join(',')}]}\n`,
+				data: `{"type":"data","nodes":[${join(strings, ',')}]}\n`,
 				chunks: promise_id > 1 ? iterator.iterate() : null
 			};
 		}
