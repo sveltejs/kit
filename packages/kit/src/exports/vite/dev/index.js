@@ -82,6 +82,8 @@ export async function dev(
 
 	/** @type {ManifestData} */
 	let manifest_data;
+	/** @type {string | null} */
+	let params_file = null;
 	/** @type {SSRManifest} */
 	let manifest;
 
@@ -107,10 +109,15 @@ export async function dev(
 
 	const vite_devtools = adds_vite_devtools_dock(vite_dev_server.config);
 
+	let manifest_version = 0;
+
 	/** @param {boolean} [validate_params] */
 	async function update_manifest(validate_params = true) {
+		const version = ++manifest_version;
+
 		try {
 			manifest_data = create_manifest_data(svelte_config, root);
+			params_file = manifest_data.params && path.resolve(root, manifest_data.params);
 			sync.create(svelte_config, root, manifest_data, false);
 			set_manifest_data(manifest_data);
 
@@ -123,23 +130,26 @@ export async function dev(
 					loud_ssr_load_module(vite, vite_dev_server, runner, path.resolve(root, file))
 			});
 
-			if (manifest_error) {
+			if (manifest_error && version === manifest_version) {
 				manifest_error = null;
 				hot.send({ type: 'full-reload' });
 			}
 		} catch (error) {
-			manifest_error = /** @type {Error} */ (error);
+			// Otherwise a slow import of an old params file brings back an error that was already fixed
+			if (version === manifest_version) {
+				manifest_error = /** @type {Error} */ (error);
 
-			console.error(styleText(['bold', 'red'], manifest_error.message));
-			hot.send({
-				type: 'error',
-				err: {
-					message: manifest_error.message ?? 'Invalid routes',
-					stack: ''
-				}
-			});
+				console.error(styleText(['bold', 'red'], manifest_error.message));
+				hot.send({
+					type: 'error',
+					err: {
+						message: manifest_error.message ?? 'Invalid routes',
+						stack: ''
+					}
+				});
 
-			return;
+				return;
+			}
 		}
 
 		manifest = generate_manifest(
@@ -200,18 +210,21 @@ export async function dev(
 		return set_error_stack(error, prelude + lines.join('\n'));
 	}
 
-	const params_file = resolve_entry(svelte_config.files.params, svelte_config.moduleExtensions);
-
 	/**
 	 * @param {string} event
 	 * @param {(file: string) => void} cb
 	 */
 	const watch = (event, cb) => {
 		vite_dev_server.watcher.on(event, (file) => {
+			// Otherwise the error stays after fixing a module that the params file imports
+			if (manifest_error) return debounce(update_manifest);
 			if (
 				file.startsWith(svelte_config.files.routes + path.sep) ||
 				file.startsWith(svelte_config.files.assets + path.sep) ||
-				(params_file && file === params_file) ||
+				file === params_file ||
+				(event === 'add' &&
+					file.startsWith(svelte_config.files.params) &&
+					file === resolve_entry(svelte_config.files.params, svelte_config.moduleExtensions)) ||
 				is_remote_module(file) ||
 				// in contrast to server hooks, client hooks are written to the client manifest
 				// and therefore need rebuilding when they are added/removed
@@ -241,6 +254,7 @@ export async function dev(
 		// `manifest_data` may be undefined if initial manifest creation failed. In that case
 		// there's nothing to update — the manifest will be created from scratch on the first request.
 		if (!manifest_data) return;
+		if (file === params_file) return debounce(update_manifest);
 		// Don't run for a single file if the whole manifest is about to get updated
 		// Unless it's a file where the trailing slash page option might have changed
 		if (timeout || !/\+(page|layout|server).*$/.test(file)) return;
