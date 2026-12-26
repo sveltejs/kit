@@ -3708,13 +3708,14 @@ async function process_stream(resolve, res) {
 		} else if (node.type === 'chunk') {
 			// This is a subsequent chunk containing deferred data
 			const { id, data, error } = node;
-			const deferred = /** @type {import('types').Deferred} */ (deferreds.get(id));
+			// there is no entry for a promise whose parent failed to serialize
+			const deferred = deferreds.get(id);
 			deferreds.delete(id);
 
 			if (error) {
-				deferred.reject(deserialize(error));
+				deferred?.reject(deserialize(error));
 			} else {
-				deferred.fulfil(deserialize(data));
+				deferred?.fulfil(deserialize(data));
 			}
 		}
 	}
