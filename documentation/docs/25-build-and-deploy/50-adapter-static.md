@@ -72,6 +72,18 @@ export default defineConfig({
 });
 ```
 
+## Caching
+
+Unlike the other adapters, `adapter-static` doesn't configure caching for your static files: they are served by your host, so you need to set `Cache-Control` headers there yourself (for example in a `_headers` file or your CDN configuration).
+
+Everything under `_app/immutable` has a content hash in its filename and never changes between deployments, so it can be cached indefinitely:
+
+```
+Cache-Control: public, max-age=31536000, immutable
+```
+
+Other files, such as prerendered pages, files copied from `static`, and `_app/version.json`, keep the same URL across deployments. Serve them with `Cache-Control: no-cache` so browsers revalidate them instead of using a stale copy.
+
 ## Options
 
 ### pages
