@@ -36,6 +36,27 @@ import { write_server } from '../../../core/sync/write_server.js';
 import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 
+const fetch_key = Symbol.for('sveltekit.vite_dev_fetch');
+
+// Keep this wrapper outside dev() so it does not retain a server's module graph.
+function install_fetch_wrapper() {
+	const fetch = /** @type {typeof globalThis.fetch & { [fetch_key]?: typeof globalThis.fetch }} */ (
+		globalThis.fetch
+	);
+	if (fetch[fetch_key] === fetch) return;
+
+	/** @type {typeof globalThis.fetch} */
+	const wrapped_fetch = (info, init) => {
+		if (typeof info === 'string' && !SCHEME.test(info)) {
+			e.fetch_relative_url({ url: info });
+		}
+
+		return fetch(info, init);
+	};
+
+	Object.defineProperty(wrapped_fetch, fetch_key, { value: wrapped_fetch });
+	globalThis.fetch = wrapped_fetch;
+}
 /**
  * @param {typeof import('vite')} vite the peer resolved vite module
  * @param {ViteDevServer} vite_dev_server
@@ -68,14 +89,7 @@ export async function dev(
 		);
 	};
 
-	const fetch = globalThis.fetch;
-	globalThis.fetch = (info, init) => {
-		if (typeof info === 'string' && !SCHEME.test(info)) {
-			e.fetch_relative_url({ url: info });
-		}
-
-		return fetch(info, init);
-	};
+	install_fetch_wrapper();
 
 	await init_typescript(root);
 	write_tsconfig(svelte_config, root);
