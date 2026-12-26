@@ -18,7 +18,6 @@ import { posixify } from '../../../utils/os.js';
 import { load_error_page } from '../../../core/config/index.js';
 import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
-import { init_typescript } from '../../../core/sync/typescript/index.js';
 import { get_runtime_base } from '../../../core/utils.js';
 import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
 import {
@@ -33,7 +32,7 @@ import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
 import { get_runner } from '../../../runner.js';
 import { write_server } from '../../../core/sync/write_server.js';
-import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
+import { validate_tsconfig, write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 
 /**
@@ -77,8 +76,8 @@ export async function dev(
 		return fetch(info, init);
 	};
 
-	await init_typescript(root);
 	write_tsconfig(svelte_config, root);
+	await validate_tsconfig(svelte_config, root);
 
 	/** @type {ManifestData} */
 	let manifest_data;

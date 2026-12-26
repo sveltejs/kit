@@ -1,9 +1,10 @@
 /** @import { ValidatedConfig } from 'types' */
+/** @import { TsFacade } from './typescript.js' */
 import process from 'node:process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { write_if_changed } from '../utils.js';
-import { ts } from '../typescript/index.js';
+import { load_typescript } from './typescript.js';
 import {
 	ESSENTIAL_OPTIONS,
 	normalize_config,
@@ -16,14 +17,24 @@ import * as w from '../../../messages/build-warnings.js';
 import { posixify } from '../../../utils/os.js';
 import { bullet_list } from '../../../utils/format.js';
 
+const required_types = ['$app/types'];
+
 /**
- * Generates the tsconfig that the user's tsconfig inherits from.
+ * The modification times of the user's tsconfigs when they were last validated, or skipped
+ * because there is no supported TypeScript installation
+ * @type {Map<string, number>}
+ */
+const mtimes = new Map();
+
+/**
+ * Generates the tsconfigs that the user's tsconfigs inherit from.
  * @param {ValidatedConfig} kit
  * @param {string} root
  */
 export function write_tsconfig(kit, root) {
 	const paths = get_paths(kit, root);
-	const types = ['$app/types'];
+	// `typescript.config` can modify the generated config in place
+	const types = [...required_types];
 
 	write_parent_tsconfig(
 		root,
@@ -45,17 +56,6 @@ export function write_tsconfig(kit, root) {
 		kit.typescript.config
 	);
 
-	validate_config(root, {
-		paths,
-		types,
-		exclusions: [kit.files.serviceWorker],
-		example: {
-			extends: '$app/tsconfig',
-			include: ['src', 'test', '*'],
-			exclude: ['src/service-worker']
-		}
-	});
-
 	write_parent_tsconfig(root, '$app/tsconfig/service-worker', {
 		compilerOptions: {
 			paths,
@@ -65,14 +65,56 @@ export function write_tsconfig(kit, root) {
 			...RECOMMENDED_OPTIONS
 		}
 	});
+}
 
-	validate_config(kit.files.serviceWorker, {
-		paths,
-		types,
-		example: {
-			extends: '$app/tsconfig/service-worker'
+/**
+ * Warns if the user's tsconfigs overwrite something important. Has to run after `write_tsconfig`,
+ * because they inherit from the generated ones. Does nothing if TypeScript is not installed.
+ * @param {ValidatedConfig} kit
+ * @param {string} root
+ */
+export async function validate_tsconfig(kit, root) {
+	// the main process already did this before starting the postbuild workers
+	if (process.env.SVELTEKIT_FORK) return;
+
+	const configs = [
+		{
+			dir: root,
+			exclusions: [kit.files.serviceWorker],
+			example: {
+				extends: '$app/tsconfig',
+				include: ['src', 'test', '*'],
+				exclude: ['src/service-worker']
+			}
+		},
+		{
+			dir: kit.files.serviceWorker,
+			example: {
+				extends: '$app/tsconfig/service-worker'
+			}
 		}
+	].flatMap((config) => {
+		const file = maybe_file(config.dir, 'tsconfig.json') || maybe_file(config.dir, 'jsconfig.json');
+		if (!file) return [];
+
+		const { mtimeMs } = fs.statSync(file);
+		return mtimeMs !== mtimes.get(file) ? { ...config, file, mtimeMs } : [];
 	});
+
+	if (configs.length === 0) return;
+
+	const ts = await load_typescript(root);
+
+	try {
+		const paths = get_paths(kit, root);
+		for (const config of configs) {
+			if (ts) validate_config(ts, config, paths);
+			// without TypeScript too, so that `load_typescript` doesn't repeat its warnings on every sync
+			mtimes.set(config.file, config.mtimeMs);
+		}
+	} finally {
+		ts?.close?.();
+	}
 }
 
 /**
@@ -93,65 +135,35 @@ function write_parent_tsconfig(root, id, config, transform) {
 }
 
 /**
- * @param {string} dir The directory to resolve a user config from
- * @param {Object} options
- * @param {Record<string, string[]>} options.paths The expected paths
- * @param {string[]} options.types The expected types
- * @param {string[]} [options.exclusions] Files that should be excluded
- * @param {any} options.example What to print if the user config does _not_ extend the generated config
+ * @param {TsFacade} ts
+ * @param {Object} config
+ * @param {string} config.dir The directory of the user config
+ * @param {string} config.file The user config
+ * @param {string[]} [config.exclusions] Files that should be excluded
+ * @param {any} config.example What to print if the user config does _not_ extend the generated config
+ * @param {Record<string, string[]>} paths The expected paths
  */
-function validate_config(dir, options) {
-	if (!ts) {
-		// The user has not installed TypeScript. Skip validation of config.
-		return;
-	}
+function validate_config(ts, { dir, file, exclusions, example }, paths) {
+	const options = read_tsconfig(ts, file);
 
-	const user_config = load_user_tsconfig(dir);
-	if (!user_config || !modified_since_last_check(user_config.file)) return;
-
-	// now that we've written the parent config, we can resolve the
-	// user config and validate that nothing important was overwritten
-	if (!extends_id(user_config.options, options.example.extends)) {
+	if (!extends_id(options, example.extends)) {
 		w.tsconfig_extends_missing({
-			file: path.relative(process.cwd(), user_config.file),
-			example: JSON.stringify(options.example, null, '  ')
+			file: path.relative(process.cwd(), file),
+			example: JSON.stringify(example, null, '  ')
 		});
 
 		return;
 	}
 
-	const resolved = ts.parseJsonConfigFileContent(user_config.options, ts.sys, dir);
-
-	const warnings = validate_resolved_config(
-		dir,
-		resolved,
-		options.paths,
-		options.types,
-		options.exclusions
-	);
+	const resolved = ts.parseJsonConfigFileContent(options, ts.sys, dir);
+	const warnings = validate_resolved_config(dir, resolved, paths, required_types, exclusions);
 
 	if (warnings.length > 0) {
 		w.tsconfig_invalid({
-			file: path.relative(process.cwd(), user_config.file),
+			file: path.relative(process.cwd(), file),
 			issues: bullet_list(warnings)
 		});
 	}
-}
-
-/** @type {Map<string, number>} */
-const mtimes = new Map();
-
-/**
- * Returns true if the file was modified since we last got here,
- * otherwise we can skip warnings
- * @param {string} file
- */
-function modified_since_last_check(file) {
-	const a = mtimes.get(file) ?? -1;
-	const b = fs.statSync(file).mtimeMs;
-	mtimes.set(file, b);
-
-	return b > a;
 }
 
 /**
@@ -165,24 +177,11 @@ function maybe_file(cwd, file) {
 	}
 }
 
-/** @param {string} cwd */
-function load_user_tsconfig(cwd) {
-	const file = maybe_file(cwd, 'tsconfig.json') || maybe_file(cwd, 'jsconfig.json');
-	if (!file) return;
-
-	const options = load_tsconfig(file);
-
-	return {
-		file,
-		kind: path.basename(file),
-		options
-	};
-}
-
 /**
+ * @param {TsFacade} ts
  * @param {string} file
  */
-function load_tsconfig(file) {
+function read_tsconfig(ts, file) {
 	const options = ts.readConfigFile(posixify(file), ts.sys.readFile);
 
 	if (options.error) {
