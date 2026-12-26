@@ -61,6 +61,69 @@ function merge_with_server_issues(form_data, current_issues, client_issues) {
 	return merged.sort((a, b) => (positions.get(a.name) ?? -1) - (positions.get(b.name) ?? -1));
 }
 
+/** @type {Map<string, WeakRef<HTMLFormElement> | undefined> | undefined} */
+let rendered_forms;
+
+/**
+ * Finds the server-rendered element of a remote form, which can only be done once
+ * @param {string} action_id as the server writes it in the `action` attribute
+ * @returns {HTMLFormElement | undefined}
+ */
+function rendered_form(action_id) {
+	if (!rendered_forms) {
+		rendered_forms = new Map();
+
+		for (const form of /** @type {NodeListOf<HTMLFormElement>} */ (
+			document.querySelectorAll('form[action*="/remote="]')
+		)) {
+			const action = /** @type {string} */ (form.getAttribute('action'));
+			const key = action.slice(action.indexOf('/remote=') + 8);
+
+			// two forms with one action can't be told apart, so neither is used
+			rendered_forms.set(key, rendered_forms.has(key) ? undefined : new WeakRef(form));
+		}
+	}
+
+	const form = rendered_forms.get(action_id)?.deref();
+	rendered_forms.delete(action_id);
+
+	return form?.isConnected ? form : undefined;
+}
+
+/**
+ * Whether a control still has the value it was rendered with
+ * @param {HTMLInputElement} control
+ * @returns {boolean}
+ */
+function is_default(control) {
+	if (control.type === 'checkbox' || control.type === 'radio') {
+		return control.checked === control.defaultChecked;
+	}
+
+	if (control.tagName === 'SELECT') {
+		const select = /** @type {HTMLSelectElement} */ (/** @type {unknown} */ (control));
+		const options = Array.from(select.options);
+
+		// a dropdown with no `selected` option starts on its first enabled one
+		const first =
+			select.multiple || select.size > 1 || options.some((option) => option.defaultSelected)
+				? undefined
+				: options.find((option) => !option.matches(':disabled'));
+
+		return options.every(
+			(option) => option.selected === (option.defaultSelected || option === first)
+		);
+	}
+
+	if (control.value === control.defaultValue) return true;
+
+	// the browser sanitizes some defaults, such as the empty value of a `range` or `color` input
+	const clone = /** @type {HTMLInputElement} */ (control.cloneNode());
+	clone.value = control.defaultValue;
+
+	return clone.value === control.value;
+}
+
 /**
  * Client-version of the `form` function from `$app/server`.
  * @template {RemoteFormInput} T
@@ -115,6 +178,76 @@ export function form(id) {
 		 */
 		let input = $state(initial?.input ?? {});
 
+		/**
+		 * Copies the value of an edited control into the field it belongs to
+		 * @param {HTMLFormElement} form
+		 * @param {HTMLInputElement} element strictly speaking it can be an HTMLTextAreaElement
+		 * or HTMLSelectElement but that makes the types unnecessarily awkward
+		 */
+		function read_control(form, element) {
+			const name = element.name;
+			if (!name) return;
+
+			const field = parse_form_key(action_id_without_key, name);
+
+			const is_file = element.type === 'file';
+
+			if (field.is_array) {
+				let value;
+
+				if (element.tagName === 'SELECT') {
+					value = Array.from(
+						element.querySelectorAll('option:checked'),
+						(e) => /** @type {HTMLOptionElement} */ (e).value
+					);
+				} else {
+					const elements = /** @type {HTMLInputElement[]} */ (
+						Array.from(form.querySelectorAll(`[name="${name}"]`))
+					);
+
+					if (DEV) {
+						for (const input of elements) {
+							if ((input.type === 'file') !== is_file) {
+								e.remote_form_mixed_inputs({ name: element.name });
+							}
+						}
+					}
+
+					value = is_file
+						? elements.map((input) => Array.from(input.files ?? [])).flat()
+						: elements.map((element) => element.value);
+					if (element.type === 'checkbox') {
+						value = /** @type {string[]} */ (value.filter((_, i) => elements[i].checked));
+					}
+				}
+
+				set_nested_value(input, field, is_file ? value : coerce_form_value(field.type, value));
+			} else if (is_file) {
+				if (DEV && element.multiple) {
+					e.remote_form_multiple_files({ name });
+				}
+
+				const file = /** @type {HTMLInputElement & { files: FileList }} */ (element).files[0];
+
+				if (file) {
+					set_nested_value(input, field, file);
+				} else {
+					set_nested_value(input, field, DELETE_KEY);
+				}
+			} else {
+				set_nested_value(
+					input,
+					field,
+					coerce_form_value(
+						field.type,
+						element.type === 'checkbox' && !element.checked ? null : element.value
+					)
+				);
+			}
+
+			dirty[field.name] = true;
+		}
+
 		/** @type {InternalRemoteFormIssue[]} */
 		let raw_issues = $state.raw(initial?.issues ?? []);
 
@@ -155,6 +288,70 @@ export function form(id) {
 		let can_validate = {};
 
 		let submitted = $state(false);
+
+		/** @param {HTMLFormElement} form */
+		async function reset_fields(form) {
+			// need to wait a moment, because the `reset` event occurs before
+			// the inputs are actually updated (so that it can be cancelled)
+			await tick();
+
+			input = convert_formdata(action_id_without_key, new FormData(form));
+			raw_issues = [];
+			touched = {};
+			dirty = {};
+			can_validate = {};
+			submitted = false;
+		}
+
+		const rendered = rendered_form(
+			id + (key != undefined ? `/${encodeURIComponent(JSON.stringify(key))}` : '')
+		);
+
+		/** @type {AbortController | undefined} */
+		let adopting;
+
+		/**
+		 * Copies the controls that were edited before hydration into their fields
+		 * @param {HTMLFormElement} form
+		 */
+		function adopt(form) {
+			const names = new Set();
+
+			for (const control of /** @type {NodeListOf<HTMLInputElement>} */ (
+				form.querySelectorAll(`:is(input, select, textarea)[name$="/${id}"]`)
+			)) {
+				const { type, name } = control;
+
+				// an unchecked radio holds no value, the checked one in its group is read instead
+				if (names.has(name) || is_default(control) || (type === 'radio' && !control.checked)) {
+					continue;
+				}
+
+				names.add(name);
+
+				try {
+					read_control(form, control);
+				} catch {
+					// a misused control is reported by the `input` listener, as it is after hydration
+				}
+			}
+		}
+
+		// a form can be edited before it is hydrated, and hydrating it would undo that
+		if (rendered) {
+			adopt(rendered);
+
+			adopting = new AbortController();
+
+			rendered.addEventListener(
+				'input',
+				(event) => read_control(rendered, /** @type {HTMLInputElement} */ (event.target)),
+				{ signal: adopting.signal }
+			);
+			rendered.addEventListener('reset', () => reset_fields(rendered), {
+				signal: adopting.signal
+			});
+		}
 
 		/** @type {InternalRemoteFormIssue[] | null} */
 		let unread_issues = null;
@@ -395,9 +592,15 @@ export function form(id) {
 
 			element = form;
 
-			touched = {};
-			dirty = {};
-			can_validate = {};
+			if (adopting) {
+				// the fields that were edited before the form was hydrated stay dirty
+				adopting.abort();
+				adopting = undefined;
+			} else {
+				touched = {};
+				dirty = {};
+				can_validate = {};
+			}
 
 			/** @param {SubmitEvent} event */
 			const handle_submit = async (event) => {
@@ -487,85 +690,10 @@ export function form(id) {
 
 			/** @param {Event} event */
 			const handle_input = (event) => {
-				// strictly speaking it can be an HTMLTextAreaElement or HTMLSelectElement
-				// but that makes the types unnecessarily awkward
-				const element = /** @type {HTMLInputElement} */ (event.target);
-
-				const name = element.name;
-				if (!name) return;
-
-				const field = parse_form_key(action_id_without_key, name);
-
-				const is_file = element.type === 'file';
-
-				if (field.is_array) {
-					let value;
-
-					if (element.tagName === 'SELECT') {
-						value = Array.from(
-							element.querySelectorAll('option:checked'),
-							(e) => /** @type {HTMLOptionElement} */ (e).value
-						);
-					} else {
-						const elements = /** @type {HTMLInputElement[]} */ (
-							Array.from(form.querySelectorAll(`[name="${name}"]`))
-						);
-
-						if (DEV) {
-							for (const input of elements) {
-								if ((input.type === 'file') !== is_file) {
-									e.remote_form_mixed_inputs({ name: element.name });
-								}
-							}
-						}
-
-						value = is_file
-							? elements.map((input) => Array.from(input.files ?? [])).flat()
-							: elements.map((element) => element.value);
-						if (element.type === 'checkbox') {
-							value = /** @type {string[]} */ (value.filter((_, i) => elements[i].checked));
-						}
-					}
-
-					set_nested_value(input, field, is_file ? value : coerce_form_value(field.type, value));
-				} else if (is_file) {
-					if (DEV && element.multiple) {
-						e.remote_form_multiple_files({ name });
-					}
-
-					const file = /** @type {HTMLInputElement & { files: FileList }} */ (element).files[0];
-
-					if (file) {
-						set_nested_value(input, field, file);
-					} else {
-						set_nested_value(input, field, DELETE_KEY);
-					}
-				} else {
-					set_nested_value(
-						input,
-						field,
-						coerce_form_value(
-							field.type,
-							element.type === 'checkbox' && !element.checked ? null : element.value
-						)
-					);
-				}
-
-				dirty[field.name] = true;
+				read_control(form, /** @type {HTMLInputElement} */ (event.target));
 			};
 
-			const handle_reset = async () => {
-				// need to wait a moment, because the `reset` event occurs before
-				// the inputs are actually updated (so that it can be cancelled)
-				await tick();
-
-				input = convert_formdata(action_id_without_key, new FormData(form));
-				raw_issues = [];
-				touched = {};
-				dirty = {};
-				can_validate = {};
-				submitted = false;
-			};
+			const handle_reset = () => reset_fields(form);
 
 			/** @param {Event} e */
 			const handle_focusout = (e) => {
@@ -652,6 +780,9 @@ export function form(id) {
 									can_validate[key] = true;
 								}
 							}
+
+							// an edit made before hydration wins over a value set in the meantime
+							if (adopting && rendered) adopt(rendered);
 						},
 						get_issues: (path, all) => {
 							if (DEV && unread_issues !== null && path !== undefined) {
