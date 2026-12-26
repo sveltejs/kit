@@ -565,7 +565,8 @@ function ensureProxies(node, proxies, root) {
  * @returns {Proxy}
  */
 function createProxy(file_path, is_server, root) {
-	const proxy = tweak_types(fs.readFileSync(path.resolve(root, file_path), 'utf8'), is_server);
+	const content = fs.readFileSync(path.resolve(root, file_path), 'utf8');
+	const proxy = tweak_types(file_path, content, is_server);
 	if (proxy) {
 		return {
 			...proxy,
@@ -667,47 +668,24 @@ function is_function(node) {
 }
 
 /**
- * Returns the binding of a function's first parameter, without its default value
+ * Returns a function's first parameter, without its default value
  * @param {ESTree.Function | ESTree.ArrowFunctionExpression} fn
- * @returns {ESTree.BindingPattern}
+ * @returns {ESTree.BindingPattern | ESTree.BindingRestElement}
  */
-function get_first_binding(fn) {
+function get_first_param(fn) {
 	const param = fn.params[0];
-	if (param.type === 'AssignmentPattern') return param.left;
-	if (param.type === 'RestElement') return param.argument;
-	return /** @type {ESTree.BindingPattern} */ (param);
+	return /** @type {ESTree.BindingPattern | ESTree.BindingRestElement} */ (
+		param.type === 'AssignmentPattern' ? param.left : param
+	);
 }
 
 /**
  * @param {ESTree.Function | ESTree.ArrowFunctionExpression} fn
  */
 function get_first_param_name(fn) {
-	const binding = get_first_binding(fn);
+	const param = get_first_param(fn);
+	const binding = param.type === 'RestElement' ? param.argument : param;
 	return binding.type === 'Identifier' ? binding.name : 'event';
-}
-
-/**
- * Returns the names that a pattern declares
- * @param {ESTree.Node | null} pattern
- * @returns {string[]}
- */
-function get_declared_names(pattern) {
-	switch (pattern?.type) {
-		case 'Identifier':
-			return [pattern.name];
-		case 'AssignmentPattern':
-			return get_declared_names(pattern.left);
-		case 'RestElement':
-			return get_declared_names(pattern.argument);
-		case 'Property':
-			return get_declared_names(pattern.value);
-		case 'ArrayPattern':
-			return pattern.elements.flatMap(get_declared_names);
-		case 'ObjectPattern':
-			return pattern.properties.flatMap(get_declared_names);
-		default:
-			return [];
-	}
 }
 
 /**
@@ -719,7 +697,7 @@ function find_type_tags(content, comment) {
 	/** @type {Array<{ start: number, type_start: number, type_end: number }>} */
 	const tags = [];
 
-	for (const match of content.slice(comment.start, comment.end).matchAll(/@type\s*\{/g)) {
+	for (const match of content.slice(comment.start, comment.end).matchAll(/@type[\s*]*\{/g)) {
 		const start = comment.start + match.index;
 		const type_start = start + match[0].length;
 
@@ -739,39 +717,28 @@ function find_type_tags(content, comment) {
 /**
  * Moves the types of `load` and `actions` to their parameters, so that
  * their return types are inferred when the file is typechecked
+ * @param {string} filename Determines the syntax that `content` is parsed with
  * @param {string} content
  * @param {boolean} is_server
  * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null} `null` if the file has syntax errors
  */
-export function tweak_types(content, is_server) {
+export function tweak_types(filename, content, is_server) {
 	const names = new Set(is_server ? ['load', 'actions'] : ['load']);
 
-	const { program, comments, errors } = parseSync('filename.ts', content, { sourceType: 'module' });
+	const { program, module, comments, errors } = parseSync(filename, content, {
+		sourceType: 'module'
+	});
 	if (errors.length > 0) return null;
 
 	const code = new MagicString(content);
 	let modified = false;
 
-	/** @type {Set<string>} */
-	const exports = new Set();
-
-	for (const node of program.body) {
-		if (node.type !== 'ExportNamedDeclaration') continue;
-
-		const exported = node.specifiers.map(({ exported }) =>
-			exported.type === 'Literal' ? exported.value : exported.name
-		);
-
-		if (node.declaration?.type === 'VariableDeclaration') {
-			exported.push(...node.declaration.declarations.flatMap(({ id }) => get_declared_names(id)));
-		} else if (node.declaration?.type === 'FunctionDeclaration') {
-			exported.push(...get_declared_names(node.declaration.id));
-		}
-
-		for (const name of exported) {
-			if (names.has(name)) exports.add(name);
-		}
-	}
+	const exports = module.staticExports
+		.flatMap(({ entries }) => entries)
+		.filter(
+			({ isType, exportName }) => !isType && names.has(/** @type {string} */ (exportName.name))
+		)
+		.map(({ exportName }) => exportName.name);
 
 	/**
 	 * Replaces the `@type` tags in the JSDoc comments right before `node`
@@ -824,14 +791,14 @@ export function tweak_types(content, is_server) {
 	function annotate_first_param(fn, type) {
 		if (!is_function(fn) || fn.params.length === 0) return false;
 
-		const binding = get_first_binding(fn);
-		if (binding.typeAnnotation) return false;
+		const param = get_first_param(fn);
+		if (param.typeAnnotation) return false;
 
 		const { start } = fn.params[0];
 		const add_parens = !content.slice(fn.start, start).includes('(');
 
 		if (add_parens) code.prependRight(start, '(');
-		code.appendLeft(binding.end, `: ${type}` + (add_parens ? ')' : ''));
+		code.appendLeft(param.end, `: ${type}` + (add_parens ? ')' : ''));
 		return true;
 	}
 
@@ -900,5 +867,5 @@ export function tweak_types(content, is_server) {
 		}
 	}
 
-	return { modified, code: code.toString(), exports: [...exports] };
+	return { modified, code: code.toString(), exports };
 }

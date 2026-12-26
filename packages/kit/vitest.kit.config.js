@@ -49,19 +49,6 @@ export default /** @satisfies {import('vitest/config').ViteUserConfig} */ ({
 				}
 			},
 			{
-				test: {
-					name: 'kit-sync-typescript-7',
-					// runs the `sync` tests that validate a `tsconfig.json` again, with TypeScript 7 instead of TypeScript 6
-					setupFiles: [
-						...setupFiles,
-						fileURLToPath(new URL('./test/typescript-7.js', import.meta.url))
-					],
-					environment: 'node',
-					include: ['src/core/sync/*.spec.js', 'src/core/sync/write_tsconfig/**/*.spec.js'],
-					exclude
-				}
-			},
-			{
 				resolve: {
 					conditions: ['browser']
 				},

@@ -71,7 +71,7 @@ test('Rewrites types for a TypeScript module', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false);
+	const rewritten = tweak_types('+page.ts', source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -96,7 +96,7 @@ test('Rewrites types for a TypeScript module without param', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false);
+	const rewritten = tweak_types('+page.ts', source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -122,7 +122,7 @@ test('Rewrites types for a TypeScript module without param and jsdoc without typ
 		};
 	`;
 
-	const rewritten = tweak_types(source, false);
+	const rewritten = tweak_types('+page.ts', source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -149,7 +149,7 @@ test('Rewrites types for a JavaScript module with `function`', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false);
+	const rewritten = tweak_types('+page.ts', source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -176,7 +176,7 @@ test('Rewrites types for a JavaScript module with `const`', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false);
+	const rewritten = tweak_types('+page.ts', source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -198,7 +198,7 @@ test('Detects destructured exports', () => {
 		export const { load, actions } = create_page();
 	`;
 
-	const rewritten = tweak_types(source, true);
+	const rewritten = tweak_types('+page.ts', source, true);
 
 	expect(rewritten?.exports).toEqual(['load', 'actions']);
 });
@@ -208,7 +208,7 @@ test('Detects destructured exports with holes', () => {
 		export const [load, , [actions]] = create_page();
 	`;
 
-	const rewritten = tweak_types(source, true);
+	const rewritten = tweak_types('+page.ts', source, true);
 
 	expect(rewritten?.exports).toEqual(['load', 'actions']);
 });
@@ -223,7 +223,7 @@ test('Appends @ts-nocheck after @ts-check', () => {
 		};
 	`;
 
-	const rewritten = tweak_types(source, false);
+	const rewritten = tweak_types('+page.ts', source, false);
 
 	expect(rewritten?.exports).toEqual(['load']);
 	assert.equal(
@@ -252,7 +252,7 @@ test('Rewrites action types for a JavaScript module', () => {
 		}
 	`;
 
-	const rewritten = tweak_types(source, true);
+	const rewritten = tweak_types('+page.ts', source, true);
 
 	expect(rewritten?.exports).toEqual(['actions']);
 	assert.equal(
@@ -281,7 +281,7 @@ test('Rewrites action types for a TypeScript module', () => {
 		}
 	`;
 
-	const rewritten = tweak_types(source, true);
+	const rewritten = tweak_types('+page.ts', source, true);
 
 	expect(rewritten?.exports).toEqual(['actions']);
 	assert.equal(
@@ -314,7 +314,7 @@ test('Leaves satisfies operator untouched', () => {
 		} satisfies Actions
 	`;
 
-	const rewritten = tweak_types(source, true);
+	const rewritten = tweak_types('+page.ts', source, true);
 
 	expect(rewritten?.exports).toEqual(['load', 'actions']);
 	assert.equal(rewritten?.modified, false);
@@ -358,22 +358,43 @@ test.each([
 		'export const load = ({ a }: Parameters<A>[0] = {}) => a;'
 	],
 	[
+		'rewrites a `@type` tag with the type on the next line',
+		'/**\n * @type\n * {A}\n */\nexport const load = (e) => {};',
+		'/**\n * @param\n * {Parameters<A>[0]} e\n */\nexport const load = (e) => {};'
+	],
+	[
 		'types a rest parameter',
 		'export const load: A = (...args) => args;',
 		'export const load = (...args: Parameters<A>[0]) => args;'
 	]
 ])('%s', (_, source, expected) => {
-	expect(tweak_types(source, false)).toEqual({
+	expect(tweak_types('+page.ts', source, false)).toEqual({
 		modified: true,
 		code: `// @ts-nocheck\n${expected}`,
 		exports: ['load']
 	});
 });
 
+test('Keeps the type of a rest parameter', () => {
+	const source = 'export const load: A = (...args: Parameters<A>) => args;';
+
+	expect(tweak_types('+page.ts', source, false)?.code).toBe(
+		'// @ts-nocheck\nexport const load = (...args: Parameters<A>) => args;;null as any as A;'
+	);
+});
+
+test('Parses JSX in .tsx files', () => {
+	const source = 'export const load: A = (e) => render(<p>hello</p>);';
+
+	expect(tweak_types('+page.tsx', source, false)?.code).toBe(
+		'// @ts-nocheck\nexport const load = (e: Parameters<A>[0]) => render(<p>hello</p>);'
+	);
+});
+
 test('Detects renamed exports', () => {
 	const source = `const a = 1; export { a as load }; export { b as 'actions' } from './b.js';`;
 
-	expect(tweak_types(source, true)).toEqual({
+	expect(tweak_types('+page.ts', source, true)).toEqual({
 		modified: false,
 		code: source,
 		exports: ['load', 'actions']
@@ -381,7 +402,7 @@ test('Detects renamed exports', () => {
 });
 
 test('Does not rewrite a file with syntax errors', () => {
-	expect(tweak_types('export const load: PageLoad = (e) => {', false)).toBe(null);
+	expect(tweak_types('+page.ts', 'export const load: PageLoad = (e) => {', false)).toBe(null);
 });
 
 describe('Cleans up unused files', () => {

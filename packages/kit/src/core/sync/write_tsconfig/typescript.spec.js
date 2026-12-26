@@ -1,47 +1,44 @@
-/** @import { TsFacade } from './index.js' */
+/** @import { TsFacade } from './typescript.js' */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { init_typescript, load_typescript, ts } from './index.js';
+import { load_typescript } from './typescript.js';
 
-const ts6 = /** @type {TsFacade} */ (await load_typescript('typescript'));
-const ts7 = /** @type {TsFacade} */ (await load_typescript('@typescript/native'));
+const node_modules = path.resolve(import.meta.dirname, '../../../../node_modules');
+
+// uses the TypeScript installation next to Kit
+const app_without_typescript = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
+
+const app_with_typescript_7 = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
+fs.mkdirSync(path.join(app_with_typescript_7, 'node_modules'));
+fs.symlinkSync(
+	path.join(node_modules, '@typescript/native'),
+	path.join(app_with_typescript_7, 'node_modules/typescript'),
+	'junction'
+);
+
+const ts6 = /** @type {TsFacade} */ (await load_typescript(app_without_typescript));
+const ts7 = /** @type {TsFacade} */ (await load_typescript(app_with_typescript_7));
+
+afterAll(() => {
+	ts7.close?.();
+	fs.rmSync(app_without_typescript, { recursive: true, force: true });
+	fs.rmSync(app_with_typescript_7, { recursive: true, force: true });
+});
 
 // the facade is a new object every time, and unlike the `ts` namespace it only has these members
 const is_ts7 = {
 	parseJsonConfigFileContent: expect.any(Function),
 	readConfigFile: expect.any(Function),
-	sys: expect.any(Object)
+	sys: expect.any(Object),
+	close: expect.any(Function)
 };
 
-test('loads the implementation for the installed version', async () => {
+test('prefers the TypeScript installation of the app over Kit’s', async () => {
 	expect(ts6).toBe((await import('typescript')).default);
-	expect(ts7).not.toBe(ts6);
-
-	expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
-});
-
-test('prefers the TypeScript installation of each app over Kit’s', async () => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-typescript-'));
-
-	try {
-		fs.mkdirSync(path.join(root, 'node_modules'));
-		fs.symlinkSync(
-			path.resolve(import.meta.dirname, '../../../../node_modules/@typescript/native'),
-			path.join(root, 'node_modules/typescript'),
-			'junction'
-		);
-
-		await init_typescript(root);
-		expect(ts).toEqual(is_ts7);
-
-		await init_typescript(import.meta.dirname);
-		expect(ts).toBe(ts6);
-	} finally {
-		fs.rmSync(root, { recursive: true, force: true });
-	}
+	expect(ts7).toEqual(is_ts7);
 });
 
 describe('package discovery', () => {
@@ -71,21 +68,21 @@ describe('package discovery', () => {
 	}
 
 	test('prefers TypeScript 6 over tsrs', async () => {
-		expect(await load_typescript()).toBe(ts6);
+		expect(await load_typescript(app_without_typescript)).toBe(ts6);
 		expect(load_tsrs).not.toHaveBeenCalled();
 	});
 
 	test('prefers TypeScript 7 over tsrs', async () => {
 		mock_typescript_7();
 
-		expect(await load_typescript()).toEqual(is_ts7);
+		expect(await load_typescript(app_without_typescript)).toEqual(is_ts7);
 		expect(load_tsrs).not.toHaveBeenCalled();
 	});
 
 	test('falls back to tsrs when TypeScript is not installed', async () => {
 		mock_missing_typescript();
 
-		expect(await load_typescript()).toEqual(is_ts7);
+		expect(await load_typescript(app_without_typescript)).toEqual(is_ts7);
 		expect(load_tsrs).toHaveBeenCalledOnce();
 	});
 
@@ -93,7 +90,7 @@ describe('package discovery', () => {
 		vi.doMock('typescript', () => ({ default: { version: '7.0.2' } }));
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		expect(await load_typescript()).toEqual(is_ts7);
+		expect(await load_typescript(app_without_typescript)).toEqual(is_ts7);
 		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
 			contains: ['7.0.2', 'SvelteKit needs TypeScript 7.1 or later']
 		});
@@ -106,7 +103,7 @@ describe('package discovery', () => {
 		});
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		expect(await load_typescript()).toEqual(is_ts7);
+		expect(await load_typescript(app_without_typescript)).toEqual(is_ts7);
 		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
 			contains: ['7.1.0-beta']
 		});
@@ -119,7 +116,7 @@ describe('package discovery', () => {
 		});
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		expect(await load_typescript()).toBeUndefined();
+		expect(await load_typescript(app_without_typescript)).toBeUndefined();
 		expect(warn).not.toHaveBeenCalled();
 	});
 
@@ -134,7 +131,7 @@ describe('package discovery', () => {
 
 		process.versions.bun = '1.5.0';
 		try {
-			expect(await load_typescript()).toBeUndefined();
+			expect(await load_typescript(app_without_typescript)).toBeUndefined();
 		} finally {
 			delete process.versions.bun;
 		}
@@ -152,15 +149,10 @@ describe('package discovery', () => {
 		});
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-		expect(await load_typescript()).toBeUndefined();
+		expect(await load_typescript(app_without_typescript)).toBeUndefined();
 		expect(warn).toContainKitDiagnostic('typescript_unsupported', {
 			contains: ['7.1.0-beta.tsrs7']
 		});
-	});
-
-	test('does not fall back when a package is explicitly selected', async () => {
-		expect(await load_typescript('this-package-does-not-exist')).toBeUndefined();
-		expect(load_tsrs).not.toHaveBeenCalled();
 	});
 });
 
@@ -257,7 +249,7 @@ describe('tsconfig', () => {
 		expect(result.options).toEqual(expected.options);
 		expect(result.fileNames.toSorted()).toEqual(expected.fileNames.toSorted());
 
-		// what `write_tsconfig` relies on
+		// what `validate_tsconfig` relies on
 		expect(result.options.isolatedModules).toBe(false);
 		expect(result.options.types).toEqual(['$app/types']);
 		expect(result.options.pathsBasePath).toBe(dir.replaceAll('\\', '/'));
