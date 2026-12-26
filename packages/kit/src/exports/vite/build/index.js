@@ -429,16 +429,7 @@ export function plugin_compile(
 			}
 		},
 
-		generateBundle(_options, bundle) {
-			// a watched build returns a watcher rather than the build output from
-			// `builder.build` so we need to retrieve it from the generateBundle hook
-			if (this.meta.watchMode) {
-				watch_build_output.set(
-					this.environment.name,
-					/** @type {Rolldown.RolldownOutput['output']} */ (Object.values(bundle))
-				);
-			}
-
+		generateBundle() {
 			if (this.environment.config.consumer !== 'client') return;
 
 			this.emitFile({
@@ -446,6 +437,17 @@ export function plugin_compile(
 				fileName: `${kit.appDir}/version.json`,
 				source: s({ version: kit.version.name })
 			});
+		},
+
+		writeBundle(_options, bundle) {
+			// a watched build returns a watcher rather than the build output from
+			// `builder.build`; writeBundle runs after Vite has emitted its combined stylesheet
+			if (this.meta.watchMode) {
+				watch_build_output.set(
+					this.environment.name,
+					/** @type {Rolldown.RolldownOutput['output']} */ (Object.values(bundle))
+				);
+			}
 		},
 
 		async buildApp(builder) {
