@@ -832,6 +832,13 @@ test.describe('$app/manifest', () => {
 		expect(body).not.toContain('_app/manifest.js');
 	});
 
+	test('keeps the data out of files that are cached forever', async ({ request }) => {
+		test.skip(!!process.env.DEV, 'only applies to the build');
+		const response = await request.get('/_app/manifest.js');
+		expect(response.status()).toBe(200);
+		expect(await response.text()).toContain('favicon.png');
+	});
+
 	test('exposes prerendered paths', async ({ page }) => {
 		test.skip(!!process.env.DEV, 'prerendered paths are only known after build');
 		await page.goto('/app-manifest');

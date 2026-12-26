@@ -335,7 +335,8 @@ export function plugin_compile(
 														groups: [
 															{
 																name: 'sveltekit-manifest',
-																test: '<sveltekit:generated>/app-manifest.js'
+																// this is matched against the resolved id, not the import specifier
+																test: /[\\/]generated[\\/]build[\\/]app-manifest\.js$/
 															}
 														]
 													}
