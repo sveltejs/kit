@@ -644,14 +644,15 @@ function generate_params_type(params, outdir, config) {
 		return posixify(path.relative(outdir, params_file));
 	};
 
-	const params_import = path_to_params();
+	/** @type {string | undefined} */
+	let params_import;
 
 	return `{ ${params
 		.map(
 			(param) =>
 				`${property_key(param.name)}${param.optional ? '?' : ''}: ${
 					param.matcher
-						? `MatcherParam<(typeof import('${params_import}').params)[${JSON.stringify(param.matcher)}]>`
+						? `MatcherParam<(typeof import('${(params_import ??= path_to_params())}').params)[${JSON.stringify(param.matcher)}]>`
 						: 'string'
 				}${param.optional ? ' | undefined' : ''}`
 		)
