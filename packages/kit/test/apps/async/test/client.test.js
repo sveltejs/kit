@@ -622,6 +622,28 @@ test.describe('remote function mutations', () => {
 		expect(request_count).toBe(1);
 	});
 
+	test('query.batch repeated first payload only schedules one flush', async ({ page }) => {
+		await page.goto('/remote/batch');
+		await page.click('#batch-reset-btn');
+		await expect(page.locator('#batch-result-1')).toHaveText('Buy groceries');
+
+		/** @type {string[][]} */
+		const payloads = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/_app/remote')) {
+				payloads.push(request.postDataJSON().payloads);
+			}
+		});
+
+		for (let i = 1; i <= 2; i++) {
+			await page.click('#batch-refresh-twice-btn');
+			await expect(page.locator('#batch-refreshes')).toHaveText(String(i * 2));
+			await page.waitForTimeout(100); // allow any extra flush to fire
+			expect(payloads).toHaveLength(i);
+			expect(payloads[i - 1]).toHaveLength(1);
+		}
+	});
+
 	test('query.batch set updates cache without extra request', async ({ page }) => {
 		await page.goto('/remote/batch');
 		await page.click('#batch-reset-btn');
