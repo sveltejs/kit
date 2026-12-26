@@ -465,8 +465,8 @@ importers:
   packages/adapter-netlify:
     dependencies:
       '@netlify/types':
-        specifier: ^3.0.0
-        version: 3.2.0
+        specifier: ^4.0.0
+        version: 4.0.0
       rolldown:
         specifier: ^1.2.3
         version: 1.2.18
@@ -2886,10 +2886,6 @@ packages:
 
   '@netlify/edge-functions@5.0.0':
     resolution: {integrity: sha512-Wy+Au3f8lCA3z9GmTmJAKOLwgyw4uMzLAO2dt4JQ2MkIJwR0LZEGMUfePmS1FYicGk8SFqNRLT0n6gKXpBj3+A==}
-    engines: {node: '>=22.12.0'}
-
-  '@netlify/types@3.2.0':
-    resolution: {integrity: sha512-PVvY1EEN9i2Er0LQoiyNG7i/BnwnttLuZqIkBnhL2Jrcj3P5N/NcGkv1i20MJ2ngNGSPQcT7tagDmF3V6BsdWg==}
     engines: {node: '>=22.12.0'}
 
   '@netlify/types@4.0.0':
@@ -5984,8 +5980,6 @@ snapshots:
   '@netlify/edge-functions@5.0.0':
     dependencies:
       '@netlify/types': 4.0.0
-
-  '@netlify/types@3.2.0': {}
 
   '@netlify/types@4.0.0': {}
 
