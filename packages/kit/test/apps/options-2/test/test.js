@@ -186,6 +186,11 @@ test.describe("bundleStrategy: 'single'", () => {
 		await page.goto('/basepath/serialization-stream');
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
 	});
+
+	test('serialization works without streaming', async ({ page }) => {
+		await page.goto('/basepath/serialization');
+		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
+	});
 });
 
 test.describe('Link header preload', () => {

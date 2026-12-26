@@ -18,6 +18,11 @@ test.describe("bundleStrategy: 'inline'", () => {
 		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
 	});
 
+	test('serialization works without streaming', async ({ page }) => {
+		await page.goto('/serialization');
+		await expect(page.locator('h1', { hasText: 'It works!' })).toBeVisible();
+	});
+
 	test('does not emit the inlined bundle and stylesheet files', () => {
 		const files = fs.readdirSync(`${client}/_app/immutable`, { recursive: true });
 		expect(files.some((file) => file.includes('bundle.'))).toBe(false);

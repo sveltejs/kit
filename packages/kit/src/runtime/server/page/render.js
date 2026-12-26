@@ -506,19 +506,20 @@ export async function render_response({
 				? `${global}.data = ${uneval(remote_data)};\n\n\t\t\t\t\t\t`
 				: '';
 
-		// `client.app` is a proxy for `bundleStrategy === 'split'`
+		// `client.app` is a proxy for `bundleStrategy === 'split'`.
+		// `app` must be in scope for any `app.decode(...)` calls in the data
 		const boot = client.inline
 			? `${client.inline.script}
 
-					${serialized_data}${global}.app.start(${args.join(', ')});`
+					${has_custom_transporters ? `const app = ${global}.app.app;\n\n\t\t\t\t\t` : ''}${serialized_data}${global}.app.start(${args.join(', ')});`
 			: client.app
 				? `import(${s(prefixed(client.start))}).then(async (kit) => {
 						kit.init(${global});
 						const app = await import(${s(prefixed(client.app))});
 						${serialized_data}kit.start(app, ${args.join(', ')});
 					});`
-				: `import(${s(prefixed(client.start))}).then((app) => {
-						${serialized_data}app.start(${args.join(', ')})
+				: `import(${s(prefixed(client.start))}).then(({ app, start }) => {
+						${serialized_data}start(${args.join(', ')})
 					});`;
 
 		if (load_env_eagerly) {
