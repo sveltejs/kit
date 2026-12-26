@@ -1,5 +1,13 @@
 # @sveltejs/adapter-node
 
+## 6.0.9
+
+### Patch Changes
+
+- fix: read the `:authority` pseudo-header when determining the origin of HTTP/2 requests ([#17868](https://github.com/sveltejs/kit/pull/17868))
+- Updated dependencies:
+  - @sveltejs/kit@3.7.1
+
 ## 6.0.8
 
 ### Patch Changes
