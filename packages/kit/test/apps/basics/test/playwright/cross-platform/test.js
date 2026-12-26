@@ -670,7 +670,7 @@ test.describe('Redirects', () => {
 		}
 	});
 
-	test('redirect response in handle hook', async ({ baseURL, clicknav, page }) => {
+	test('redirect response in handle hook', async ({ baseURL, clicknav, context, page }) => {
 		await page.goto('/redirect');
 
 		await clicknav('[href="/redirect/in-handle?response"]');
@@ -678,6 +678,12 @@ test.describe('Redirects', () => {
 		await page.waitForURL('/redirect/c');
 		expect(await page.textContent('h1')).toBe('c');
 		expect(page.url()).toBe(`${baseURL}/redirect/c`);
+		expect(await context.cookies()).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ name: 'flash', value: 'hello', httpOnly: true }),
+				expect.objectContaining({ name: 'theme', value: 'dark' })
+			])
+		);
 
 		await page.goBack();
 		expect(page.url()).toBe(`${baseURL}/redirect`);
