@@ -119,6 +119,21 @@ test.describe('paths', () => {
 		await page.locator('button', { hasText: 'submit' }).click();
 		await expect(page.locator('#count')).toHaveText('1');
 	});
+
+	test('remote redirect from a nested route respects paths.base', async ({ page }) => {
+		await page.goto('/basepath/nested-redirect/a/b');
+		await expect(page).toHaveURL('/basepath/nested-redirect/login');
+		await expect(page.locator('h1')).toHaveText('login');
+
+		await page.getByRole('button', { name: 'Login' }).click();
+		await expect(page).toHaveURL('/basepath/nested-redirect/a/b');
+		await expect(page.locator('h1')).toHaveText('nested');
+
+		await page.reload();
+		await page.getByRole('button', { name: 'Logout' }).click();
+		await expect(page).toHaveURL('/basepath/nested-redirect/login');
+		await expect(page.locator('h1')).toHaveText('login');
+	});
 });
 
 test.describe('trailing slash', () => {
