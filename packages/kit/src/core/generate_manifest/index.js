@@ -89,6 +89,9 @@ export function generate_manifest({
 	const files = {};
 	for (const file of server_assets) {
 		files[file] = fs.statSync(path.resolve(build_data.out_dir, 'server', file)).size;
+
+		const client_file = path.resolve(build_data.out_dir, 'client', file);
+		if (fs.statSync(client_file, { throwIfNoEntry: false })?.isFile()) assets.push(file);
 	}
 
 	// prettier-ignore

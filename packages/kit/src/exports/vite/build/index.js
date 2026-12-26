@@ -794,19 +794,6 @@ export function plugin_compile(
 							: vite_client_manifest['style.css']?.file;
 					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
 
-					// regenerate manifest now that we have client entry...
-					fs.writeFileSync(
-						manifest_path,
-						`export const manifest = ${generate_manifest({
-							build_data,
-							prerendered: [],
-							relative_path: '.',
-							routes: manifest_data.routes,
-							remotes,
-							root
-						})};\n`
-					);
-
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
 						out,
@@ -820,6 +807,19 @@ export function plugin_compile(
 						client_css_bundle
 					);
 				}
+
+				// regenerate manifest now that we have the client output...
+				fs.writeFileSync(
+					manifest_path,
+					`export const manifest = ${generate_manifest({
+						build_data,
+						prerendered: [],
+						relative_path: '.',
+						routes: manifest_data.routes,
+						remotes,
+						root
+					})};\n`
+				);
 
 				// ...and prerender
 				let prerender_results;
