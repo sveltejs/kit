@@ -472,17 +472,21 @@ export function plugin_compile(
 				const { remotes: remotes_by_hash, remote_original_by_hash } = get_remote_metadata();
 				const remotes = Array.from(remotes_by_hash.values());
 
-				fs.writeFileSync(
-					manifest_path,
-					`export const manifest = ${generate_manifest({
-						build_data,
-						prerendered: [],
-						relative_path: '.',
-						routes: manifest_data.routes,
-						remotes,
-						root
-					})};\n`
-				);
+				const write_full_manifest = () => {
+					fs.writeFileSync(
+						manifest_path,
+						`export const manifest = ${generate_manifest({
+							build_data,
+							prerendered: [],
+							relative_path: '.',
+							routes: manifest_data.routes,
+							remotes,
+							root
+						})};\n`
+					);
+				};
+
+				write_full_manifest();
 
 				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
 					? undefined
@@ -763,17 +767,7 @@ export function plugin_compile(
 					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
 
 					// regenerate manifest now that we have client entry...
-					fs.writeFileSync(
-						manifest_path,
-						`export const manifest = ${generate_manifest({
-							build_data,
-							prerendered: [],
-							relative_path: '.',
-							routes: manifest_data.routes,
-							remotes,
-							root
-						})};\n`
-					);
+					write_full_manifest();
 
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
@@ -833,6 +827,9 @@ export function plugin_compile(
 						build_data.client.inline.script,
 						{ prerendered: prerendered_paths }
 					);
+
+					// the fallback page is rendered with this manifest
+					write_full_manifest();
 				}
 
 				// generate a new manifest that doesn't include prerendered pages
@@ -897,6 +894,12 @@ export function plugin_compile(
 							service_worker_build,
 							watch_build_output
 						);
+
+						// older versions of Vite write the web workers again as part of this build
+						replace_manifest_placeholders_in_dir(`${out}/client`, {
+							immutable: app_manifest.immutable,
+							prerendered: app_manifest.prerendered
+						});
 					}
 
 					console.log(

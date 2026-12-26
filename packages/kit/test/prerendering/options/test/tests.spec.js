@@ -92,8 +92,12 @@ describe('`$app/manifest` data in immutable files', () => {
 
 		/** @type {Record<string, string>} */
 		const app = {
+			// linked from `src/app.html`
+			'assets/favicon.png': '',
 			[`assets/${asset}.txt`]: '',
 			[`routes/${route}/+server.js`]: 'export const GET = () => new Response();',
+			// building this must not undo changes to other files
+			'service-worker.js': `self.addEventListener('install', () => {});`,
 			'worker.js': `import { ${used} } from '$app/manifest'; postMessage(${used});`,
 			'inline-worker.js': `import { prerendered } from '$app/manifest'; postMessage(prerendered);`,
 			'routes/+page.svelte': `<script>
@@ -167,7 +171,14 @@ describe('`$app/manifest` data in immutable files', () => {
 		}
 	);
 
-	test('builds a fallback page with an inline bundle', { timeout: 60_000 }, async () => {
-		await build('prerendered', { strategy: 'inline' });
-	});
+	test(
+		'includes the data in a fallback page with an inline bundle',
+		{ timeout: 60_000 },
+		async () => {
+			await build('prerendered', { strategy: 'inline' });
+
+			const file = `${cwd}/.svelte-kit/manifest-prerendered-inline/build/200.html`;
+			expect(fs.readFileSync(file, 'utf-8')).toContain('mode/one');
+		}
+	);
 });

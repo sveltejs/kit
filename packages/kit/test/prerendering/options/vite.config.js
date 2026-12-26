@@ -38,7 +38,8 @@ const config = ({ mode }) => ({
 
 			files: {
 				assets: app_dir ? `${app_dir}/assets` : 'public',
-				routes: app_dir && `${app_dir}/routes`
+				routes: app_dir && `${app_dir}/routes`,
+				serviceWorker: app_dir && `${app_dir}/service-worker.js`
 			},
 
 			outDir: app_dir && `${app_dir}/out`,
@@ -49,7 +50,8 @@ const config = ({ mode }) => ({
 
 			paths: {
 				base: '/path-base',
-				assets: 'https://cdn.example.com/stuff'
+				// can't be combined with a service worker
+				assets: app_dir ? '' : 'https://cdn.example.com/stuff'
 			},
 
 			prerender: {
