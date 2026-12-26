@@ -58,6 +58,7 @@ async function asset_meta(file, precompress = false) {
 export default function (opts = {}) {
 	const { envPrefix = '', precompress = false, serverOptions = {}, buildOptions = {} } = opts;
 	const embed = !!buildOptions.compile;
+	const compile_options = typeof buildOptions.compile === 'object' ? buildOptions.compile : {};
 
 	return {
 		name: '@sveltejs/adapter-bun',
@@ -65,6 +66,14 @@ export default function (opts = {}) {
 			if (typeof Bun === 'undefined') {
 				throw new Error(
 					'adapter-bun requires running the SvelteKit build with Bun. Use `bun run --bun build`.'
+				);
+			}
+
+			// older versions ignore the option and build an executable that isn't compiled ahead of time.
+			// The `-0` admits canary builds such as 1.5.0-canary.1
+			if (compile_options.aot && Bun.semver.order(Bun.version, '1.5.0-0') < 0) {
+				throw new Error(
+					`buildOptions.compile.aot requires Bun 1.5 or newer, but this is Bun ${Bun.version}`
 				);
 			}
 
@@ -123,7 +132,8 @@ export default function (opts = {}) {
 
 			const result = await Bun.build({
 				...buildOptions,
-				sourcemap: buildOptions.sourcemap ?? 'external',
+				// an external source map strips names and locations from the stack traces of AOT executables
+				sourcemap: buildOptions.sourcemap ?? (compile_options.aot ? 'none' : 'external'),
 				entrypoints: [entrypoint],
 				target: 'bun',
 				format: 'esm',
@@ -131,21 +141,22 @@ export default function (opts = {}) {
 				throw: false,
 				outdir: out,
 				compile: {
-					outfile: 'server',
+					// without the runtime it is not an executable, but a program for `bun --aot-program-file`
+					outfile: compile_options.runtime === false ? 'server.aot' : 'server',
 					...(typeof buildOptions.compile === 'string' ? { target: buildOptions.compile } : {}),
-					...(typeof buildOptions.compile === 'object' ? buildOptions.compile : {})
+					...compile_options
 				}
 			});
-			if (!result.success) {
-				for (const log of result.logs) {
-					// BuildMessage properties are not enumerable, so console.error(log) prints `{}`
-					const message = log.message ?? String(log);
-					if (log.level === 'error') builder.log.error(message);
-					else if (log.level === 'warning') builder.log.warn(message);
-					else builder.log.info(message);
-				}
-				throw new AggregateError(result.logs);
+			// a successful build has warnings and the reports of `explain` and `trim.log`
+			for (const log of result.logs) {
+				// unlike `log.message`, this includes the source location and any notes
+				const message = Bun.inspect(log);
+				if (log.level === 'error') builder.log.error(message);
+				// typed as `warning`, but Bun reports `warn`
+				else if (log.level.startsWith('warn')) builder.log.warn(message);
+				else builder.log.info(message);
 			}
+			if (!result.success) throw new AggregateError(result.logs);
 		},
 
 		supports: {

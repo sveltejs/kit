@@ -16,7 +16,7 @@ export const config = {
 		command: compiled
 			? 'bun run --bun build && ./build/server'
 			: `node ${serve} --prod=build build preview`,
-		env: { MY_CUSTOM_PORT: `${port}` },
+		env: { MY_CUSTOM_PORT: `${port}`, MY_CUSTOM_HTTP2: 'true' },
 		port,
 		gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 }
 	},

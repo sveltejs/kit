@@ -324,8 +324,8 @@ importers:
         specifier: workspace:^
         version: link:../adapter-server
       bun-types:
-        specifier: ^1.4.0
-        version: 1.4.2
+        specifier: ^1.5.0
+        version: 1.5.0
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -3749,8 +3749,8 @@ packages:
     resolution: {integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==}
     engines: {node: 20 || >=22}
 
-  bun-types@1.4.2:
-    resolution: {integrity: sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w==}
+  bun-types@1.5.0:
+    resolution: {integrity: sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w==}
 
   cac@7.1.0:
     resolution: {integrity: sha512-LMDU/U2yA4IPIY8KT0NsNPWEYZvAMkbgyspxJ6btJaYV+WMDOHAZCmB0lsTObiHaRS1V/ztKAl7+TSkTqXyeoA==}
@@ -6772,9 +6772,10 @@ snapshots:
     dependencies:
       balanced-match: 4.0.4
 
-  bun-types@1.4.2:
+  bun-types@1.5.0:
     dependencies:
       '@types/node': 22.20.4
+      undici-types: 6.21.0
 
   cac@7.1.0: {}
 

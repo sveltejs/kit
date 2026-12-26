@@ -245,6 +245,75 @@ describe('build output', () => {
 		expect(bun_build.mock.calls[0][0].compile).toEqual(expected);
 	});
 
+	test('compiles ahead of time without the source map that would hide stack traces', async () => {
+		const compile = { aot: true, trim: { log: true }, explain: 'text' } as const;
+		await adapter({
+			buildOptions: { compile, dropLabels: ['DEV'], legalComments: 'none' }
+		}).adapt(create_builder());
+
+		expect(bun_build.mock.calls[0][0]).toMatchObject({
+			sourcemap: 'none',
+			dropLabels: ['DEV'],
+			legalComments: 'none',
+			compile: { outfile: 'server', ...compile }
+		});
+	});
+
+	test('keeps an explicit source map option when compiling ahead of time', async () => {
+		await adapter({ buildOptions: { compile: { aot: true }, sourcemap: 'external' } }).adapt(
+			create_builder()
+		);
+
+		expect(bun_build.mock.calls[0][0].sourcemap).toBe('external');
+	});
+
+	test('names a program without the Bun runtime differently from an executable', async () => {
+		await adapter({ buildOptions: { compile: { aot: true, runtime: false } } }).adapt(
+			create_builder()
+		);
+
+		expect(bun_build.mock.calls[0][0].compile.outfile).toBe('server.aot');
+	});
+
+	test('refuses to compile ahead of time on a Bun that ignores the option', async () => {
+		spyOn(Bun.semver, 'order').mockReturnValue(-1);
+
+		await expect(
+			adapter({ buildOptions: { compile: { aot: true } } }).adapt(create_builder())
+		).rejects.toThrow('buildOptions.compile.aot requires Bun 1.5');
+		expect(fs.rmSync).not.toHaveBeenCalled();
+		expect(bun_build).not.toHaveBeenCalled();
+
+		await adapter({ buildOptions: { compile: true } }).adapt(create_builder());
+		expect(bun_build).toHaveBeenCalledTimes(1);
+	});
+
+	// the real comparator's verdicts for the release shapes the guard must order correctly
+	test.each([
+		['1.4.5', -1],
+		['1.5.0-canary.1', 1],
+		['1.5.0', 1]
+	] as const)('Bun.semver orders %s against the AOT floor as %d', (version, expected) => {
+		expect(Bun.semver.order(version, '1.5.0-0')).toBe(expected);
+	});
+
+	test('reports the warnings and notes of a successful build', async () => {
+		bun_build.mockResolvedValueOnce({
+			success: true,
+			logs: [
+				{ level: 'warn', message: 'careful' },
+				{ level: 'verbose', message: 'explained' }
+			],
+			outputs: []
+		});
+		const builder = create_builder();
+		await adapter({ buildOptions: { compile: true } }).adapt(builder);
+
+		expect(builder.log.warn).toHaveBeenCalledWith(expect.stringContaining('careful'));
+		expect(builder.log.info).toHaveBeenCalledWith(expect.stringContaining('explained'));
+		expect(builder.log.error).not.toHaveBeenCalled();
+	});
+
 	test('reports every Bun diagnostic before failing the build', async () => {
 		bun_build.mockResolvedValueOnce({
 			success: false,
@@ -260,9 +329,9 @@ describe('build output', () => {
 		await expect(
 			adapter({ buildOptions: { compile: true } }).adapt(builder)
 		).rejects.toBeInstanceOf(AggregateError);
-		expect(builder.log.error).toHaveBeenCalledWith('broken');
-		expect(builder.log.warn).toHaveBeenCalledWith('careful');
-		expect(builder.log.info).toHaveBeenCalledWith('context');
+		expect(builder.log.error).toHaveBeenCalledWith(expect.stringContaining('broken'));
+		expect(builder.log.warn).toHaveBeenCalledWith(expect.stringContaining('careful'));
+		expect(builder.log.info).toHaveBeenCalledWith(expect.stringContaining('context'));
 	});
 });
 
