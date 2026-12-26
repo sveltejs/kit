@@ -2,6 +2,8 @@
 	export let data;
 </script>
 
+<p>{data.immediate.bar()}</p>
+
 <h1>
 	{#await data.foo}
 		Loading...

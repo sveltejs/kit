@@ -507,18 +507,22 @@ export async function render_response({
 				: '';
 
 		// `client.app` is a proxy for `bundleStrategy === 'split'`
+		// Keep `app` and `start` in a separate block so they don't shadow globals in the inline bundle.
 		const boot = client.inline
 			? `${client.inline.script}
 
-					${serialized_data}${global}.app.start(${args.join(', ')});`
+					{
+						const { app, start } = ${global}.app;
+						${serialized_data}start(${args.join(', ')});
+					}`
 			: client.app
 				? `import(${s(prefixed(client.start))}).then(async (kit) => {
 						kit.init(${global});
 						const app = await import(${s(prefixed(client.app))});
 						${serialized_data}kit.start(app, ${args.join(', ')});
 					});`
-				: `import(${s(prefixed(client.start))}).then((app) => {
-						${serialized_data}app.start(${args.join(', ')})
+				: `import(${s(prefixed(client.start))}).then(({ app, start }) => {
+						${serialized_data}start(${args.join(', ')});
 					});`;
 
 		if (load_env_eagerly) {
