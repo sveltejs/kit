@@ -16,6 +16,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -184,6 +185,12 @@ describe('only skips configs that have not changed', () => {
 		write('tsconfig.json', '{ @ }');
 		fs.utimesSync(path.join(root, 'tsconfig.json'), new Date(0), new Date(0));
 		await expect(validate()).rejects.toThrowKitError('tsconfig_parse_failed');
+	});
+
+	test('does not validate again in postbuild workers', async () => {
+		vi.stubEnv('SVELTEKIT_FORK', 'true');
+		write('tsconfig.json', '{ @ }');
+		await validate();
 	});
 
 	test('does not repeat warnings about a config', async () => {

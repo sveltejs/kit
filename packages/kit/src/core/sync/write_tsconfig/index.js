@@ -74,6 +74,9 @@ export function write_tsconfig(kit, root) {
  * @param {string} root
  */
 export async function validate_tsconfig(kit, root) {
+	// the main process already did this before starting the postbuild workers
+	if (process.env.SVELTEKIT_FORK) return;
+
 	const configs = [
 		{
 			dir: root,
