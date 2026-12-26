@@ -298,20 +298,28 @@ test.describe('Load', () => {
 	});
 
 	test('POST fetches with Request init are serialized', async ({ page, javaScriptEnabled }) => {
+		/** @type {string[]} */
+		const requests = [];
+		page.on('request', (request) => {
+			if (request.method() === 'POST') requests.push(request.url());
+		});
+
 		await page.goto('/load/serialization-post-request');
 
+		expect(requests).toEqual([]);
+
 		expect(await page.textContent('h1')).toBe('a: X');
-		expect(await page.textContent('h2')).toBe('b: Y');
+		expect(await page.textContent('h2')).toBe('b: É');
 
 		if (!javaScriptEnabled) {
 			const payload_a = '{"status":200,"statusText":"","headers":{},"body":"X"}';
-			const payload_b = '{"status":200,"statusText":"","headers":{},"body":"Y"}';
+			const payload_b = '{"status":200,"statusText":"","headers":{},"body":"É"}';
 			// by the time JS has run, hydration will have nuked these scripts
 			const script_contents_a = await page.innerHTML(
 				'script[data-sveltekit-fetched][data-url="/load/serialization-post.json"][data-hash="1vn6nlx"]'
 			);
 			const script_contents_b = await page.innerHTML(
-				'script[data-sveltekit-fetched][data-url="/load/serialization-post.json"][data-hash="1vn6nlw"]'
+				'script[data-sveltekit-fetched][data-url="/load/serialization-post.json"][data-hash="uam36f"]'
 			);
 
 			expect(script_contents_a).toBe(payload_a);

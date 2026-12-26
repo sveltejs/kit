@@ -1194,12 +1194,8 @@ async function load_node({ loader, parent, url, params, route, server_data_node 
 					// we're not allowed to modify the received `Request` object, so in order
 					// to fixup relative urls we create a new equivalent `init` object instead
 					init = {
-						// the request body must be consumed in memory until browsers
-						// implement streaming request bodies and/or the body getter
-						body:
-							resource.method === 'GET' || resource.method === 'HEAD'
-								? undefined
-								: await resource.blob(),
+						// Match the bytes used by the server when looking up the serialized response.
+						body: resource.body ? new Uint8Array(await resource.arrayBuffer()) : undefined,
 						cache: resource.cache,
 						credentials: resource.credentials,
 						// the server sets headers to `undefined` if there are no headers but
