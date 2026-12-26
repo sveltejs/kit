@@ -50,7 +50,8 @@ import {
 	create_remote_key,
 	validate_depends,
 	validate_load_response,
-	fetch_cache_url
+	fetch_cache_url,
+	read_request_body
 } from '../shared.js';
 
 import { page, updated, notify_version, update_page, set_navigation } from '#app/state/client';
@@ -1194,12 +1195,11 @@ async function load_node({ loader, parent, url, params, route, server_data_node 
 					// we're not allowed to modify the received `Request` object, so in order
 					// to fixup relative urls we create a new equivalent `init` object instead
 					init = {
-						// the request body must be consumed in memory until browsers
-						// implement streaming request bodies and/or the body getter
+						// Not all browsers implement the body getter, so also check the method.
 						body:
-							resource.method === 'GET' || resource.method === 'HEAD'
+							resource.method === 'GET' || resource.method === 'HEAD' || resource.body === null
 								? undefined
-								: await resource.blob(),
+								: await read_request_body(resource),
 						cache: resource.cache,
 						credentials: resource.credentials,
 						// the server sets headers to `undefined` if there are no headers but

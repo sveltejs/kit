@@ -10,7 +10,9 @@ import { Csp } from './csp.js';
 
 export interface Fetched {
 	url: string;
+	/** The page request method, used to determine cache lifetime. */
 	method: string;
+	request_method?: string;
 	request_body?: string | ArrayBufferView | null;
 	request_headers?: HeadersInit | undefined;
 	response_body: string | undefined;

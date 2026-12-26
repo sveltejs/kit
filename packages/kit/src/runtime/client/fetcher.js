@@ -157,7 +157,7 @@ export function dev_fetch(resource, opts) {
  * @param {RequestInfo | URL} input
  */
 function clear_cache(input) {
-	const selector = build_selector(requested_url(input));
+	const selector = url_selector(requested_url(input));
 	for (const key of cache.keys()) {
 		if (key.startsWith(selector)) cache.delete(key);
 	}
@@ -174,16 +174,25 @@ function requested_url(input) {
 	);
 }
 
+/** @param {URL | string} resource */
+function url_selector(resource) {
+	return `script[data-sveltekit-fetched][data-url=${JSON.stringify(resource)}]`;
+}
+
 /**
  * Build the cache key for a given request
- * @param {URL | RequestInfo} resource
+ * @param {URL | string} resource
  * @param {RequestInit} [opts]
  * @returns {string | null} `null` for requests the server never serializes
  */
 function build_selector(resource, opts) {
-	const url = JSON.stringify(resource instanceof Request ? resource.url : resource);
+	let selector = url_selector(resource);
 
-	let selector = `script[data-sveltekit-fetched][data-url=${url}]`;
+	// Headers and body alone can't distinguish a bodyless POST from a GET.
+	selector +=
+		opts?.method && opts.method !== 'GET'
+			? `[data-method=${JSON.stringify(opts.method)}]`
+			: ':not([data-method])';
 
 	if (opts?.headers || opts?.body) {
 		const body = opts.body;
@@ -193,8 +202,9 @@ function build_selector(resource, opts) {
 			return null;
 		}
 
-		selector += `[data-hash="${hash_request(opts.headers, body)}"]`;
+		return `${selector}[data-hash="${hash_request(opts.headers, body)}"]`;
 	}
 
-	return selector;
+	// A request without headers or a body must not consume a hashed response for the same URL.
+	return `${selector}:not([data-hash])`;
 }
