@@ -2386,6 +2386,18 @@ test.describe('Shallow routing', () => {
 		);
 	});
 
+	test('back restores the page after replacing a shallow entry', async ({ page, app }) => {
+		await page.goto('/shallow-routing/push-state');
+		await page.locator('[data-id="state-only"]').click();
+		await expect(page.getByText('active: true', { exact: true })).toBeVisible();
+
+		await app.goto('/goto/testfinish', { replace: true });
+		await expect(page.getByText('navigation test finish')).toBeVisible();
+		await page.goBack();
+		await expect(page.locator('[data-id="state-only"]')).toBeVisible();
+		await expect(page.getByText('active: false', { exact: true })).toBeVisible();
+	});
+
 	test('Ends the current shallow routing context with a regular goto', async ({ page }) => {
 		await page.goto('/shallow-routing/push-state');
 		await page.locator('[data-id="two"]').click();

@@ -3342,7 +3342,8 @@ function _start_router() {
 			const shallow =
 				navigation_index === current_navigation_index &&
 				((has_navigated &&
-					(history_metadata.pageUrl === undefined || history_metadata.pageUrl === location.href)) ||
+					// Replacing a shallow entry can leave a different page at the same index.
+					url.href === current.url?.href) ||
 					is_hash_change);
 			const shallow_url = history_metadata.pageUrl ? new URL(location.href) : null;
 
