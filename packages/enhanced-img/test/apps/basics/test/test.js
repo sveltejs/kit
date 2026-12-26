@@ -15,3 +15,16 @@ test('images are properly rendered', async ({ page }) => {
 	await expect(playwrightImg).toBeVisible();
 	await expect(playwrightImg).toHaveAttribute('alt', 'Playwright logo');
 });
+
+for (const [id, method] of [
+	['birds', 'static markup'],
+	['globbed-birds', 'a glob import']
+]) {
+	test(`optimizes a mixed-case image used via ${method}`, async ({ page }) => {
+		await page.goto('/');
+
+		const picture = page.locator(`picture:has(> #${id})`);
+		await expect(picture.locator('img')).toBeVisible();
+		await expect(picture.locator('source[type="image/webp"]')).toHaveAttribute('srcset', /\S/);
+	});
+}

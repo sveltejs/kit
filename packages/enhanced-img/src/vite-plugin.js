@@ -12,7 +12,7 @@ const ignore_const_deprecation =
 	Number(VERSION.split('.')[1]) >= 62 ? '<!-- svelte-ignore const_tag_deprecated -->' : '';
 
 // TODO: expose this in vite-imagetools rather than duplicating it
-const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/;
+export const OPTIMIZABLE = /^[^?]+\.(avif|heif|gif|jpeg|jpg|png|tiff|webp)(\?.*)?$/i;
 
 /**
  * Creates the Svelte image plugin.
