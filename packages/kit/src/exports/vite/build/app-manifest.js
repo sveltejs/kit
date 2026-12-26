@@ -8,10 +8,13 @@ import { read, walk } from '../../../utils/filesystem.js';
  * generated module contains globals, which the bundler leaves alone. After bundling, they become
  * empty arrays that `replace_manifest_placeholders` can find on disk. The code already runs before
  * they are replaced, for example during prerendering.
+ *
+ * The quotes prevent matches in code that is stringified inside other code, where the quotes are
+ * escaped and the real values would result in invalid syntax.
  */
 const placeholders = {
-	immutable: '[/* __sveltekit_manifest_immutable__ */]',
-	prerendered: '[/* __sveltekit_manifest_prerendered__ */]'
+	immutable: '[/*"__sveltekit_manifest_immutable__"*/]',
+	prerendered: '[/*"__sveltekit_manifest_prerendered__"*/]'
 };
 
 /**
@@ -30,6 +33,17 @@ export function plugin_app_manifest() {
 		augmentChunkHash(chunk) {
 			if (this.environment.config.consumer !== 'client') return;
 			if (get_used_placeholders(chunk).length > 0) return randomUUID();
+		},
+
+		// Inline workers are strings inside other chunks. These are the only placeholders at this point.
+		// The arrays stay empty, because the name of the outer chunk doesn't account for the data
+		renderChunk(code) {
+			if (!code.includes('__sveltekit_manifest_')) return;
+
+			return {
+				code: code.replace(/\[\/\*\\*"__sveltekit_manifest_\w+__\\*"\*\/\]/g, '[]'),
+				map: null
+			};
 		},
 
 		generateBundle(_options, bundle) {

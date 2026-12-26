@@ -9,7 +9,7 @@ const app_dir = process.env.APP_DIR;
 /** @type {import('vitest/config').ViteUserConfigFnObject} */
 const config = ({ mode }) => ({
 	build: {
-		minify: false
+		minify: !!process.env.MINIFY
 	},
 
 	clearScreen: false,
@@ -42,6 +42,10 @@ const config = ({ mode }) => ({
 			},
 
 			outDir: app_dir && `${app_dir}/out`,
+
+			output: {
+				bundleStrategy: /** @type {'split' | 'inline' | undefined} */ (process.env.BUNDLE_STRATEGY)
+			},
 
 			paths: {
 				base: '/path-base',
