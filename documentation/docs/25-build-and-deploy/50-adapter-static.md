@@ -44,7 +44,7 @@ export default defineConfig({
 export const prerender = true;
 ```
 
-> [!NOTE] By default, a page at `/about` is written to `about.html`. If your host responds to `/about` with a 404 instead of serving that file (Apache and nginx do, in their default configuration), set [`trailingSlash`](page-options#trailingSlash) to `'always'` in your root layout so that the page is written to `about/index.html`, which those servers serve at `/about/`.
+> [!NOTE] By default, a page at `/about` is written to `about.html`. If your host doesn't serve that file for `/about` (as is the case with Apache and nginx by default), set [`trailingSlash`](page-options#trailingSlash) to `'always'` in your root layout so that the page is written to `about/index.html`, which those servers serve at `/about/`.
 
 > [!NOTE] You must ensure SvelteKit's [`ssr`](page-options#ssr) option isn't set to `false`. Otherwise, prerendering will save an empty 'shell' page instead of the fully rendered content.
 
@@ -98,9 +98,9 @@ By default, `adapter-static` checks that either all pages and endpoints (if any)
 
 ## Caching
 
-Unless your platform has [zero-config support](#Zero-config-support), configure your host to send these `cache-control` headers:
+Unless you're using [zero-config mode](#Zero-config-support), configure your host to send these `cache-control` headers:
 
-- `public, max-age=31536000, immutable` for files in the `_app/immutable` directory of the build output (or the equivalent, if you changed [`appDir`](@sveltejs-kit-vite#appDir)). These files have content-hashed names, so a given URL always has the same content
+- `public, max-age=31536000, immutable` for files in the `_app/immutable` directory of the build output (or the equivalent, if you changed [`appDir`](@sveltejs-kit-vite#appDir))
 - `no-cache` for everything else, including your prerendered pages. These files keep the same URL when their content changes, and without this header a browser can reuse a cached copy without checking for a new version
 
 ## GitHub Pages
