@@ -1,5 +1,4 @@
 /** @import { IncomingHttpHeaders } from 'node:http' */
-import fs from 'node:fs';
 import process from 'node:process';
 import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
 import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
@@ -12,7 +11,8 @@ import {
 	origin,
 	mime_types,
 	assets,
-	prerendered_assets
+	prerendered_assets,
+	server_assets
 } from '#@sveltejs/adapter-node';
 import { env } from './env.js';
 import { parse_as_bytes, parse_origin } from './utils.js';
@@ -44,15 +44,22 @@ if (isNaN(body_size_limit)) {
 	);
 }
 
-const asset_dir = `${dir}/client${base}`;
-const server_dir = `${dir}/server`;
+/** @type {Map<string, string>} */
+const readable = new Map();
+for (const [, { file }] of prerendered_assets.entries) {
+	readable.set(file, `${dir}/prerendered${base}/${file}`);
+}
+for (const [, { file }] of assets.entries) readable.set(file, `${dir}/client${base}/${file}`);
+// a static file can share its path with an imported asset, so imported
+// assets are added last or read would return the static file instead
+for (const file of server_assets) readable.set(file, `${dir}/server/${file}`);
 
 await server.init({
 	env: process.env,
-	read: (file) =>
-		createReadableStream(
-			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
-		)
+	read: (file) => {
+		const filename = readable.get(file);
+		return filename ? createReadableStream(filename) : null;
+	}
 });
 
 /** @type {Middleware} */

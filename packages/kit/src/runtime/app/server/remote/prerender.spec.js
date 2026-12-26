@@ -4,7 +4,6 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, test, vi } from 'vitest';
 import { HandledHttpError, ValidationError } from '@sveltejs/kit/internal';
-import { prerender } from './prerender.js';
 import { init_transport, stringify } from '#app/internal/transport';
 
 init_transport({});
@@ -21,9 +20,12 @@ vi.mock(import('@sveltejs/kit/internal/server'), async (actualPromise) => {
 });
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
+vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_LOCALLY__', true);
 
 const { handle_error_and_jsonify } = await import('../../../server/errors.js');
-const { set_hooks } = await import('../../../server/internal.js');
+const { set_hooks, set_manifest, set_read_implementation } =
+	await import('../../../server/internal.js');
+const { prerender } = await import('./prerender.js');
 
 /**
  * Creates a prerender function whose self-fetch of the prerendered response
@@ -56,6 +58,47 @@ function setup(fetch_impl) {
 
 	return { fn, wrapper };
 }
+
+test('reads the prerendered response through the adapter instead of fetching it', async ({
+	onTestFinished
+}) => {
+	onTestFinished(() => set_manifest(/** @type {any} */ ({ prerendered_routes: new Set() })));
+
+	const { fn, wrapper } = setup(() => new Response(null, { status: 500 }));
+	const file = '_app/remote/hash/fn';
+
+	set_manifest(/** @type {any} */ ({ prerendered_routes: new Set([`/${file}`]) }));
+	set_read_implementation((path) =>
+		path === file
+			? new Response(JSON.stringify({ type: 'result', data: stringify({ _: 'from disk' }) })).body
+			: null
+	);
+
+	expect(await wrapper()).toBe('from disk');
+	expect(fetch).not.toHaveBeenCalled();
+	expect(fn).not.toHaveBeenCalled();
+});
+
+test('fetches the prerendered response when the adapter cannot read it', async ({
+	onTestFinished
+}) => {
+	onTestFinished(() => {
+		set_manifest(/** @type {any} */ ({ prerendered_routes: new Set() }));
+		vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_LOCALLY__', true);
+	});
+
+	const { wrapper } = setup(
+		() => new Response(JSON.stringify({ type: 'result', data: stringify({ _: 'fetched' }) }))
+	);
+	const read = vi.fn(() => null);
+
+	vi.stubGlobal('__SVELTEKIT_ADAPTER_READS_LOCALLY__', false);
+	set_manifest(/** @type {any} */ ({ prerendered_routes: new Set(['/_app/remote/hash/fn']) }));
+	set_read_implementation(read);
+
+	expect(await wrapper()).toBe('fetched');
+	expect(read).not.toHaveBeenCalled();
+});
 
 test('propagates an error response instead of running the function', async () => {
 	const { fn, wrapper } = setup(
