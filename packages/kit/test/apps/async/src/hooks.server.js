@@ -1,4 +1,4 @@
-import { isRedirect } from '@sveltejs/kit';
+import { error, isRedirect } from '@sveltejs/kit';
 import { do_something } from './routes/remote/server-action/action.remote';
 
 /** @type {import('@sveltejs/kit/hooks').Handle} */
@@ -12,6 +12,10 @@ export async function handle({ event, resolve }) {
 			httpOnly: true,
 			sameSite: 'lax'
 		});
+	}
+
+	if (event.isRemoteRequest && event.route.id === '/remote/hook-error') {
+		error(403, 'You do not have access.');
 	}
 
 	if (event.isRemoteRequest && event.cookies.get('deny-remote') === '1') {
