@@ -95,7 +95,7 @@ export function fix_css_urls({
 				// Check if it's an asset processed by Vite...
 				let current_prefix = url_without_hash_or_query.slice(0, VITE_ASSET_PREFIX.length);
 				let filename = url_without_hash_or_query.slice(VITE_ASSET_PREFIX.length);
-				const decoded = decodeURIComponent(filename);
+				const decoded = decode_filename(filename);
 
 				if (current_prefix === VITE_ASSET_PREFIX && vite_assets.has(decoded)) {
 					new_prefix = paths_assets;
@@ -103,7 +103,7 @@ export function fix_css_urls({
 					// ...or if it's from the static directory
 					current_prefix = url_without_hash_or_query.slice(0, static_asset_prefix.length);
 					filename = url_without_hash_or_query.slice(static_asset_prefix.length);
-					const decoded = decodeURIComponent(filename);
+					const decoded = decode_filename(filename);
 
 					if (current_prefix === static_asset_prefix && static_assets.has(decoded)) {
 						new_prefix = base;
@@ -122,6 +122,19 @@ export function fix_css_urls({
 	}
 
 	return s.toString();
+}
+
+/**
+ * A CSS `url(...)` can contain a `%` that isn't part of an escape sequence, for example
+ * in a data URL. Browsers accept these, so we leave the filename as is rather than failing
+ * @param {string} filename
+ */
+function decode_filename(filename) {
+	try {
+		return decodeURIComponent(filename);
+	} catch {
+		return filename;
+	}
 }
 
 /**

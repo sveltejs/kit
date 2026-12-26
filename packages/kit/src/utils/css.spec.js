@@ -82,6 +82,18 @@ describe('fix_css_urls', () => {
 			expected: 'div { background: url(data:image/png;base64,abc); }'
 		},
 		{
+			name: 'ignores data URL with an unescaped percent sign',
+			css: `div { background: url("data:image/svg+xml,<svg width='100%' height='100%'></svg>"), url(./image.png); }`,
+			expected: `div { background: url("data:image/svg+xml,<svg width='100%' height='100%'></svg>"), url(${local_assets}/image.png); }`,
+			vite_assets: ['image.png']
+		},
+		{
+			name: 'works with a static asset that has an unescaped percent sign',
+			css: 'div { background: url(../../../100%.png); }',
+			expected: `div { background: url(${local_base}/100%.png); }`,
+			static_assets: ['100%.png']
+		},
+		{
 			name: 'ignores URL prefixed with ./ but from the static directory',
 			css: 'div { background: url(./image.png); }',
 			expected: 'div { background: url(./image.png); }',
