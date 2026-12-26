@@ -654,6 +654,11 @@ test.describe('Load', () => {
 		await page.goto('/load/fetch-no-body');
 		expect(await page.textContent('h1')).toBe('ok: true');
 	});
+
+	test('event.fetch handles arrayBuffer() on a response without body', async ({ page }) => {
+		await page.goto('/load/fetch-no-body/array-buffer');
+		expect(await page.textContent('h1')).toBe('ok: true, size: 0');
+	});
 });
 
 test.describe('Nested layouts', () => {
