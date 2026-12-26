@@ -8,7 +8,6 @@ import {
 	error_for_missing_config,
 	is_server_only_path,
 	normalize_id,
-	query_pattern,
 	remote_module_pattern,
 	server_only_directory_pattern,
 	server_only_module_pattern
@@ -16,7 +15,10 @@ import {
 import * as e from '../../../messages/build-errors.js';
 import { posixify } from '../../../utils/os.js';
 
-const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
+const server_only_module_with_suffix_pattern = /[/.]server\.[^/?#]+[?#]/;
+
+// matches how vite strips queries and fragments from module ids
+const suffix_pattern = /[?#].*$/s;
 
 /**
  * Ensures that client-side code can't accidentally import server-side code,
@@ -106,8 +108,8 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 					exactRegex(app_server),
 					exactRegex(app_env_private),
 					server_only_module_pattern,
-					// `server_only_module_pattern` won't match if the query contains a `/`
-					server_only_module_with_query_pattern,
+					// server_only_module_pattern does not match a query or fragment containing a slash
+					server_only_module_with_suffix_pattern,
 					server_only_directory_pattern
 				]
 			},
@@ -117,7 +119,7 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 				const is_server_only =
 					normalized === '$app/env/private' ||
 					normalized === '$app/server' ||
-					is_server_only_path(id.replace(query_pattern, ''), {
+					is_server_only_path(id.replace(suffix_pattern, ''), {
 						root: normalized_cwd,
 						node_modules: normalized_node_modules,
 						routes: normalized_routes,
