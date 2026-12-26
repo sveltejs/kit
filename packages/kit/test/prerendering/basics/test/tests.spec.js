@@ -298,6 +298,14 @@ test('define service worker variables', () => {
 	expect(content).toMatch('MY_ENV DEFINED');
 });
 
+test('writes env.js for the service worker when no page imports a dynamic public variable', () => {
+	expect(read('_app/env.js')).toBe(
+		'export const env={PUBLIC_DYNAMIC:"accessible anywhere/evaluated at run time"}'
+	);
+	expect(read('service-worker.js')).toContain('import { env } from "/_app/env.js";');
+	expect(read('env.html')).not.toContain('_app/env.js');
+});
+
 test('prerendered.paths omits trailing slashes for endpoints', () => {
 	const content = read('service-worker.js');
 

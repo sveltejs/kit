@@ -8,11 +8,17 @@ import { walk } from '../../utils/filesystem.js';
 /**
  * @param {string} outDir
  * @param {import('types').ManifestData['assets']} [assets]
+ * @param {{
+ *   config?: Record<string, any>;
+ *   build_data?: Record<string, any>;
+ *   vite_config?: Record<string, any>;
+ *   explicit_env_config?: Record<string, import('@sveltejs/kit/env').EnvVarConfig<any>> | null;
+ * }} [options]
  */
-function create_test_builder(outDir, assets = []) {
+function create_test_builder(outDir, assets = [], options = {}) {
 	return create_builder({
 		// @ts-expect-error - only fields used by these tests are provided
-		config: { outDir },
+		config: { outDir, ...options.config },
 		// @ts-expect-error - only fields used by these tests are provided
 		build_data: {
 			out_dir: join(outDir, 'output'),
@@ -24,7 +30,8 @@ function create_test_builder(outDir, assets = []) {
 				routes: [],
 				params: ''
 			},
-			server_manifest: {}
+			server_manifest: {},
+			...options.build_data
 		},
 		server_metadata: { nodes: [], routes: new Map(), remotes: new Map(), has_reroute: false },
 		route_data: [],
@@ -33,10 +40,34 @@ function create_test_builder(outDir, assets = []) {
 		app_manifest: { assets: [], immutable: [], prerendered: [], routes: [] },
 		// @ts-expect-error - logging is not used by these tests
 		log: {},
-		// @ts-expect-error - only root is used by these tests
-		vite_config: { root: '' },
+		// @ts-expect-error - only root and mode are used by these tests
+		vite_config: { root: '', ...options.vite_config },
 		remotes: [],
-		explicit_env_config: null
+		explicit_env_config: options.explicit_env_config ?? null
+	});
+}
+
+/**
+ * @param {string} outDir
+ * @param {{
+ *   client?: { uses_env_dynamic_public: boolean };
+ *   service_worker?: string | null;
+ *   explicit_env_config?: Record<string, import('@sveltejs/kit/env').EnvVarConfig<any>> | null;
+ * }} options
+ */
+function create_env_builder(outDir, { client, service_worker = null, explicit_env_config = null }) {
+	const env_dir = join(outDir, 'env');
+	mkdirSync(env_dir, { recursive: true });
+	writeFileSync(
+		join(env_dir, '.env'),
+		'PUBLIC_DYNAMIC="dynamic"\nPUBLIC_STATIC="static"\nPRIVATE_DYNAMIC="private"\n'
+	);
+
+	return create_test_builder(outDir, [], {
+		config: { appDir: '_app', env: { dir: env_dir } },
+		build_data: { client, service_worker },
+		vite_config: { mode: 'production' },
+		explicit_env_config
 	});
 }
 
@@ -357,3 +388,61 @@ test('mimeTypes preserves manifest types while scanning multiple outputs', () =>
 		rmSync(dest, { recursive: true, force: true });
 	}
 });
+
+/** @type {Array<{
+ *   name: string;
+ *   client?: { uses_env_dynamic_public: boolean };
+ *   service_worker: string | null;
+ *   explicit_env_config: Record<string, import('@sveltejs/kit/env').EnvVarConfig<any>>;
+ *   written: string | null;
+ * }>} */
+const generate_env_module_cases = [
+	{
+		name: 'writes env.js for a service worker with a dynamic public variable',
+		service_worker: 'service-worker.js',
+		explicit_env_config: {
+			PUBLIC_DYNAMIC: { public: true },
+			PUBLIC_STATIC: { public: true, static: true },
+			PRIVATE_DYNAMIC: {}
+		},
+		written: 'export const env={PUBLIC_DYNAMIC:"dynamic"}'
+	},
+	{
+		name: 'writes env.js when the client uses a dynamic public variable',
+		client: { uses_env_dynamic_public: true },
+		service_worker: null,
+		explicit_env_config: { PUBLIC_DYNAMIC: { public: true } },
+		written: 'export const env={PUBLIC_DYNAMIC:"dynamic"}'
+	},
+	{
+		name: 'does not write env.js without a service worker or client import',
+		service_worker: null,
+		explicit_env_config: { PUBLIC_DYNAMIC: { public: true } },
+		written: null
+	},
+	{
+		name: 'does not write env.js for a service worker with only static public variables',
+		service_worker: 'service-worker.js',
+		explicit_env_config: { PUBLIC_STATIC: { public: true, static: true } },
+		written: null
+	}
+];
+
+test.each(generate_env_module_cases)(
+	'generateEnvModule $name',
+	({ client, service_worker, explicit_env_config, written }) => {
+		const dest = join(import.meta.dirname, 'output');
+		const file = join(dest, 'output/prerendered/dependencies/_app/env.js');
+		const builder = create_env_builder(dest, { client, service_worker, explicit_env_config });
+		try {
+			builder.generateEnvModule();
+			if (written === null) {
+				expect(existsSync(file)).toBe(false);
+			} else {
+				expect(readFileSync(file, 'utf8')).toBe(written);
+			}
+		} finally {
+			rmSync(dest, { recursive: true, force: true });
+		}
+	}
+);
