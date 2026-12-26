@@ -107,6 +107,14 @@ self.addEventListener('fetch', (event) => {
 
 > [!NOTE] Be careful when caching! In some cases, stale data might be worse than data that's unavailable while offline. Since browsers will empty caches if they get too full, you should also be careful about caching large assets like video files.
 
+### Data requests
+
+When a client-side navigation needs data from a server `load` function, SvelteKit fetches it from an internal URL: the page's pathname followed by `/__data.json` (or `.html__data.json` for pathnames ending in `.html`). These requests pass through your service worker like any other `fetch`.
+
+The query string of a data request can include parameters starting with `x-sveltekit-`. For example, `x-sveltekit-invalidated=01` tells the server which `load` functions to rerun. Other server `load` functions are skipped, because the client still has their data. The value of this parameter depends on the page you navigate from, so the same page can be requested with different query strings.
+
+Data responses are sent with `cache-control: private, no-store`, so the service worker above never caches them, and client-side navigations to pages with server `load` functions fail while offline. If you cache data responses anyway, keep in mind that a cached response may only contain data for the `load` functions that were rerun, and that it only matches a request with the same query string. Consider [making pages prerenderable](page-options#prerender) or loading offline data in universal `load` functions instead.
+
 ## Type safety
 
 Service workers run in a different context to the rest of your app. As such, they need different types. You should ensure that your project's root `tsconfig.json` excludes your service worker code...
