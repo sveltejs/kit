@@ -1,7 +1,6 @@
 /** @import { RequestEvent } from '@sveltejs/kit' */
 /** @import { RemoteFormInternals, RemoteFunctionData, RemoteFunctionResponse, RemoteInternals, RequestState, ServerActionResult, SSRManifest } from 'types' */
 
-import { error } from '@sveltejs/kit';
 import { Redirect, SvelteKitError } from '@sveltejs/kit/internal';
 import { with_request_store, merge_tracing, record_span } from '@sveltejs/kit/internal/server';
 import { app_dir, base } from '#app/paths';
@@ -214,7 +213,9 @@ function check_method(event, type, method) {
 async function handle_remote_call_internal(event, state, id) {
 	const remote = await get_remote_function(id, manifest);
 
-	if (!remote) error(404);
+	if (!remote) {
+		throw new SvelteKitError(404, 'Not Found', `Could not find remote function: ${id}`);
+	}
 
 	const { fn, additional_args } = remote;
 
