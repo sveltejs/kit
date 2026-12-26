@@ -8,7 +8,6 @@ export function mock_handoff({
 	dir = '/build',
 	app_dir = '_app',
 	base = '/',
-	embed = false,
 	env_prefix = '',
 	origin,
 	server_options = {},
@@ -20,7 +19,6 @@ export function mock_handoff({
 	dir?: string;
 	app_dir?: string;
 	base?: string;
-	embed?: boolean;
 	env_prefix?: string;
 	origin?: string;
 	server_options?: unknown;
@@ -33,7 +31,6 @@ export function mock_handoff({
 		dir,
 		app_dir,
 		base,
-		embed,
 		env_prefix,
 		origin,
 		server_options,
