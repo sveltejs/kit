@@ -12,8 +12,8 @@ import { dedent, write_if_changed } from './utils.js';
  * During build, bare identifier placeholders (fake globals) are emitted.
  * The bundler leaves these as unresolved global references in the output,
  * which are then replaced with real values by scanning the output chunks
- * after each build completes. Filenames can't be derived from that data, since it
- * includes them, so `augmentChunkHash` adds what is known beforehand to their hashes.
+ * after each build completes. This happens after the chunks are named, so
+ * `augmentChunkHash` makes sure that their names change along with the data.
  *
  * @param {string} out
  * @param {ManifestData | undefined} manifest_data
@@ -24,12 +24,13 @@ export function write_app_manifest(out, manifest_data, is_build) {
 		? // Bare identifiers (fake globals) — the bundler leaves these as
 			// unresolved global references in the output. They are replaced
 			// with real values by `replace_manifest_placeholder_variables`
-			// after each build completes.
+			// after each build completes. Accessing a global can have side effects, so
+			// without the pure calls, unused exports would stay in the output.
 			dedent`
-			export const immutable = __SVELTEKIT_MANIFEST_IMMUTABLE__;
-			export const assets = __SVELTEKIT_MANIFEST_ASSETS__;
-			export const prerendered = __SVELTEKIT_MANIFEST_PRERENDERED__;
-			export const routes = __SVELTEKIT_MANIFEST_ROUTES__;
+			export const immutable = /* @__PURE__ */ (() => __SVELTEKIT_MANIFEST_IMMUTABLE__)();
+			export const assets = /* @__PURE__ */ (() => __SVELTEKIT_MANIFEST_ASSETS__)();
+			export const prerendered = /* @__PURE__ */ (() => __SVELTEKIT_MANIFEST_PRERENDERED__)();
+			export const routes = /* @__PURE__ */ (() => __SVELTEKIT_MANIFEST_ROUTES__)();
 		`
 		: // In dev, an empty manifest is written before dependency scanning starts.
 			// `configureServer` replaces it with the full manifest before modules are served.

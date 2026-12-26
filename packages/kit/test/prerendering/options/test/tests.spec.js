@@ -1,7 +1,8 @@
-import { execSync } from 'node:child_process';
+import { exec } from 'node:child_process';
 import * as fs from 'node:fs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { assert, expect, test } from 'vitest';
 import { replace_hydration_attrs } from '../../test-utils';
 
@@ -71,14 +72,21 @@ test('adds CSP hashes for hydratable scripts via meta tag', () => {
 	);
 });
 
-test('renames immutable files when their `$app/manifest` data changes', { timeout: 60_000 }, () => {
+test('renames immutable files when their `$app/manifest` data changes', async () => {
 	const cwd = fileURLToPath(new URL('..', import.meta.url));
 
-	const [before, after] = ['before', 'after'].map((name) => {
+	/**
+	 * Builds the app, and returns the contents of its immutable JavaScript files
+	 * @param {string} name
+	 * @param {{ asset: string, mode: string }} options `mode` determines which page is prerendered
+	 */
+	async function build(name, { asset, mode }) {
 		const dir = `.svelte-kit/manifest-${name}`;
+		fs.rmSync(`${cwd}/${dir}`, { recursive: true, force: true });
 		fs.mkdirSync(`${cwd}/${dir}/assets`, { recursive: true });
-		fs.writeFileSync(`${cwd}/${dir}/assets/${name}.txt`, '');
-		execSync('pnpm build', {
+		fs.writeFileSync(`${cwd}/${dir}/assets/${asset}`, '');
+
+		await promisify(exec)(`pnpm vite build --mode ${mode}`, {
 			cwd,
 			env: { ...process.env, ASSETS: `${dir}/assets`, OUT_DIR: `${dir}/out` }
 		});
@@ -90,12 +98,30 @@ test('renames immutable files when their `$app/manifest` data changes', { timeou
 				.filter((file) => file.endsWith('.js'))
 				.map((file) => [file, fs.readFileSync(`${immutable}/${file}`, 'utf-8')])
 		);
-	});
-
-	expect([...before.values()].join()).toContain('before.txt');
-	expect([...after.values()].join()).toContain('after.txt');
-
-	for (const [file, content] of before) {
-		if (after.has(file)) expect(after.get(file), file).toBe(content);
 	}
-});
+
+	const [original, other_page, other_asset] = await Promise.all([
+		build('original', { asset: 'one.txt', mode: 'alpha' }),
+		build('other-page', { asset: 'one.txt', mode: 'beta' }),
+		build('other-asset', { asset: 'two.txt', mode: 'alpha' })
+	]);
+
+	/**
+	 * @param {Map<string, string>} files
+	 * @param {string} content
+	 */
+	const find = (files, content) => [...files].filter(([, code]) => code.includes(content));
+
+	expect(find(original, 'mode/alpha')).toHaveLength(1);
+	expect(find(other_page, 'mode/beta')).toHaveLength(1);
+	expect(find(other_asset, 'two.txt')).toHaveLength(1);
+
+	for (const files of [other_page, other_asset]) {
+		for (const [file, code] of original) {
+			if (files.has(file)) expect(files.get(file), file).toBe(code);
+		}
+	}
+
+	// nothing in the browser uses `immutable`, so it shouldn't be downloaded
+	expect(find(original, '"_app/immutable/')).toHaveLength(0);
+}, 60_000);

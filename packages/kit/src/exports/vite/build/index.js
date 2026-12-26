@@ -2,6 +2,7 @@
 /** @import { EnvVarConfig } from '@sveltejs/kit/env' */
 /** @import { BuildData, ManifestData, Prerendered, ServerMetadata, RemoteChunk, ValidatedConfig } from 'types' */
 /** @import { Manifest, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -411,19 +412,24 @@ export function plugin_compile(
 			}
 		},
 
-		// The `$app/manifest` data is added after the chunks are named, so the names have to account for it.
-		// The version stands in for the data that isn't known yet
+		// The `$app/manifest` data is added after the chunks are named, so the names have to account for it
 		augmentChunkHash(chunk) {
-			if (
-				this.environment.config.consumer === 'client' &&
-				chunk.moduleIds.some((id) => /[\\/]generated[\\/]build[\\/]app-manifest\.js$/.test(id))
-			) {
-				return s([
-					kit.version.name,
-					manifest_data.assets.map((asset) => asset.file),
-					get_manifest_routes(manifest_data.routes)
-				]);
-			}
+			if (this.environment.config.consumer !== 'client') return;
+
+			const id = chunk.moduleIds.find((id) =>
+				/[\\/]generated[\\/]build[\\/]app-manifest\.js$/.test(id)
+			);
+			if (!id) return;
+
+			const used = new Set(chunk.modules[id].renderedExports);
+
+			return s([
+				used.has('assets') && manifest_data.assets.map((asset) => asset.file),
+				used.has('routes') && get_manifest_routes(manifest_data.routes),
+				// `immutable` includes the names, and `prerendered` depends on the finished build,
+				// so there is nothing to derive the name from
+				(used.has('immutable') || used.has('prerendered')) && randomUUID()
+			]);
 		},
 
 		generateBundle(_options, bundle) {
