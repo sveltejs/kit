@@ -1,5 +1,5 @@
 import { base, assets, relative } from './internal/server.js';
-import { resolve_route, find_route } from '../../../utils/routing.js';
+import { resolve_route, find_route, parse_route_id } from '../../../utils/routing.js';
 import { decode_pathname, has_scheme_or_authority } from '../../../utils/url.js';
 import { try_get_request_store } from '@sveltejs/kit/internal/server';
 import { manifest } from '../../server/internal.js';
@@ -58,6 +58,24 @@ function prefix_path(resolved) {
 	return base + resolved;
 }
 
+/** @type {Pick<import('types').SSRRoute, 'id' | 'pattern' | 'params'>[]} */
+let match_routes;
+
+function get_match_routes() {
+	if (__SVELTEKIT_DEV__) return manifest.routes;
+
+	if (!match_routes) {
+		// The SSR manifest omits prerendered routes and may be scoped to a single
+		// serverless function. Match against all routes in their original order.
+		const server_routes = new Map(manifest.routes.map((route) => [route.id, route]));
+		match_routes = __SVELTEKIT_MANIFEST_ROUTES__.map(
+			({ id }) => server_routes.get(id) ?? { id, ...parse_route_id(id) }
+		);
+	}
+
+	return match_routes;
+}
+
 /** @type {typeof import('./client.js').match} */
 export async function match(url) {
 	const store = try_get_request_store();
@@ -84,7 +102,7 @@ export async function match(url) {
 	}
 
 	const matchers = await manifest.matchers();
-	const result = find_route(resolved_path, manifest.routes, matchers);
+	const result = find_route(resolved_path, get_match_routes(), matchers);
 
 	if (result) {
 		return {
