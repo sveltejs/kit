@@ -1175,6 +1175,80 @@ test.describe('data-sveltekit attributes', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('preload node failures after a redeploy are not reported', async ({
+		page,
+		app,
+		clicknav
+	}) => {
+		test.skip(!!process.env.DEV, 'Version checks only run in production');
+
+		await page.goto('/routing');
+
+		let checks = 0;
+		await page.route('**/_app/version.json', (route) => {
+			checks += 1;
+			return route.fulfill({ json: { version: 'NEW_VERSION' } });
+		});
+		await page.route('**/_app/immutable/nodes/*.js', (route) => route.abort());
+
+		/** @type {string[]} */
+		const documents = [];
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('request', (request) => {
+			if (request.isNavigationRequest()) documents.push(request.url());
+		});
+		page.on('pageerror', (error) => errors.push(error));
+
+		// Discover the deployment change while handling a failed programmatic preload.
+		expect(await app.preloadData('/routing/b')).toEqual({
+			type: 'error',
+			status: 500,
+			error: { status: 500, message: 'Internal Error' }
+		});
+		expect(checks).toBe(1);
+		expect(await page.evaluate(() => sessionStorage.getItem('client-error'))).toBeNull();
+
+		// Hover a different route after updated.current has already become true.
+		const link = page.locator('a[href="/routing/a"]');
+		await link.evaluate((link) => link.setAttribute('data-sveltekit-preload-data', 'hover'));
+		await Promise.all([
+			page.waitForEvent('requestfailed', (request) => request.url().includes('/nodes/')),
+			link.hover()
+		]);
+		expect(await app.preloadData('/routing/a')).toMatchObject({ type: 'error', status: 500 });
+		expect(await page.evaluate(() => sessionStorage.getItem('client-error'))).toBeNull();
+		expect(checks).toBe(1);
+		expect(documents).toEqual([]);
+		expect(errors).toEqual([]);
+		await expect(page).toHaveURL('/routing');
+
+		// Clicking must still retry the failed preload and recover with a document navigation.
+		await page.unroute('**/_app/immutable/nodes/*.js');
+		await clicknav('a[href="/routing/a"]');
+		await expect(page.locator('h1')).toHaveText('a');
+		expect(documents).toHaveLength(1);
+		expect(await page.evaluate(() => sessionStorage.getItem('client-error'))).toBeNull();
+	});
+
+	test('preload node failures without a redeploy are still reported', async ({ page, app }) => {
+		test.skip(!!process.env.DEV, 'Version checks only run in production');
+
+		await page.goto('/routing');
+		await page.route('**/_app/version.json', (route) =>
+			route.fulfill({ json: { version: 'TEST_VERSION' } })
+		);
+		await page.route('**/_app/immutable/nodes/*.js', (route) => route.abort());
+
+		expect(await app.preloadData('/routing/a')).toMatchObject({
+			type: 'error',
+			status: 500,
+			error: { message: expect.stringContaining('(500 Internal Error)') }
+		});
+		expect(await page.evaluate(() => sessionStorage.getItem('client-error'))).toBe('/routing/a');
+		await expect(page).toHaveURL('/routing');
+	});
+
 	test('data-sveltekit-preload-data network failure does not trigger navigation', async ({
 		page,
 		context,
