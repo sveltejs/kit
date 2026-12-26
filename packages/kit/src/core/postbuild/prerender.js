@@ -21,7 +21,7 @@ import { matches_content_type } from '../../utils/http.js';
 import { fix_stack_trace } from '../../runtime/server/sourcemaps.js';
 import * as e from '../../messages/build-errors.js';
 import * as w from '../../messages/build-warnings.js';
-import { capture_message } from '../../messages/internal/build.js';
+import { capture_message } from '@sveltejs/kit-messages/build';
 import { bullet_list } from '../../utils/format.js';
 
 export default forked(import.meta.url, prerender);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import MagicString from 'magic-string';
 import { posixify } from '../../../utils/os.js';
 import * as e from '../../../messages/build-errors.js';
-import { capture_message } from '../../../messages/internal/build.js';
+import { capture_message } from '@sveltejs/kit-messages/build';
 
 /**
  * @param {typeof import('vite')} vite
