@@ -608,7 +608,15 @@ export async function internal_respond(request, state) {
 		if (is_data_request && response.status >= 300 && response.status <= 308) {
 			const location = response.headers.get('location');
 			if (location) {
-				return redirect_json_response(new Redirect(/** @type {any} */ (response.status), location));
+				const redirect = redirect_json_response(
+					new Redirect(/** @type {any} */ (response.status), location)
+				);
+
+				for (const cookie of response.headers.getSetCookie()) {
+					redirect.headers.append('set-cookie', cookie);
+				}
+
+				return redirect;
 			}
 		}
 
