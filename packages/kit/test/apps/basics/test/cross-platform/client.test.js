@@ -47,7 +47,7 @@ test.describe('a11y', () => {
 		await expect(page.locator('button')).toBeFocused();
 	});
 
-	test('announces client-side navigation', async ({ page, clicknav, javaScriptEnabled }) => {
+	test('announces client-side navigation', async ({ page, app, clicknav, javaScriptEnabled }) => {
 		await page.goto('/accessibility/a');
 
 		const has_live_region = (await page.innerHTML('body')).includes('aria-live');
@@ -56,6 +56,9 @@ test.describe('a11y', () => {
 			expect(has_live_region).toBeTruthy();
 
 			// live region should exist, but be empty
+			expect(await page.innerText('[aria-live]')).toBe('');
+
+			await app.invalidate('/accessibility/a');
 			expect(await page.innerText('[aria-live]')).toBe('');
 
 			await clicknav('[href="/accessibility/b"]');

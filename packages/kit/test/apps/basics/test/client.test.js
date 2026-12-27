@@ -622,6 +622,7 @@ test.describe('Invalidation', () => {
 			() => /** @type {Window & typeof globalThis & { promise: Promise<void> }} */ (window).promise
 		);
 		expect(await page.textContent('h1')).toBe('a: 1, b: 1');
+		expect(await page.innerText('#svelte-announcer')).toBe('');
 
 		await page.click('button.invalidateall');
 		await page.evaluate(
