@@ -18,6 +18,10 @@ const config = {
 		sveltekit({
 			adapter: adapter(),
 
+			env: {
+				dir: '../../env'
+			},
+
 			paths: {
 				base: '/path-base',
 				relative: false
