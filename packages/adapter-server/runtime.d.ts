@@ -44,7 +44,7 @@ export function createEnv<T>(
 	/** The adapter's `envPrefix` */
 	prefix: string,
 	/** The parser of each variable, by its name without the prefix */
-	variables: { [K in keyof T]: Parser<T[K]> }
+	variables: { [K in keyof T]-?: Parser<T[K]> }
 ): <K extends keyof T & string>(name: K) => T[K] | undefined;
 
 /** The name of a header, lowercased */

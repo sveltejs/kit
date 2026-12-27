@@ -46,5 +46,5 @@ export function mock_handoff({
 export async function mock_env() {
 	const specifier = `../src/env.js?mock=${++instance}`;
 	const module = await import(specifier);
-	mock.module('../src/env.js', () => module);
+	mock.module('../src/env.js', () => ({ ...module }));
 }
