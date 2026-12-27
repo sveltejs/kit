@@ -32,11 +32,6 @@ export function resolve(base, path) {
 	return url.protocol === internal.protocol ? url.pathname + url.search + url.hash : url.href;
 }
 
-/** @param {string} path */
-export function is_root_relative(path) {
-	return path[0] === '/' && path[1] !== '/';
-}
-
 /**
  * Relative reference from `from` to `to`, which must differ only by a trailing slash
  * @param {string} from
