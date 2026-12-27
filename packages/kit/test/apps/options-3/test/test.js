@@ -35,8 +35,8 @@ test.describe("bundleStrategy: 'inline'", () => {
 		expect(status).toBe(0);
 
 		const html = fs.readFileSync(`${cwd}/.svelte-kit/watch/index.html`, 'utf-8');
-		expect(html).toMatch(/<style>\s*h1\s*\{/);
-		expect(html).not.toContain('rel="stylesheet"');
+		expect(/<style>\s*h1\s*\{/.test(html)).toBe(true);
+		expect(html.includes('rel="stylesheet"')).toBe(false);
 	});
 
 	test('omits inlined files from the service worker build list', () => {
