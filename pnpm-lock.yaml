@@ -190,8 +190,8 @@ catalogs:
       specifier: ^3.0.0
       version: 3.0.3
     '@fontsource/libre-barcode-128-text':
-      specifier: ^5.3.0
-      version: 5.3.0
+      specifier: ^6.0.0
+      version: 6.0.0
     '@opentelemetry/api':
       specifier: ^1.10.0
       version: 1.10.0
@@ -1246,7 +1246,7 @@ importers:
     devDependencies:
       '@fontsource/libre-barcode-128-text':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 6.0.0
       '@sveltejs/kit':
         specifier: workspace:^
         version: link:../../..
@@ -2618,8 +2618,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/libre-barcode-128-text@5.3.0':
-    resolution: {integrity: sha512-QHATuG1O7twkXA1yZxcgeYjH9kf6d/0YLzVRBgRhGH4yXzkD131OI1SHlwWn+h58BR0sfGpYTfB0eGfPfLBh6A==}
+  '@fontsource/libre-barcode-128-text@6.0.0':
+    resolution: {integrity: sha512-PeZHe/yeETG8mdo4HA/kxIHFLe56YfwRpWBneSBg/hcaNB0NR2Ns9nngwitfalnXNCfxa981SfGxwz/o6lHY3w==}
 
   '@grpc/grpc-js@1.14.5':
     resolution: {integrity: sha512-7VZM+SVdEcUUqSQeNI3zM8Qs/BhQKZndPo2h5VkYkAM8Iz0wJIa8mKV5ekQGqG8UUsnkQ0NMxIxwkIHYvj0qOw==}
@@ -5751,7 +5751,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource/libre-barcode-128-text@5.3.0': {}
+  '@fontsource/libre-barcode-128-text@6.0.0': {}
 
   '@grpc/grpc-js@1.14.5':
     dependencies:
