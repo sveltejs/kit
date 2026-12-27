@@ -47,9 +47,6 @@ export function createEnv<T>(
 	variables: { [K in keyof T]-?: Parser<T[K]> }
 ): <K extends keyof T & string>(name: K) => T[K] | undefined;
 
-/** The name of a header, lowercased */
-export const header: Parser<string>;
-
 /** An integer from `min` through `max`, written in digits only */
 export const integer: (min: number, max?: number) => Parser<number>;
 

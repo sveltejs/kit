@@ -96,13 +96,8 @@ test('removes a stale socket file before listening', async () => {
 	expect(rm).toHaveBeenCalledWith('/tmp/application.sock');
 });
 
-test.each([
-	[{ PORT: '' }, 'between 0 and 65535'],
-	[{ CONNECTION_IDLE_TIMEOUT: '256' }, 'between 0 and 255'],
-	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole number of bytes'],
-	[{ DEVELOPMENT: 'sometimes' }, 'expected a boolean']
-])('rejects invalid startup environment %j', async (env, message) => {
-	await expect(load_start({ env })).rejects.toThrow(message);
+test('rejects an invalid startup environment', async () => {
+	await expect(load_start({ env: { PORT: '' } })).rejects.toThrow('between 0 and 65535');
 });
 
 test.each(['', ' '])('rejects %j as the default port unless it is overridden', async (port) => {

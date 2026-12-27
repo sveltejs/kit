@@ -90,9 +90,6 @@ export function createEnv(env, prefix, variables) {
 	};
 }
 
-/** @type {typeof import('./runtime.js').header} */
-export const header = (value) => value.toLowerCase();
-
 /** @type {typeof import('./runtime.js').integer} */
 export const integer =
 	(min, max = Infinity) =>

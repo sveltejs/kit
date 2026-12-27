@@ -1,6 +1,6 @@
 /** @import { Parser } from '@sveltejs/adapter-server/runtime' */
 import process from 'node:process';
-import { createEnv, header, integer, origin } from '@sveltejs/adapter-server/runtime';
+import { createEnv, integer, origin } from '@sveltejs/adapter-server/runtime';
 import { env_prefix } from '#@sveltejs/adapter-bun';
 
 /** @type {Parser<boolean>} */
@@ -33,8 +33,8 @@ export const env = createEnv(process.env, env_prefix, {
 	SHUTDOWN_TIMEOUT: integer(0),
 	DEVELOPMENT: boolean,
 	XFF_DEPTH: integer(1),
-	ADDRESS_HEADER: header,
-	PROTOCOL_HEADER: header,
-	HOST_HEADER: header,
-	PORT_HEADER: header
+	ADDRESS_HEADER: String,
+	PROTOCOL_HEADER: String,
+	HOST_HEADER: String,
+	PORT_HEADER: String
 });

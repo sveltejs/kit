@@ -13,7 +13,7 @@ if (origin && Bun.env[`${env_prefix}ORIGIN`] !== undefined) {
 
 const public_origin = origin || env('ORIGIN');
 
-const address_header = env('ADDRESS_HEADER');
+const address_header = env('ADDRESS_HEADER')?.toLowerCase();
 const protocol_header = env('PROTOCOL_HEADER');
 const host_header = env('HOST_HEADER');
 const port_header = env('PORT_HEADER');

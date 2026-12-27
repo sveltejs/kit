@@ -89,9 +89,9 @@ test.each([
 	['public.example:9443', 'https://public.example:9443/path'],
 	['[::1]:8443', 'https://[::1]:8443/path']
 ])('derives the public origin from configured proxy headers for host %s', async (host, url) => {
-	set_env('APP_PROTOCOL_HEADER', 'x-forwarded-proto');
-	set_env('APP_HOST_HEADER', 'x-forwarded-host');
-	set_env('APP_PORT_HEADER', 'x-forwarded-port');
+	set_env('APP_PROTOCOL_HEADER', 'X-Forwarded-Proto');
+	set_env('APP_HOST_HEADER', 'X-Forwarded-Host');
+	set_env('APP_PORT_HEADER', 'X-Forwarded-Port');
 	const loaded = await load_handler({ envPrefix: 'APP_' });
 	const request = new Request('http://internal/path', {
 		headers: {
@@ -166,7 +166,7 @@ test('reads a configured client address header', async () => {
 });
 
 test('selects a trusted X-Forwarded-For address from the right', async () => {
-	set_env('APP_ADDRESS_HEADER', 'x-forwarded-for');
+	set_env('APP_ADDRESS_HEADER', 'X-Forwarded-For');
 	set_env('APP_XFF_DEPTH', '2');
 	const loaded = await load_handler({ envPrefix: 'APP_' });
 

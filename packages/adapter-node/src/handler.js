@@ -29,10 +29,10 @@ if (origin && process.env[`${env_prefix}ORIGIN`] !== undefined) {
 const public_origin = origin || env('ORIGIN');
 
 const xff_depth = env('XFF_DEPTH') ?? 1;
-const address_header = env('ADDRESS_HEADER') ?? '';
-const protocol_header = env('PROTOCOL_HEADER') ?? '';
-const host_header = env('HOST_HEADER') ?? '';
-const port_header = env('PORT_HEADER') ?? '';
+const address_header = env('ADDRESS_HEADER')?.toLowerCase() ?? '';
+const protocol_header = env('PROTOCOL_HEADER')?.toLowerCase() ?? '';
+const host_header = env('HOST_HEADER')?.toLowerCase() ?? '';
+const port_header = env('PORT_HEADER')?.toLowerCase() ?? '';
 
 const body_size_limit = env('BODY_SIZE_LIMIT') ?? 512 * 1024;
 

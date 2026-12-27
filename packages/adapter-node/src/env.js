@@ -1,8 +1,7 @@
 /** @import { Parser } from '@sveltejs/adapter-server/runtime' */
 import process from 'node:process';
-import { createEnv, header, integer, origin } from '@sveltejs/adapter-server/runtime';
+import { createEnv, integer, origin } from '@sveltejs/adapter-server/runtime';
 import { env_prefix } from '#@sveltejs/adapter-node';
-import { parse_as_bytes } from './utils.js';
 
 /** @type {Parser<number>} */
 const number = (value) => parseInt(value);
@@ -12,7 +11,8 @@ const timeout = (value, fail) => (value ? integer(0)(value, fail) : undefined);
 
 /** @type {Parser<number>} */
 const bytes = (value, fail) => {
-	const parsed = parse_as_bytes(value);
+	const exponent = ['K', 'M', 'G'].indexOf(value.slice(-1).toUpperCase()) + 1;
+	const parsed = Number(exponent ? value.slice(0, -1) : value) * 1024 ** exponent;
 	return isNaN(parsed) ? fail('a number of bytes with an optional K, M, or G suffix') : parsed;
 };
 
@@ -22,10 +22,10 @@ export const env = createEnv(process.env, env_prefix, {
 	PORT: String,
 	ORIGIN: origin,
 	XFF_DEPTH: number,
-	ADDRESS_HEADER: header,
-	PROTOCOL_HEADER: header,
-	HOST_HEADER: header,
-	PORT_HEADER: header,
+	ADDRESS_HEADER: String,
+	PROTOCOL_HEADER: String,
+	HOST_HEADER: String,
+	PORT_HEADER: String,
 	BODY_SIZE_LIMIT: bytes,
 	SHUTDOWN_TIMEOUT: number,
 	IDLE_TIMEOUT: number,
