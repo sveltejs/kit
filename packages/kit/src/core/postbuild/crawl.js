@@ -50,16 +50,6 @@ const CRAWLABLE_META_NAME_ATTRS = new Set([
 ]);
 
 /**
- * Whether a URL belongs to the app. This compares `href` because a `blob:` URL has the origin of
- * the URL inside it, and skips paths like `//about` that a browser would treat as a host
- * @param {URL} url
- * @param {string} origin
- */
-export function is_internal(url, origin) {
-	return url.href.startsWith(origin + '/') && !url.pathname.startsWith('//');
-}
-
-/**
  * Finds the ids in a page, and its links to pages and assets with the same origin
  * @param {string} html
  * @param {URL} page
@@ -86,7 +76,7 @@ export function crawl(html, page) {
 
 		if (!url) {
 			invalid.push(href);
-		} else if (is_internal(url, page.origin)) {
+		} else if (url.href.startsWith(page.origin + '/') && !url.pathname.startsWith('//')) {
 			links.push(url);
 		}
 	};
