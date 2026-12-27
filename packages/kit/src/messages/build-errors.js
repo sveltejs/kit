@@ -538,26 +538,6 @@ export function module_removed_service_worker(_values, options) {
 }
 
 /**
- * No matcher found for parameter `%name%`
- * @param {{ "name": string; "file"?: string }} _values
- * @param {ThrowOptions} [options]
- * @returns {never}
- */
-export function param_matcher_missing(_values, options) {
-	throw_error('param_matcher_missing', (_values?.file !== undefined ? `No matcher found for parameter \`${_values.name}\` in \`${_values.file}\`` : `No matcher found for parameter \`${_values.name}\``), options, param_matcher_missing);
-}
-
-/**
- * `%file%` does not export `params` from `defineParams`
- * @param {{ "file": string }} _values
- * @param {ThrowOptions} [options]
- * @returns {never}
- */
-export function params_export_missing(_values, options) {
-	throw_error('params_export_missing', `\`${_values.file}\` does not export \`params\` from \`defineParams\``, options, params_export_missing);
-}
-
-/**
  * Cannot read `clientAddress` during prerendering
  * @param {void} _values
  * @param {ThrowOptions} [options]
