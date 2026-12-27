@@ -8,9 +8,6 @@ import { env_prefix } from '#@sveltejs/adapter-bun';
  */
 
 /** @type {Parser<string>} */
-const string = (value) => value;
-
-/** @type {Parser<string>} */
 const header = (value) => value.toLowerCase();
 
 /** @type {Parser<boolean>} */
@@ -53,8 +50,8 @@ const origin = (value, fail) => {
 };
 
 const variables = {
-	SOCKET_PATH: string,
-	HOST: string,
+	SOCKET_PATH: String,
+	HOST: String,
 	PORT: integer(0, 65535),
 	ORIGIN: origin,
 	REUSE_PORT: boolean,
