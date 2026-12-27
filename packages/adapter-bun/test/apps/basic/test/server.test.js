@@ -132,6 +132,20 @@ test('sets immutable caching only on generated immutable assets', async ({ reque
 	expect(regular.headers()['cache-control']).toBeUndefined();
 });
 
+for (const method of ['GET', 'HEAD']) {
+	test(`${method} falls through for source maps removed after adaptation`, async ({ request }) => {
+		const document = await request.get('/');
+		const asset = /["']([^"']*_app\/immutable\/[^"']+\.js)["']/.exec(await document.text())?.[1];
+		expect(asset).toBeTruthy();
+
+		// Compiled executables still contain the embedded maps.
+		for (const url of [`${asset}.map`, `${asset}.ma%70`]) {
+			const response = await request.fetch(url, { method });
+			expect(response.status()).toBe(compiled ? 200 : 404);
+		}
+	});
+}
+
 test('disables timeouts and proxy buffering for server-sent events', async ({ request }) => {
 	const events = await request.get('/event-stream');
 	expect(events.headers()['content-type']).toContain('text/event-stream');
