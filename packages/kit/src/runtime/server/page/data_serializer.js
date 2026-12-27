@@ -35,7 +35,7 @@ export function server_data_serializer(event, state) {
 			if (typeof thing?.then === 'function') {
 				const id = promise_id++;
 
-				// a library's promise can settle more slowly than the promises inside it
+				// without this, promises inside a library's promise can be sent before it and get lost
 				const promise = Promise.resolve(thing)
 					.then(/** @param {any} data */ (data) => ({ data }))
 					.catch(
@@ -152,7 +152,7 @@ export function server_data_serializer_json(event, state) {
 			/** @type {'data' | 'error'} */
 			let key = 'data';
 
-			// a library's promise can settle more slowly than the promises inside it
+			// without this, promises inside a library's promise can be sent before it and get lost
 			const promise = Promise.resolve(thing)
 				.catch(
 					/** @param {any} error */ async (error) => {

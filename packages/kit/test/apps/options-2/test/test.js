@@ -182,9 +182,10 @@ test.describe("bundleStrategy: 'single'", () => {
 		await expect(page.locator('p')).toHaveText('Hello world!');
 	});
 
-	test('hydrates custom types returned from load functions and form actions', async ({ page }) => {
+	test('hydrates custom types from load functions, queries and form actions', async ({ page }) => {
 		await page.goto('/basepath/serialization');
 		await expect(page.locator('body.started h1')).toHaveText('Loaded!');
+		await expect(page.locator('body.started p')).toHaveText('Queried!');
 
 		await page.locator('button').click();
 		await expect(page.locator('body.started h2')).toHaveText('Submitted!');
