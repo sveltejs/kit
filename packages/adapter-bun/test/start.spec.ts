@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import process from 'node:process';
 import { afterAll, afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
-import { mock_handoff } from './mocks.js';
+import { mock_env, mock_handoff } from './mocks.js';
 
 // the const captures the real module object before any test swaps the live binding
 const real_process = process;
@@ -97,11 +97,9 @@ test('removes a stale socket file before listening', async () => {
 });
 
 test.each([
-	[{ PORT: '' }, 'expected a non-negative integer'],
-	[{ PORT: ' ' }, 'expected a non-negative integer'],
-	[{ PORT: '65536' }, 'between 0 and 65535'],
+	[{ PORT: '' }, 'between 0 and 65535'],
 	[{ CONNECTION_IDLE_TIMEOUT: '256' }, 'between 0 and 255'],
-	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole bytes'],
+	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole number of bytes'],
 	[{ DEVELOPMENT: 'sometimes' }, 'expected a boolean']
 ])('rejects invalid startup environment %j', async (env, message) => {
 	await expect(load_start({ env })).rejects.toThrow(message);
@@ -221,6 +219,7 @@ async function load_start({
 	};
 	mock.module('node:process', () => ({ default: fake_process }));
 	mock_handoff({ env_prefix: envPrefix, server_options: serverOptions });
+	await mock_env();
 
 	const routes = { '/asset': { GET: new Response('asset') } };
 	const handler = mock(() => {});

@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
-import { mock_handoff } from './mocks.js';
+import { mock_env, mock_handoff } from './mocks.js';
 
 const environment = new Set<string>();
 let instance = 0;
@@ -248,6 +248,7 @@ async function load_handler({
 	}
 
 	mock_handoff({ server: new Server(), origin, env_prefix: envPrefix });
+	await mock_env();
 	mock.module('../src/assets.js', () => ({
 		routes: {},
 		serve_static: (_request: Request, url: URL) =>

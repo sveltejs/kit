@@ -29,3 +29,29 @@ export function forwardedAddress(options: {
  * `/a/b/` to `../b`, and `/a/b` to `./b/`.
  */
 export function trailingSlashLocation(pathname: string): string;
+
+/** Parses the text of a variable, or calls `fail` with a description of what it should have been */
+export type Parser<T> = (value: string, fail: (expected: string) => never) => T;
+
+/**
+ * Creates the function that reads an adapter's environment variables. It returns the parsed
+ * value, or `undefined` if the variable is not set.
+ *
+ * Throws if `env` has a variable that starts with `prefix` but is not one of `variables`.
+ */
+export function createEnv<T>(
+	env: Record<string, string | undefined>,
+	/** The adapter's `envPrefix` */
+	prefix: string,
+	/** The parser of each variable, by its name without the prefix */
+	variables: { [K in keyof T]: Parser<T[K]> }
+): <K extends keyof T & string>(name: K) => T[K] | undefined;
+
+/** The name of a header, lowercased */
+export const header: Parser<string>;
+
+/** An integer from `min` through `max`, written in digits only */
+export const integer: (min: number, max?: number) => Parser<number>;
+
+/** The origin of an `http:` or `https:` URL, without any path, query or hash */
+export const origin: Parser<string>;
