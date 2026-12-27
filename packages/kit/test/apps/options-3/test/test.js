@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -22,6 +23,20 @@ test.describe("bundleStrategy: 'inline'", () => {
 		const files = fs.readdirSync(`${client}/_app/immutable`, { recursive: true });
 		expect(files.some((file) => file.includes('bundle.'))).toBe(false);
 		expect(files.some((file) => file.includes('style.'))).toBe(false);
+	});
+
+	test('inlines the stylesheet in a watched build', () => {
+		const cwd = fileURLToPath(new URL('..', import.meta.url));
+		const { status } = spawnSync(
+			'pnpm',
+			['vite', 'build', '--watch', '--config', 'vite.watch.config.js'],
+			{ cwd, timeout: 30_000 }
+		);
+		expect(status).toBe(0);
+
+		const html = fs.readFileSync(`${cwd}/.svelte-kit/watch/index.html`, 'utf-8');
+		expect(html).toMatch(/<style>\s*h1\s*\{/);
+		expect(html).not.toContain('rel="stylesheet"');
 	});
 
 	test('omits inlined files from the service worker build list', () => {
