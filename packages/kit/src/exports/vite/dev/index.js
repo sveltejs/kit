@@ -27,6 +27,7 @@ import {
 	is_remote_module,
 	not_found
 } from '../utils.js';
+import { reset_dev_fetch } from '../../../utils/dev_fetch.js';
 import { SCHEME } from '../../../utils/url.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
@@ -35,6 +36,36 @@ import { get_runner } from '../../../runner.js';
 import { write_server } from '../../../core/sync/write_server.js';
 import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
+
+/**
+ * Created outside `dev()` so that it doesn't retain a server's module graph
+ * @param {typeof globalThis.fetch} fetch
+ * @returns {typeof globalThis.fetch}
+ */
+function check_relative_urls(fetch) {
+	return (info, init) => {
+		if (typeof info === 'string' && !SCHEME.test(info)) {
+			e.fetch_relative_url({ url: info });
+		}
+
+		return fetch(info, init);
+	};
+}
+
+/** @param {ValidatedConfig['adapter']} adapter */
+function setup_tracking(adapter) {
+	/** @type {AsyncLocalStorage<{ event: RequestEvent, config: any, prerender: PrerenderOption }>} */
+	const async_local_storage = new AsyncLocalStorage();
+
+	globalThis.__SVELTEKIT_TRACK__ = (label) => {
+		const context = async_local_storage.getStore();
+		if (!context || context.prerender === true) return;
+
+		check_feature(/** @type {string} */ (context.event.route.id), context.config, label, adapter);
+	};
+
+	return async_local_storage;
+}
 
 /**
  * @param {typeof import('vite')} vite the peer resolved vite module
@@ -53,29 +84,8 @@ export async function dev(
 	root,
 	set_manifest_data
 ) {
-	/** @type {AsyncLocalStorage<{ event: RequestEvent, config: any, prerender: PrerenderOption }>} */
-	const async_local_storage = new AsyncLocalStorage();
-
-	globalThis.__SVELTEKIT_TRACK__ = (label) => {
-		const context = async_local_storage.getStore();
-		if (!context || context.prerender === true) return;
-
-		check_feature(
-			/** @type {string} */ (context.event.route.id),
-			context.config,
-			label,
-			svelte_config.adapter
-		);
-	};
-
-	const fetch = globalThis.fetch;
-	globalThis.fetch = (info, init) => {
-		if (typeof info === 'string' && !SCHEME.test(info)) {
-			e.fetch_relative_url({ url: info });
-		}
-
-		return fetch(info, init);
-	};
+	const async_local_storage = setup_tracking(svelte_config.adapter);
+	reset_dev_fetch(check_relative_urls);
 
 	await init_typescript(root);
 	write_tsconfig(svelte_config, root);
