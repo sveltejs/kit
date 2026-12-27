@@ -106,6 +106,8 @@ test('only checks the part of the path inside the project root for server-only m
 	expect(check('/repo/server/src/lib/server/db.js', '/repo/server')).toBe(true);
 	expect(check('/repo/server/src/lib/db.server.js', '/repo/server')).toBe(true);
 
+	// the root can be `c:/app` when Vite is started by VS Code (https://github.com/vercel/next.js/issues/101983)
+	// or after `cd c:\app` in cmd, but modules resolve to `C:/app` (https://github.com/vitejs/vite/issues/18468)
 	expect(check('c:/app/src/lib/server/db.js', 'C:/app')).toBe(true);
 	expect(check('C:/app/src/lib/server/db.js', 'c:/app')).toBe(true);
 	expect(check('c:/app/src/routes/server/+page.svelte', 'C:/app')).toBe(false);
