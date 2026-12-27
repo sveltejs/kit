@@ -10,7 +10,7 @@ const CHUNK_SIZE = 64 * 1024;
 /**
  * @typedef {(req: IncomingMessage, res: ServerResponse, next: () => void | Promise<void>) => void | Promise<void>} Middleware
  * @typedef {AssetEntry & { type?: string, cache_control?: string }} Asset
- * @typedef {Asset | { location: string }} Entry
+ * @typedef {Asset | RedirectEntry | { trailing_slash: string }} Entry
  */
 
 /**
@@ -58,20 +58,25 @@ function etag_matches(header, etag) {
  * @param {string} dir
  * @param {AssetTable} table
  * @param {Record<string, string>} mime_types
- * @returns {Map<string, Asset>}
+ * @returns {Map<string, Entry>}
  */
 function resolve(dir, table, mime_types) {
-	/** @type {Map<string, Asset>} */
+	/** @type {Map<string, Entry>} */
 	const files = new Map();
 
 	for (const [key, entry] of table.entries) {
+		if ('location' in entry) {
+			files.set(key, entry);
+			continue;
+		}
+
 		let type = mime_types[entry.file.slice(entry.file.lastIndexOf('.'))];
 		if (type === 'text/html') type += ';charset=utf-8';
 		files.set(key, { ...entry, file: path.join(dir, entry.file), type });
 	}
 
 	for (const [alias, key] of table.aliases) {
-		files.set(alias, /** @type {Asset} */ (files.get(key)));
+		files.set(alias, /** @type {Entry} */ (files.get(key)));
 	}
 
 	return files;
@@ -79,7 +84,7 @@ function resolve(dir, table, mime_types) {
 
 /**
  * One lookup for every request, decided at boot: client assets (immutable below
- * `app_path`), prerendered pages, and a 308 from the non-canonical trailing-slash
+ * `app_path`), prerendered pages and redirects, and a 308 from the non-canonical trailing-slash
  * form of a prerendered path to the canonical one. Client assets win a collision
  * @param {{
  *   dir: string,
@@ -110,7 +115,7 @@ export function create_file_map({ dir, base, app_path, mime_types, assets, prere
 	for (const key of prerendered.keys()) {
 		const inverted = key.at(-1) === '/' ? key.slice(0, -1) : key + '/';
 		if (inverted && !files.has(inverted)) {
-			files.set(inverted, { location: trailingSlashLocation(inverted) });
+			files.set(inverted, { trailing_slash: trailingSlashLocation(inverted) });
 		}
 	}
 
@@ -137,7 +142,12 @@ export function serve_static(files) {
 		}
 
 		if ('location' in asset) {
-			res.writeHead(308, { location: asset.location + search }).end();
+			res.writeHead(asset.status, { location: asset.location }).end();
+			return;
+		}
+
+		if ('trailing_slash' in asset) {
+			res.writeHead(308, { location: asset.trailing_slash + search }).end();
 			return;
 		}
 

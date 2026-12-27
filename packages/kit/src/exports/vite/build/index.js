@@ -882,7 +882,7 @@ export function plugin_compile(
 						),
 						remotes,
 						root
-					})};\n`
+					})};\n` + `export const redirects = new Map(${s([...prerendered.redirects])});\n`
 				);
 
 				await treeshake_prerendered_remotes(

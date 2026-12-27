@@ -110,6 +110,18 @@ test('serves prerendered pages and redirects to their canonical path', async ({ 
 	expect(redirect.headers()['location']).toBe('../prerendered-page');
 });
 
+test('serves prerendered redirects with their status and location', async ({ request }) => {
+	const response = await request.get('/prerendered-redirect?from=old', { maxRedirects: 0 });
+	expect(response.status()).toBe(307);
+	expect(response.headers()['location']).toBe('/prerendered-page');
+});
+
+test('keeps same-origin prerendered redirects on the same origin', async ({ request }) => {
+	const response = await request.get('/prerendered-redirect/same-origin', { maxRedirects: 0 });
+	const { location } = response.headers();
+	expect(new URL(location, response.url()).origin).toBe(new URL(response.url()).origin);
+});
+
 test('serves immutable assets with an immutable cache header', async ({ request }) => {
 	const html = await (await request.get('/')).text();
 	const [asset] = /** @type {RegExpMatchArray} */ (html.match(/\/_app\/immutable\/[^"']+\.js/));
