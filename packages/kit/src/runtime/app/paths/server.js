@@ -47,6 +47,13 @@ function prefix_path(resolved) {
 		const store = try_get_request_store();
 
 		if (store && !store.state.prerendering?.fallback) {
+			// Query results must not depend on the calling page, `event.url` is
+			// unavailable inside queries, and client query requests have no page URL.
+			// Page-relative paths would therefore resolve against the wrong base.
+			if (store.state.is_in_remote_query) {
+				return base + resolved;
+			}
+
 			const after_base = store.event.url.pathname.slice(base.length);
 			const segments = after_base.split('/').slice(2);
 			const prefix = segments.map(() => '..').join('/') || '.';

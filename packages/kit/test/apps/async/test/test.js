@@ -46,6 +46,12 @@ test.describe('remote functions', () => {
 		await expect(page.locator('#redirected')).toHaveText('redirected');
 	});
 
+	test('query redirect with resolve() from a nested route', async ({ page }) => {
+		await page.goto('/remote/nested-redirect/nested/foo/bar');
+		await expect(page).toHaveURL('/remote/nested-redirect/login');
+		await expect(page.locator('h1')).toHaveText('login');
+	});
+
 	test('query redirect to a same-origin URL outside the app navigates', async ({
 		page,
 		javaScriptEnabled
