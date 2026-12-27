@@ -40,3 +40,35 @@ test('records the type of static assets, server assets and prerendered paths', (
 		fs.rmSync(out_dir, { recursive: true });
 	}
 });
+
+test('generates the same manifest regardless of the order in which remotes were discovered', () => {
+	const remotes = [
+		{ hash: 'c', file: 'src/a.remote.js' },
+		{ hash: 'a', file: 'src/b.remote.js' },
+		{ hash: 'b', file: 'src/c.remote.js' }
+	];
+
+	/** @param {import('types').RemoteChunk[]} remotes */
+	const generate = (remotes) =>
+		generate_manifest({
+			build_data: /** @type {import('types').BuildData} */ (
+				/** @type {unknown} */ ({
+					manifest_data: {
+						assets: [],
+						hooks: { client: null, server: null, universal: null },
+						nodes: [],
+						routes: [],
+						params: null
+					},
+					server_manifest: {}
+				})
+			),
+			prerendered: [],
+			relative_path: '.',
+			routes: [],
+			remotes,
+			root: '.'
+		});
+
+	expect(generate(remotes.toReversed())).toBe(generate(remotes));
+});
