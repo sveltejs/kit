@@ -1,3 +1,5 @@
+import path from 'node:path';
+import process from 'node:process';
 import { expect, test } from 'vitest';
 import { build, timeout } from './utils.js';
 
@@ -21,6 +23,19 @@ test('#lib/**/server/* is not statically importable from the client', { timeout 
 		contains: ['#lib/blah/server/something/private.js']
 	});
 });
+
+test.runIf(process.platform === 'win32')(
+	'#lib/**/server/* is not importable when the casing of the drive letter differs from the root',
+	{ timeout },
+	() => {
+		const dir = path.join(import.meta.dirname, 'apps/server-only-folder/src/lib/blah/server');
+		const drive = dir[0] === dir[0].toUpperCase() ? dir[0].toLowerCase() : dir[0].toUpperCase();
+
+		expect(
+			build('server-only-folder', { ...env, SERVER_ALIAS: drive + dir.slice(1) })
+		).toContainKitDiagnostic('server_only_import', { contains: ['server/something/private.js'] });
+	}
+);
 
 test('#lib/**/server/* is not dynamically importable from the client', { timeout }, () => {
 	expect(build('server-only-folder-dynamic-import', env)).toContainKitDiagnostic('server_only_import', {

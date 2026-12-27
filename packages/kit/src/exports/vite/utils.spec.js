@@ -105,6 +105,10 @@ test('only checks the part of the path inside the project root for server-only m
 	expect(check('/repo/server/src/lib/db.js', '/repo/server')).toBe(false);
 	expect(check('/repo/server/src/lib/server/db.js', '/repo/server')).toBe(true);
 	expect(check('/repo/server/src/lib/db.server.js', '/repo/server')).toBe(true);
+
+	expect(check('c:/app/src/lib/server/db.js', 'C:/app')).toBe(true);
+	expect(check('C:/app/src/lib/server/db.js', 'c:/app')).toBe(true);
+	expect(check('c:/app/src/routes/server/+page.svelte', 'C:/app')).toBe(false);
 });
 
 test('recognizes remote module filenames', () => {
