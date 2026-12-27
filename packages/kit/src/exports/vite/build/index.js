@@ -16,7 +16,6 @@ import { generate_manifest } from '../../../core/generate_manifest/index.js';
 import analyse from '../../../core/postbuild/analyse.js';
 import prerender from '../../../core/postbuild/prerender.js';
 import * as sync from '../../../core/sync/sync.js';
-import { init_typescript } from '../../../core/sync/typescript/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
@@ -137,8 +136,7 @@ export function plugin_compile(
 
 				manifest_data = create_manifest_data(kit, root);
 				set_manifest_data(manifest_data);
-				await init_typescript(root);
-				sync.all(kit, root, manifest_data);
+				await sync.all(kit, root, manifest_data);
 
 				// add entry points for every endpoint...
 				manifest_data.routes.forEach((route) => {
@@ -969,7 +967,7 @@ export function plugin_compile(
 			// `vite build --watch`
 			let rebuild = false;
 
-			const before_ssr_build_rerun = () => {
+			const before_ssr_build_rerun = async () => {
 				rebuild = true;
 
 				// these are set once per plugin initialisation or when the config hook
@@ -977,7 +975,7 @@ export function plugin_compile(
 				// re-initialise them manually here
 				manifest_data = create_manifest_data(kit, root);
 				set_manifest_data(manifest_data);
-				sync.all(kit, root, manifest_data);
+				await sync.all(kit, root, manifest_data);
 
 				tracked_features = {};
 
