@@ -622,6 +622,11 @@ async function _invalidate(reset_page_state = true) {
 	}
 	navigation_result.props.page.shallow = page.shallow;
 
+	// Keep page.form in sync with the form prop when refreshing the current page.
+	if (!navigation_result.state.error) {
+		navigation_result.props.page.form = page.form;
+	}
+
 	apply_navigation_result(navigation_result);
 	current = { ...navigation_result.state, nav: current.nav };
 	reset_invalidation();
