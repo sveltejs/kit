@@ -877,6 +877,9 @@ test.describe('$app/paths', () => {
 
 		const samples = [
 			{ path: '/match/load/foo', expected: { id: '/match/load/foo', params: {} } },
+			{ path: '/adapter/prerendered', expected: { id: '/adapter/prerendered', params: {} } },
+			// The literal prerendered route takes precedence over [slug], even with $$ in its ID.
+			{ path: '/match/slug/$$', expected: { id: '/match/slug/$$', params: {} } },
 			{
 				path: '/match/slug/test-slug',
 				expected: { id: '/match/slug/[slug]', params: { slug: 'test-slug' } }
