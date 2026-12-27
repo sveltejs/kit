@@ -8,15 +8,13 @@
 
 {#each values as value (value.id)}
 	<div>
-		{value.text_field} - {value.number_field} - {value.select_field} - {value.color_field} - {value.range_field}
-		- {value.checkbox_field}
+		{value.text_field} - {value.number_field} - {value.select_field} - {value.color_field} -
+		{value.range_field} - {value.checkbox_field}
 	</div>
 {/each}
 
 {#each Object.entries(hidden_values) as [key, value] (key)}
-	<div id="hidden-{key}">
-		hidden {key}: {value}
-	</div>
+	<div id="hidden-{key}">hidden {key}: {value}</div>
 {/each}
 
 <div class="forms">

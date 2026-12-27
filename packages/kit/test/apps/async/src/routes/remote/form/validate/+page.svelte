@@ -35,7 +35,7 @@
 
 	<input {...my_form.fields.bar.as('text')} />
 
-	<button {...my_form.fields.button.as('submit', 'incorrect_value')}> submit </button>
+	<button {...my_form.fields.button.as('submit', 'incorrect_value')}>submit</button>
 
 	{#each my_form.fields.button.issues() as issue}
 		<p>{issue.message}</p>

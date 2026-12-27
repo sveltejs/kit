@@ -53,7 +53,8 @@
 			shallow: true,
 			state: { active: true },
 			persistState: true
-		})}
+		})
+	}
 >
 	persist shallow state
 </button>
@@ -66,7 +67,8 @@
 <button
 	data-id="goto-persist"
 	onclick={() =>
-		goto('/shallow-routing/push-state', { state: { active: true }, persistState: true })}
+		goto('/shallow-routing/push-state', { state: { active: true }, persistState: true })
+	}
 >
 	persist goto state
 </button>

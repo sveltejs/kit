@@ -10,6 +10,7 @@ import { write_app_types } from '../write_app_types.js';
 import { validate_config } from '../../config/index.js';
 import { write_env } from '../write_env.js';
 import { write_tsconfig } from '../write_tsconfig/index.js';
+import '../../../../test/typescript-6.js';
 
 const cwd = path.join(import.meta.dirname, 'test');
 

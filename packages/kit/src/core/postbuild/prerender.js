@@ -357,18 +357,21 @@ async function prerender({
 
 	/**
 	 * @param {string | null} referrer
-	 * @param {string} decoded
-	 * @param {string} [encoded]
+	 * @param {string} path a root-relative, encoded path
 	 * @param {string} [generated_from_id]
 	 */
-	function enqueue(referrer, decoded, encoded, generated_from_id) {
+	function enqueue(referrer, path, generated_from_id) {
+		// the query string and hash have no effect on which file is written
+		const encoded = new URL(prerender_origin + path).pathname;
+		const decoded = decode_uri(encoded);
+
 		if (seen.has(decoded)) return;
 		seen.add(decoded);
 
 		const file = decoded.slice(config.paths.base.length + 1);
 		if (files.has(file)) return;
 
-		return q.add(() => visit(decoded, encoded || encodeURI(decoded), referrer, generated_from_id));
+		return q.add(() => visit(decoded, encoded, referrer, generated_from_id));
 	}
 
 	/**
@@ -529,7 +532,7 @@ async function prerender({
 					/** @type {Set<string>} */ (expected_hashlinks.get(key)).add(decoded);
 				}
 
-				void enqueue(decoded, decode_uri(pathname), pathname);
+				void enqueue(decoded, pathname);
 			}
 		}
 	}
@@ -569,7 +572,7 @@ async function prerender({
 			if (location) {
 				const resolved = resolve(encoded, location);
 				if (is_root_relative(resolved)) {
-					void enqueue(decoded, decode_uri(resolved), resolved);
+					void enqueue(decoded, resolved);
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
@@ -693,17 +696,17 @@ async function prerender({
 
 					if (processed_id.includes('[')) continue;
 					const path = `/${get_route_segments(processed_id).join('/')}`;
-					void enqueue(null, config.paths.base + path);
+					void enqueue(null, config.paths.base + encodeURI(path));
 				}
 			}
 		} else {
-			void enqueue(null, config.paths.base + entry);
+			void enqueue(null, config.paths.base + encode_entry(entry));
 		}
 	}
 
 	for (const { id, entries } of route_level_entries) {
 		for (const entry of entries) {
-			void enqueue(null, config.paths.base + entry, undefined, id);
+			void enqueue(null, config.paths.base + entry, id);
 		}
 	}
 
@@ -759,4 +762,19 @@ async function prerender({
 	}
 
 	return { prerendered, prerender_map };
+}
+
+/**
+ * An entry can be encoded already, unless its path contains a `%` that is not part of an escape sequence
+ * @param {string} entry
+ */
+function encode_entry(entry) {
+	const [path] = entry.split(/[?#]/, 1);
+
+	try {
+		decodeURI(path);
+		return path;
+	} catch {
+		return encodeURI(path);
+	}
 }

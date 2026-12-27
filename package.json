@@ -28,7 +28,7 @@
 		"@sveltejs/eslint-config": "catalog:",
 		"@types/node": "catalog:",
 		"eslint": "catalog:",
-		"oxfmt": "^0.83.0",
+		"oxfmt": "^0.84.0",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},

@@ -14,7 +14,7 @@
 </form>
 
 <pre id="name-issues">{JSON.stringify(image_validate_form.fields.name.issues() ?? [])}</pre>
-<pre id="position-issues">{JSON.stringify(
-		image_validate_form.fields.position.allIssues() ?? []
-	)}</pre>
+<pre id="position-issues">{
+	JSON.stringify(image_validate_form.fields.position.allIssues() ?? [])
+}</pre>
 <p id="result">{image_validate_form.result}</p>
