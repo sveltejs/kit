@@ -73,11 +73,10 @@ export default function (opts = {}) {
 
 			fs.rmSync(out, { recursive: true, force: true });
 
-			if (precompress && embed) {
-				builder.log.warn(
-					'precompress is ignored with buildOptions.compile: embedded assets are imported by identity path'
-				);
-			}
+			// executables are compiled from the regular output, in a staging directory. Ahead-of-time
+			// compilation keeps the layout on disk, so the assets have to be next to the hand-off module
+			const dest = embed ? builder.getBuildDirectory('adapter-bun') : out;
+			if (embed) fs.rmSync(dest, { recursive: true, force: true });
 
 			builder.log.minor('Building server');
 
@@ -89,17 +88,14 @@ export default function (opts = {}) {
 			fs.writeFileSync(
 				handoff_file,
 				[
-					`import { dirname } from 'node:path';`,
-					`import { fileURLToPath } from 'node:url';`,
 					`export { server } from './server/server.js';`,
-					`export const dir = dirname(fileURLToPath(import.meta.url));`,
+					`export const dir = import.meta.dir;`,
 					`export const app_dir = ${JSON.stringify(builder.config.appDir)};`,
 					`export const base = ${JSON.stringify(builder.config.paths.base || '/')};`,
-					`export const embed = ${embed};`,
 					`export const env_prefix = ${JSON.stringify(envPrefix)};`,
 					`export const origin = ${JSON.stringify(builder.config.paths.origin)};`,
 					`export const server_options = ${JSON.stringify(serverOptions)};`,
-					...(await create_assets({ builder, out, embed, precompress: precompress && !embed }))
+					...(await create_assets({ builder, dest, precompress }))
 				].join('\n')
 			);
 
@@ -114,17 +110,18 @@ export default function (opts = {}) {
 				});
 			}
 
-			if (!embed) {
-				builder.copy(server, `${out}/server`);
-				builder.copy(handoff_file, `${out}/adapter-bun.js`);
-				fs.writeFileSync(`${out}/index.js`, `import './server/adapter-index.js';\n`);
-				return;
-			}
+			builder.copy(server, `${dest}/server`);
+			builder.copy(handoff_file, `${dest}/adapter-bun.js`);
+			fs.writeFileSync(`${dest}/index.js`, `import './server/adapter-index.js';\n`);
+
+			if (!embed) return;
+
+			const options = typeof buildOptions.compile === 'object' ? buildOptions.compile : {};
 
 			const result = await Bun.build({
 				...buildOptions,
 				sourcemap: buildOptions.sourcemap ?? 'external',
-				entrypoints: [entrypoint],
+				entrypoints: [`${dest}/index.js`],
 				target: 'bun',
 				format: 'esm',
 				conditions: ['bun', 'node'],
@@ -133,7 +130,11 @@ export default function (opts = {}) {
 				compile: {
 					outfile: 'server',
 					...(typeof buildOptions.compile === 'string' ? { target: buildOptions.compile } : {}),
-					...(typeof buildOptions.compile === 'object' ? buildOptions.compile : {})
+					...options,
+					// Bun fails on a missing directory, and an app may not prerender anything
+					assets: [`${dest}/client`, `${dest}/prerendered`]
+						.filter((dir) => fs.existsSync(dir))
+						.concat(options.assets ?? [])
 				}
 			});
 			if (!result.success) {
@@ -171,16 +172,11 @@ export default function (opts = {}) {
  * The static asset table, as data the bundled `src/assets.js` turns into a lookup at startup.
  * @param {object} options
  * @param {Builder} options.builder
- * @param {string} options.out
- * @param {boolean} options.embed
+ * @param {string} options.dest
  * @param {boolean} options.precompress
  * @returns {Promise<string[]>}
  */
-async function create_assets({ builder, out, embed, precompress }) {
-	// executables embed the files from a staging directory instead of shipping them in `out`
-	const dest = embed ? builder.getBuildDirectory('adapter-bun') : out;
-	if (embed) fs.rmSync(dest, { recursive: true, force: true });
-
+async function create_assets({ builder, dest, precompress }) {
 	// sorted so an exact file precedes the aliases derived from it, as in adapter-node's table
 	const client_files = builder
 		.writeClient(`${dest}/client`)
@@ -195,9 +191,6 @@ async function create_assets({ builder, out, embed, precompress }) {
 		]);
 	}
 
-	/** @type {Map<string, string>} */
-	const embedded = new Map();
-
 	/**
 	 * @param {string} kind
 	 * @param {string} url
@@ -206,8 +199,7 @@ async function create_assets({ builder, out, embed, precompress }) {
 	 */
 	const entry = async (kind, url, dir, filename = url) => {
 		const file = `${dest}/${dir}/${filename}`;
-		if (embed) embedded.set(file, `asset_${embedded.size}`);
-		return `[${JSON.stringify(kind)}, ${JSON.stringify(url)}, ${embedded.get(file) ?? JSON.stringify(filename)}, ${JSON.stringify(await asset_meta(file, precompress))}]`;
+		return [kind, url, filename, await asset_meta(file, precompress)];
 	};
 
 	const pages = [...builder.prerendered.pages];
@@ -221,26 +213,17 @@ async function create_assets({ builder, out, embed, precompress }) {
 			.map((file) => entry('prerendered_asset', file, 'prerendered'))
 	]);
 
-	const server_assets = builder
-		.findServerAssets(builder.routes.filter((route) => route.prerender !== true))
-		.map((file) => {
-			if (!embed) return `[${JSON.stringify(file)}]`;
-			const asset = embedded.get(`${dest}/client/${file}`);
-			if (asset === undefined) throw new Error(`Could not find server asset ${file}`);
-			return `[${JSON.stringify(file)}, ${asset}]`;
-		});
+	const server_assets = builder.findServerAssets(
+		builder.routes.filter((route) => route.prerender !== true)
+	);
 
 	const redirects = [...builder.prerendered.redirects].map(([src, { status, location }]) => {
 		return [src, status, location];
 	});
 
 	return [
-		...[...embedded].map(
-			([file, asset]) =>
-				`import ${asset} from ${JSON.stringify(path.resolve(file))} with { type: 'file' };`
-		),
-		`export const assets = [\n${assets.join(',\n')}\n];`,
+		`export const assets = ${JSON.stringify(assets)};`,
 		`export const redirects = ${JSON.stringify(redirects)};`,
-		`export const server_assets = [\n${server_assets.join(',\n')}\n];`
+		`export const server_assets = ${JSON.stringify(server_assets)};`
 	];
 }

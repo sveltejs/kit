@@ -9,6 +9,8 @@ const handoff_file = `${process.cwd()}/.svelte-kit/output/adapter-bun.js`;
 const entrypoint = `${server_dir}/adapter-index.js`;
 const handoff = '#@sveltejs/adapter-bun';
 const root = '/app';
+const staging = '.svelte-kit/adapter-bun';
+const embedded = [`${staging}/client`, `${staging}/prerendered`];
 
 let bun_build: Mock<(options: any) => Promise<any>>;
 let read_file: Mock<typeof fs.readFileSync>;
@@ -145,19 +147,16 @@ describe('build output', () => {
 		);
 
 		expect(handoff_source()).toContain(
-			"import { dirname } from 'node:path';\n" +
-				"import { fileURLToPath } from 'node:url';\n" +
-				"export { server } from './server/server.js';\n" +
-				'export const dir = dirname(fileURLToPath(import.meta.url));\n' +
+			"export { server } from './server/server.js';\n" +
+				'export const dir = import.meta.dir;\n' +
 				'export const app_dir = "_app";\n' +
 				'export const base = "/docs";\n' +
-				'export const embed = false;\n' +
 				'export const env_prefix = "APP_";\n' +
 				'export const origin = "https://example.com";\n' +
 				'export const server_options = {"hostname":"127.0.0.1","port":4000,"development":true};\n'
 		);
 		// prerendered paths already contain the base
-		expect(handoff_source()).toContain('["prerendered_page", "/docs/page/", "page/index.html", ');
+		expect(handoff_source()).toContain('["prerendered_page","/docs/page/","page/index.html",');
 	});
 
 	test('defaults the base to the root and leaves the origin undefined', async () => {
@@ -183,23 +182,38 @@ describe('build output', () => {
 		});
 	});
 
-	test('compiles an executable from the Vite build instead of copying it', async () => {
-		const builder = create_builder();
-		await adapter({ buildOptions: { compile: true } }).adapt(builder);
+	test('compiles an executable from the regular output in a staging directory', async () => {
+		const builder = create_builder({ client_files: ['app.js'] });
+		await adapter({ precompress: true, buildOptions: { compile: true } }).adapt(builder);
 
-		expect(builder.copy).not.toHaveBeenCalled();
+		expect(fs.rmSync).toHaveBeenCalledWith(staging, { recursive: true, force: true });
+		expect(builder.writeClient).toHaveBeenCalledWith(`${staging}/client`);
+		expect(builder.writePrerendered).toHaveBeenCalledWith(`${staging}/prerendered`);
+		expect(builder.compress).toHaveBeenCalledWith(`${staging}/client`);
+		expect(builder.copy).toHaveBeenCalledWith(server_dir, `${staging}/server`);
+		expect(builder.copy).toHaveBeenCalledWith(handoff_file, `${staging}/adapter-bun.js`);
 		expect(write_file).not.toHaveBeenCalledWith(`${root}/build/index.js`, expect.anything());
 		expect(bun_build.mock.calls[0][0]).toEqual({
-			entrypoints: [entrypoint],
+			entrypoints: [`${staging}/index.js`],
 			outdir: `${root}/build`,
 			target: 'bun',
 			format: 'esm',
 			sourcemap: 'external',
 			conditions: ['bun', 'node'],
 			throw: false,
-			compile: { outfile: 'server' }
+			compile: { outfile: 'server', assets: embedded }
 		});
-		expect(handoff_source()).toContain('export const embed = true;\n');
+	});
+
+	test('embeds only the directories that exist, along with the configured assets', async () => {
+		(fs.existsSync as Mock<typeof fs.existsSync>).mockImplementation(
+			(file) => file !== `${staging}/prerendered`
+		);
+		await adapter({ buildOptions: { compile: { assets: ['./templates'] } } }).adapt(
+			create_builder()
+		);
+
+		expect(bun_build.mock.calls[0][0].compile.assets).toEqual([`${staging}/client`, './templates']);
 	});
 
 	test('passes supported advanced options while retaining reserved options', async () => {
@@ -216,7 +230,7 @@ describe('build output', () => {
 		}).adapt(create_builder());
 
 		expect(bun_build.mock.calls[0][0]).toMatchObject({
-			entrypoints: [entrypoint],
+			entrypoints: [`${staging}/index.js`],
 			outdir: `${root}/dist`,
 			target: 'bun',
 			format: 'esm',
@@ -242,7 +256,7 @@ describe('build output', () => {
 	] as const)('normalizes compile option %j', async (compile, expected) => {
 		await adapter({ buildOptions: { compile } }).adapt(create_builder());
 
-		expect(bun_build.mock.calls[0][0].compile).toEqual(expected);
+		expect(bun_build.mock.calls[0][0].compile).toEqual({ ...expected, assets: embedded });
 	});
 
 	test('reports every Bun diagnostic before failing the build', async () => {
@@ -285,71 +299,23 @@ describe('generated routes', () => {
 		expect(builder.writePrerendered).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(builder.findServerAssets).toHaveBeenCalledWith([dynamic]);
 		const source = handoff_source();
+		expect(source).toContain('["client_asset","data.json","data.json",{"hash":"abc","mtime":0}]');
 		expect(source).toContain(
-			'["client_asset", "data.json", "data.json", {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["client_asset", "_app/immutable/read.txt", "_app/immutable/read.txt", {"hash":"abc","mtime":0}]'
+			'["client_asset","_app/immutable/read.txt","_app/immutable/read.txt",{"hash":"abc","mtime":0}]'
 		);
 		// like sirv, dotfiles are not served, apart from .well-known
 		expect(source).not.toContain('.env');
 		expect(source).toContain(
-			'["client_asset", ".well-known/security.txt", ".well-known/security.txt", {"hash":"abc","mtime":0}]'
+			'["client_asset",".well-known/security.txt",".well-known/security.txt",{"hash":"abc","mtime":0}]'
 		);
 		expect(source).toContain(
-			'["prerendered_page", "/page/", "page/index.html", {"hash":"abc","mtime":0}]'
+			'["prerendered_page","/page/","page/index.html",{"hash":"abc","mtime":0}]'
 		);
 		expect(source).toContain(
-			'["prerendered_asset", "icon.png", "icon.png", {"hash":"abc","mtime":0}]'
+			'["prerendered_asset","icon.png","icon.png",{"hash":"abc","mtime":0}]'
 		);
 		expect(source).toContain('export const redirects = [["/old",301,"/new"]];');
-		expect(source).toContain('export const server_assets = [\n["_app/immutable/read.txt"]\n];');
-		expect(source).not.toContain("with { type: 'file' }");
-	});
-
-	test('embeds assets in compiled executables from a staging directory', async () => {
-		const builder = create_builder({
-			client_files: [
-				'.secret',
-				'data.json',
-				'.well-known/asset.txt',
-				'_app/read.txt',
-				'page/index.html'
-			],
-			prerendered_files: ['page/index.html', 'favicon.ico', 'dependency.json', 'page/__data.json'],
-			prerendered_pages: [['/page/', { file: 'page/index.html' }]],
-			server_assets: ['_app/read.txt']
-		});
-
-		await adapter({ buildOptions: { compile: true } }).adapt(builder);
-
-		expect(builder.writeClient).toHaveBeenCalledWith('.svelte-kit/adapter-bun/client');
-		expect(builder.writePrerendered).toHaveBeenCalledWith('.svelte-kit/adapter-bun/prerendered');
-		const source = handoff_source();
-		expect(source).toContain(
-			`import asset_0 from ${JSON.stringify(`${process.cwd()}/.svelte-kit/adapter-bun/client/.well-known/asset.txt`)} with { type: 'file' };`
-		);
-		expect(source).toContain('["client_asset", "data.json", asset_2, {"hash":"abc","mtime":0}]');
-		expect(source).toContain(
-			'["client_asset", ".well-known/asset.txt", asset_0, {"hash":"abc","mtime":0}]'
-		);
-		// a skipped dotfile takes no import, and the same relative path in the client
-		// and prerendered output stays two imports
-		expect(source).not.toContain('.secret');
-		expect(source).toContain(
-			'["client_asset", "page/index.html", asset_3, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain('["prerendered_page", "/page/", asset_4, {"hash":"abc","mtime":0}]');
-		expect(source).toContain(
-			'["prerendered_asset", "favicon.ico", asset_5, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["prerendered_asset", "dependency.json", asset_6, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain(
-			'["prerendered_asset", "page/__data.json", asset_7, {"hash":"abc","mtime":0}]'
-		);
-		expect(source).toContain('["_app/read.txt", asset_1]');
+		expect(source).toContain('export const server_assets = ["_app/immutable/read.txt"];');
 	});
 
 	test('precompresses assets and marks the variants in the generated routes', async () => {
@@ -360,27 +326,8 @@ describe('generated routes', () => {
 		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/client`);
 		expect(builder.compress).toHaveBeenCalledWith(`${root}/build/prerendered`);
 		expect(handoff_source()).toContain(
-			'["client_asset", "app.js", "app.js", {"hash":"abc","mtime":0,"br":true,"gz":true}]'
+			'["client_asset","app.js","app.js",{"hash":"abc","mtime":0,"br":true,"gz":true}]'
 		);
-	});
-
-	test('warns when precompress is combined with compile', async () => {
-		const builder = create_builder();
-
-		await adapter({ precompress: true, buildOptions: { compile: true } }).adapt(builder);
-
-		expect(builder.log.warn).toHaveBeenCalledWith(
-			expect.stringContaining('precompress is ignored')
-		);
-		expect(builder.compress).not.toHaveBeenCalled();
-	});
-
-	test('fails when a server-readable asset is absent from compiled build output', async () => {
-		await expect(
-			adapter({ buildOptions: { compile: true } }).adapt(
-				create_builder({ server_assets: ['missing.txt'] })
-			)
-		).rejects.toThrow('Could not find server asset missing.txt');
 	});
 });
 
