@@ -869,6 +869,135 @@ test.describe('$app/paths', () => {
 		);
 	});
 
+	test('resolves relative img and source URLs in layout before client-side navigation', async ({
+		baseURL,
+		page,
+		clicknav,
+		javaScriptEnabled
+	}) => {
+		if (!javaScriptEnabled) return;
+
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/paths/relative-assets');
+
+		const picture_img = page.getByTestId('layout-picture-img');
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/test.ico`);
+
+		const eager_img = page.getByTestId('layout-eager-img');
+		await expect(eager_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?eager`);
+		await expect(eager_img).toHaveJSProperty('complete', true);
+
+		/** @type {string[]} */
+		const failed_urls = [];
+		/** @type {string[]} */
+		const eager_requests = [];
+		page.on('request', (req) => {
+			if (req.url() === `${baseURL}/favicon.png?eager`) {
+				eager_requests.push(req.url());
+			}
+		});
+		page.on('response', (res) => {
+			if (res.status() === 404) failed_urls.push(res.url());
+		});
+
+		await clicknav('a[href="/paths/relative-assets/nested/deep"]');
+		await page.setViewportSize({ width: 900, height: 600 });
+
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png`);
+		await expect(picture_img).toHaveJSProperty('complete', true);
+		expect(
+			await picture_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+
+		const lazy_img = page.getByTestId('layout-lazy-img');
+		await lazy_img.scrollIntoViewIfNeeded();
+		await expect(lazy_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?lazy`);
+		await expect(lazy_img).toHaveJSProperty('complete', true);
+		expect(
+			await lazy_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+
+		expect(failed_urls).toEqual([]);
+		expect(eager_requests).toEqual([]);
+	});
+
+	test('resolves relative img and source URLs in layout before shallow routing pushState', async ({
+		baseURL,
+		page,
+		javaScriptEnabled
+	}) => {
+		if (!javaScriptEnabled) return;
+
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/paths/relative-assets');
+
+		const picture_img = page.getByTestId('layout-picture-img');
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/test.ico`);
+
+		await page.click('button');
+		await expect(page).toHaveURL(`${baseURL}/paths/relative-assets/nested/deep`);
+		await page.setViewportSize({ width: 900, height: 600 });
+
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png`);
+		expect(
+			await picture_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+	});
+
+	test('resolves relative img and source URLs across popstate after reload', async ({
+		baseURL,
+		page,
+		clicknav,
+		javaScriptEnabled
+	}) => {
+		if (!javaScriptEnabled) return;
+
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.goto('/paths/relative-assets');
+		await clicknav('a[href="/paths/relative-assets/nested/deep"]');
+		await page.goBack();
+		await expect(page).toHaveURL(`${baseURL}/paths/relative-assets`);
+
+		// Reload on the shallower route so the DOM keeps ../favicon.png while forward history remains
+		await page.reload();
+
+		const picture_img = page.getByTestId('layout-picture-img');
+		const picture_source = page.locator('picture source');
+		const lazy_img = page.getByTestId('layout-lazy-img');
+
+		/** @type {string[]} */
+		const failed_urls = [];
+		page.on('response', (res) => {
+			if (res.status() === 404) failed_urls.push(res.url());
+		});
+
+		await page.goForward();
+		await expect(page).toHaveURL(`${baseURL}/paths/relative-assets/nested/deep`);
+		await page.setViewportSize({ width: 900, height: 600 });
+
+		await expect(picture_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png`);
+		expect(
+			await picture_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+
+		await lazy_img.scrollIntoViewIfNeeded();
+		await expect(lazy_img).toHaveJSProperty('currentSrc', `${baseURL}/favicon.png?lazy`);
+		expect(
+			await lazy_img.evaluate((el) => /** @type {HTMLImageElement} */ (el).naturalWidth)
+		).toBeGreaterThan(0);
+
+		// Also verify Back navigation after reload stabilizes retained attributes from the deeper route
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await page.setViewportSize({ width: 600, height: 600 });
+		await page.reload();
+		await page.goBack();
+		await expect(page).toHaveURL(`${baseURL}/paths/relative-assets`);
+		await expect(picture_source).toHaveAttribute('srcset', `${baseURL}/favicon.png`);
+		await expect(lazy_img).toHaveAttribute('src', `${baseURL}/favicon.png?lazy`);
+
+		expect(failed_urls).toEqual([]);
+	});
+
 	test('match() returns route id and params for matching routes', async ({
 		page,
 		javaScriptEnabled
