@@ -54,6 +54,21 @@ export default defineConfig({
 
 Building will take longer on the first build due to the computational expense of transforming images. However, the build output will be cached in `./node_modules/.cache/imagetools` so that subsequent builds will be fast.
 
+### Caching in CI
+
+By default, the transformed images are only cached for the lifetime of a single build, so a CI system that starts from a clean checkout will pay the full image-processing cost on every run. To avoid this, cache the `node_modules/.cache/imagetools` directory between runs. For example, with GitHub Actions:
+
+```yaml
+- name: Cache imagetools
+  uses: actions/cache@v4
+  with:
+    path: node_modules/.cache/imagetools
+    key: ${{ runner.os }}-imagetools-${{ hashFiles('src/lib/assets/**') }}
+    restore-keys: ${{ runner.os }}-imagetools-
+```
+
+Adjust the `hashFiles` pattern to match where your images live. Including `runner.os` in the key keeps the cache from being shared across operating systems, and keying it on the image files ensures a new or changed image triggers a fresh transform.
+
 ### Basic usage
 
 Use in your `.svelte` components by using `<enhanced:img>` rather than `<img>` and referencing the image file with a [Vite asset import](https://vitejs.dev/guide/assets.html#static-asset-handling) path:
