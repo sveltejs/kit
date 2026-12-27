@@ -8,7 +8,8 @@
 		status = 'pending';
 
 		try {
-			await batch_redirect(source);
+			// the redirect must settle every query in the batch, not just the one that caused it
+			await Promise.all([batch_redirect(source), batch_redirect('sibling')]);
 			status = 'resolved';
 		} catch {
 			status = 'rejected';

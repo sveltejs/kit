@@ -8,7 +8,7 @@ export const batch_redirect = query.batch('unchecked', (args) => {
 	if (args.includes('handler')) redirect(307, location);
 
 	return (arg) => {
-		if (arg === 'resolver') redirect(303, location);
+		if (arg === 'resolver') redirect(307, location);
 		return arg;
 	};
 });
