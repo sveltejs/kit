@@ -58,12 +58,22 @@ test.each([
 	['another origin', 'https://example.org/b'],
 	['another origin that starts with ours', 'https://example.com.evil/b'],
 	['a protocol-relative link', '//example.com/b'],
-	['a protocol-relative link after a space', ' //example.org/b'],
-	['a protocol-relative link with a backslash', '/\\example.org/b'],
+	['a protocol-relative link after a space', ' //example.com/b'],
+	['a protocol-relative link with a backslash', '/\\example.com/b'],
+	['a protocol-relative link to another origin', ' //example.org/b'],
 	['a path that starts with //', 'https://example.com//b'],
 	['a blob', 'blob:https://example.com/b']
 ])('resolves %s', (_, href, ...expected) => {
 	expect(find(`<a href="${href}"></a>`, 'https://example.com/docs/100%25').hrefs).toEqual(expected);
+});
+
+test.each([
+	['/first/', '/first/c'],
+	['', '/c'],
+	['at://did:plc:base', '/c']
+])('uses the first <base> when its href is "%s"', (href, expected) => {
+	const html = `<base target="_blank"><base href="${href}"><base href="/second/"><a href="c"></a>`;
+	expect(find(html).hrefs).toEqual([expected]);
 });
 
 test('resolves links against a <base> with another origin', () => {

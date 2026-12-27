@@ -11,6 +11,9 @@ const ATTRIBUTE =
 // commas can appear inside a URL, but not at either end of it
 const SRCSET_URL = /([^\t\n\f\r ,](?:[^\t\n\f\r ]*[^\t\n\f\r ,])?)(?:[\t\n\f\r ][^,]*)?/g;
 
+// browsers ignore leading whitespace, and treat `\` like `/`
+const PROTOCOL_RELATIVE = /^[\t\n\f\r ]*[\\/]{2}/;
+
 const SELF_CLOSING = /[\t\n\f\r /]*\/>/y;
 
 /** Elements that contain text rather than markup, and what ends them */
@@ -52,7 +55,8 @@ const CRAWLABLE_META_NAME_ATTRS = new Set([
  * @param {URL} page
  */
 export function crawl(html, page) {
-	let base = page;
+	/** @type {URL | undefined} */
+	let base;
 
 	/** @type {string[]} */
 	const ids = [];
@@ -66,9 +70,9 @@ export function crawl(html, page) {
 	/** @param {string} href */
 	const push_href = (href) => {
 		// even if the host is ours, these are often assets that are not part of the app
-		if (href.startsWith('//')) return;
+		if (PROTOCOL_RELATIVE.test(href)) return;
 
-		const url = URL.parse(href, base);
+		const url = URL.parse(href, base ?? page);
 
 		if (!url) {
 			invalid.push(href);
@@ -119,18 +123,15 @@ export function crawl(html, page) {
 
 		const { href, id, name, property, rel, src, srcset, content } = attributes;
 
-		if (href) {
-			if (tag === 'base') {
-				const url = URL.parse(href, base);
-
-				if (url) {
-					base = url;
-				} else {
-					invalid.push(href);
-				}
-			} else if (!rel || !/\bexternal\b/i.test(rel)) {
-				push_href(href);
+		if (tag === 'base') {
+			// browsers use the first `<base>` with an `href`, even if it is empty or invalid
+			if (href !== undefined && !base) {
+				const url = URL.parse(href, page);
+				if (!url) invalid.push(href);
+				base = url ?? page;
 			}
+		} else if (href && (!rel || !/\bexternal\b/i.test(rel))) {
+			push_href(href);
 		}
 
 		if (id) {
