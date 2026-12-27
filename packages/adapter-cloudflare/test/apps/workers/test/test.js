@@ -102,3 +102,18 @@ test('imported content cannot publish other files', () => {
 	const published = fs.readdirSync(assets).filter((file) => file.startsWith('cloudflare'));
 	expect(published).toEqual([]);
 });
+
+test('serves prerendered paths with percent signs and encoded reserved characters', async ({
+	request
+}) => {
+	test.skip(!!process.env.DEV);
+
+	for (const [path, body] of [
+		['/prerendered-%25.txt', 'percent'],
+		['/prerendered-reserved/a%2Fb.txt', 'a/b']
+	]) {
+		const response = await request.get(path);
+		expect(response.status(), path).toBe(200);
+		expect(await response.text(), path).toBe(body);
+	}
+});
