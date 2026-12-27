@@ -495,7 +495,7 @@ async function prerender({
 			config.prerender.crawl &&
 			matches_content_type(headers['content-type'], 'text/html')
 		) {
-			const { ids, hrefs, invalid } = crawl(body.toString(), decoded);
+			const { ids, links, invalid } = crawl(body.toString(), new URL(request.url));
 
 			for (const href of invalid) {
 				handle_invalid_url({ href, referrer: decoded });
@@ -503,24 +503,8 @@ async function prerender({
 
 			actual_hashlinks.set(decoded, new Set(ids));
 
-			/** @param {string} href */
-			const removePrerenderOrigin = (href) => {
-				if (href.startsWith(prerender_origin)) {
-					if (href === prerender_origin) return '/';
-					if (href.at(prerender_origin.length) !== '/') return href;
-					return href.slice(prerender_origin.length);
-				}
-				return href;
-			};
-
-			for (const href of hrefs.map(removePrerenderOrigin)) {
-				if (!is_root_relative(href)) continue;
-
-				const { pathname, search, hash } = new URL(href, 'http://localhost');
-
-				if (search) {
-					// TODO warn that query strings have no effect on statically-exported pages
-				}
+			for (const { pathname, hash } of links) {
+				// TODO warn that query strings have no effect on statically-exported pages
 
 				if (hash) {
 					const key = decode_uri(pathname + hash);
