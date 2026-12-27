@@ -1,27 +1,78 @@
 import process from 'node:process';
 import { env_prefix } from '#@sveltejs/adapter-bun';
 
-const expected = new Set([
-	'SOCKET_PATH',
-	'HOST',
-	'PORT',
-	'ORIGIN',
-	'REUSE_PORT',
-	'IPV6_ONLY',
-	'CONNECTION_IDLE_TIMEOUT',
-	'BODY_SIZE_LIMIT',
-	'SHUTDOWN_TIMEOUT',
-	'DEVELOPMENT',
-	'XFF_DEPTH',
-	'ADDRESS_HEADER',
-	'PROTOCOL_HEADER',
-	'HOST_HEADER',
-	'PORT_HEADER'
-]);
+/**
+ * Parses the text of a variable, or calls `fail` with a description of what it should have been
+ * @template T
+ * @typedef {(value: string, fail: (expected: string) => never) => T} Parser
+ */
+
+/** @type {Parser<string>} */
+const string = (value) => value;
+
+/** @type {Parser<string>} */
+const header = (value) => value.toLowerCase();
+
+/** @type {Parser<boolean>} */
+const boolean = (value, fail) => {
+	if (/^(1|true|yes|on)$/i.test(value)) return true;
+	if (/^(0|false|no|off)$/i.test(value)) return false;
+	return fail('a boolean');
+};
+
+/** @type {(min: number, max?: number) => Parser<number>} */
+const integer =
+	(min, max = Infinity) =>
+	(value, fail) => {
+		const number = /^\d+$/.test(value) ? Number(value) : NaN;
+		if (Number.isSafeInteger(number) && number >= min && number <= max) return number;
+		return fail(
+			`an integer ${max === Infinity ? `of at least ${min}` : `between ${min} and ${max}`}`
+		);
+	};
+
+/** @type {Parser<number>} */
+const bytes = (value, fail) => {
+	// adapter-node documents Infinity as the value that disables the limit
+	if (value === 'Infinity') return Infinity;
+
+	const [, amount, unit] = /^(\d+(?:\.\d*)?|\.\d+)([KMG]?)$/i.exec(value) ?? [];
+	const number = Number(amount) * 1024 ** ['', 'K', 'M', 'G'].indexOf(unit?.toUpperCase());
+	if (Number.isSafeInteger(number)) return number;
+	return fail('a whole number of bytes with an optional K, M, or G suffix, or Infinity');
+};
+
+/**
+ * Ignores any path, query or hash (e.g. `https://my.site/app` becomes `https://my.site`)
+ * @type {Parser<string>}
+ */
+const origin = (value, fail) => {
+	const url = URL.parse(value.trim());
+	if (url?.protocol === 'http:' || url?.protocol === 'https:') return url.origin;
+	return fail("an http:// or https:// URL, e.g. 'https://my.site'");
+};
+
+const variables = {
+	SOCKET_PATH: string,
+	HOST: string,
+	PORT: integer(0, 65535),
+	ORIGIN: origin,
+	REUSE_PORT: boolean,
+	IPV6_ONLY: boolean,
+	CONNECTION_IDLE_TIMEOUT: integer(0, 255),
+	BODY_SIZE_LIMIT: bytes,
+	SHUTDOWN_TIMEOUT: integer(0),
+	DEVELOPMENT: boolean,
+	XFF_DEPTH: integer(1),
+	ADDRESS_HEADER: header,
+	PROTOCOL_HEADER: header,
+	HOST_HEADER: header,
+	PORT_HEADER: header
+};
 
 if (env_prefix) {
 	for (const name in process.env) {
-		if (name.startsWith(env_prefix) && !expected.has(name.slice(env_prefix.length))) {
+		if (name.startsWith(env_prefix) && !Object.hasOwn(variables, name.slice(env_prefix.length))) {
 			throw new Error(
 				`You should change envPrefix (${env_prefix}) to avoid conflicts with existing environment variables — unexpectedly saw ${name}`
 			);
@@ -30,139 +81,19 @@ if (env_prefix) {
 }
 
 /**
- * @param {string} name
- * @param {string} value
- * @param {string} expected
- * @returns {never}
+ * The parsed value of an environment variable, or `undefined` if it is not set
+ * @template {keyof typeof variables} K
+ * @param {K} name
+ * @returns {ReturnType<(typeof variables)[K]> | undefined}
  */
-function parsing_error(name, value, expected) {
-	throw new Error(
-		`Invalid value for environment variable ${env_prefix + name}: ${JSON.stringify(value)} (expected ${expected})`
-	);
-}
-
-/**
- * @template {string | undefined} [T=undefined]
- * @param {string} name
- * @param {T} [fallback]
- * @returns {string | T}
- */
-export function env(name, fallback) {
-	const prefixed = env_prefix + name;
-	return prefixed in process.env
-		? /** @type {string} */ (process.env[prefixed])
-		: /** @type {T} */ (fallback);
-}
-
-/** @type {Record<string, boolean>} */
-const BOOLEANS = {
-	1: true,
-	true: true,
-	yes: true,
-	on: true,
-	0: false,
-	false: false,
-	no: false,
-	off: false
-};
-
-/**
- * @template {boolean | undefined} [T=undefined]
- * @param {string} name
- * @param {T} [fallback]
- * @returns {boolean | T}
- */
-export function boolean_env(name, fallback) {
-	const value = env(name);
-	if (value === undefined) return /** @type {T} */ (fallback);
-	return BOOLEANS[value.toLowerCase()] ?? parsing_error(name, value, 'a boolean');
-}
-
-/**
- * @template {number | undefined} [T=undefined]
- * @param {string} name
- * @param {T} [fallback]
- * @param {{ min?: number; max?: number }} [limits]
- * @returns {number | T}
- */
-export function number_env(name, fallback, limits = {}) {
-	const value = env(name);
-	if (value === undefined) return /** @type {T} */ (fallback);
-	if (!/^\d+$/.test(value)) {
-		parsing_error(name, value, 'a non-negative integer');
-	}
-
-	const number = Number(value);
-	if (
-		!Number.isSafeInteger(number) ||
-		number < (limits.min ?? 0) ||
-		number > (limits.max ?? Infinity)
-	) {
-		const range =
-			limits.max === undefined
-				? `at least ${limits.min ?? 0}`
-				: `between ${limits.min ?? 0} and ${limits.max}`;
-		parsing_error(name, value, `an integer ${range}`);
-	}
-
-	return number;
-}
-
-/**
- * @template {number | undefined} [T=undefined]
- * @param {string} name
- * @param {T} [fallback]
- * @returns {number | T}
- */
-export function bytes_env(name, fallback) {
-	const value = env(name);
-	if (value === undefined) return /** @type {T} */ (fallback);
-	// adapter-node documents Infinity as the value that disables the limit
-	if (value === 'Infinity') return Infinity;
-	if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[KMG])?$/i.test(value)) {
-		parsing_error(
-			name,
-			value,
-			'a non-negative number with an optional K, M, or G suffix, or Infinity'
-		);
-	}
-
-	const suffix = value.at(-1)?.toUpperCase();
-	const multiplier =
-		{
-			K: 1024,
-			M: 1024 * 1024,
-			G: 1024 * 1024 * 1024
-		}[/** @type {'K' | 'M' | 'G'} */ (suffix)] ?? 1;
-	const number = Number(multiplier === 1 ? value : value.slice(0, -1)) * multiplier;
-
-	if (!Number.isSafeInteger(number)) {
-		parsing_error(name, value, 'a non-negative number of whole bytes');
-	}
-
-	return number;
-}
-
-/**
- * Parses an origin, ignoring any path, query or hash (e.g. `https://my.site/app` becomes `https://my.site`)
- * @param {string} name
- * @returns {string | undefined}
- */
-export function origin_env(name) {
-	const value = env(name);
+export function env(name) {
+	const value = process.env[env_prefix + name];
 	if (value === undefined) return;
 
-	/** @type {URL} */
-	let url;
-	try {
-		url = new URL(value.trim());
-	} catch {
-		parsing_error(name, value, "an http:// or https:// URL, e.g. 'https://my.site'");
-	}
-
-	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-		parsing_error(name, value, "an http:// or https:// URL, e.g. 'https://my.site'");
-	}
-
-	return url.origin;
+	const parsed = variables[name](value, (expected) => {
+		throw new Error(
+			`Invalid value for environment variable ${env_prefix + name}: ${JSON.stringify(value)} (expected ${expected})`
+		);
+	});
+	return /** @type {ReturnType<(typeof variables)[K]>} */ (parsed);
 }

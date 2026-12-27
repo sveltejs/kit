@@ -97,11 +97,11 @@ test('removes a stale socket file before listening', async () => {
 });
 
 test.each([
-	[{ PORT: '' }, 'expected a non-negative integer'],
-	[{ PORT: ' ' }, 'expected a non-negative integer'],
+	[{ PORT: '' }, 'between 0 and 65535'],
+	[{ PORT: ' ' }, 'between 0 and 65535'],
 	[{ PORT: '65536' }, 'between 0 and 65535'],
 	[{ CONNECTION_IDLE_TIMEOUT: '256' }, 'between 0 and 255'],
-	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole bytes'],
+	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole number of bytes'],
 	[{ DEVELOPMENT: 'sometimes' }, 'expected a boolean']
 ])('rejects invalid startup environment %j', async (env, message) => {
 	await expect(load_start({ env })).rejects.toThrow(message);
