@@ -1,14 +1,17 @@
-import { resolve, decode_uri } from '../../utils/url.js';
+import { decode_uri } from '../../utils/url.js';
 import { decode } from './entities.js';
 
 // a comment, a doctype or other markup that browsers ignore, or the start of an opening tag
-const MARKUP = /<!--(?:-?>|[^]*?(?:--!?>|$))|<[!?][^>]*|<([a-z][^\t\n\f\r />]*)/gi;
+const MARKUP =
+	/<!--(?:-?>|[^]*?(?:--!?>|$))|<!\[CDATA\[[^]*?(?:]]>|$)|<[!?][^>]*|<([a-z][^\t\n\f\r />]*)/gi;
 
 const ATTRIBUTE =
 	/[\t\n\f\r /]*([^\t\n\f\r />][^\t\n\f\r />=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
 
 // commas can appear inside a URL, but not at either end of it
-const SRCSET_URL = /([^\s,](?:\S*[^\s,])?)(?:\s[^,]*)?/g;
+const SRCSET_URL = /([^\t\n\f\r ,](?:[^\t\n\f\r ]*[^\t\n\f\r ,])?)(?:[\t\n\f\r ][^,]*)?/g;
+
+const SELF_CLOSING = /[\t\n\f\r /]*\/>/y;
 
 /** Elements that contain text rather than markup, and what ends them */
 const RAW_TEXT = new Map(
@@ -44,25 +47,33 @@ const CRAWLABLE_META_NAME_ATTRS = new Set([
 ]);
 
 /**
+ * Finds the ids in a page, and its links to pages and assets with the same origin
  * @param {string} html
- * @param {string} base
+ * @param {URL} page
  */
-export function crawl(html, base) {
+export function crawl(html, page) {
+	let base = page;
+
 	/** @type {string[]} */
 	const ids = [];
 
-	/** @type {string[]} */
-	const hrefs = [];
+	/** @type {URL[]} */
+	const links = [];
 
 	/** @type {string[]} */
 	const invalid = [];
 
-	/** @param {string} url */
-	const push_href = (url) => {
-		try {
-			hrefs.push(resolve(base, url));
-		} catch {
-			invalid.push(url);
+	/** @param {string} href */
+	const push_href = (href) => {
+		// even if the host is ours, these are often assets that are not part of the app
+		if (href.startsWith('//')) return;
+
+		const url = URL.parse(href, base);
+
+		if (!url) {
+			invalid.push(href);
+		} else if (url.href.startsWith(page.origin + '/') && !url.pathname.startsWith('//')) {
+			links.push(url);
 		}
 	};
 
@@ -94,7 +105,10 @@ export function crawl(html, base) {
 
 		const raw_text_end = RAW_TEXT.get(tag);
 
-		if (raw_text_end) {
+		SELF_CLOSING.lastIndex = end;
+
+		// these can only be self-closing inside an `<svg>`
+		if (raw_text_end && !SELF_CLOSING.test(html)) {
 			raw_text_end.lastIndex = end;
 			end = /** @type {RegExpExecArray} */ (raw_text_end.exec(html)).index;
 		}
@@ -107,9 +121,11 @@ export function crawl(html, base) {
 
 		if (href) {
 			if (tag === 'base') {
-				try {
-					base = resolve(base, href);
-				} catch {
+				const url = URL.parse(href, base);
+
+				if (url) {
+					base = url;
+				} else {
 					invalid.push(href);
 				}
 			} else if (!rel || !/\bexternal\b/i.test(rel)) {
@@ -144,5 +160,5 @@ export function crawl(html, base) {
 		}
 	}
 
-	return { ids, hrefs, invalid };
+	return { ids, links, invalid };
 }
