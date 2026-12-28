@@ -1,8 +1,6 @@
 /** @import { RemoteChunk } from 'types' */
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validate_server_exports } from '../../utils/exports.js';
-import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { forked } from '../../utils/fork.js';
 import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS } from '../../constants.js';
 import { has_server_load, resolve_route } from '../../utils/routing.js';
@@ -19,27 +17,15 @@ export default forked(import.meta.url, analyse);
 /**
  * @param {{
  *   hash: boolean;
+ *   out: string;
  *   manifest_path: string;
  *   manifest_data: import('types').ManifestData;
  *   server_manifest: import('vite').Manifest;
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
- *   vite_config_file: string | undefined;
- *   vite_mode: string | undefined;
- *   vite_root: string | undefined;
  * }} opts
  */
-async function analyse({
-	hash,
-	manifest_path,
-	manifest_data,
-	server_manifest,
-	env,
-	remotes,
-	vite_config_file,
-	vite_mode,
-	vite_root
-}) {
+async function analyse({ hash, out, manifest_path, manifest_data, server_manifest, env, remotes }) {
 	// this worker validates exports and resolves `entries` with Kit's own modules, rather than the
 	// bundled server's copies that `configure` affects, so its shared errors need the full text too
 	enable_verbose_errors();
@@ -47,18 +33,14 @@ async function analyse({
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const vite_config = await load_vite_config(vite_config_file, vite_mode, vite_root);
-	const config = extract_svelte_config(vite_config);
-	const server_root = join(config.outDir, 'output');
-
 	/** @type {import('types').ServerModule} */
-	const { configure } = await import(pathToFileURL(`${server_root}/server/index.js`).href);
+	const { configure } = await import(pathToFileURL(`${out}/server/index.js`).href);
 
 	await configure({
 		building: true,
 		manifest,
 		env,
-		read: (file) => createReadableStream(`${server_root}/server/${file}`)
+		read: (file) => createReadableStream(`${out}/server/${file}`)
 	});
 
 	// Validate the compiled matchers after initialising their build-time state.
@@ -78,7 +60,7 @@ async function analyse({
 
 	if (manifest_data.hooks.universal) {
 		const file = server_manifest[manifest_data.hooks.universal].file;
-		const hooks = await import(pathToFileURL(`${server_root}/server/${file}`).href);
+		const hooks = await import(pathToFileURL(`${out}/server/${file}`).href);
 		metadata.has_reroute = 'reroute' in hooks;
 	}
 

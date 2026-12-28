@@ -462,14 +462,12 @@ export function plugin_compile(
 
 				const { metadata } = await analyse({
 					hash: kit.router.type === 'hash',
+					out,
 					manifest_path,
 					manifest_data,
 					server_manifest: vite_server_manifest,
 					env,
-					remotes,
-					vite_config_file: vite_config.configFile,
-					vite_mode: vite_config.inlineConfig.mode,
-					vite_root: vite_config.inlineConfig.root
+					remotes
 				});
 				set_build_metadata(metadata);
 

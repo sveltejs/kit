@@ -64,15 +64,6 @@ declare global {
 	const __SVELTEKIT_MANIFEST_ASSETS__: string[];
 	const __SVELTEKIT_MANIFEST_PRERENDERED__: string[];
 	const __SVELTEKIT_MANIFEST_ROUTES__: Array<{ id: string }>;
-	/**
-	 * This makes the use of specific features visible during dev, in such a
-	 * way that we can error when they are not supported by the target platform.
-	 *
-	 * During dev, `globalThis.__SVELTEKIT_TRACK__` is a function that grabs the current `event`
-	 * and route `config` (from an AsyncLocalStorage instance) and calls the relevant `supports`
-	 * function on the adapter (e.g. `adapter.supports.read(...)`).
-	 */
-	var __SVELTEKIT_TRACK__: (label: string) => void;
 	var Bun: object;
 	var Deno: object;
 }
