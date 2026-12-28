@@ -19,7 +19,7 @@ export function write_if_changed(file, code) {
 
 /**
  * @param {string} file
- * @param {string} code
+ * @param {string | Uint8Array} code
  */
 export function write(file, code) {
 	fs.mkdirSync(path.dirname(file), { recursive: true });

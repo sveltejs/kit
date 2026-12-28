@@ -1460,6 +1460,18 @@ test.describe('env', () => {
 		await clicknav('[href="/prerendering/env/dynamic"]');
 		await expect(page.locator('h2')).toHaveText('prerendering: false');
 	});
+
+	test('waits for dynamic env before loading the client to decode streamed data', async ({
+		page
+	}) => {
+		await page.route('**/env.js', async (route) => {
+			await new Promise((fulfil) => setTimeout(fulfil, 200));
+			await route.continue();
+		});
+
+		await page.goto('/prerendering/env/streamed');
+		await expect(page.locator('h2')).toHaveText('It works!');
+	});
 });
 
 test.describe('Snapshots', () => {
@@ -1685,6 +1697,31 @@ test.describe('Streaming', () => {
 		await page.goto('/streaming/server/delayed-rejection');
 		await expect(page.locator('p.fail')).toHaveText('delayed rejection (500 Internal Error)');
 		expect(errors).toEqual([]);
+	});
+
+	test('Keeps streaming after a value that cannot be serialized', async ({ page }) => {
+		await page.goto('/streaming');
+		await page.click('[href="/streaming/unserializable"]');
+		await expect(page.locator('p.invalid')).toHaveText('fail');
+		await expect(page.locator('p.later')).toHaveText('later');
+
+		await page.reload();
+		await expect(page.locator('p.invalid')).toHaveText('fail');
+		await expect(page.locator('p.later')).toHaveText('later');
+	});
+
+	test('Reports a client that fails to load once', async ({ page }) => {
+		test.skip(!!process.env.DEV);
+
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.route('**/entry/start.*.js', (route) => route.abort());
+		await page.goto('/streaming/server', { wait_for_started: false });
+		await expect.poll(() => errors.length).toBeGreaterThan(0);
+		await page.evaluate(() => new Promise((fulfil) => setTimeout(fulfil, 100)));
+		expect(errors).toHaveLength(1);
 	});
 
 	// TODO `vite preview` buffers responses, causing these tests to fail

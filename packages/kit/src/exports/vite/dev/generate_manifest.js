@@ -104,7 +104,8 @@ export function generate_manifest(
 							vite,
 							vite_dev_server,
 							runner,
-							/** @type {string} */ (node.component)
+							/** @type {string} */ (node.component),
+							root
 						);
 
 						module_nodes.push(module_node);
@@ -122,7 +123,8 @@ export function generate_manifest(
 							vite,
 							vite_dev_server,
 							runner,
-							node.universal
+							node.universal,
+							root
 						);
 						module_nodes.push(module_node);
 						result.universal = module;
@@ -130,7 +132,7 @@ export function generate_manifest(
 				}
 
 				if (node.server) {
-					const { module } = await resolve(vite, vite_dev_server, runner, node.server);
+					const { module } = await resolve(vite, vite_dev_server, runner, node.server, root);
 					result.server = module;
 				}
 
@@ -257,9 +259,10 @@ export async function loud_ssr_load_module(vite, vite_dev_server, runner, url) {
  * @param {ViteDevServer} vite_dev_server
  * @param {ModuleRunner} runner
  * @param {string} id
+ * @param {string} root
  */
-async function resolve(vite, vite_dev_server, runner, id) {
-	const url = id.startsWith('..') ? to_fs(path.resolve(id)) : `/${id}`;
+async function resolve(vite, vite_dev_server, runner, id, root) {
+	const url = id.startsWith('..') ? to_fs(path.resolve(root, id)) : `/${id}`;
 
 	const module = await loud_ssr_load_module(vite, vite_dev_server, runner, url);
 

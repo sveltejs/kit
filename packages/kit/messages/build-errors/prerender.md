@@ -64,7 +64,7 @@ Handle or ignore these cases with [`prerender.handleUnseenRoutes`](https://svelt
 
 > Invalid URL `%href%` (linked from `%referrer%`)
 
-A prerendered page contains a link whose `href` can't be parsed as a URL. Fix the link. Handle or ignore these cases with [`prerender.handleInvalidUrl`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender).
+A prerendered page contains a link whose `href` can't be parsed as a URL, or whose path can't be decoded, such as `/100%`. Fix the link. Handle or ignore these cases with [`prerender.handleInvalidUrl`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender).
 
 ## prerender_client_address
 

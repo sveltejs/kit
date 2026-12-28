@@ -190,8 +190,8 @@ catalogs:
       specifier: ^3.0.0
       version: 3.0.3
     '@fontsource/libre-barcode-128-text':
-      specifier: ^5.3.0
-      version: 5.3.0
+      specifier: ^6.0.0
+      version: 6.0.0
     '@opentelemetry/api':
       specifier: ^1.10.0
       version: 1.10.0
@@ -1246,7 +1246,7 @@ importers:
     devDependencies:
       '@fontsource/libre-barcode-128-text':
         specifier: 'catalog:'
-        version: 5.3.0
+        version: 6.0.0
       '@sveltejs/kit':
         specifier: workspace:^
         version: link:../../..
@@ -1889,6 +1889,21 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+
+  packages/kit/test/build-errors/apps/server-only-worker:
+    devDependencies:
+      '@sveltejs/kit':
+        specifier: workspace:^
+        version: link:../../../..
+      '@sveltejs/vite-plugin-svelte':
+        specifier: 'catalog:'
+        version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
+      svelte:
+        specifier: 'catalog:'
+        version: 5.63.0(@typescript-eslint/types@8.70.1)
       vite:
         specifier: 'catalog:'
         version: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
@@ -2618,8 +2633,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/libre-barcode-128-text@5.3.0':
-    resolution: {integrity: sha512-QHATuG1O7twkXA1yZxcgeYjH9kf6d/0YLzVRBgRhGH4yXzkD131OI1SHlwWn+h58BR0sfGpYTfB0eGfPfLBh6A==}
+  '@fontsource/libre-barcode-128-text@6.0.0':
+    resolution: {integrity: sha512-PeZHe/yeETG8mdo4HA/kxIHFLe56YfwRpWBneSBg/hcaNB0NR2Ns9nngwitfalnXNCfxa981SfGxwz/o6lHY3w==}
 
   '@grpc/grpc-js@1.14.5':
     resolution: {integrity: sha512-7VZM+SVdEcUUqSQeNI3zM8Qs/BhQKZndPo2h5VkYkAM8Iz0wJIa8mKV5ekQGqG8UUsnkQ0NMxIxwkIHYvj0qOw==}
@@ -3851,11 +3866,6 @@ packages:
       srvx:
         optional: true
 
-  cssesc@3.0.0:
-    resolution: {integrity: sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg==}
-    engines: {node: '>=4'}
-    hasBin: true
-
   data-urls@8.0.0:
     resolution: {integrity: sha512-JQUCCK+/CAGbGGx618PlFZMXH81Jtj7t73CHv9dd/zVWvxgGT2zLFRjnKb+Ng46GIwcy+f7f88qd4duqllK+WQ==}
     engines: {node: ^22.14.0 || >=24.0.0}
@@ -4711,8 +4721,8 @@ packages:
     peerDependencies:
       postcss: ^8.4.29
 
-  postcss-selector-parser@7.1.6:
-    resolution: {integrity: sha512-7qASPzhKF2l2KLboRZux8CCTRMdGiV08vWmyKzPz22qZ7ZjQBOeY7rNzNoCLSUiftJ7HUq0GERHmxw/t0dCdMw==}
+  postcss-selector-parser@7.2.1:
+    resolution: {integrity: sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==}
     engines: {node: '>=4'}
 
   postcss@8.5.35:
@@ -5751,7 +5761,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource/libre-barcode-128-text@5.3.0': {}
+  '@fontsource/libre-barcode-128-text@6.0.0': {}
 
   '@grpc/grpc-js@1.14.5':
     dependencies:
@@ -6874,8 +6884,6 @@ snapshots:
     optionalDependencies:
       srvx: 1.0.8
 
-  cssesc@3.0.0: {}
-
   data-urls@8.0.0:
     dependencies:
       whatwg-mimetype: 5.0.0
@@ -7691,9 +7699,8 @@ snapshots:
     dependencies:
       postcss: 8.5.35
 
-  postcss-selector-parser@7.1.6:
+  postcss-selector-parser@7.2.1:
     dependencies:
-      cssesc: 3.0.0
       util-deprecate: 1.0.2
 
   postcss@8.5.35:
@@ -7884,7 +7891,7 @@ snapshots:
       espree: 10.4.0
       postcss: 8.5.35
       postcss-scss: 4.0.9(postcss@8.5.35)
-      postcss-selector-parser: 7.1.6
+      postcss-selector-parser: 7.2.1
       semver: 7.8.5
     optionalDependencies:
       svelte: 5.63.0(@typescript-eslint/types@8.70.1)

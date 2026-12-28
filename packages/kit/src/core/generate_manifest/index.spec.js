@@ -36,8 +36,7 @@ test('records the type of files and which server assets are public', () => {
 			prerendered: ['/favicon.ico', '/about'],
 			relative_path: '.',
 			routes: [],
-			remotes: [],
-			root: '.'
+			remotes: []
 		});
 
 		expect(manifest).toContain(

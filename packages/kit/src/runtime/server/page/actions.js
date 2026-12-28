@@ -14,12 +14,12 @@ import * as e from '../../../messages/server-errors.js';
 
 /** @param {RequestEvent} event */
 export function is_action_json_request(event) {
-	const accept = negotiate(event.request.headers.get('accept') ?? '*/*', [
-		'application/json',
-		'text/html'
-	]);
-
-	return accept === 'application/json' && event.request.method === 'POST';
+	// do the cheap method check first, so that only POST requests parse the `accept` header
+	return (
+		event.request.method === 'POST' &&
+		negotiate(event.request.headers.get('accept') ?? '*/*', ['application/json', 'text/html']) ===
+			'application/json'
+	);
 }
 
 /**

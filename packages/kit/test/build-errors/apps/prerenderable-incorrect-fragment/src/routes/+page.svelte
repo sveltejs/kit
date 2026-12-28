@@ -1,1 +1,5 @@
-<a href="foo#missing">missing</a>
+<script>
+	const { data } = $props();
+</script>
+
+<a href={data.href}>missing</a>

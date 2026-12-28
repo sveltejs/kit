@@ -765,7 +765,7 @@
 				]
 			}
 		],
-		"details": "A prerendered page contains a link whose `href` can't be parsed as a URL. Fix the link. Handle or ignore these cases with [`prerender.handleInvalidUrl`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender)."
+		"details": "A prerendered page contains a link whose `href` can't be parsed as a URL, or whose path can't be decoded, such as `/100%`. Fix the link. Handle or ignore these cases with [`prerender.handleInvalidUrl`](https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender)."
 	},
 	"prerender_client_address": {
 		"variants": [
@@ -1265,7 +1265,7 @@
 				]
 			}
 		],
-		"details": "SvelteKit uses TypeScript to generate the `./$types` of your route files and to validate your `tsconfig.json`. It supports TypeScript 6, TypeScript 7.1 or later, and compatible `tsrs` releases, but could not use the API of the reported version. SvelteKit tries `typescript` first, then `tsrs`; if neither can be loaded, it continues as if TypeScript was not installed. Install a version of TypeScript that SvelteKit supports."
+		"details": "SvelteKit uses TypeScript to validate your `tsconfig.json`. It supports TypeScript 6, TypeScript 7.1 or later, and compatible `tsrs` releases, but could not use the API of the reported version. SvelteKit tries `typescript` first, then `tsrs`; if neither can be loaded, it continues as if TypeScript was not installed. Install a version of TypeScript that SvelteKit supports. In Bun, that is TypeScript 6, because the API of TypeScript 7 [doesn't work there yet](https://github.com/oven-sh/bun/issues/39747)."
 	},
 	"enhance_file_without_enctype": {
 		"variants": [
@@ -1315,7 +1315,7 @@
 				]
 			}
 		],
-		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions navigate within your app using SvelteKit's client-side router, so they can't go to a different origin. To leave the app, perform a full-page navigation by assigning to `window.location` or rendering a regular link."
+		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions navigate within your app using SvelteKit's client-side router, so they can't go to a different origin or to a path outside [`paths.base`](https://svelte.dev/docs/kit/configuration#paths). To leave the app, perform a full-page navigation by assigning to `window.location` or rendering a regular link."
 	},
 	"navigation_route_missing": {
 		"variants": [
@@ -1327,7 +1327,7 @@
 				]
 			}
 		],
-		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions only navigate to pages of your app. The URL is on the same origin, but no route matches it — check it for typos, and remember that routes without a `+page` (for example, those with only a `+server.js`) can't be navigated to client-side. If the URL is served by something other than SvelteKit, navigate to it with `window.location` instead."
+		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions only navigate to pages of your app. The URL is inside your app, but no route matches it — check it for typos, and remember that routes without a `+page` (for example, those with only a `+server.js`) can't be navigated to client-side. If the URL is served by something other than SvelteKit, navigate to it with `window.location` instead."
 	},
 	"redirect_loop": {
 		"variants": [
