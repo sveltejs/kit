@@ -18,28 +18,25 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 
-// an executable already holds its files in memory
 const embedded = Bun.embeddedFiles.length > 0;
 
-// on Linux, Bun sends a file of 1 MiB or more with sendfile, which costs less than answering from memory
+// from this size on, Bun uses sendfile on Linux, which is cheaper than answering from memory
 const MAX_FILE_SIZE = 1024 * 1024;
-
-// how much more the server reads into memory
-let memory = embedded ? 0 : 64 * MAX_FILE_SIZE;
+let available_memory = embedded ? 0 : 64 * MAX_FILE_SIZE;
 
 /**
  * @param {string} file
- * @returns {Blob | undefined} the contents, if the file is small and there is memory left
+ * @returns {Blob | undefined}
  */
 function read(file) {
 	try {
 		const { size } = fs.statSync(file);
-		if (size >= MAX_FILE_SIZE || size > memory) return;
+		if (size >= MAX_FILE_SIZE || size > available_memory) return;
 		const blob = new Blob([fs.readFileSync(file)]);
-		memory -= blob.size;
+		available_memory -= blob.size;
 		return blob;
 	} catch {
-		// Bun answers for a file that cannot be read
+		// Bun answers for unreadable files
 	}
 }
 
@@ -114,7 +111,6 @@ function file_entry(file, meta, immutable = false) {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
 			source,
-			// read on the first request, so a file nobody asks for costs neither startup time nor memory
 			body: () => (body ??= read(path) ?? source),
 			ok: {
 				headers: new Headers(
@@ -132,7 +128,7 @@ function file_entry(file, meta, immutable = false) {
 
 	/** @type {Serve} */
 	const serve = (request) => {
-		// ranges apply to the identity representation, and Bun takes them out of a file but not out of memory
+		// ranges apply to the identity representation, and Bun ignores them in memory
 		const ranged = request.headers.get('range') !== null;
 		const encoding =
 			compressed && !ranged
@@ -145,8 +141,7 @@ function file_entry(file, meta, immutable = false) {
 			: new Response(ranged ? source : body(), ok);
 	};
 
-	// Bun answers from an executable's memory without calling into JavaScript, but ignores Range,
-	// which nobody sends for the files that are never revalidated
+	// answered without calling into JavaScript, but also without ranges
 	const native =
 		embedded && immutable && !compressed ? new Response(identity.source, identity.ok) : undefined;
 

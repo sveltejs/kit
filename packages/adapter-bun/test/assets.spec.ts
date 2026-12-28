@@ -115,7 +115,6 @@ test('registers Bun routes only for paths that user agents never re-encode', asy
 test.each([true, false])(
 	'Bun serves immutable files without JavaScript only from an executable: %p',
 	async (executable) => {
-		// the types of `spyOn` leave out getters
 		(spyOn as any)(Bun, 'embeddedFiles', 'get').mockReturnValue(executable ? [new Blob()] : []);
 		const { module, get: lookup } = await load({
 			assets: [
@@ -131,7 +130,6 @@ test.each([true, false])(
 		expect(chunk).toBeInstanceOf(executable ? Response : Function);
 		if (chunk instanceof Response) {
 			expect(chunk.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
-			// Bun evaluates conditional requests against it
 			expect(chunk.headers.get('etag')).toBe('"abc"');
 		}
 		expect((get('/old') as Response).status).toBe(301);
@@ -182,11 +180,9 @@ test('a file smaller than 1 MiB is held in memory once requested, up to 64 MiB i
 		write('big.txt', Buffer.alloc(MiB, 'b'));
 
 		for (const headers of [{}, br]) expect(await text('/small.txt', headers)).toBe('before');
-		// Bun takes a range out of a file, but not out of memory
 		expect(await text('/small.txt', { ...br, range: 'bytes=0-3' })).toBe('after');
 		expect(await text('/unrequested.txt')).toBe('after');
 		expect((await text('/big.txt'))?.[0]).toBe('b');
-		// a file deleted after the build is left to Bun
 		expect(get('/gone.txt')?.status).toBe(200);
 
 		for (const url of fillers) get(`/${url}`);
