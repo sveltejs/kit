@@ -159,6 +159,7 @@ test.describe('remote functions', () => {
 	}) => {
 		const check = async () => {
 			await expect(page.locator('[data-id="matched"]')).toHaveText('/remote');
+			await expect(page.locator('[data-id="matched-prerendered"]')).toHaveText('/remote');
 			await expect(page.locator('[data-id="results"]')).toContainText('remote_request_property');
 			const output = await page.locator('[data-id="results"]').textContent();
 			const diagnostics = output?.split(' | ') ?? [];

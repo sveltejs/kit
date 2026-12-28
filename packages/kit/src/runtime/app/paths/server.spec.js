@@ -28,7 +28,7 @@ beforeEach(() => {
 	mocks.reroute.mockReset();
 	mocks.store = {
 		event: { url: new URL('http://localhost/caf%C3%A9/b'), fetch },
-		state: { is_in_remote_query: false }
+		state: { is_in_remote_query: false, is_in_remote_prerender: false }
 	};
 });
 
@@ -47,6 +47,18 @@ test('match resolves relative paths against the current URL', async () => {
 	expect(await match('a')).toEqual(a);
 	expect(await match('./')).toEqual({ id: '/', params: {} });
 });
+
+test.each(['is_in_remote_query', 'is_in_remote_prerender'])(
+	'match ignores the current path if %s',
+	async (flag) => {
+		mocks.store.event.url = new URL('http://localhost/caf%C3%A9/_app/remote/id/name');
+		mocks.store.event.request = new Request(mocks.store.event.url);
+		mocks.store.state[flag] = true;
+
+		expect(await match('a')).toEqual(a);
+		expect(await match('/café/a')).toEqual(a);
+	}
+);
 
 test('match only accepts the origin of the app', async () => {
 	expect(await match('http://localhost/café/a')).toEqual(a);

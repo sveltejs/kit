@@ -58,10 +58,11 @@ function prefix_path(resolved) {
 export async function match(url) {
 	const store = try_get_request_store();
 
-	// queries can't access the URL of the page, so relative paths start at the root
-	const current = store?.state.is_in_remote_query
-		? new URL('/', store.event.request.url)
-		: store?.event.url;
+	// queries and prerender functions don't belong to a page, so relative paths start at `base`
+	const current =
+		store?.state.is_in_remote_query || store?.state.is_in_remote_prerender
+			? new URL(base + '/', store.event.request.url)
+			: store?.event.url;
 
 	url = new URL(url, current ?? 'a://a');
 
