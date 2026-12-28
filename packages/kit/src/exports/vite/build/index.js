@@ -400,7 +400,7 @@ export function plugin_compile(
 					// writes most of them too, so hold on to them until we know what is needed
 					for (const file in bundle) {
 						const asset = bundle[file];
-						if (asset.type === 'asset' && file.startsWith(`${kit.appDir}/immutable/assets/`)) {
+						if (asset.type === 'asset' && file.startsWith(`${kit.appDir}/immutable/`)) {
 							server_assets.set(file, asset);
 							delete bundle[file];
 						}
@@ -448,7 +448,6 @@ export function plugin_compile(
 
 				const manifest_path = `${out}/server/manifest-full.js`;
 				const assets_path = `${kit.appDir}/immutable/assets`;
-				const workers_path = `${kit.appDir}/immutable/workers`;
 
 				/** @type {BuildData} */
 				const build_data = {
@@ -470,18 +469,17 @@ export function plugin_compile(
 
 				// the server only uses the URL of these, unless they are passed to `read` or are
 				// `.wasm` modules, which Vite loads from disk
-				const url_assets = new Set(
-					Object.values(vite_server_manifest).flatMap(({ assets = [], css = [] }) => [
-						...assets,
-						...css
-					])
-				);
-				if (server_css_bundle) url_assets.add(server_css_bundle);
+				const chunks = Object.values(vite_server_manifest);
+				const url_assets = new Set(chunks.flatMap((chunk) => chunk.assets ?? []));
+				const ssr_stylesheets = new Set(chunks.flatMap((chunk) => chunk.css ?? []));
+				if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
 
 				const read_assets = new Set(find_server_assets(build_data, manifest_data.routes, remotes));
 
 				for (const [file, asset] of server_assets) {
-					if (!url_assets.has(file) || read_assets.has(file) || file.endsWith('.wasm')) {
+					const is_url = url_assets.has(file) || ssr_stylesheets.has(file);
+
+					if (!is_url || read_assets.has(file) || file.endsWith('.wasm')) {
 						write(`${out}/server/${file}`, asset.source);
 					}
 				}
@@ -552,7 +550,6 @@ export function plugin_compile(
 
 				if (skip_client_build) {
 					for (const [file, { source }] of server_assets) write(`${out}/client/${file}`, source);
-					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 					copy(kit.files.assets, `${out}/client`);
 
 					// leave out files that are only used on the server, like the client manifest does
@@ -601,29 +598,16 @@ export function plugin_compile(
 						watch_build_output
 					);
 
-					// We use `build.ssrEmitAssets` so that asset URLs created from
-					// imports in server-only modules correspond to files in the build,
-					// but we don't want to copy over CSS imports as these are already
-					// accounted for in the client bundle. In most cases it would be
-					// a no-op, but for SSR builds `url(...)` paths are handled
+					// URLs created from imports in server-only modules must correspond to
+					// files in the build, but we don't want to write CSS imports as these
+					// are already accounted for in the client bundle. In most cases it would
+					// be a no-op, but for SSR builds `url(...)` paths are handled
 					// differently (relative for client, absolute for server)
 					// resulting in different hashes, and thus duplication
-					const ssr_stylesheets = new Set(
-						Object.values(vite_server_manifest)
-							.map((chunk) => chunk.css ?? [])
-							.flat()
-					);
-
-					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
-
 					for (const [file, asset] of server_assets) {
 						const dest = `${out}/client/${file}`;
 						if (!fs.existsSync(dest) && !ssr_stylesheets.has(file)) write(dest, asset.source);
 					}
-
-					// worker files emitted by the server build (e.g. `?worker&url` imports
-					// in server-only modules) must be served to the client, too
-					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 
 					vite_client_manifest = read_vite_manifest(
 						`${out}/client/.vite/manifest.json`,
