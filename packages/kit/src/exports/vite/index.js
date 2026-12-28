@@ -1,7 +1,7 @@
 /** @import { EnvVarConfig } from '@sveltejs/kit/env' */
 /** @import { Options } from '@sveltejs/vite-plugin-svelte' */
 /** @import { PreprocessorGroup } from 'svelte/compiler' */
-/** @import { ManifestData, RemoteChunk, ServerMetadata, ValidatedConfig } from 'types' */
+/** @import { RemoteChunk, ServerMetadata, ValidatedConfig } from 'types' */
 /** @import { CorsOptions, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +26,6 @@ import {
 import * as e from '../../messages/build-errors.js';
 import * as w from '../../messages/build-warnings.js';
 import { s } from '../../utils/misc.js';
-import create_manifest_data from '../../core/sync/create_manifest_data/index.js';
 import { get_import_aliases, get_hash_import_keys } from '../../utils/imports.js';
 import { import_peer } from '../../utils/import.js';
 import { should_ignore, has_children } from './static_analysis/utils.js';
@@ -246,9 +245,6 @@ function kit({ svelte_config }) {
 
 	/** @type {boolean} */
 	let is_build;
-
-	/** @type {ManifestData} */
-	let manifest_data;
 
 	/** @type {UserConfig} */
 	let initial_config;
@@ -586,16 +582,7 @@ function kit({ svelte_config }) {
 		 * @see https://vitejs.dev/guide/api-plugin.html#configureserver
 		 */
 		async configureServer(server) {
-			return await dev(
-				vite,
-				server,
-				svelte_config,
-				() => remote_metadata.remotes,
-				root,
-				(data) => {
-					manifest_data = data;
-				}
-			);
+			return await dev(vite, server, svelte_config, () => remote_metadata.remotes, root);
 		},
 
 		/**
@@ -647,17 +634,12 @@ function kit({ svelte_config }) {
 				explicit_env_config = vars;
 			}),
 			process.env.TEST !== 'true'
-				? plugin_guard(
-						svelte_config,
-						() => ({
-							vite,
-							root,
-							normalized_aliases,
-							service_worker_entry_file
-						}),
-						// in dev, this doesn't exist yet, so we need to create it
-						() => (manifest_data ??= create_manifest_data(svelte_config, root))
-					)
+				? plugin_guard(svelte_config, () => ({
+						vite,
+						root,
+						normalized_aliases,
+						service_worker_entry_file
+					}))
 				: undefined,
 			plugin_service_worker_build(svelte_config, () => ({
 				service_worker_entry_file,
@@ -681,9 +663,6 @@ function kit({ svelte_config }) {
 				}),
 				(metadata) => {
 					build_metadata = metadata;
-				},
-				(data) => {
-					manifest_data = data;
 				},
 				() => explicit_env_config,
 				() => remote_metadata,

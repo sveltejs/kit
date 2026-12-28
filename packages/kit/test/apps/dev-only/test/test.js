@@ -68,6 +68,80 @@ If you're only using the import as a type, change it to \`import type\`.
 https://svelte.dev/e/kit/server_only_import`);
 	});
 
+	test('server-only import errors only mention current imports', async ({ page }) => {
+		const dir = 'src/routes/illegal-imports/server-only-modules';
+		const file = `${dir}/static-import/+page.svelte`;
+		const contents = fs.readFileSync(file, 'utf-8');
+
+		/** @param {string} chain */
+		const expect_chain = (chain) =>
+			expect(async () => {
+				await page.goto(`/${dir.slice('src/routes/'.length)}/static-import`, {
+					wait_for_started: false
+				});
+				expect(await page.textContent('.message-body', { timeout: 2000 })).toContain(chain);
+			}).toPass();
+
+		try {
+			fs.writeFileSync(file, contents.replace('./foo', '../illegal.server.js'));
+			await expect_chain(` ${file} imports\n  ${dir}/illegal.server.js`);
+		} finally {
+			fs.writeFileSync(file, contents);
+		}
+
+		await expect_chain(` ${file} imports\n  ${dir}/static-import/foo.js imports\n`);
+	});
+
+	test('server-only import errors ignore the old imports of an edited module', async ({ page }) => {
+		const dir = 'src/routes/illegal-imports/edited-importer';
+		const file = `${dir}/a/+page.js`;
+		const contents = fs.readFileSync(file, 'utf-8');
+
+		await page.goto('/illegal-imports/edited-importer/a', { wait_for_started: false });
+		await expect(page.locator('.message-body')).toContainText(`${dir}/shared.server.js`);
+
+		// leave the page, because Vite updates the imports of a module when it's requested again
+		await page.goto('about:blank', { wait_for_started: false });
+
+		try {
+			fs.writeFileSync(file, '');
+
+			await expect(async () => {
+				await page.goto('/illegal-imports/edited-importer/b', { wait_for_started: false });
+				expect(await page.textContent('.message-body', { timeout: 2000 })).toContain(
+					` ${dir}/b/+page.js imports\n  ${dir}/shared.server.js`
+				);
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, contents);
+		}
+	});
+
+	test('server-only import errors ignore a web worker that is no longer used', async ({ page }) => {
+		const dir = 'src/routes/illegal-imports/edited-importer/worker';
+		const file = `${dir}/+page.svelte`;
+		const contents = fs.readFileSync(file, 'utf-8');
+
+		await page.goto('/illegal-imports/edited-importer/worker', { wait_for_started: false });
+		await expect(page.locator('.message-body')).toContainText(`${dir}/old-worker.js`);
+
+		try {
+			fs.writeFileSync(
+				file,
+				"<script>import Worker from './worker.js?worker'; $effect(() => { new Worker(); });</script>"
+			);
+
+			await expect(async () => {
+				await page.goto('/illegal-imports/edited-importer/worker', { wait_for_started: false });
+				expect(await page.textContent('.message-body', { timeout: 2000 })).toContain(
+					` ${dir}/+page.svelte imports\n  ${dir}/worker.js imports\n   ${dir}/secret.server.js`
+				);
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, contents);
+		}
+	});
+
 	test('server-only folder is not importable from the client (relative import, nested server dir)', async ({
 		page
 	}) => {
