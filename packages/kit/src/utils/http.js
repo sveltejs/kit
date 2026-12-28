@@ -10,7 +10,8 @@ export function negotiate(accept, types) {
 	/** @type {Array<{ type: string, subtype: string, q: number, i: number }>} */
 	const parts = [];
 
-	accept.split(',').forEach((str, i) => {
+	const ranges = accept.toLowerCase().split(',');
+	ranges.forEach((str, i) => {
 		const match = /^[ \t]*([^/ \t]+)\/([^; \t]+)[ \t]*(?:;[ \t]*q=([0-9.]+))?/.exec(str);
 
 		// no match equals invalid header — ignore
@@ -40,7 +41,7 @@ export function negotiate(accept, types) {
 	let min_priority = Infinity;
 
 	for (const mimetype of types) {
-		const [type, subtype] = mimetype.split('/');
+		const [type, subtype] = mimetype.toLowerCase().split('/');
 		const priority = parts.findIndex(
 			(part) =>
 				(part.type === type || part.type === '*') &&
