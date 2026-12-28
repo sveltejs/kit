@@ -340,3 +340,8 @@ test('identifies missing ids', () => {
 		contains: ['/missing-id#missing-id', 'id="missing-id"']
 	});
 });
+
+test('prerenders every page that fetches the same missing file', () => {
+	expect(read('fetch-404.html')).toContain('<h1>status: 404</h1>');
+	expect(read('fetch-404/again.html')).toContain('<h1>status: 404</h1>');
+});
