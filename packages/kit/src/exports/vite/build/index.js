@@ -518,7 +518,7 @@ export function plugin_compile(
 
 					// leave out files that are only used on the server, like the client manifest does
 					/** @type {Set<string>} */
-					const files = new Set();
+					const files = new Set(server_css_bundle && [server_css_bundle]);
 					for (const node of manifest_data.nodes) {
 						for (const file of [node.component, node.universal]) {
 							if (!file) continue;
