@@ -243,9 +243,13 @@ export function is_plain_data(value, seen = new Set()) {
 	const proto = Object.getPrototypeOf(value);
 	if (proto !== Object.prototype && proto !== null) return value instanceof Date;
 
-	return (
-		Object.getOwnPropertySymbols(value).length === 0 &&
-		!Object.hasOwn(value, '__proto__') &&
-		Object.values(value).every((item) => is_plain_data(item, seen))
-	);
+	if (Object.getOwnPropertySymbols(value).length > 0) return false;
+
+	return Object.keys(value).every((key) => {
+		// don't run getters, a `transport` encoder may handle this object without reading them
+		const { get, value: item } = /** @type {PropertyDescriptor} */ (
+			Object.getOwnPropertyDescriptor(value, key)
+		);
+		return key !== '__proto__' && !get && is_plain_data(item, seen);
+	});
 }
