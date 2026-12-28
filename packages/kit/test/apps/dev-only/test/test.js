@@ -117,15 +117,13 @@ https://svelte.dev/e/kit/server_only_import`);
 		}
 	});
 
-	test('server-only import errors blame a web worker instead of a module that is no longer imported', async ({
-		page
-	}) => {
+	test('server-only import errors ignore a web worker that is no longer used', async ({ page }) => {
 		const dir = 'src/routes/illegal-imports/edited-importer/worker';
 		const file = `${dir}/+page.svelte`;
 		const contents = fs.readFileSync(file, 'utf-8');
 
 		await page.goto('/illegal-imports/edited-importer/worker', { wait_for_started: false });
-		await expect(page.locator('.message-body')).toContainText(`${dir}/old.js`);
+		await expect(page.locator('.message-body')).toContainText(`${dir}/old-worker.js`);
 
 		try {
 			fs.writeFileSync(

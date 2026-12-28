@@ -1,5 +1,5 @@
 <script>
-	import { should_explode } from './old.js';
+	$effect(() => {
+		new Worker(new URL('./old-worker.js', import.meta.url), { type: 'module' });
+	});
 </script>
-
-<p>{should_explode}</p>

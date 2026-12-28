@@ -18,8 +18,7 @@ import * as e from '../../../messages/build-errors.js';
 
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
 
-// in dev, `import './worker.js?worker'` returns a module that loads './worker.js?worker_file'
-const worker_pattern = /[?&](?:shared)?worker\b/;
+// Vite requests web workers with this query in dev
 const worker_file_pattern = /[?&]worker_file\b/;
 
 /** @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null }} GetConfig */
@@ -125,7 +124,10 @@ function create_guard(kit, get_config) {
 					id,
 					get_module_graph(this, get_config().service_worker_entry_file),
 					(id) => id.startsWith(generated_prefix)
-				).map((id) => normalize_id(id, normalized_aliases, normalized_cwd));
+				)
+					.map((id) => normalize_id(id, normalized_aliases, normalized_cwd))
+					// `import './worker.js?worker'` adds a wrapper with the same name as the worker
+					.filter((id, i, ids) => id !== ids[i - 1]);
 
 				if (
 					!kit.experimental.remoteFunctions &&
@@ -168,31 +170,23 @@ function get_module_graph(context, service_worker_entry_file) {
 	const { environment } = context;
 
 	if (environment.mode === 'dev') {
-		const graph = environment.moduleGraph;
-
-		/**
-		 * The modules whose importers use `id`
-		 * @param {string} id
-		 */
-		const get_nodes = (id) => {
-			const node = graph.getModuleById(id);
-			if (!node) return [];
-			if (!node.file || !worker_file_pattern.test(id)) return [node];
-			return Array.from(graph.getModulesByFile(node.file) ?? []).filter(
-				(node) => node.id && worker_pattern.test(node.id)
-			);
-		};
+		const modules = environment.moduleGraph.idToModuleMap;
 
 		return {
-			get_importers: (id) =>
-				get_nodes(id)
-					.flatMap((node) => Array.from(node.importers))
-					.filter(has_current_imports)
-					.map((importer) => importer.id ?? importer.url),
-			is_entry: (id) =>
-				id === service_worker_entry_file ||
-				// `new Worker(new URL('./worker.js', import.meta.url))` isn't an import
-				(worker_file_pattern.test(id) && get_nodes(id).length === 0)
+			get_importers: (id) => {
+				const node = modules.get(id);
+				if (!node) return [];
+
+				const importers = worker_file_pattern.test(id)
+					? // workers aren't imported, so look for the modules that contain their URL
+						Array.from(modules.values()).filter((module) =>
+							get_current_result(module)?.code.includes(node.url)
+						)
+					: Array.from(node.importers).filter(get_current_result);
+
+				return importers.map((importer) => importer.id ?? importer.url);
+			},
+			is_entry: (id) => id === service_worker_entry_file
 		};
 	}
 
@@ -216,12 +210,14 @@ function get_module_graph(context, service_worker_entry_file) {
 }
 
 /**
- * Vite keeps the old imports of an edited module until it's requested again. If only a dependency
- * was edited, `invalidationState` is the previous result, and the imports are still correct
+ * Vite keeps the old imports of an edited module until it's requested again, so those can't be
+ * trusted. If only a dependency was edited, `invalidationState` is the result, which is still correct
  * @param {import('vite').EnvironmentModuleNode & { invalidationState?: unknown }} node
+ * @returns {import('vite').TransformResult | null}
  */
-function has_current_imports({ transformResult, invalidationState }) {
-	return !!transformResult || typeof invalidationState === 'object';
+function get_current_result({ transformResult, invalidationState }) {
+	if (transformResult || typeof invalidationState !== 'object') return transformResult;
+	return /** @type {import('vite').TransformResult | null} */ (invalidationState);
 }
 
 /**
