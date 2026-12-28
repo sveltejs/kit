@@ -1,5 +1,6 @@
 /** @import { ValidatedConfig } from 'types' */
 /** @import { Plugin, Rolldown } from 'vite' */
+import fs from 'node:fs';
 import path from 'node:path';
 import { exactRegex } from '@rolldown/pluginutils';
 import { app_env_private, app_server } from '../module_ids.js';
@@ -12,6 +13,7 @@ import {
 	server_only_directory_pattern,
 	server_only_module_pattern
 } from '../utils.js';
+import { posixify } from '../../../utils/os.js';
 import * as e from '../../../messages/build-errors.js';
 
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
@@ -59,7 +61,9 @@ function create_guard(kit, get_config) {
 	/** @type {string} */
 	let normalized_assets;
 	/** @type {string} */
-	let normalized_generated;
+	let generated;
+	/** @type {boolean} */
+	let preserve_symlinks;
 
 	return {
 		name: 'vite-plugin-sveltekit-guard',
@@ -67,7 +71,7 @@ function create_guard(kit, get_config) {
 		// run this plugin before any other plugin can load a server-only module
 		enforce: 'pre',
 
-		configResolved() {
+		configResolved({ resolve }) {
 			const { vite, root, ...config } = get_config();
 
 			normalized_aliases = config.normalized_aliases;
@@ -75,7 +79,8 @@ function create_guard(kit, get_config) {
 			normalized_node_modules = vite.normalizePath(path.resolve(root, 'node_modules'));
 			normalized_routes = vite.normalizePath(path.resolve(root, kit.files.routes));
 			normalized_assets = vite.normalizePath(path.resolve(root, kit.files.assets));
-			normalized_generated = vite.normalizePath(path.resolve(root, kit.outDir, 'generated'));
+			generated = path.resolve(root, kit.outDir, 'generated');
+			preserve_symlinks = resolve.preserveSymlinks;
 		},
 
 		applyToEnvironment(environment) {
@@ -109,8 +114,11 @@ function create_guard(kit, get_config) {
 
 				if (!is_server_only) return;
 
-				const chain = find_chain(id, get_importers(this), (id) =>
-					id.startsWith(normalized_generated + '/')
+				// the directory may not exist yet when the config is resolved
+				const generated_prefix = `${posixify(preserve_symlinks ? generated : fs.realpathSync(generated))}/`;
+
+				const chain = find_chain(id, get_module_graph(this), (id) =>
+					id.startsWith(generated_prefix)
 				).map((id) => normalize_id(id, normalized_aliases, normalized_cwd));
 
 				if (
@@ -138,61 +146,84 @@ function create_guard(kit, get_config) {
 }
 
 /**
+ * @typedef {{
+ * 	get_importers: (id: string) => string[];
+ * 	is_outdated: (id: string) => boolean;
+ * }} ModuleGraph
+ */
+
+/**
  * Finds out which modules import each module. This is only called once there is an error to report
  * @param {Rolldown.PluginContext} context
+ * @returns {ModuleGraph}
  */
-function get_importers(context) {
+function get_module_graph(context) {
 	const { environment } = context;
+
+	if (environment.mode === 'dev') {
+		const modules = environment.moduleGraph.idToModuleMap;
+
+		return {
+			get_importers: (id) =>
+				Array.from(modules.get(id)?.importers ?? [], (importer) => importer.id ?? importer.url),
+			// Vite keeps the old imports of a module that changed until it's requested again
+			is_outdated: (id) => !modules.get(id)?.transformResult
+		};
+	}
 
 	/** @type {Map<string, string[]>} */
 	const importers = new Map();
 
-	if (environment.mode === 'dev') {
-		for (const [id, node] of environment.moduleGraph.idToModuleMap) {
-			importers.set(
-				id,
-				Array.from(node.importers, (importer) => importer.id ?? importer.url)
-			);
-		}
-	} else {
-		// `importers` is empty until the build ends, so invert the imports instead
-		for (const importer of context.getModuleIds()) {
-			const info = context.getModuleInfo(importer);
-			for (const id of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
-				importers.set(id, [...(importers.get(id) ?? []), importer]);
-			}
+	// `importers` is empty until the build ends, so invert the imports instead
+	for (const importer of context.getModuleIds()) {
+		const info = context.getModuleInfo(importer);
+		for (const id of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
+			const list = importers.get(id);
+			if (list) list.push(importer);
+			else importers.set(id, [importer]);
 		}
 	}
 
-	return importers;
+	return {
+		get_importers: (id) => importers.get(id) ?? [],
+		is_outdated: () => false
+	};
 }
 
 /**
- * Returns the shortest import chain from `id` up to the user's client entrypoint
+ * Returns the shortest import chain from `id` up to the user's client entrypoint,
+ * preferring chains that don't go through outdated modules
  * @param {string} id
- * @param {Map<string, string[]>} importers
+ * @param {ModuleGraph} graph
  * @param {(id: string) => boolean} is_generated
  */
-function find_chain(id, importers, is_generated) {
-	const chains = [[id]];
+function find_chain(id, { get_importers, is_outdated }, is_generated) {
+	const current = [[id]];
+	/** @type {string[][]} */
+	const outdated = [];
 	const visited = new Set([id]);
-	/** @type {string[] | undefined} */
-	let fallback;
 
-	// this visits the chains that are added along the way
-	for (const chain of chains) {
-		const candidates = importers.get(chain[chain.length - 1]) ?? [];
-		if (candidates.some(is_generated)) return chain;
+	for (const chains of [current, outdated]) {
+		/** @type {string[] | undefined} */
+		let fallback;
 
-		// nothing imports the service worker
-		if (candidates.length === 0) fallback ??= chain;
+		// this visits the chains that are added along the way
+		for (const chain of chains) {
+			const importers = get_importers(chain[chain.length - 1]);
+			if (importers.some(is_generated)) return chain;
 
-		for (const importer of candidates) {
-			if (visited.has(importer)) continue;
-			visited.add(importer);
-			chains.push([...chain, importer]);
+			// nothing imports the service worker
+			if (importers.length === 0) fallback ??= chain;
+
+			for (const importer of importers) {
+				if (visited.has(importer)) continue;
+				visited.add(importer);
+				(is_outdated(importer) ? outdated : chains).push([...chain, importer]);
+			}
 		}
+
+		if (fallback) return fallback;
 	}
 
-	return fallback ?? chains[0];
+	return current[0];
 }

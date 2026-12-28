@@ -92,6 +92,31 @@ https://svelte.dev/e/kit/server_only_import`);
 		await expect_chain(` ${file} imports\n  ${dir}/static-import/foo.js imports\n`);
 	});
 
+	test('server-only import errors ignore the old imports of an edited module', async ({ page }) => {
+		const dir = 'src/routes/illegal-imports/edited-importer';
+		const file = `${dir}/a/+page.js`;
+		const contents = fs.readFileSync(file, 'utf-8');
+
+		await page.goto('/illegal-imports/edited-importer/a', { wait_for_started: false });
+		await expect(page.locator('.message-body')).toContainText(`${dir}/shared.server.js`);
+
+		// leave the page, because Vite updates the imports of a module when it's requested again
+		await page.goto('about:blank', { wait_for_started: false });
+
+		try {
+			fs.writeFileSync(file, '');
+
+			await expect(async () => {
+				await page.goto('/illegal-imports/edited-importer/b', { wait_for_started: false });
+				expect(await page.textContent('.message-body', { timeout: 2000 })).toContain(
+					` ${dir}/b/+page.js imports\n  ${dir}/shared.server.js`
+				);
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, contents);
+		}
+	});
+
 	test('server-only folder is not importable from the client (relative import, nested server dir)', async ({
 		page
 	}) => {
