@@ -53,8 +53,11 @@ export function plugin_app_manifest() {
  */
 export function replace_manifest_globals(code, values) {
 	for (const [name, value] of Object.entries(values)) {
+		const global = `globalThis.__sveltekit_manifest_${name}__`;
+		if (!code.includes(global)) continue;
+
 		const data = uneval(value).replaceAll('__sveltekit_manifest_', '\\u005f_sveltekit_manifest_');
-		code = code.replaceAll(`globalThis.__sveltekit_manifest_${name}__`, () => data);
+		code = code.replaceAll(global, () => data);
 	}
 	return code;
 }
