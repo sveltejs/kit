@@ -7,6 +7,7 @@ import {
 	redirects,
 	server_assets as server_files
 } from '#@sveltejs/adapter-bun';
+import fs from 'node:fs';
 import path from 'node:path';
 import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-server/runtime';
 
@@ -16,6 +17,28 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
  */
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
+
+// on Linux, Bun sends a file of 1 MiB or more with sendfile, which costs less than answering from memory
+const MAX_FILE_SIZE = 1024 * 1024;
+
+// how much more the server reads into memory. An executable already holds its files there
+let memory = Bun.embeddedFiles.length > 0 ? 0 : 64 * MAX_FILE_SIZE;
+
+/**
+ * @param {string} file
+ * @returns {Blob | undefined} the contents, if the file is small and there is memory left
+ */
+function read(file) {
+	try {
+		const { size } = fs.statSync(file);
+		if (size >= MAX_FILE_SIZE || size > memory) return;
+		const blob = new Blob([fs.readFileSync(file)]);
+		memory -= blob.size;
+		return blob;
+	} catch {
+		// Bun answers for a file that cannot be read
+	}
+}
 
 /**
  * An encoded slash is not a path separator, and an undecodable pathname is looked up as sent
@@ -62,15 +85,14 @@ function is_fresh(request, etag, mtime) {
  * @param {string} file
  * @param {AssetMeta} meta
  * @param {boolean} [immutable]
- * @returns {{ serve: Serve, native?: Response }}
+ * @returns {Serve}
  */
 function file_entry(file, meta, immutable = false) {
-	const source = Bun.file(file);
 	const compressed = Boolean(meta.br || meta.gz);
 
 	/** @type {Record<string, string>} */
 	const base_headers = {
-		'content-type': source.type,
+		'content-type': Bun.file(file).type,
 		'last-modified': new Date(meta.mtime).toUTCString()
 	};
 	if (immutable) base_headers['cache-control'] = 'public,max-age=31536000,immutable';
@@ -80,11 +102,17 @@ function file_entry(file, meta, immutable = false) {
 	const variant = (encoding) => {
 		const etag = encoding ? `"${meta.hash}-${encoding}"` : `"${meta.hash}"`;
 		const headers = { ...base_headers, etag };
+		const path = encoding ? `${file}.${encoding}` : file;
+		const source = Bun.file(path);
+		/** @type {Blob | undefined} */
+		let body;
 
 		return {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
-			body: encoding ? Bun.file(`${file}.${encoding}`) : source,
+			source,
+			// read on the first request, so a file nobody asks for costs neither startup time nor memory
+			body: () => (body ??= read(path) ?? source),
 			ok: {
 				headers: new Headers(
 					encoding ? { ...headers, 'content-encoding': CONTENT_ENCODING[encoding] } : headers
@@ -99,26 +127,19 @@ function file_entry(file, meta, immutable = false) {
 		gz: meta.gz ? variant('gz') : undefined
 	};
 
-	/** @type {Serve} */
-	const serve = (request) => {
-		// ranges apply to the identity representation
+	return (request) => {
+		// ranges apply to the identity representation, and Bun takes them out of a file but not out of memory
+		const ranged = request.headers.get('range') !== null;
 		const encoding =
-			compressed && request.headers.get('range') === null
+			compressed && !ranged
 				? negotiateEncoding(request.headers.get('accept-encoding'), meta)
 				: undefined;
-		const { etag, not_modified, body, ok } = (encoding && encoded[encoding]) || identity;
+		const { etag, not_modified, source, body, ok } = (encoding && encoded[encoding]) || identity;
 
 		return is_fresh(request, etag, meta.mtime)
 			? new Response(null, not_modified)
-			: new Response(body, ok);
+			: new Response(ranged ? source : body(), ok);
 	};
-
-	// Given the validators as headers, a Bun file route answers conditional requests, HEAD and
-	// Range without calling into JavaScript. It opens the file before checking them though, which
-	// makes its 304 slower than `serve`'s, so only files that are never revalidated use it
-	const native = immutable && !compressed ? new Response(identity.body, identity.ok) : undefined;
-
-	return { serve, native };
 }
 
 /** @type {Map<string, Serve>} */
@@ -134,12 +155,13 @@ const UNRESERVED_PATH = /^[\w\-./~]+$/;
  * The first entry for a pathname wins: files arrive sorted, so an exact file precedes the
  * aliases derived from it, in sirv's lookup order.
  * @param {string} pathname
- * @param {{ serve: Serve, native?: Response }} entry
+ * @param {Serve} serve
+ * @param {Serve | Response} [route] what Bun answers with, if that can be done without `serve`
  */
-function add(pathname, { serve, native }) {
+function add(pathname, serve, route = serve) {
 	if (lookup.has(pathname)) return;
 	lookup.set(pathname, serve);
-	if (UNRESERVED_PATH.test(pathname)) routes[pathname] = { GET: native ?? serve };
+	if (UNRESERVED_PATH.test(pathname)) routes[pathname] = { GET: route };
 }
 
 /**
@@ -162,7 +184,7 @@ for (const [kind, url, filename, meta] of assets) {
 		add(pathname, file_entry(path.join(dir, 'prerendered', filename), meta));
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
-		if (inverted) add(inverted, { serve: redirect_to_canonical });
+		if (inverted) add(inverted, redirect_to_canonical);
 		continue;
 	}
 
@@ -193,7 +215,7 @@ for (const [kind, url, filename, meta] of assets) {
 for (const [url, status, location] of redirects) {
 	// url already contains base
 	const init = { status, headers: { location } };
-	add(decode(url), { serve: () => new Response(null, init), native: new Response(null, init) });
+	add(decode(url), () => new Response(null, init), new Response(null, init));
 }
 
 /**

@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { mock_handoff } from './mocks.js';
 
+const MiB = 1024 * 1024;
 const meta = { hash: 'abc', mtime: 0 };
 const dir = '/build';
 let instance = 0;
@@ -108,36 +112,72 @@ test('registers Bun routes only for paths that user agents never re-encode', asy
 	expect(get('/base/other/file.txt')).toBeUndefined();
 });
 
-test('Bun serves immutable files without JavaScript unless they are precompressed', async () => {
-	const { module, get: lookup } = await load({
+test('only immutable files are cached for good, and Bun answers redirects itself', async () => {
+	const { module, get } = await load({
 		assets: [
 			['client_asset', '_app/immutable/chunk.js', '_app/immutable/chunk.js', meta],
-			['client_asset', '_app/immutable/big.js', '_app/immutable/big.js', { ...meta, br: true }],
-			['client_asset', 'data.json', 'data.json', meta],
-			['prerendered_page', '/page', 'page.html', meta]
+			['client_asset', 'data.json', 'data.json', meta]
 		],
 		redirects: [['/old', 301, '/new']]
 	});
-	const get = (path: string) => (module.routes[path] as { GET: unknown }).GET;
 
-	const chunk = get('/_app/immutable/chunk.js') as Response;
-	expect(chunk).toBeInstanceOf(Response);
-	expect(chunk.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
-	// Bun evaluates conditional requests against these
-	expect(chunk.headers.get('etag')).toBe('"abc"');
-	expect(chunk.headers.get('last-modified')).toBe('Thu, 01 Jan 1970 00:00:00 GMT');
-	expect((get('/old') as Response).status).toBe(301);
+	expect(get('/_app/immutable/chunk.js')?.headers.get('cache-control')).toBe(
+		'public,max-age=31536000,immutable'
+	);
+	expect(get('/data.json')?.headers.has('cache-control')).toBe(false);
+	expect((module.routes['/old'] as { GET: Response }).GET.status).toBe(301);
+});
 
-	// revalidated files answer 304 from memory, and Bun cannot pick a precompressed variant
-	expect(get('/_app/immutable/big.js')).toBeInstanceOf(Function);
-	expect(get('/data.json')).toBeInstanceOf(Function);
-	expect(get('/page')).toBeInstanceOf(Function);
+test('a file smaller than 1 MiB is held in memory once requested, up to 64 MiB in total', async () => {
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-bun-'));
+	const write = (name: string, contents: string | Buffer) =>
+		fs.writeFileSync(path.join(tmp, 'client', name), contents);
+	const text = async (path: string, headers = {}) => await get(path, { headers })?.text();
+	fs.mkdirSync(path.join(tmp, 'client'));
+	const files = ['small.txt', 'small.txt.br', 'unrequested.txt', 'late.txt'];
+	for (const name of files) write(name, 'before');
+	write('filler', Buffer.alloc(MiB - 1));
+	write('big.txt', Buffer.alloc(MiB, 'a'));
 
-	// the long-lived cache policy holds however the file is served, and only for immutable files
-	for (const path of ['/_app/immutable/chunk.js', '/_app/immutable/big.js']) {
-		expect(lookup(path)?.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
+	const fillers = Array.from({ length: 64 }, (_, i) => `filler/${i}`);
+	const { get } = await load({
+		dir: tmp,
+		assets: [
+			['client_asset', 'small.txt', 'small.txt', { ...meta, br: true }],
+			...['unrequested.txt', 'late.txt', 'big.txt', 'gone.txt'].map((file) => [
+				'client_asset',
+				file,
+				file,
+				meta
+			]),
+			...fillers.map((url) => ['client_asset', url, 'filler', meta])
+		]
+	});
+
+	try {
+		const br = { 'accept-encoding': 'br' };
+		for (const headers of [{}, br]) expect(await text('/small.txt', headers)).toBe('before');
+		await text('/big.txt');
+		for (const name of files) write(name, 'after');
+		write('big.txt', Buffer.alloc(MiB, 'b'));
+
+		for (const headers of [{}, br]) expect(await text('/small.txt', headers)).toBe('before');
+		// Bun takes a range out of a file, but not out of memory
+		expect(await text('/small.txt', { ...br, range: 'bytes=0-3' })).toBe('after');
+		expect(await text('/unrequested.txt')).toBe('after');
+		expect((await text('/big.txt'))?.[0]).toBe('b');
+		// a file deleted after the build is left to Bun
+		expect(get('/gone.txt')?.status).toBe(200);
+
+		for (const url of fillers) get(`/${url}`);
+		// more than what the fillers left
+		for (const contents of ['a', 'b'].map((char) => char.repeat(MiB / 2))) {
+			write('late.txt', contents);
+			expect((await text('/late.txt')) === contents).toBe(true);
+		}
+	} finally {
+		fs.rmSync(tmp, { recursive: true });
 	}
-	expect(lookup('/data.json')?.headers.has('cache-control')).toBe(false);
 });
 
 const epoch = 'Thu, 01 Jan 1970 00:00:00 GMT';
