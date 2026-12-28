@@ -41,17 +41,9 @@ import create_manifest_data from '../../../core/sync/create_manifest_data/index.
  * @param {ValidatedConfig} svelte_config
  * @param {() => Map<string, RemoteChunk>} get_remotes
  * @param {string} root The project root directory
- * @param {(manifest_data: ManifestData) => void} set_manifest_data
  * @return {Promise<Promise<() => void>>}
  */
-export async function dev(
-	vite,
-	vite_dev_server,
-	svelte_config,
-	get_remotes,
-	root,
-	set_manifest_data
-) {
+export async function dev(vite, vite_dev_server, svelte_config, get_remotes, root) {
 	/** @type {AsyncLocalStorage<{ event: RequestEvent, config: any, prerender: PrerenderOption }>} */
 	const async_local_storage = new AsyncLocalStorage();
 
@@ -111,7 +103,6 @@ export async function dev(
 		try {
 			manifest_data = create_manifest_data(svelte_config, root);
 			sync.create(svelte_config, root, manifest_data, false);
-			set_manifest_data(manifest_data);
 
 			if (!validate_params) return;
 

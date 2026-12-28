@@ -1,8 +1,7 @@
-/** @import { TopLevelFilterExpression } from '@rolldown/pluginutils' */
-/** @import { ManifestData, ValidatedConfig } from 'types' */
-/** @import { Plugin } from 'vite' */
+/** @import { ValidatedConfig } from 'types' */
+/** @import { Plugin, Rolldown } from 'vite' */
 import path from 'node:path';
-import { and, exactRegex, importerId, include, not } from '@rolldown/pluginutils';
+import { exactRegex } from '@rolldown/pluginutils';
 import { app_env_private, app_server } from '../module_ids.js';
 import {
 	error_for_missing_config,
@@ -14,25 +13,21 @@ import {
 	server_only_module_pattern
 } from '../utils.js';
 import * as e from '../../../messages/build-errors.js';
-import { posixify } from '../../../utils/os.js';
 
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
 
-/**
- * @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null; }} GetConfig
- */
+/** @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }> }} GetConfig */
 
 /**
  * Ensures that client-side code can't accidentally import server-side code,
  * whether in `*.server.js` files, `$app/server`, any `/server/` directory, or `$app/env/private`
  * @param {ValidatedConfig} kit
  * @param {GetConfig} get_config
- * @param {() => ManifestData} get_manifest_data
  * @returns {Plugin}
  */
-export function plugin_guard(kit, get_config, get_manifest_data) {
+export function plugin_guard(kit, get_config) {
 	return {
-		...create_guard(kit, get_config, get_manifest_data),
+		...create_guard(kit, get_config),
 
 		config(config) {
 			const { vite } = get_config();
@@ -40,7 +35,7 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 			// vite bundles worker imports in a separate build that only runs worker.plugins.
 			// put the guard in front of all user plugins, if any
 			config.worker = vite.mergeConfig(
-				{ worker: { plugins: () => [create_guard(kit, get_config, get_manifest_data)] } },
+				{ worker: { plugins: () => [create_guard(kit, get_config)] } },
 				{ worker: config.worker ?? {} }
 			).worker;
 		}
@@ -50,13 +45,9 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 /**
  * @param {ValidatedConfig} kit
  * @param {GetConfig} get_config
- * @param {() => ManifestData} get_manifest_data
  * @returns {Plugin}
  */
-function create_guard(kit, get_config, get_manifest_data) {
-	/** @type {string} */
-	let root;
-
+function create_guard(kit, get_config) {
 	/** @type {string} */
 	let normalized_cwd;
 	/** @type {Array<{ alias: string, path: string }>} */
@@ -67,74 +58,28 @@ function create_guard(kit, get_config, get_manifest_data) {
 	let normalized_routes;
 	/** @type {string} */
 	let normalized_assets;
-
-	/** @type {string | null} */
-	let service_worker_entry_file;
-
-	/** @type {Map<string, Set<string>>} */
-	const import_map = new Map();
+	/** @type {string} */
+	let normalized_generated;
 
 	return {
 		name: 'vite-plugin-sveltekit-guard',
 
-		// Run this plugin before built-in resolution, so that relative imports
-		// are added to the module graph
+		// run this plugin before any other plugin can load a server-only module
 		enforce: 'pre',
 
 		configResolved() {
-			/** @type {typeof import('vite')} */
-			let vite;
-			({ vite, root, normalized_aliases, service_worker_entry_file } = get_config());
+			const { vite, root, ...config } = get_config();
 
+			normalized_aliases = config.normalized_aliases;
 			normalized_cwd = vite.normalizePath(root);
 			normalized_node_modules = vite.normalizePath(path.resolve(root, 'node_modules'));
 			normalized_routes = vite.normalizePath(path.resolve(root, kit.files.routes));
 			normalized_assets = vite.normalizePath(path.resolve(root, kit.files.assets));
+			normalized_generated = vite.normalizePath(path.resolve(root, kit.outDir, 'generated'));
 		},
 
 		applyToEnvironment(environment) {
-			// the import map is only read for client-side violations in `load`, so skip other environments
 			return environment.config.consumer === 'client';
-		},
-
-		resolveId: {
-			// otherwise `enforce: 'pre'` resolvers that run before this one are called twice
-			order: 'pre',
-			// composable filters are not accepted type-wise but still work during build
-			// see https://github.com/vitejs/rolldown-vite/issues/605
-			filter: /** @type {any} */ (
-				/** @satisfies {TopLevelFilterExpression[]} */ ([
-					include(and(importerId(/.+/), not(importerId(/index\.html$/))))
-				])
-			),
-			async handler(id, importer, options) {
-				// composable filters only work during build so we still need this guard for dev
-				// see https://github.com/vitejs/rolldown-vite/issues/605
-				if (importer && !importer.endsWith('index.html')) {
-					const resolved = await this.resolve(id, importer, options);
-
-					if (resolved) {
-						const normalized = normalize_id(resolved.id, normalized_aliases, normalized_cwd);
-
-						let importers = import_map.get(normalized);
-
-						if (!importers) {
-							importers = new Set();
-							import_map.set(normalized, importers);
-						}
-
-						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
-
-						// For `external: 'relative'` imports, `this.resolve` gives us the absolute path on disk, which
-						// the browser can't load. Return nothing so that Vite outputs the relative path instead
-						if (resolved.external === true && path.isAbsolute(resolved.id)) return;
-
-						// `this.resolve` already asked the other plugins. Returning nothing would make Vite
-						// ask the later ones again, repeating their work and any warnings they log
-						return resolved;
-					}
-				}
-			}
 		},
 
 		load: {
@@ -164,80 +109,9 @@ function create_guard(kit, get_config, get_manifest_data) {
 
 				if (!is_server_only) return;
 
-				const manifest_data = get_manifest_data();
-
-				/** @type {Set<string>} */
-				const entrypoints = new Set();
-
-				/**
-				 * Entrypoints must be normalized like the import map keys, or files
-				 * outside the project root (e.g. hooks) would never match an importer
-				 * @param {string} file - absolute, or relative to the project root
-				 */
-				const add_entrypoint = (file) => {
-					entrypoints.add(
-						normalize_id(posixify(path.resolve(root, file)), normalized_aliases, normalized_cwd)
-					);
-				};
-
-				for (const node of manifest_data.nodes) {
-					if (node.component) add_entrypoint(node.component);
-					if (node.universal) add_entrypoint(node.universal);
-				}
-
-				if (manifest_data.hooks.client) add_entrypoint(manifest_data.hooks.client);
-				if (manifest_data.hooks.universal) add_entrypoint(manifest_data.hooks.universal);
-
-				// param matchers run in the browser when `router.resolution` is `'client'`
-				if (manifest_data.params && kit.router.resolution === 'client') {
-					add_entrypoint(manifest_data.params);
-				}
-
-				if (service_worker_entry_file) {
-					add_entrypoint(service_worker_entry_file);
-				}
-
-				// Walk up the import graph from the server-only module, looking for a chain
-				// that leads back to a client entrypoint. We search all candidates (not just
-				// the first) because a module can be imported by both server and client code,
-				// and a greedy first-match could follow a server-only branch that never
-				// reaches an entrypoint — see https://github.com/sveltejs/kit/issues/16232
-				/** @type {Set<string>} */
-				let visited = new Set([normalized]);
-
-				/**
-				 * @param {string} current
-				 * @param {string[]} chain
-				 * @param {(id: string) => boolean} is_target
-				 * @returns {string[] | null}
-				 */
-				function find_chain(current, chain, is_target) {
-					const importers = import_map.get(current);
-					if (!importers) return null;
-
-					for (const importer of importers) {
-						if (visited.has(importer)) continue;
-						visited.add(importer);
-
-						const next_chain = [...chain, importer];
-						if (is_target(importer)) {
-							return next_chain;
-						}
-						const result = find_chain(importer, next_chain, is_target);
-						if (result) return result;
-					}
-					return null;
-				}
-
-				let chain = find_chain(normalized, [normalized], (id) => entrypoints.has(id));
-
-				if (!chain) {
-					// This module is being loaded into the client bundle, so it must be reachable from
-					// client code even if none of the known entrypoints import it. Fail closed rather
-					// than letting it through, and report the chain back to whatever module pulled it in
-					visited = new Set([normalized]);
-					chain = find_chain(normalized, [normalized], (id) => !import_map.has(id)) ?? [normalized];
-				}
+				const chain = find_chain(id, get_importers(this), (id) =>
+					id.startsWith(normalized_generated + '/')
+				).map((id) => normalize_id(id, normalized_aliases, normalized_cwd));
 
 				if (
 					!kit.experimental.remoteFunctions &&
@@ -259,11 +133,66 @@ function create_guard(kit, get_config, get_manifest_data) {
 
 				e.server_only_import({ module: normalized, chain: pyramid }, { stackless: true });
 			}
-		},
-
-		// avoid watch mode rebuilds using stale import map data
-		buildEnd() {
-			import_map.clear();
 		}
 	};
+}
+
+/**
+ * Finds out which modules import each module. This is only called once there is an error to report
+ * @param {Rolldown.PluginContext} context
+ */
+function get_importers(context) {
+	const { environment } = context;
+
+	/** @type {Map<string, string[]>} */
+	const importers = new Map();
+
+	if (environment.mode === 'dev') {
+		for (const [id, node] of environment.moduleGraph.idToModuleMap) {
+			importers.set(
+				id,
+				Array.from(node.importers, (importer) => importer.id ?? importer.url)
+			);
+		}
+	} else {
+		// `importers` is empty until the build ends, so invert the imports instead
+		for (const importer of context.getModuleIds()) {
+			const info = context.getModuleInfo(importer);
+			for (const id of [...(info?.importedIds ?? []), ...(info?.dynamicallyImportedIds ?? [])]) {
+				importers.set(id, [...(importers.get(id) ?? []), importer]);
+			}
+		}
+	}
+
+	return importers;
+}
+
+/**
+ * Returns the shortest import chain from `id` up to the user's client entrypoint
+ * @param {string} id
+ * @param {Map<string, string[]>} importers
+ * @param {(id: string) => boolean} is_generated
+ */
+function find_chain(id, importers, is_generated) {
+	const chains = [[id]];
+	const visited = new Set([id]);
+	/** @type {string[] | undefined} */
+	let fallback;
+
+	// this visits the chains that are added along the way
+	for (const chain of chains) {
+		const candidates = importers.get(chain[chain.length - 1]) ?? [];
+		if (candidates.some(is_generated)) return chain;
+
+		// nothing imports the service worker
+		if (candidates.length === 0) fallback ??= chain;
+
+		for (const importer of candidates) {
+			if (visited.has(importer)) continue;
+			visited.add(importer);
+			chains.push([...chain, importer]);
+		}
+	}
+
+	return fallback ?? chains[0];
 }

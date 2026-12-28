@@ -48,7 +48,6 @@ import { s } from '../../../utils/misc.js';
  * @param {ValidatedConfig} kit
  * @param {() => Config} get_config
  * @param {(metadata: ServerMetadata) => void} set_build_metadata
- * @param {(data: ManifestData) => void} set_manifest_data
  * @param {() => Record<string, EnvVarConfig<any>> | null} get_explicit_env_config
  * @param {() => ({ remotes: Map<string, RemoteChunk>; remote_original_by_hash: Map<string, string> })} get_remote_metadata
  * @param {(fn: () => Promise<void>) => void} set_finalise
@@ -58,7 +57,6 @@ export function plugin_compile(
 	kit,
 	get_config,
 	set_build_metadata,
-	set_manifest_data,
 	get_explicit_env_config,
 	get_remote_metadata,
 	set_finalise
@@ -142,7 +140,6 @@ export function plugin_compile(
 				};
 
 				manifest_data = create_manifest_data(kit, root);
-				set_manifest_data(manifest_data);
 				await sync.all(kit, root, manifest_data);
 
 				// a file and a symlink to it are the same module to Vite, and the manifest only has room for one
@@ -913,7 +910,6 @@ export function plugin_compile(
 				// runs. However, those don't re-run during watch mode. So, we need to
 				// re-initialise them manually here
 				manifest_data = create_manifest_data(kit, root);
-				set_manifest_data(manifest_data);
 				await sync.all(kit, root, manifest_data);
 
 				// Vite reuses workers until one of their files changes, and it doesn't watch this one
