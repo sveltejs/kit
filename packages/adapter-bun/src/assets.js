@@ -88,11 +88,12 @@ function is_fresh(request, etag, mtime) {
  * @returns {{ serve: Serve, native?: Response }}
  */
 function file_entry(file, meta, immutable = false) {
+	const source = Bun.file(file);
 	const compressed = Boolean(meta.br || meta.gz);
 
 	/** @type {Record<string, string>} */
 	const base_headers = {
-		'content-type': Bun.file(file).type,
+		'content-type': source.type,
 		'last-modified': new Date(meta.mtime).toUTCString()
 	};
 	if (immutable) base_headers['cache-control'] = 'public,max-age=31536000,immutable';
@@ -103,15 +104,13 @@ function file_entry(file, meta, immutable = false) {
 		const etag = encoding ? `"${meta.hash}-${encoding}"` : `"${meta.hash}"`;
 		const headers = { ...base_headers, etag };
 		const path = encoding ? `${file}.${encoding}` : file;
-		const source = Bun.file(path);
 		/** @type {Blob | undefined} */
 		let body;
 
 		return {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
-			source,
-			body: () => (body ??= read(path) ?? source),
+			body: () => (body ??= read(path) ?? Bun.file(path)),
 			ok: {
 				headers: new Headers(
 					encoding ? { ...headers, 'content-encoding': CONTENT_ENCODING[encoding] } : headers
@@ -128,22 +127,22 @@ function file_entry(file, meta, immutable = false) {
 
 	/** @type {Serve} */
 	const serve = (request) => {
-		// ranges apply to the identity representation, and Bun ignores them in memory
-		const ranged = request.headers.get('range') !== null;
+		// ranges apply to the identity representation
 		const encoding =
-			compressed && !ranged
+			compressed && request.headers.get('range') === null
 				? negotiateEncoding(request.headers.get('accept-encoding'), meta)
 				: undefined;
-		const { etag, not_modified, source, body, ok } = (encoding && encoded[encoding]) || identity;
+		const { etag, not_modified, body, ok } = (encoding && encoded[encoding]) || identity;
 
-		return is_fresh(request, etag, meta.mtime)
-			? new Response(null, not_modified)
-			: new Response(ranged ? source : body(), ok);
+		if (is_fresh(request, etag, meta.mtime)) return new Response(null, not_modified);
+
+		// Bun ignores ranges in memory
+		return new Response(request.headers.get('range') === null ? body() : source, ok);
 	};
 
 	// answered without calling into JavaScript, but also without ranges
 	const native =
-		embedded && immutable && !compressed ? new Response(identity.source, identity.ok) : undefined;
+		embedded && immutable && !compressed ? new Response(source, identity.ok) : undefined;
 
 	return { serve, native };
 }
