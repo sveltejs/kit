@@ -245,6 +245,7 @@ export function is_plain_data(value, seen = new Set()) {
 
 	return (
 		Object.getOwnPropertySymbols(value).length === 0 &&
+		!Object.hasOwn(value, '__proto__') &&
 		Object.values(value).every((item) => is_plain_data(item, seen))
 	);
 }

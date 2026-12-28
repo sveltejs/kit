@@ -111,6 +111,7 @@ test.each([
 	['a function', { nested: [() => {}] }, false],
 	['a symbol', { nested: [Symbol()] }, false],
 	['a symbol key', { [Symbol()]: 1 }, false],
+	['a `__proto__` key', JSON.parse('{ "nested": [{ "__proto__": 1 }] }'), false],
 	['a class instance', { nested: [new (class Foo {})()] }, false],
 	['a map', { map: new Map() }, false]
 ])('is_plain_data with %s', (_, data, expected) => {
