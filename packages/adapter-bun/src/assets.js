@@ -136,6 +136,11 @@ function file_entry(file, meta, immutable = false) {
 				: undefined;
 		const { etag, not_modified, on_disk, body, ok } = (encoding && encoded[encoding]) || identity;
 
+		const if_match = request.headers.get('if-match');
+		if (if_match && if_match !== '*' && !if_match.split(/\s*,\s*/).includes(etag)) {
+			return new Response(null, { status: 412 });
+		}
+
 		if (is_fresh(request, etag, meta.mtime)) return new Response(null, not_modified);
 
 		// Bun ignores ranges in memory, and HEAD does not need the contents

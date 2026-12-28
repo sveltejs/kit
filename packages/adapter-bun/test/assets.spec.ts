@@ -149,6 +149,20 @@ test.each([true, false])(
 	}
 );
 
+test.each([
+	['"abc"', 200],
+	['"old", "abc"', 200],
+	['*', 200],
+	['"abc-br"', 412],
+	['W/"abc"', 412]
+])('If-Match: %s is answered with %i', async (if_match, status) => {
+	const { get } = await load({
+		assets: [['client_asset', 'a.txt', 'a.txt', { ...meta, br: true }]]
+	});
+	const headers = { 'if-match': if_match, range: 'bytes=0-3', 'accept-encoding': 'br' };
+	expect(get('/a.txt', { headers })?.status).toBe(status);
+});
+
 test('a file smaller than 1 MiB is held in memory once requested, up to 64 MiB in total', async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-bun-'));
 	const write = (name: string, contents: string | Buffer) =>
