@@ -414,7 +414,7 @@ async function prerender({
 				if (filepath) return readFileSync(filepath);
 
 				// Static assets emitted during build
-				if (file.startsWith(config.appDir)) {
+				if (file.startsWith(config.appDir + '/')) {
 					return readFileSync(`${out}/server/${file}`);
 				}
 

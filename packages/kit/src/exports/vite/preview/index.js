@@ -86,7 +86,7 @@ export async function preview(vite, svelte_config) {
 				sirv(join(svelte_config.outDir, 'output/client'), {
 					setHeaders: (res, pathname) => {
 						// only apply to immutable directory, not e.g. version.json
-						if (pathname.startsWith(`/${svelte_config.appDir}/immutable`)) {
+						if (pathname.startsWith(`/${svelte_config.appDir}/immutable/`)) {
 							res.setHeader('cache-control', 'public,max-age=31536000,immutable');
 						}
 					}
