@@ -83,6 +83,12 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 			builder.writeClient(assets_dir);
 			builder.writePrerendered(pages_dir);
 
+			// The client checks for updates on the page origin, even when assets use a CDN.
+			if (pages_dir !== assets_dir) {
+				const version = path.join(builder.config.appDir, 'version.json');
+				builder.copy(path.join(assets_dir, version), path.join(pages_dir, version));
+			}
+
 			if (fallback) {
 				await builder.generateFallback(path.join(pages_dir, fallback));
 			}

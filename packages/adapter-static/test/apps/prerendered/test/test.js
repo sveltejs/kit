@@ -30,3 +30,12 @@ test('exposes public env vars to the client', async ({ page }) => {
 	expect(await page.textContent('h1')).toEqual('The answer is 42');
 	expect(await page.textContent('h2')).toEqual('The dynamic answer is 42');
 });
+
+test('serves the version alongside pages when assets are deployed separately', () => {
+	const app = location(process.cwd());
+	const version = path.join('_app', 'version.json');
+	expect(fs.readFileSync(path.join(app, 'pages', version), 'utf8')).toEqual(
+		fs.readFileSync(path.join(app, 'assets', version), 'utf8')
+	);
+	expect(fs.existsSync(path.join(app, 'pages', '_app', 'immutable'))).toBe(false);
+});

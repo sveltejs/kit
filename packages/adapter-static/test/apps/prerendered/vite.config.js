@@ -8,7 +8,13 @@ const config = {
 	},
 	plugins: [
 		sveltekit({
-			adapter: adapter()
+			adapter: {
+				name: 'test-static',
+				async adapt(builder) {
+					await adapter().adapt(builder);
+					await adapter({ pages: 'pages', assets: 'assets' }).adapt(builder);
+				}
+			}
 		})
 	]
 };
