@@ -9,8 +9,8 @@ import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
 import {
 	plugin_app_manifest,
-	replace_manifest_placeholders,
-	replace_manifest_placeholders_in_dir
+	replace_manifest_globals,
+	replace_manifest_globals_in_dir
 } from './app-manifest.js';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
@@ -492,8 +492,8 @@ export function plugin_compile(
 
 				/** @type {Record<string, EnvVarConfig<any>> | null} */
 				const explicit_env_config = get_explicit_env_config();
-				/** @type {Array<{ path: string }> | null} */
-				let immutable = null;
+				/** @type {Array<{ path: string }>} */
+				let immutable;
 
 				const server_assets = `${out}/server/${assets_path}`;
 				const client_assets = `${out}/client/${assets_path}`;
@@ -514,6 +514,10 @@ export function plugin_compile(
 					copy(server_assets, client_assets);
 					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 					copy(kit.files.assets, `${out}/client`);
+
+					immutable = collect_immutable(vite_server_manifest, kit.appDir, new Set());
+					replace_manifest_globals_in_dir(`${out}/server`, { immutable });
+					replace_manifest_globals_in_dir(`${out}/client`, { immutable });
 				} else {
 					// ...and build the client
 					write_client_manifest(
@@ -619,8 +623,8 @@ export function plugin_compile(
 
 					immutable = collect_immutable(vite_client_manifest, kit.appDir, inlined);
 
-					replace_manifest_placeholders_in_dir(`${out}/server`, { immutable });
-					replace_manifest_placeholders_in_dir(`${out}/client`, { immutable });
+					replace_manifest_globals_in_dir(`${out}/server`, { immutable });
+					replace_manifest_globals_in_dir(`${out}/client`, { immutable });
 
 					const has_explicit_dynamic_public_env = Object.values(explicit_env_config ?? {}).some(
 						(variable) => variable.public && !variable.static
@@ -780,13 +784,13 @@ export function plugin_compile(
 					return { path: p.replace(kit.paths.base, '').slice(1) };
 				});
 
-				replace_manifest_placeholders_in_dir(`${out}/server`, { prerendered: prerendered_paths });
-				replace_manifest_placeholders_in_dir(`${out}/client`, { prerendered: prerendered_paths });
+				replace_manifest_globals_in_dir(`${out}/server`, { prerendered: prerendered_paths });
+				replace_manifest_globals_in_dir(`${out}/client`, { prerendered: prerendered_paths });
 
 				// For `inline` strategy, the entry file was deleted and read into
-				// `build_data.client.inline.script` — replace the placeholder there too
+				// `build_data.client.inline.script` — replace the global there too
 				if (build_data.client?.inline?.script) {
-					build_data.client.inline.script = replace_manifest_placeholders(
+					build_data.client.inline.script = replace_manifest_globals(
 						build_data.client.inline.script,
 						{ prerendered: prerendered_paths }
 					);
@@ -825,7 +829,7 @@ export function plugin_compile(
 					/** @type {typeof import('$app/manifest')} */
 					const app_manifest = {
 						assets: manifest_data.assets.map((asset) => ({ path: asset.file })),
-						immutable: immutable ?? [],
+						immutable,
 						prerendered: prerendered_paths,
 						routes: get_manifest_routes(manifest_data.routes)
 					};
@@ -834,14 +838,6 @@ export function plugin_compile(
 					// overwriting it if they run a client environment build
 					if (service_worker_entry_file) {
 						log.info('Building service worker');
-
-						// everything in `$app/manifest` is known by now
-						builder.environments.serviceWorker.config.define = {
-							...builder.environments.serviceWorker.config.define,
-
-							__SVELTEKIT_MANIFEST_IMMUTABLE__: s(app_manifest.immutable),
-							__SVELTEKIT_MANIFEST_PRERENDERED__: s(app_manifest.prerendered)
-						};
 
 						// we have to overwrite this because it can't be configured per environment in the config hook
 						builder.environments.serviceWorker.config.experimental.renderBuiltUrl = (filename) => {
@@ -857,8 +853,8 @@ export function plugin_compile(
 							watch_build_output
 						);
 
-						// older versions of Vite write the web workers again as part of this build
-						replace_manifest_placeholders_in_dir(`${out}/client`, {
+						// this includes web workers, which older versions of Vite write again
+						replace_manifest_globals_in_dir(`${out}/client`, {
 							immutable: app_manifest.immutable,
 							prerendered: app_manifest.prerendered
 						});

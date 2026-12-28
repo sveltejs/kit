@@ -7,8 +7,7 @@ import { dedent, write_if_changed } from './utils.js';
 
 /**
  * Creates the `$app/manifest` data module. `immutable` and `prerendered` are empty during
- * development. During build they aren't known yet, so they are globals that `plugin_app_manifest`
- * takes care of.
+ * development. They aren't known yet during build either, see `plugin_app_manifest`
  *
  * @param {string} out
  * @param {ManifestData | undefined} manifest_data undefined before dependency scanning starts in dev.
@@ -16,9 +15,14 @@ import { dedent, write_if_changed } from './utils.js';
  * @param {boolean} is_build
  */
 export function write_app_manifest(out, manifest_data, is_build) {
+	for (const name of ['immutable', 'prerendered']) {
+		const value = is_build ? `globalThis.__sveltekit_manifest_${name}__ ?? []` : '[]';
+		write_if_changed(`${out}/app-manifest-${name}.js`, `export const ${name} = ${value};`);
+	}
+
 	const code = dedent`
-		export const immutable = ${is_build ? '__SVELTEKIT_MANIFEST_IMMUTABLE__' : '[]'};
-		export const prerendered = ${is_build ? '__SVELTEKIT_MANIFEST_PRERENDERED__' : '[]'};
+		export { immutable } from './app-manifest-immutable.js';
+		export { prerendered } from './app-manifest-prerendered.js';
 
 		export const assets = [
 			${stringify_assets(manifest_data?.assets)}

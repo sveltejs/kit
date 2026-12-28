@@ -1,4 +1,5 @@
 <script>
+	import { immutable } from '$app/manifest';
 	import image from './favicon.png?no-inline';
 	import worker_url from './worker.js?worker&url';
 </script>
@@ -10,3 +11,9 @@
 
 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 <a data-testid="worker" href={worker_url}>includes worker files</a>
+
+<ul>
+	{#each immutable as { path } (path)}
+		<li>{path}</li>
+	{/each}
+</ul>
