@@ -1,11 +1,11 @@
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parseSync } from 'vite';
-import { assert, describe, expect, test } from 'vitest';
+import { assert, describe, expect, test, vi } from 'vitest';
 import { replace_hydration_attrs } from '../../test-utils';
 
 const build = fileURLToPath(new URL('../build', import.meta.url));
@@ -127,6 +127,11 @@ describe('`$app/manifest` data in immutable files', () => {
 			env: { ...process.env, APP_DIR: dir, BUNDLE_STRATEGY: strategy, MINIFY: minify ? 'true' : '' }
 		});
 
+		return read_immutable(dir);
+	}
+
+	/** @param {string} dir */
+	function read_immutable(dir) {
 		const immutable = `${cwd}/${dir}/out/output/client/_app/immutable`;
 		return Object.fromEntries(
 			fs
@@ -170,6 +175,38 @@ describe('`$app/manifest` data in immutable files', () => {
 			if (unrelated) expect(await build(used, { ...unrelated, minify })).toEqual(before);
 		}
 	);
+
+	test('renames workers when the data changes in watch mode', { timeout: 60_000 }, async () => {
+		await build('assets', { strategy: 'single' });
+
+		const dir = '.svelte-kit/manifest-assets-single';
+		const fallback = `${cwd}/${dir}/build/200.html`;
+		fs.rmSync(fallback);
+
+		const vite = fileURLToPath(new URL('./bin/vite.js', import.meta.resolve('vite/package.json')));
+		const child = spawn(process.execPath, [vite, 'build', '--watch', '--mode', 'one'], {
+			cwd,
+			env: { ...process.env, APP_DIR: dir, BUNDLE_STRATEGY: 'single' }
+		});
+
+		try {
+			await vi.waitFor(() => expect(fs.existsSync(fallback)).toBe(true), 20_000);
+			const before = read_immutable(dir);
+
+			fs.writeFileSync(`${cwd}/${dir}/assets/two.txt`, '');
+			// new assets don't trigger a rebuild
+			fs.appendFileSync(`${cwd}/${dir}/routes/+page.svelte`, 'edited');
+
+			await vi.waitFor(() => {
+				const after = read_immutable(dir);
+				expect(after).toMatchObject(before);
+				// the page and the worker
+				expect(Object.values(after).filter((code) => code.includes('two.txt'))).toHaveLength(2);
+			}, 20_000);
+		} finally {
+			child.kill();
+		}
+	});
 
 	test(
 		'includes the data in a fallback page with an inline bundle',

@@ -907,6 +907,12 @@ export function plugin_compile(
 				set_manifest_data(manifest_data);
 				await sync.all(kit, root, manifest_data);
 
+				// Vite reuses workers until one of their files changes, and it doesn't watch this one
+				const worker_plugin = /** @type {any} */ (
+					vite_config.plugins.find((plugin) => plugin.name === 'vite:worker')
+				);
+				worker_plugin?.watchChange?.(`${out_dir}/generated/build/app-manifest.js`);
+
 				tracked_features = {};
 
 				finalise = null;

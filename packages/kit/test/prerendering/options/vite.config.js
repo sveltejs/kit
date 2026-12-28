@@ -45,7 +45,9 @@ const config = ({ mode }) => ({
 			outDir: app_dir && `${app_dir}/out`,
 
 			output: {
-				bundleStrategy: /** @type {'split' | 'inline' | undefined} */ (process.env.BUNDLE_STRATEGY)
+				bundleStrategy: /** @type {'split' | 'single' | 'inline' | undefined} */ (
+					process.env.BUNDLE_STRATEGY
+				)
 			},
 
 			paths: {
