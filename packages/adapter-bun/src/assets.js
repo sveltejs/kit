@@ -18,17 +18,17 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 
-const embedded = Bun.embeddedFiles.length > 0;
-
 // from this size on, Bun uses sendfile on Linux, which is cheaper than answering from memory
 const MAX_FILE_SIZE = 1024 * 1024;
-let available_memory = embedded ? 0 : 64 * MAX_FILE_SIZE;
+let available_memory = 64 * MAX_FILE_SIZE;
 
 /**
  * @param {string} file
  * @returns {Blob | undefined}
  */
 function read(file) {
+	if (Bun.isStandaloneExecutable) return;
+
 	try {
 		const { size } = fs.statSync(file);
 		if (size >= MAX_FILE_SIZE || size > available_memory) return;
@@ -104,13 +104,15 @@ function file_entry(file, meta, immutable = false) {
 		const etag = encoding ? `"${meta.hash}-${encoding}"` : `"${meta.hash}"`;
 		const headers = { ...base_headers, etag };
 		const path = encoding ? `${file}.${encoding}` : file;
+		const on_disk = encoding ? Bun.file(path) : source;
 		/** @type {Blob | undefined} */
 		let body;
 
 		return {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
-			body: () => (body ??= read(path) ?? Bun.file(path)),
+			on_disk,
+			body: () => (body ??= read(path) ?? on_disk),
 			ok: {
 				headers: new Headers(
 					encoding ? { ...headers, 'content-encoding': CONTENT_ENCODING[encoding] } : headers
@@ -132,17 +134,20 @@ function file_entry(file, meta, immutable = false) {
 			compressed && request.headers.get('range') === null
 				? negotiateEncoding(request.headers.get('accept-encoding'), meta)
 				: undefined;
-		const { etag, not_modified, body, ok } = (encoding && encoded[encoding]) || identity;
+		const { etag, not_modified, on_disk, body, ok } = (encoding && encoded[encoding]) || identity;
 
 		if (is_fresh(request, etag, meta.mtime)) return new Response(null, not_modified);
 
-		// Bun ignores ranges in memory
-		return new Response(request.headers.get('range') === null ? body() : source, ok);
+		// Bun ignores ranges in memory, and HEAD does not need the contents
+		const whole = request.method === 'GET' && request.headers.get('range') === null;
+		return new Response(whole ? body() : on_disk, ok);
 	};
 
 	// answered without calling into JavaScript, but also without ranges
 	const native =
-		embedded && immutable && !compressed ? new Response(source, identity.ok) : undefined;
+		immutable && !compressed && Bun.isStandaloneExecutable
+			? new Response(source, identity.ok)
+			: undefined;
 
 	return { serve, native };
 }

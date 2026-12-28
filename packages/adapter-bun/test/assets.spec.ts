@@ -115,7 +115,8 @@ test('registers Bun routes only for paths that user agents never re-encode', asy
 test.each([true, false])(
 	'Bun serves immutable files without JavaScript only from an executable: %p',
 	async (executable) => {
-		(spyOn as any)(Bun, 'embeddedFiles', 'get').mockReturnValue(executable ? [new Blob()] : []);
+		(spyOn as any)(Bun, 'isStandaloneExecutable', 'get').mockReturnValue(executable);
+		const stat = spyOn(fs, 'statSync');
 		const { module, get: lookup } = await load({
 			assets: [
 				['client_asset', '_app/immutable/chunk.js', '_app/immutable/chunk.js', meta],
@@ -143,6 +144,8 @@ test.each([true, false])(
 			expect(lookup(path)?.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
 		}
 		expect(lookup('/data.json')?.headers.has('cache-control')).toBe(false);
+		// an executable already holds its files in memory
+		expect(stat).toHaveBeenCalledTimes(executable ? 0 : 3);
 	}
 );
 
@@ -176,6 +179,7 @@ test('a file smaller than 1 MiB is held in memory once requested, up to 64 MiB i
 		const br = { 'accept-encoding': 'br' };
 		for (const headers of [{}, br]) expect(await text('/small.txt', headers)).toBe('before');
 		await text('/big.txt');
+		get('/unrequested.txt', { method: 'HEAD' });
 		for (const name of files) write(name, 'after');
 		write('big.txt', Buffer.alloc(MiB, 'b'));
 
