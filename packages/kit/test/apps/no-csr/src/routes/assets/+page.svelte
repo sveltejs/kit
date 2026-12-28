@@ -2,6 +2,8 @@
 	import { immutable } from '$app/manifest';
 	import image from './favicon.png?no-inline';
 	import worker_url from './worker.js?worker&url';
+
+	let { data } = $props();
 </script>
 
 <img src={image} alt="svelte logo" />
@@ -17,3 +19,5 @@
 		<li>{path}</li>
 	{/each}
 </ul>
+
+<p>{data.text}</p>

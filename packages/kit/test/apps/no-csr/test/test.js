@@ -43,10 +43,15 @@ test.describe('Skipped client build', () => {
 		await page.goto('/assets');
 
 		const paths = await page.locator('li').allTextContents();
-		const files = fs.readdirSync('.svelte-kit/output/client/_app/immutable', {
-			recursive: true,
-			withFileTypes: true
-		});
-		expect(paths).toHaveLength(files.filter((file) => file.isFile()).length);
+		const files = fs
+			.readdirSync('.svelte-kit/output/client/_app/immutable', {
+				recursive: true,
+				withFileTypes: true
+			})
+			.filter((file) => file.isFile() && !file.name.startsWith('server-only'));
+
+		expect(await page.locator('p').textContent()).toContain('server only');
+		expect(paths.join()).not.toContain('server-only');
+		expect(paths).toHaveLength(files.length);
 	});
 });

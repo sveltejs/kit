@@ -1,6 +1,7 @@
 /** @import { Plugin } from 'vite' */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import { uneval } from 'devalue';
 import { read, walk } from '../../../utils/filesystem.js';
 
 // the modules that `write_app_manifest` creates for data that isn't known until the app is built
@@ -44,15 +45,16 @@ export function plugin_app_manifest() {
 }
 
 /**
- * Replaces the globals in some code with the real values
+ * Replaces the globals in some code with the real values. The values can contain user input, and the
+ * code can end up in an inline script, so `uneval` escapes `<`. The name of the globals is escaped
+ * because the code can be passed to this function again
  * @param {string} code
  * @param {{ immutable?: Array<{ path: string }>, prerendered?: Array<{ path: string }> }} values
  */
 export function replace_manifest_globals(code, values) {
 	for (const [name, value] of Object.entries(values)) {
-		code = code.replaceAll(`globalThis.__sveltekit_manifest_${name}__`, () =>
-			JSON.stringify(value)
-		);
+		const data = uneval(value).replaceAll('__sveltekit_manifest_', '\\u005f_sveltekit_manifest_');
+		code = code.replaceAll(`globalThis.__sveltekit_manifest_${name}__`, () => data);
 	}
 	return code;
 }

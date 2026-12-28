@@ -214,8 +214,12 @@ describe('`$app/manifest` data in immutable files', () => {
 		async () => {
 			await build('prerendered', { strategy: 'inline' });
 
-			const file = `${cwd}/.svelte-kit/manifest-prerendered-inline/build/200.html`;
-			expect(fs.readFileSync(file, 'utf-8')).toContain('mode/one');
+			const pages = `${cwd}/.svelte-kit/manifest-prerendered-inline/build`;
+			expect(fs.readFileSync(`${pages}/200.html`, 'utf-8')).toContain('mode/one');
+			// `<a id="__sveltekit_manifest_prerendered__">` would become the value of the global
+			expect(fs.readFileSync(`${pages}/mode/one.html`, 'utf-8')).not.toContain(
+				'__sveltekit_manifest_'
+			);
 		}
 	);
 });

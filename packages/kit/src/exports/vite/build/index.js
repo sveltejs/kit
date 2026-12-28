@@ -494,6 +494,7 @@ export function plugin_compile(
 				const explicit_env_config = get_explicit_env_config();
 				/** @type {Array<{ path: string }>} */
 				let immutable;
+				let inline_script = '';
 
 				const server_assets = `${out}/server/${assets_path}`;
 				const client_assets = `${out}/client/${assets_path}`;
@@ -515,7 +516,18 @@ export function plugin_compile(
 					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 					copy(kit.files.assets, `${out}/client`);
 
-					immutable = collect_immutable(vite_server_manifest, kit.appDir, new Set());
+					// leave out files that are only used on the server, like the client manifest does
+					/** @type {Set<string>} */
+					const files = new Set();
+					for (const node of manifest_data.nodes) {
+						for (const file of [node.component, node.universal]) {
+							if (!file) continue;
+							const entry = posixify(path.relative(root, path.resolve(root, file)));
+							const { assets, stylesheets } = find_deps(vite_server_manifest, entry, true, root);
+							for (const dep of [...stylesheets, ...assets]) files.add(dep);
+						}
+					}
+					immutable = Array.from(files, (path) => ({ path }));
 					replace_manifest_globals_in_dir(`${out}/server`, { immutable });
 					replace_manifest_globals_in_dir(`${out}/client`, { immutable });
 				} else {
@@ -713,8 +725,10 @@ export function plugin_compile(
 						};
 
 						if (kit.output.bundleStrategy === 'inline') {
+							inline_script = read(`${out}/client/${start.file}`);
 							build_data.client.inline = {
-								script: read(`${out}/client/${start.file}`),
+								// elements in prerendered pages could otherwise provide the global with their `id`
+								script: replace_manifest_globals(inline_script, { prerendered: [] }),
 								style: /** @type {string | undefined} */ (inline_style?.source)
 							};
 
@@ -788,12 +802,11 @@ export function plugin_compile(
 				replace_manifest_globals_in_dir(`${out}/client`, { prerendered: prerendered_paths });
 
 				// For `inline` strategy, the entry file was deleted and read into
-				// `build_data.client.inline.script` — replace the global there too
-				if (build_data.client?.inline?.script) {
-					build_data.client.inline.script = replace_manifest_globals(
-						build_data.client.inline.script,
-						{ prerendered: prerendered_paths }
-					);
+				// `inline_script` — replace the global there too
+				if (build_data.client?.inline) {
+					build_data.client.inline.script = replace_manifest_globals(inline_script, {
+						prerendered: prerendered_paths
+					});
 
 					// the fallback page is rendered with this manifest
 					write_full_manifest();
