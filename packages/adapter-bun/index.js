@@ -3,49 +3,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bundleRuntime, isHidden } from '@sveltejs/adapter-server';
 
-// bounds open file handles while every asset hashes concurrently
-const MAX_OPEN_FILES = 64;
-let open_files = 0;
-/** @type {Array<() => void>} */
-const file_waiters = [];
-
-/**
- * Streams the file through the hasher so build memory stays bounded by chunk
- * size instead of total asset size.
- * @param {string} file
- * @returns {Promise<string>}
- */
-async function hash_file(file) {
-	if (open_files === MAX_OPEN_FILES) {
-		await new Promise((resolve) => {
-			file_waiters.push(() => resolve(undefined));
-		});
-	}
-	open_files++;
-	try {
-		const hasher = new Bun.CryptoHasher('blake2b256');
-		for await (const chunk of Bun.file(file).stream()) {
-			hasher.update(chunk);
-		}
-		return hasher.digest('hex').slice(0, 16);
-	} finally {
-		open_files--;
-		file_waiters.shift()?.();
-	}
-}
+const buffer = Buffer.allocUnsafe(64 * 1024);
 
 /**
  * The build-time validator for conditional requests: Bun only generates ETags for
  * in-memory static routes, not file-backed responses, so the adapter ships its own.
+ * Hashes a buffer at a time, so that a large file is never held in memory
  * @param {string} file
  * @param {boolean} [precompress]
- * @returns {Promise<{ hash: string, mtime: number, br?: boolean, gz?: boolean }>}
  */
-async function asset_meta(file, precompress = false) {
-	const hash = await hash_file(file);
+function asset_meta(file, precompress = false) {
+	const hasher = new Bun.CryptoHasher('blake2b256');
+	const fd = fs.openSync(file, 'r');
+	try {
+		let read;
+		while ((read = fs.readSync(fd, buffer)) > 0) hasher.update(buffer.subarray(0, read));
+	} finally {
+		fs.closeSync(fd);
+	}
 
 	/** @type {{ hash: string, mtime: number, br?: boolean, gz?: boolean }} */
-	const meta = { hash, mtime: Bun.file(file).lastModified };
+	const meta = {
+		hash: hasher.digest('hex').slice(0, 16),
+		mtime: Bun.file(file).lastModified
+	};
 	if (precompress) {
 		if (fs.existsSync(`${file}.br`)) meta.br = true;
 		if (fs.existsSync(`${file}.gz`)) meta.gz = true;
@@ -197,21 +178,21 @@ async function create_assets({ builder, dest, precompress }) {
 	 * @param {string} dir
 	 * @param {string} [filename]
 	 */
-	const entry = async (kind, url, dir, filename = url) => {
+	const entry = (kind, url, dir, filename = url) => {
 		const file = `${dest}/${dir}/${filename}`;
-		return [kind, url, filename, await asset_meta(file, precompress)];
+		return [kind, url, filename, asset_meta(file, precompress)];
 	};
 
 	const pages = [...builder.prerendered.pages];
 	const page_files = new Set(pages.map(([_, { file }]) => file));
 
-	const assets = await Promise.all([
+	const assets = [
 		...client_files.map((file) => entry('client_asset', file, 'client')),
 		...pages.map(([path, { file }]) => entry('prerendered_page', path, 'prerendered', file)),
 		...prerendered_files
 			.filter((file) => !page_files.has(file))
 			.map((file) => entry('prerendered_asset', file, 'prerendered'))
-	]);
+	];
 
 	const server_assets = builder.findServerAssets(
 		builder.routes.filter((route) => route.prerender !== true)
