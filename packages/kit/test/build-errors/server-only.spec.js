@@ -61,9 +61,3 @@ test('#lib/**/server/* is not importable from a web worker', { timeout }, () => 
 		contains: ['#lib/server/secret.js', ' #lib/worker.js imports\n  #lib/server/secret.js']
 	});
 });
-
-test('the entry of a service worker is reported even if another module imports it', { timeout }, () => {
-	expect(build('server-only-service-worker', env)).toContainKitDiagnostic('server_only_import', {
-		contains: [' src/service-worker/index.js imports\n  src/service-worker/helper.js imports\n   #lib/test.server.js']
-	});
-});

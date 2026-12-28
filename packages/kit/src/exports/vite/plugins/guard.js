@@ -18,8 +18,9 @@ import * as e from '../../../messages/build-errors.js';
 
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
 
-// Vite requests web workers with this query in dev
-const worker_pattern = /[?&]worker_file\b/;
+// in dev, `import './worker.js?worker'` returns a module that loads './worker.js?worker_file'
+const worker_pattern = /[?&](?:shared)?worker\b/;
+const worker_file_pattern = /[?&]worker_file\b/;
 
 /** @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null }} GetConfig */
 
@@ -167,15 +168,31 @@ function get_module_graph(context, service_worker_entry_file) {
 	const { environment } = context;
 
 	if (environment.mode === 'dev') {
-		const modules = environment.moduleGraph.idToModuleMap;
+		const graph = environment.moduleGraph;
+
+		/**
+		 * The modules whose importers use `id`
+		 * @param {string} id
+		 */
+		const get_nodes = (id) => {
+			const node = graph.getModuleById(id);
+			if (!node) return [];
+			if (!node.file || !worker_file_pattern.test(id)) return [node];
+			return Array.from(graph.getModulesByFile(node.file) ?? []).filter(
+				(node) => node.id && worker_pattern.test(node.id)
+			);
+		};
 
 		return {
 			get_importers: (id) =>
-				Array.from(modules.get(id)?.importers ?? [])
-					// Vite keeps the old imports of a module that changed until it's requested again
-					.filter((importer) => importer.transformResult)
+				get_nodes(id)
+					.flatMap((node) => Array.from(node.importers))
+					.filter(has_current_imports)
 					.map((importer) => importer.id ?? importer.url),
-			is_entry: (id) => id === service_worker_entry_file || worker_pattern.test(id)
+			is_entry: (id) =>
+				id === service_worker_entry_file ||
+				// `new Worker(new URL('./worker.js', import.meta.url))` isn't an import
+				(worker_file_pattern.test(id) && get_nodes(id).length === 0)
 		};
 	}
 
@@ -199,7 +216,17 @@ function get_module_graph(context, service_worker_entry_file) {
 }
 
 /**
- * Returns the shortest import chain from `id` up to the user's client entrypoint
+ * Vite keeps the old imports of an edited module until it's requested again. If only a dependency
+ * was edited, `invalidationState` is the previous result, and the imports are still correct
+ * @param {import('vite').EnvironmentModuleNode & { invalidationState?: unknown }} node
+ */
+function has_current_imports({ transformResult, invalidationState }) {
+	return !!transformResult || typeof invalidationState === 'object';
+}
+
+/**
+ * Returns the shortest import chain from `id` up to the user's client entrypoint, or only `id`
+ * if there is none. In dev, this can happen because Vite doesn't know all the importers yet
  * @param {string} id
  * @param {ModuleGraph} graph
  * @param {(id: string) => boolean} is_generated
@@ -207,20 +234,12 @@ function get_module_graph(context, service_worker_entry_file) {
 function find_chain(id, { get_importers, is_entry }, is_generated) {
 	const chains = [[id]];
 	const visited = new Set([id]);
-	/** @type {string[] | undefined} */
-	let entry;
-	/** @type {string[] | undefined} */
-	let orphan;
 
 	// this visits the chains that are added along the way
 	for (const chain of chains) {
 		const last = chain[chain.length - 1];
 		const importers = get_importers(last);
-		if (importers.some(is_generated)) return chain;
-
-		// in dev, Vite keeps modules that nothing uses anymore, so these are less certain
-		if (is_entry(last)) entry ??= chain;
-		else if (importers.length === 0) orphan ??= chain;
+		if (is_entry(last) || importers.some(is_generated)) return chain;
 
 		for (const importer of importers) {
 			if (visited.has(importer)) continue;
@@ -229,5 +248,5 @@ function find_chain(id, { get_importers, is_entry }, is_generated) {
 		}
 	}
 
-	return entry ?? orphan ?? chains[0];
+	return chains[0];
 }

@@ -136,7 +136,7 @@ https://svelte.dev/e/kit/server_only_import`);
 			await expect(async () => {
 				await page.goto('/illegal-imports/edited-importer/worker', { wait_for_started: false });
 				expect(await page.textContent('.message-body', { timeout: 2000 })).toContain(
-					` ${dir}/worker.js imports\n  ${dir}/secret.server.js`
+					` ${dir}/+page.svelte imports\n  ${dir}/worker.js imports\n   ${dir}/secret.server.js`
 				);
 			}).toPass();
 		} finally {
