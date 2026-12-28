@@ -18,11 +18,14 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 
+// an executable already holds its files in memory
+const embedded = Bun.embeddedFiles.length > 0;
+
 // on Linux, Bun sends a file of 1 MiB or more with sendfile, which costs less than answering from memory
 const MAX_FILE_SIZE = 1024 * 1024;
 
-// how much more the server reads into memory. An executable already holds its files there
-let memory = Bun.embeddedFiles.length > 0 ? 0 : 64 * MAX_FILE_SIZE;
+// how much more the server reads into memory
+let memory = embedded ? 0 : 64 * MAX_FILE_SIZE;
 
 /**
  * @param {string} file
@@ -85,7 +88,7 @@ function is_fresh(request, etag, mtime) {
  * @param {string} file
  * @param {AssetMeta} meta
  * @param {boolean} [immutable]
- * @returns {Serve}
+ * @returns {{ serve: Serve, native?: Response }}
  */
 function file_entry(file, meta, immutable = false) {
 	const compressed = Boolean(meta.br || meta.gz);
@@ -127,7 +130,8 @@ function file_entry(file, meta, immutable = false) {
 		gz: meta.gz ? variant('gz') : undefined
 	};
 
-	return (request) => {
+	/** @type {Serve} */
+	const serve = (request) => {
 		// ranges apply to the identity representation, and Bun takes them out of a file but not out of memory
 		const ranged = request.headers.get('range') !== null;
 		const encoding =
@@ -140,6 +144,13 @@ function file_entry(file, meta, immutable = false) {
 			? new Response(null, not_modified)
 			: new Response(ranged ? source : body(), ok);
 	};
+
+	// Bun answers from an executable's memory without calling into JavaScript, but ignores Range,
+	// which nobody sends for the files that are never revalidated
+	const native =
+		embedded && immutable && !compressed ? new Response(identity.source, identity.ok) : undefined;
+
+	return { serve, native };
 }
 
 /** @type {Map<string, Serve>} */
@@ -155,13 +166,12 @@ const UNRESERVED_PATH = /^[\w\-./~]+$/;
  * The first entry for a pathname wins: files arrive sorted, so an exact file precedes the
  * aliases derived from it, in sirv's lookup order.
  * @param {string} pathname
- * @param {Serve} serve
- * @param {Serve | Response} [route] what Bun answers with, if that can be done without `serve`
+ * @param {{ serve: Serve, native?: Response }} entry
  */
-function add(pathname, serve, route = serve) {
+function add(pathname, { serve, native }) {
 	if (lookup.has(pathname)) return;
 	lookup.set(pathname, serve);
-	if (UNRESERVED_PATH.test(pathname)) routes[pathname] = { GET: route };
+	if (UNRESERVED_PATH.test(pathname)) routes[pathname] = { GET: native ?? serve };
 }
 
 /**
@@ -184,7 +194,7 @@ for (const [kind, url, filename, meta] of assets) {
 		add(pathname, file_entry(path.join(dir, 'prerendered', filename), meta));
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
-		if (inverted) add(inverted, redirect_to_canonical);
+		if (inverted) add(inverted, { serve: redirect_to_canonical });
 		continue;
 	}
 
@@ -215,7 +225,7 @@ for (const [kind, url, filename, meta] of assets) {
 for (const [url, status, location] of redirects) {
 	// url already contains base
 	const init = { status, headers: { location } };
-	add(decode(url), () => new Response(null, init), new Response(null, init));
+	add(decode(url), { serve: () => new Response(null, init), native: new Response(null, init) });
 }
 
 /**

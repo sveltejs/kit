@@ -112,21 +112,41 @@ test('registers Bun routes only for paths that user agents never re-encode', asy
 	expect(get('/base/other/file.txt')).toBeUndefined();
 });
 
-test('only immutable files are cached for good, and Bun answers redirects itself', async () => {
-	const { module, get } = await load({
-		assets: [
-			['client_asset', '_app/immutable/chunk.js', '_app/immutable/chunk.js', meta],
-			['client_asset', 'data.json', 'data.json', meta]
-		],
-		redirects: [['/old', 301, '/new']]
-	});
+test.each([true, false])(
+	'Bun serves immutable files without JavaScript only from an executable: %p',
+	async (executable) => {
+		// the types of `spyOn` leave out getters
+		(spyOn as any)(Bun, 'embeddedFiles', 'get').mockReturnValue(executable ? [new Blob()] : []);
+		const { module, get: lookup } = await load({
+			assets: [
+				['client_asset', '_app/immutable/chunk.js', '_app/immutable/chunk.js', meta],
+				['client_asset', '_app/immutable/big.js', '_app/immutable/big.js', { ...meta, br: true }],
+				['client_asset', 'data.json', 'data.json', meta]
+			],
+			redirects: [['/old', 301, '/new']]
+		});
+		const get = (path: string) => (module.routes[path] as { GET: unknown }).GET;
 
-	expect(get('/_app/immutable/chunk.js')?.headers.get('cache-control')).toBe(
-		'public,max-age=31536000,immutable'
-	);
-	expect(get('/data.json')?.headers.has('cache-control')).toBe(false);
-	expect((module.routes['/old'] as { GET: Response }).GET.status).toBe(301);
-});
+		const chunk = get('/_app/immutable/chunk.js');
+		expect(chunk).toBeInstanceOf(executable ? Response : Function);
+		if (chunk instanceof Response) {
+			expect(chunk.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
+			// Bun evaluates conditional requests against it
+			expect(chunk.headers.get('etag')).toBe('"abc"');
+		}
+		expect((get('/old') as Response).status).toBe(301);
+
+		// Bun cannot pick a precompressed variant, and ignores ranges in memory
+		expect(get('/_app/immutable/big.js')).toBeInstanceOf(Function);
+		expect(get('/data.json')).toBeInstanceOf(Function);
+
+		// the long-lived cache policy holds however the file is served, and only for immutable files
+		for (const path of ['/_app/immutable/chunk.js', '/_app/immutable/big.js']) {
+			expect(lookup(path)?.headers.get('cache-control')).toBe('public,max-age=31536000,immutable');
+		}
+		expect(lookup('/data.json')?.headers.has('cache-control')).toBe(false);
+	}
+);
 
 test('a file smaller than 1 MiB is held in memory once requested, up to 64 MiB in total', async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-bun-'));
