@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { match } from './server.js';
+import { match, resolve } from './server.js';
 
 const mocks = vi.hoisted(() => ({
 	/** @type {any} */
@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => ({
 	reroute: vi.fn()
 }));
 
-vi.mock('./internal/server.js', () => ({ base: '/café' }));
+vi.mock('./internal/server.js', () => ({
+	base: '/café',
+	relative: true,
+	get_relative_base: () => '..'
+}));
 vi.mock('@sveltejs/kit/internal/server', () => ({ try_get_request_store: () => mocks.store }));
 vi.mock('<sveltekit:generated>/server.js', () => ({
 	get_hooks: () => Promise.resolve({ reroute: mocks.reroute })
@@ -49,14 +53,15 @@ test('match resolves relative paths against the current URL', async () => {
 });
 
 test.each(['is_in_remote_query', 'is_in_remote_prerender'])(
-	'match ignores the current path if %s',
+	'match and resolve ignore the current path if %s',
 	async (flag) => {
 		mocks.store.event.url = new URL('http://localhost/caf%C3%A9/_app/remote/id/name');
 		mocks.store.event.request = new Request(mocks.store.event.url);
 		mocks.store.state[flag] = true;
 
 		expect(await match('a')).toEqual(a);
-		expect(await match('/café/a')).toEqual(a);
+		expect(resolve('/a', {})).toBe('/café/a');
+		expect(await match(resolve('/a', {}))).toEqual(a);
 	}
 );
 

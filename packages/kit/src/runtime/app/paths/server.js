@@ -41,12 +41,21 @@ export function resolve(id, params) {
 	return prefix_path(resolved);
 }
 
+/**
+ * Whether we're in a remote function whose result is shared between pages,
+ * meaning it can't depend on the URL of the current page
+ * @param {import('types').RequestState} state
+ */
+function is_shared(state) {
+	return state.is_in_remote_query || state.is_in_remote_prerender;
+}
+
 /** @param {string} resolved */
 function prefix_path(resolved) {
 	if (relative) {
 		const store = try_get_request_store();
 
-		if (store && !store.state.prerendering?.fallback) {
+		if (store && !store.state.prerendering?.fallback && !is_shared(store.state)) {
 			return get_relative_base(store.event.url.pathname) + resolved;
 		}
 	}
@@ -58,9 +67,8 @@ function prefix_path(resolved) {
 export async function match(url) {
 	const store = try_get_request_store();
 
-	// queries and prerender functions don't belong to a page, so relative paths start at `base`
 	const current =
-		store?.state.is_in_remote_query || store?.state.is_in_remote_prerender
+		store && is_shared(store.state)
 			? new URL(base + '/', store.event.request.url)
 			: store?.event.url;
 
