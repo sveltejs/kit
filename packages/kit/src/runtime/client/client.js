@@ -2018,7 +2018,8 @@ async function navigate({
 		// they would end up here in an endless loop. Fall back to error page in that case
 		const missing_hash = external && DEV && app.hash;
 
-		if (external && !missing_hash) {
+		// loading the page we are already on again would lead to an endless loop
+		if (external && !missing_hash && nav.navigation.type !== 'enter') {
 			return await native_navigation(url, replace_state);
 		}
 

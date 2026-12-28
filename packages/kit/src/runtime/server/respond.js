@@ -346,9 +346,10 @@ export async function internal_respond(request, state) {
 	}
 
 	if (base && !state.prerendering?.fallback) {
-		const path = strip_base(resolved_path, base);
-		if (!path) return text('Not found', { status: 404 });
-		resolved_path = path;
+		if (!resolved_path.startsWith(base)) {
+			return text('Not found', { status: 404 });
+		}
+		resolved_path = resolved_path.slice(base.length) || '/';
 	}
 
 	if (is_route_resolution_request) {
@@ -363,7 +364,7 @@ export async function internal_respond(request, state) {
 		return get_public_env(request);
 	}
 
-	if (!remote_id && resolved_path.startsWith(`/${app_dir}`)) {
+	if (!remote_id && strip_base(resolved_path, `/${app_dir}`)) {
 		// Ensure that 404'd static assets are not cached - some adapters might apply caching by default
 		const headers = new Headers();
 		headers.set('cache-control', 'public, max-age=0, must-revalidate');

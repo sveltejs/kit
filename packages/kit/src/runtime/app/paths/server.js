@@ -1,6 +1,6 @@
 import { base, assets, relative } from './internal/server.js';
 import { resolve_route, find_route } from '../../../utils/routing.js';
-import { decode_pathname, has_scheme_or_authority, strip_base } from '../../../utils/url.js';
+import { decode_pathname, has_scheme_or_authority } from '../../../utils/url.js';
 import { try_get_request_store } from '@sveltejs/kit/internal/server';
 import { manifest } from '../../server/internal.js';
 import { get_hooks } from '<sveltekit:generated>/server.js';
@@ -62,17 +62,9 @@ function prefix_path(resolved) {
 export async function match(url) {
 	const store = try_get_request_store();
 
-	// queries don't have access to the page URL
-	const current = store?.state.is_in_remote_query
-		? new URL('/', store.event.request.url)
-		: store?.event.url;
-
 	if (typeof url === 'string') {
-		url = new URL(url, current ?? 'a://a');
-	}
-
-	if ((current && url.origin !== current.origin) || !strip_base(url.pathname, encodeURI(base))) {
-		return null;
+		const origin = store?.event.url.origin ?? 'a://a';
+		url = new URL(url, origin);
 	}
 
 	const { reroute } = await get_hooks();
@@ -87,11 +79,12 @@ export async function match(url) {
 		return null;
 	}
 
-	const path = strip_base(resolved_path, base);
-	if (!path) return null;
+	if (base && resolved_path.startsWith(base)) {
+		resolved_path = resolved_path.slice(base.length) || '/';
+	}
 
 	const matchers = await manifest.matchers();
-	const result = find_route(path, manifest.routes, matchers);
+	const result = find_route(resolved_path, manifest.routes, matchers);
 
 	if (result) {
 		return {

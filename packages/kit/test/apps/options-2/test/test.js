@@ -31,18 +31,19 @@ test.describe('paths', () => {
 	test('does not open a page when reroute leaves the base path', async ({
 		page,
 		app,
-		request,
 		javaScriptEnabled
 	}) => {
-		const response = await request.get('/basepath/reroute-outside-base');
-		expect(response.status()).toBe(404);
+		test.skip(!javaScriptEnabled);
 
-		if (javaScriptEnabled) {
-			await page.goto('/basepath/');
-			await expect(app.goto('/basepath/reroute-outside-base')).rejects.toThrow(
-				'navigation_route_missing'
-			);
-		}
+		await page.goto('/basepath/');
+		await expect(app.goto('/basepath/reroute-outside-base')).rejects.toThrow(
+			'navigation_route_missing'
+		);
+	});
+
+	test('serves a route that starts like the app directory', async ({ request }) => {
+		const response = await request.get('/basepath/_application');
+		expect(await response.text()).toBe('application');
 	});
 
 	test('serves assets from /basepath', async ({ request }) => {

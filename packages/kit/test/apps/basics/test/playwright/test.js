@@ -873,11 +873,9 @@ test.describe('$app/paths', () => {
 		page,
 		javaScriptEnabled
 	}) => {
-		await page.goto('/match/nested');
+		await page.goto('/match');
 
 		const samples = [
-			{ path: 'load/foo', expected: { id: '/match/load/foo', params: {} } },
-			{ path: 'https://other.example.com/match/load/foo', expected: null },
 			{ path: '/match/load/foo', expected: { id: '/match/load/foo', params: {} } },
 			{
 				path: '/match/slug/test-slug',

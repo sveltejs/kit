@@ -79,7 +79,9 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 
 				// handle fetch requests for static assets. e.g. prebaked data, etc.
 				// we need to support everything the browser's fetch supports
-				const filename = (strip_base(decoded, paths.assets) ?? decoded).slice(1);
+				const filename = (
+					decoded.startsWith(paths.assets) ? decoded.slice(paths.assets.length) : decoded
+				).slice(1);
 				const filename_html = `${filename}/index.html`; // path may also match path/index.html
 
 				const is_asset = manifest.assets.has(filename) || filename in manifest.server_assets;

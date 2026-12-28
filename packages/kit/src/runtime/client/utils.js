@@ -227,15 +227,12 @@ export function get_router_options(element) {
  * @param {boolean} hash_routing
  */
 export function is_external_url(url, base, hash_routing) {
-	if (url.origin !== origin || !strip_base(url.pathname, base)) {
-		return true;
-	}
+	if (url.origin !== origin) return true;
 
-	if (hash_routing) {
-		return url.pathname !== location.pathname;
-	}
+	// the page itself can be outside `base`, or have a `blob:` URL
+	if (hash_routing) return url.pathname !== location.pathname;
 
-	return false;
+	return !strip_base(url.pathname, base);
 }
 
 /**

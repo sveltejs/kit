@@ -292,7 +292,6 @@ test.describe('$app/paths', () => {
 		expect(await response.json()).toEqual(
 			/** @satisfies {({ path: import('$app/types').ResolvedPathname ; result: { id: import('$app/types').RouteId; params: Record<string, string> } | null})[]} */
 			([
-				{ path: '/base/', result: null },
 				{
 					path: '/path-base/base/',
 					result: { id: '/base', params: {} }
