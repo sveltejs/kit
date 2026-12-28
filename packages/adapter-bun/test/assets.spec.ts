@@ -163,6 +163,13 @@ test.each([
 	expect(get('/a.txt', { headers })?.status).toBe(status);
 });
 
+test('a long If-Match header is parsed in linear time', async () => {
+	const { get } = await load({ assets: [['client_asset', 'a.txt', 'a.txt', meta]] });
+	const start = performance.now();
+	get('/a.txt', { headers: { 'if-match': `a${' '.repeat(200_000)}b` } });
+	expect(performance.now() - start).toBeLessThan(1000);
+});
+
 test('a file smaller than 1 MiB is held in memory once requested, up to 64 MiB in total', async () => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'adapter-bun-'));
 	const write = (name: string, contents: string | Buffer) =>
