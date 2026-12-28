@@ -18,6 +18,8 @@ test('uses the built-in layout and error page if `root` is not the current direc
 	const server = await vite.createServer({
 		configFile: false,
 		root,
+		// the default is shared with every other Vite process in this package
+		cacheDir: path.join(root, '.vite'),
 		logLevel: 'silent',
 		plugins: [sveltekit()],
 		server: { port: 0 }
