@@ -28,6 +28,15 @@ const config = {
 		assetsInlineLimit: 0,
 		minify: false
 	},
+	environments: {
+		ssr: {
+			build: {
+				rolldownOptions: {
+					moduleTypes: { '.json': 'copy' }
+				}
+			}
+		}
+	},
 	plugins: [
 		server_only_asset(),
 		sveltekit({

@@ -47,7 +47,7 @@ test('only ships the imported assets that the server opens in build/server', () 
 			.map((file) => file.split('.')[0]);
 
 	expect(assets('client')).toContain('image');
-	expect(assets('server')).toEqual(['add']);
+	expect(assets('server').sort()).toEqual(['add', 'database']);
 });
 
 test('builds from another directory', { timeout: 60_000 }, () => {

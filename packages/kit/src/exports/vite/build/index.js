@@ -87,7 +87,8 @@ export function plugin_compile(
 	let vite_config;
 
 	/**
-	 * The assets imported by the server build. Kit writes these itself
+	 * The assets emitted by the server build. Kit writes these itself. Reading `source`
+	 * copies the file into memory, so only do that when writing it
 	 * @type {Map<string, Rolldown.OutputAsset>}
 	 */
 	const server_assets = new Map();
@@ -463,12 +464,25 @@ export function plugin_compile(
 				const { remotes: remotes_by_hash, remote_original_by_hash } = get_remote_metadata();
 				const remotes = Array.from(remotes_by_hash.values());
 
-				// the server only opens assets that can be passed to `read`, and `.wasm`
-				// modules, which Vite loads from disk
+				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
+					? undefined
+					: vite_server_manifest['style.css']?.file;
+
+				// the server only uses the URL of these, unless they are passed to `read` or are
+				// `.wasm` modules, which Vite loads from disk
+				const url_assets = new Set(
+					Object.values(vite_server_manifest).flatMap(({ assets = [], css = [] }) => [
+						...assets,
+						...css
+					])
+				);
+				if (server_css_bundle) url_assets.add(server_css_bundle);
+
 				const read_assets = new Set(find_server_assets(build_data, manifest_data.routes, remotes));
-				for (const [file, { source }] of server_assets) {
-					if (read_assets.has(file) || /\.wasm(\.js)?$/.test(file)) {
-						write(`${out}/server/${file}`, source);
+
+				for (const [file, asset] of server_assets) {
+					if (!url_assets.has(file) || read_assets.has(file) || file.endsWith('.wasm')) {
+						write(`${out}/server/${file}`, asset.source);
 					}
 				}
 
@@ -486,10 +500,6 @@ export function plugin_compile(
 				};
 
 				write_full_manifest();
-
-				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
-					? undefined
-					: vite_server_manifest['style.css']?.file;
 
 				// first, build server nodes without the client manifest so we can analyse it
 				build_server_nodes(
@@ -606,9 +616,9 @@ export function plugin_compile(
 
 					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
 
-					for (const [file, { source }] of server_assets) {
+					for (const [file, asset] of server_assets) {
 						const dest = `${out}/client/${file}`;
-						if (!fs.existsSync(dest) && !ssr_stylesheets.has(file)) write(dest, source);
+						if (!fs.existsSync(dest) && !ssr_stylesheets.has(file)) write(dest, asset.source);
 					}
 
 					// worker files emitted by the server build (e.g. `?worker&url` imports

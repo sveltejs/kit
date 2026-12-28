@@ -134,3 +134,8 @@ test('renders a component that imports a WebAssembly module', async ({ request }
 	const response = await request.get('/imported-assets');
 	expect(await response.text()).toContain('1 + 2 = 3');
 });
+
+test('loads modules that Rolldown copies instead of bundling', async ({ request }) => {
+	const response = await request.get('/copied-module');
+	expect(await response.text()).toBe('copied by Rolldown');
+});
