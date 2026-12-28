@@ -9,7 +9,13 @@
 import { DEV } from 'esm-env';
 import { settled, tick, fork, onMount, hydrate, mount } from 'svelte';
 import { HttpError, Redirect, SvelteKitError, HandledHttpError } from '@sveltejs/kit/internal';
-import { decode_pathname, strip_hash, make_trackable, normalize_path } from '../../utils/url.js';
+import {
+	decode_pathname,
+	strip_base,
+	strip_hash,
+	make_trackable,
+	normalize_path
+} from '../../utils/url.js';
 import { dev_fetch, initial_fetch, lock_fetch, subsequent_fetch, unlock_fetch } from './fetcher.js';
 import { parse_routes, parse_server_route } from './parse.js';
 import * as storage from './session-storage.js';
@@ -1826,6 +1832,7 @@ export async function get_navigation_intent(url, invalidating) {
 		if (!rerouted) return;
 
 		const path = get_url_path(rerouted);
+		if (!path) return;
 
 		for (const route of routes) {
 			const params = route.exec(path);
@@ -1861,13 +1868,16 @@ export async function get_navigation_intent(url, invalidating) {
 	}
 }
 
-/** @param {URL} url */
+/**
+ * The decoded path to match against routes, or `undefined` if the URL is outside the app
+ * @param {URL} url
+ */
 function get_url_path(url) {
-	return (
-		decode_pathname(
-			app.hash ? url.hash.replace(/^#/, '').replace(/[?#].+/, '') : url.pathname.slice(base.length)
-		) || '/'
-	);
+	const path = app.hash
+		? url.hash.replace(/^#/, '').replace(/[?#].+/, '') || '/'
+		: strip_base(url.pathname, base);
+
+	return path && decode_pathname(path);
 }
 
 /** @param {URL} url */
@@ -2003,26 +2013,19 @@ async function navigate({
 	let navigation_result = intent && (await load_route({ ...intent, action_result }));
 
 	if (!navigation_result) {
-		const external = is_external_url(url, base, app.hash);
-		// Special case for hash mode during DEV: If someone accidentally forgets to use a hash for the link,
-		// they would end up here in an endless loop. Fall back to error page in that case
-		const missing_hash = external && DEV && app.hash;
-
-		if (external && !missing_hash) {
+		// loading the page we are already on again would lead to an endless loop
+		if ((type !== 'enter' || redirect_count > 0) && is_external_url(url, base, app.hash)) {
 			return await native_navigation(url, replace_state);
 		}
 
 		navigation_result = await server_fallback(
 			url,
 			{ id: null },
-			await handle_error(
-				new SvelteKitError(
-					404,
-					'Not Found',
-					`Not found: ${url.pathname}${missing_hash ? ' (did you forget the hash?)' : ''}`
-				),
-				{ url, params: {}, route: { id: null } }
-			),
+			await handle_error(new SvelteKitError(404, 'Not Found', `Not found: ${url.pathname}`), {
+				url,
+				params: {},
+				route: { id: null }
+			}),
 			replace_state
 		);
 	}
@@ -2607,7 +2610,7 @@ let warned_on_replace_state_function = false;
 async function resolve_intent(url, caller) {
 	const resolved = new URL(resolve_url(url));
 
-	if (resolved.origin !== origin) {
+	if (is_external_url(resolved, base, app.hash)) {
 		e.navigation_external_url({ caller, url: String(url) });
 	}
 
@@ -2829,8 +2832,7 @@ export async function preloadCode(id) {
 			// warn rather than throw, since under client routing an endpoint-only route id is
 			// indistinguishable from a typo — the client manifest only contains routes with a `+page`
 			// the most common migration mistake is passing a pathname, which used to work
-			const candidates = [id];
-			if (base && id.startsWith(base)) candidates.push(id.slice(base.length) || '/');
+			const candidates = [id, strip_base(id, base) ?? id];
 
 			if (
 				__SVELTEKIT_CLIENT_ROUTING__ &&
@@ -3708,13 +3710,14 @@ async function process_stream(resolve, res) {
 		} else if (node.type === 'chunk') {
 			// This is a subsequent chunk containing deferred data
 			const { id, data, error } = node;
-			const deferred = /** @type {import('types').Deferred} */ (deferreds.get(id));
+			// there is no entry for a promise whose parent failed to serialize
+			const deferred = deferreds.get(id);
 			deferreds.delete(id);
 
 			if (error) {
-				deferred.reject(deserialize(error));
+				deferred?.reject(deserialize(error));
 			} else {
-				deferred.fulfil(deserialize(data));
+				deferred?.fulfil(deserialize(data));
 			}
 		}
 	}

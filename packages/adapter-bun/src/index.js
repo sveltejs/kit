@@ -38,7 +38,13 @@ if (unix) {
 	options.hostname = env('HOST', options.hostname);
 	// always set an explicit port: left undefined, Bun.serve reads the unprefixed
 	// BUN_PORT/PORT/NODE_PORT itself, bypassing envPrefix isolation
-	options.port = env('PORT', options.port?.toString()) ?? 3000;
+	options.port = number_env('PORT', undefined, { max: 65535 }) ?? options.port ?? 3000;
+	// Bun.serve does the same with an empty string, and listens on a random port with a blank one
+	if (String(options.port).trim() === '') {
+		throw new Error(
+			`Invalid value for serverOptions.port: ${JSON.stringify(options.port)} (expected a port number)`
+		);
+	}
 	options.reusePort = boolean_env('REUSE_PORT', options.reusePort);
 	options.ipv6Only = boolean_env('IPV6_ONLY', options.ipv6Only);
 }

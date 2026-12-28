@@ -38,4 +38,20 @@ test.describe('Skipped client build', () => {
 		const worker_response = await request.get(worker_url);
 		expect(worker_response.status()).toBe(200);
 	});
+
+	test('lists immutable files in `$app/manifest`', async ({ page }) => {
+		await page.goto('/assets');
+
+		const paths = await page.locator('li').allTextContents();
+		const files = fs
+			.readdirSync('.svelte-kit/output/client/_app/immutable', {
+				recursive: true,
+				withFileTypes: true
+			})
+			.filter((file) => file.isFile() && !file.name.startsWith('server-only'));
+
+		expect(await page.locator('p').textContent()).toContain('server only');
+		expect(paths.join()).not.toContain('server-only');
+		expect(paths).toHaveLength(files.length);
+	});
 });

@@ -1,17 +1,16 @@
 import process from 'node:process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
-import { noop } from '../../utils/functions.js';
-import { decode_uri, is_root_relative, resolve } from '../../utils/url.js';
+import { decode_uri, resolve, SCHEME, strip_base } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
 import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { get_route_segments } from '../../utils/routing.js';
 import { queue } from './queue.js';
-import { crawl } from './crawl.js';
+import { crawl, resolve_link } from './crawl.js';
 import { forked } from '../../utils/fork.js';
 import * as devalue from 'devalue';
 import { createReadableStream } from '@sveltejs/kit/node';
@@ -31,6 +30,13 @@ export default forked(import.meta.url, prerender);
 // ...and
 // "If decodedFragment is an ASCII case-insensitive match for the string 'top', then return the top of the document."
 const SPECIAL_HASHLINKS = new Set(['', 'top']);
+
+/** @typedef {import('types').ValidatedConfig['prerender']} PrerenderConfig */
+/** @typedef {Extract<keyof PrerenderConfig, `handle${string}`>} HandlerName */
+/**
+ * @template {HandlerName} K
+ * @typedef {Omit<Parameters<Extract<PrerenderConfig[K], (details: any) => void>>[0], 'message'>} Details
+ */
 
 /**
  * @param {{
@@ -72,66 +78,6 @@ async function prerender({
 		read: (file) => createReadableStream(`${out}/server/${file}`)
 	});
 
-	const throw_handled = () => {
-		throw new Error('__handled__');
-	};
-
-	/**
-	 * @template {{message: string}} T
-	 * @template {Omit<T, 'message'>} K
-	 * @param {string} name
-	 * @param {'fail' | 'warn' | 'ignore' | undefined | ((details: T) => void)} input
-	 * @param {(details: K) => string} format
-	 * @returns {(details: K & { error?: unknown }) => void}
-	 */
-	function normalise_error_handler(name, input, format) {
-		/**
-		 * @param {any} details
-		 */
-		function log_failure(details) {
-			const message = format(details);
-			log.error(`\n${message}\n`);
-		}
-
-		switch (input) {
-			case 'fail':
-				return (details) => {
-					log_failure(details);
-					throw_handled();
-				};
-			case 'warn':
-				return log_failure;
-			case 'ignore':
-				return noop;
-			case undefined: {
-				return (details) => {
-					log_failure(details);
-
-					log.err(
-						`To suppress or handle this error, implement \`${name}\` in https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender\n`
-					);
-
-					throw_handled();
-				};
-			}
-			default:
-				return (details) => {
-					const message = format(details);
-
-					try {
-						// @ts-expect-error TS thinks T might be of a different kind, but it's not
-						input({ ...details, message });
-					} catch (error) {
-						log.prettyError(error, import.meta.dirname);
-						throw_handled();
-					}
-				};
-		}
-	}
-
-	const OK = 2;
-	const REDIRECT = 3;
-
 	/** @type {import('types').Prerendered} */
 	const prerendered = {
 		pages: new Map(),
@@ -167,12 +113,8 @@ async function prerender({
 			assets: config.files.assets
 		});
 
-		const file = output_filename('/', true);
-		const dest = `${config.outDir}/output/prerendered/pages/${file}`;
-
-		write(dest, fallback);
-
-		prerendered.pages.set('/', { file });
+		write(`${config.outDir}/output/prerendered/pages/index.html`, fallback);
+		prerendered.pages.set('/', { file: 'index.html' });
 
 		return { prerendered, prerender_map };
 	}
@@ -182,78 +124,72 @@ async function prerender({
 	/** @type {import('types').Logger} */
 	const log = logger({ verbose });
 
-	/** @type {Map<string, string>} */
+	/**
+	 * The files we have written, and where
+	 * @type {Map<string, string>}
+	 */
 	const saved = new Map();
 
-	const handle_http_error = normalise_error_handler(
-		'handleHttpError',
-		config.prerender.handleHttpError,
-		({ status, path, referrer, referenceType }) => {
-			if (status === 404) {
-				if (!path.startsWith(config.paths.base)) {
-					return capture_message(() =>
-						e.prerender_path_outside_base(
-							referrer ? { path, reference_type: referenceType, referrer } : { path }
-						)
-					);
-				}
+	/**
+	 * What to throw for each problem that can be handled in the config
+	 * @type {{ [K in HandlerName]: (details: Details<K>) => never }}
+	 */
+	const errors = {
+		handleHttpError({ status, path, referrer, referenceType }) {
+			const details =
+				status === 404 && referrer ? { path, reference_type: referenceType, referrer } : { path };
 
-				if (referrer) {
-					return capture_message(() =>
-						e.prerender_http_error({ path, reference_type: referenceType, referrer })
-					);
-				}
+			if (status === 404 && !strip_base(path, config.paths.base)) {
+				e.prerender_path_outside_base(details);
 			}
 
-			return capture_message(() => e.prerender_http_error({ path }));
-		}
-	);
+			e.prerender_http_error(details);
+		},
+		handleMissingId: ({ path, id, referrers }) =>
+			e.prerender_missing_id({ path, id, referrers: bullet_list(referrers) }),
+		handleEntryGeneratorMismatch: ({ generatedFromId, entry, matchedId }) =>
+			e.prerender_entry_generator_mismatch({
+				id: generatedFromId,
+				entry,
+				matched: matchedId === entry ? 'a static route' : matchedId
+			}),
+		handleUnseenRoutes: ({ routes }) => e.prerender_unseen_routes({ routes: bullet_list(routes) }),
+		handleInvalidUrl: ({ href, referrer }) =>
+			e.prerender_invalid_url(referrer ? { href, referrer } : { href })
+	};
 
-	const handle_missing_id = normalise_error_handler(
-		'handleMissingId',
-		config.prerender.handleMissingId,
-		({ path, id, referrers }) => {
-			return capture_message(() =>
-				e.prerender_missing_id({
-					path,
-					id,
-					referrers: bullet_list(referrers)
-				})
-			);
-		}
-	);
+	/**
+	 * Reports a problem as the config asks, and fails the build unless it was handled
+	 * @template {HandlerName} K
+	 * @param {K} name
+	 * @param {Details<K>} details
+	 */
+	function report(name, details) {
+		const handler = config.prerender[name];
+		if (handler === 'ignore') return;
 
-	const handle_entry_generator_mismatch = normalise_error_handler(
-		'handleEntryGeneratorMismatch',
-		config.prerender.handleEntryGeneratorMismatch,
-		({ generatedFromId, entry, matchedId }) => {
-			return capture_message(() =>
-				e.prerender_entry_generator_mismatch({
-					id: generatedFromId,
-					entry,
-					matched: matchedId === entry ? 'a static route' : matchedId
-				})
-			);
-		}
-	);
+		const message = capture_message(() => errors[name](details));
 
-	const handle_not_prerendered_route = normalise_error_handler(
-		'handleUnseenRoutes',
-		config.prerender.handleUnseenRoutes,
-		({ routes }) => {
-			return capture_message(() => e.prerender_unseen_routes({ routes: bullet_list(routes) }));
-		}
-	);
+		if (typeof handler === 'function') {
+			try {
+				// @ts-expect-error TS can't tell that the handler and details have the same name
+				return void handler({ ...details, message });
+			} catch (error) {
+				log.prettyError(error, import.meta.dirname);
+			}
+		} else {
+			log.error(`\n${message}\n`);
+			if (handler === 'warn') return;
 
-	const handle_invalid_url = normalise_error_handler(
-		'handleInvalidUrl',
-		config.prerender.handleInvalidUrl,
-		({ href, referrer }) => {
-			return capture_message(() =>
-				e.prerender_invalid_url(referrer ? { href, referrer } : { href })
-			);
+			if (!handler) {
+				log.err(
+					`To suppress or handle this error, implement \`${name}\` in https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender\n`
+				);
+			}
 		}
-	);
+
+		throw new Error('__handled__');
+	}
 
 	const q = queue(config.prerender.concurrency);
 
@@ -271,80 +207,26 @@ async function prerender({
 		return file;
 	}
 
-	const files = new Set(walk(`${out}/client`));
-	files.add(`${config.appDir}/env.js`);
+	/** Decoded paths that don't need to be visited, starting with those of files that already exist */
+	const seen = new Set([`${config.paths.base}/${config.appDir}/env.js`]);
+
+	for (const file of walk(`${out}/client`)) {
+		seen.add(`${config.paths.base}/${file}`);
+	}
 
 	const immutable = `${config.appDir}/immutable`;
 	if (existsSync(`${out}/server/${immutable}`)) {
 		for (const file of walk(`${out}/server/${immutable}`)) {
-			files.add(`${config.appDir}/immutable/${file}`);
+			seen.add(`${config.paths.base}/${immutable}/${file}`);
 		}
 	}
 
 	const remote_prefix = `${config.paths.base}/${config.appDir}/remote/`;
 
-	const seen = new Set();
-	const written = new Set();
-
 	/** @type {Map<string, Promise<any>>} */
 	const remote_responses = new Map();
 
-	/** @type {null | { clear: () => void; update: (path: string) => void; updated: number }} */
-	let progress = null;
-
-	if (is_tty) {
-		// Where possible, provide progress feedback by showing the path we're
-		// currently requesting, then clearing the line once the response comes in.
-		// This avoids the wall of text that happens when you prerender
-		// many pages and log each response
-		const { stdout, stderr } = process;
-
-		let current = false;
-		let needs_newline = true;
-
-		const write = stdout.write;
-
-		/** @param {string} value */
-		const print = (value) => write.call(stdout, value);
-
-		/** @type {ProxyHandler<typeof stdout.write>} */
-		const intercept = {
-			apply(target, this_arg, args) {
-				const chunk = args[0];
-				if (chunk.length > 0) {
-					current = false;
-					needs_newline =
-						typeof chunk === 'string' ? !chunk.endsWith('\n') : chunk[chunk.length - 1] !== 10;
-				}
-				return Reflect.apply(target, this_arg, args);
-			}
-		};
-
-		stdout.write = new Proxy(stdout.write, intercept);
-		stderr.write = new Proxy(stderr.write, intercept);
-
-		progress = {
-			clear: () => {
-				// If app code writes to stdout or stderr, don't move the cursor to clear
-				// the previous progress log, because that will corrupt things
-				if (!current) return;
-
-				print('\x1B[1A'); // move cursor to start of progress update
-				print('\x1B[2K'); // clear current line
-			},
-
-			update: (path) => {
-				// if we're in the middle of a line, start a new one
-				if (needs_newline) print('\n');
-
-				print(`crawling ${path}\n`);
-				current = true;
-				needs_newline = false;
-			},
-
-			updated: 0
-		};
-	}
+	const progress = is_tty ? show_progress() : null;
 
 	/** @type {Set<string>} */
 	const resolved_route_ids = new Set();
@@ -356,49 +238,64 @@ async function prerender({
 	const actual_hashlinks = new Map();
 
 	/**
-	 * @param {string | null} referrer
-	 * @param {string} decoded
-	 * @param {string} [encoded]
-	 * @param {string} [generated_from_id]
+	 * `url` is what we request, and `path` is its decoded pathname, which decides the file we write
+	 * @typedef {{ url: URL, path: string }} Page
 	 */
-	function enqueue(referrer, decoded, encoded, generated_from_id) {
-		if (seen.has(decoded)) return;
-		seen.add(decoded);
 
-		const file = decoded.slice(config.paths.base.length + 1);
-		if (files.has(file)) return;
+	/**
+	 * @param {string} pathname an encoded pathname. A query string or hash is ignored
+	 * @returns {Page}
+	 */
+	function get_page(pathname) {
+		const url = new URL(prerender_origin + pathname);
+		url.search = url.hash = '';
 
-		return q.add(() => visit(decoded, encoded || encodeURI(decoded), referrer, generated_from_id));
+		return { url, path: decode_uri(url.pathname) };
 	}
 
 	/**
-	 * @param {string} decoded
-	 * @param {string} encoded
+	 * @param {string | null} referrer
+	 * @param {string} pathname an encoded pathname
+	 * @param {string} [generated_from_id]
+	 */
+	function enqueue(referrer, pathname, generated_from_id) {
+		const page = get_page(pathname);
+
+		if (!seen.has(page.path)) {
+			seen.add(page.path);
+			q.add(() => visit(page, referrer, generated_from_id));
+		}
+
+		return page;
+	}
+
+	/** @param {Response} response */
+	function get_route_id(response) {
+		return decode_uri(response.headers.get('x-sveltekit-routeid') ?? '');
+	}
+
+	/**
+	 * @param {Page} page
 	 * @param {string?} referrer
 	 * @param {string} [generated_from_id]
 	 */
-	async function visit(decoded, encoded, referrer, generated_from_id) {
-		if (!decoded.startsWith(config.paths.base)) {
-			handle_http_error({ status: 404, path: decoded, referrer, referenceType: 'linked' });
+	async function visit(page, referrer, generated_from_id) {
+		if (!strip_base(page.path, config.paths.base)) {
+			report('handleHttpError', {
+				status: 404,
+				path: page.path,
+				referrer,
+				referenceType: 'linked'
+			});
 			return;
 		}
 
 		/** @type {Map<string, import('types').PrerenderDependency>} */
 		const dependencies = new Map();
 
-		if (progress) {
-			progress.clear();
-			progress.update(decoded);
+		await progress?.update(page.path);
 
-			if (Date.now() - progress.updated > 50) {
-				progress.updated = Date.now();
-
-				// without this, the update will rarely be visible, and progress will appear stuck
-				await new Promise((f) => setTimeout(f, 0));
-			}
-		}
-
-		const request = new Request(prerender_origin + encoded);
+		const request = new Request(page.url);
 
 		const response = await respond(request, {
 			getClientAddress() {
@@ -415,7 +312,7 @@ async function prerender({
 				if (filepath) return readFileSync(filepath);
 
 				// Static assets emitted during build
-				if (file.startsWith(config.appDir)) {
+				if (file.startsWith(config.appDir + '/')) {
 					return readFileSync(`${out}/server/${file}`);
 				}
 
@@ -425,17 +322,12 @@ async function prerender({
 			emulator
 		});
 
-		const encoded_id = response.headers.get('x-sveltekit-routeid');
-		const decoded_id = encoded_id && decode_uri(encoded_id);
-		if (
-			decoded_id !== null &&
-			generated_from_id !== undefined &&
-			decoded_id !== generated_from_id
-		) {
-			handle_entry_generator_mismatch({
+		const route_id = get_route_id(response);
+		if (route_id && generated_from_id && route_id !== generated_from_id) {
+			report('handleEntryGeneratorMismatch', {
 				generatedFromId: generated_from_id,
-				entry: decoded,
-				matchedId: decoded_id
+				entry: page.path,
+				matchedId: route_id
 			});
 		}
 
@@ -445,157 +337,112 @@ async function prerender({
 
 		const body = Buffer.from(await response.arrayBuffer());
 
-		const category = decoded.startsWith(remote_prefix) ? 'data' : 'pages';
-		save(category, response, body, decoded, encoded, referrer, 'linked');
+		save(response, body, page, referrer, 'linked');
 
 		for (const [dependency_path, result] of dependencies) {
-			// this seems circuitous, but using new URL allows us to not care
-			// whether dependency_path is encoded or not
-			const encoded_dependency_path = new URL(dependency_path, 'http://localhost').pathname;
-			const decoded_dependency_path = decode_uri(encoded_dependency_path);
+			const prerender = result.response.headers.get('x-sveltekit-prerender');
+			const route_id = get_route_id(result.response);
 
-			const headers = Object.fromEntries(result.response.headers);
-
-			const prerender = headers['x-sveltekit-prerender'];
-			if (prerender) {
-				const encoded_route_id = headers['x-sveltekit-routeid'];
-				if (encoded_route_id != null) {
-					const route_id = decode_uri(encoded_route_id);
-					const existing_value = prerender_map.get(route_id);
-					if (existing_value !== 'auto') {
-						prerender_map.set(route_id, prerender === 'true' ? true : 'auto');
-					}
-				}
+			if (prerender && route_id && prerender_map.get(route_id) !== 'auto') {
+				prerender_map.set(route_id, prerender === 'true' ? true : 'auto');
 			}
 
 			const body = result.body ?? new Uint8Array(await result.response.arrayBuffer());
 
-			const category = decoded_dependency_path.startsWith(remote_prefix) ? 'data' : 'dependencies';
-
-			save(
-				category,
-				result.response,
-				body,
-				decoded_dependency_path,
-				encoded_dependency_path,
-				decoded,
-				'fetched'
-			);
+			save(result.response, body, get_page(dependency_path), page.path, 'fetched');
 		}
-
-		// avoid triggering `filterSerializeResponseHeaders` guard
-		const headers = Object.fromEntries(response.headers);
 
 		// if it's a 200 HTML response, crawl it. Skip error responses, as we don't save those
 		if (
 			response.ok &&
 			config.prerender.crawl &&
-			matches_content_type(headers['content-type'], 'text/html')
+			matches_content_type(response.headers.get('content-type'), 'text/html')
 		) {
-			const { ids, hrefs, invalid } = crawl(body.toString(), decoded);
+			const { ids, links, invalid } = crawl(body.toString(), page.url);
 
 			for (const href of invalid) {
-				handle_invalid_url({ href, referrer: decoded });
+				report('handleInvalidUrl', { href, referrer: page.path });
 			}
 
-			actual_hashlinks.set(decoded, new Set(ids));
+			actual_hashlinks.set(page.path, new Set(ids));
 
-			/** @param {string} href */
-			const removePrerenderOrigin = (href) => {
-				if (href.startsWith(prerender_origin)) {
-					if (href === prerender_origin) return '/';
-					if (href.at(prerender_origin.length) !== '/') return href;
-					return href.slice(prerender_origin.length);
-				}
-				return href;
-			};
+			for (const { pathname, hash } of links) {
+				// TODO warn that query strings have no effect on statically-exported pages
 
-			for (const href of hrefs.map(removePrerenderOrigin)) {
-				if (!is_root_relative(href)) continue;
-
-				const { pathname, search, hash } = new URL(href, 'http://localhost');
-
-				if (search) {
-					// TODO warn that query strings have no effect on statically-exported pages
-				}
+				const linked = enqueue(page.path, pathname);
 
 				if (hash) {
-					const key = decode_uri(pathname + hash);
+					const key = linked.path + decode_uri(hash);
 
-					if (!expected_hashlinks.has(key)) {
-						expected_hashlinks.set(key, new Set());
-					}
-
-					/** @type {Set<string>} */ (expected_hashlinks.get(key)).add(decoded);
+					expected_hashlinks.set(key, (expected_hashlinks.get(key) ?? new Set()).add(page.path));
 				}
-
-				void enqueue(decoded, decode_uri(pathname), pathname);
 			}
 		}
 	}
 
 	/**
-	 * @param {'pages' | 'dependencies' | 'data'} category
 	 * @param {Response} response
 	 * @param {string | Uint8Array} body
-	 * @param {string} decoded
-	 * @param {string} encoded
+	 * @param {Page} page
 	 * @param {string | null} referrer
 	 * @param {'linked' | 'fetched'} referenceType
 	 */
-	function save(category, response, body, decoded, encoded, referrer, referenceType) {
-		const response_type = Math.floor(response.status / 100);
+	function save(response, body, { url, path }, referrer, referenceType) {
+		const is_redirect = response.status >= 300 && response.status < 400;
 		const headers = Object.fromEntries(response.headers);
 
 		const type = headers['content-type'];
-		const is_html = response_type === REDIRECT || matches_content_type(type, 'text/html');
+		const is_html = is_redirect || matches_content_type(type, 'text/html');
 
-		if (!is_html && response.status === 200 && decoded.slice(config.paths.base.length + 1) === '') {
+		if (!is_html && response.status === 200 && path.slice(config.paths.base.length + 1) === '') {
 			e.prerender_root_non_html({ base: config.paths.base || '/' });
 		}
 
-		const file = output_filename(decoded, is_html);
+		const category = path.startsWith(remote_prefix)
+			? 'data'
+			: referenceType === 'linked'
+				? 'pages'
+				: 'dependencies';
+
+		const file = output_filename(path, is_html);
 		const dest = `${config.outDir}/output/prerendered/${category}/${file}`;
 
-		if (written.has(file)) return;
+		if (saved.has(file)) return;
 
-		const encoded_route_id = response.headers.get('x-sveltekit-routeid');
-		const route_id = encoded_route_id != null ? decode_uri(encoded_route_id) : null;
-		if (route_id !== null) prerendered_routes.add(route_id);
+		prerendered_routes.add(get_route_id(response));
 
-		if (response_type === REDIRECT) {
+		if (is_redirect) {
 			const location = headers['location'];
 
 			if (location) {
-				const resolved = resolve(encoded, location);
-				if (is_root_relative(resolved)) {
-					void enqueue(decoded, decode_uri(resolved), resolved);
+				// an absolute URL was marked as external, even if it has our origin
+				const target = SCHEME.test(location) ? undefined : resolve_link(location, url);
+
+				if (target) {
+					enqueue(path, target.pathname);
+				} else if (target === null) {
+					report('handleInvalidUrl', { href: location, referrer: path });
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
+					const content = escape_html(`0;url=${location}`, true);
+
 					write(
 						dest,
-						`<script>location.href=${devalue.uneval(
-							location
-						)};</script><meta http-equiv="refresh" content="${escape_html(
-							`0;url=${location}`,
-							true
-						)}">`
+						`<script>location.href=${devalue.uneval(location)};</script><meta http-equiv="refresh" content="${content}">`
 					);
 
-					written.add(file);
-
-					if (!prerendered.redirects.has(decoded)) {
-						prerendered.redirects.set(decoded, {
-							status: response.status,
-							location: resolved
-						});
-
-						prerendered.paths.push(decoded);
-					}
+					saved.set(file, dest);
+					prerendered.redirects.set(path, {
+						status: response.status,
+						location: target
+							? target.pathname + target.search + target.hash
+							: resolve(url.pathname, location)
+					});
+					prerendered.paths.push(path);
 				}
 			} else {
-				w.prerender_redirect_location_missing({ path: decoded });
+				w.prerender_redirect_location_missing({ path });
 			}
 
 			return;
@@ -603,59 +450,29 @@ async function prerender({
 
 		if (response.status === 200) {
 			if (existsSync(dest) && statSync(dest).isDirectory()) {
-				e.prerender_directory_conflict({ path: decoded });
+				e.prerender_directory_conflict({ path });
 			}
 
 			const dir = dirname(dest);
 
 			if (existsSync(dir) && !statSync(dir).isDirectory()) {
-				const parent = decoded.split('/').slice(0, -1).join('/');
-				e.prerender_directory_conflict({ path: decoded, parent });
+				const parent = path.split('/').slice(0, -1).join('/');
+				e.prerender_directory_conflict({ path, parent });
 			}
 
-			mkdirSync(dir, { recursive: true });
-
-			writeFileSync(dest, body);
-			written.add(file);
+			write(dest, body);
+			saved.set(file, dest);
+			manifest.assets.add(file);
 
 			if (is_html) {
-				prerendered.pages.set(decoded, {
-					file
-				});
+				prerendered.pages.set(path, { file });
 			} else {
-				prerendered.assets.set(decoded, {
-					type
-				});
+				prerendered.assets.set(path, { type });
 			}
 
-			prerendered.paths.push(decoded);
-		} else if (response_type !== OK) {
-			handle_http_error({
-				status: response.status,
-				path: decoded,
-				referrer,
-				referenceType
-			});
-		}
-
-		manifest.assets.add(file);
-		saved.set(file, dest);
-	}
-
-	/** @type {Array<{ id: string, entries: Array<string>}>} */
-	const route_level_entries = [];
-	for (const [id, { entries }] of metadata.routes.entries()) {
-		if (entries) {
-			route_level_entries.push({ id, entries });
-		}
-	}
-
-	let should_prerender = false;
-
-	for (const value of prerender_map.values()) {
-		if (value) {
-			should_prerender = true;
-			break;
+			prerendered.paths.push(path);
+		} else if (!response.ok) {
+			report('handleHttpError', { status: response.status, path, referrer, referenceType });
 		}
 	}
 
@@ -668,16 +485,15 @@ async function prerender({
 		for (const fn of Object.values(module.default)) {
 			if (fn?.__?.type === 'prerender') {
 				prerender_functions.push(fn.__);
-				should_prerender = true;
 			}
 		}
 	}
 
-	if (!should_prerender) {
+	if (!prerender_functions.length && !prerender_map.values().some(Boolean)) {
 		return { prerendered, prerender_map };
 	}
 
-	// only run the server after the `should_prerender` check so that we
+	// only run the server after this check so that we
 	// don't run the user's init hook unnecessarily
 	await init();
 
@@ -689,21 +505,19 @@ async function prerender({
 				if (prerender) {
 					// remove optional parameters from the route
 					const segments = get_route_segments(id).filter((segment) => !segment.startsWith('[['));
-					const processed_id = '/' + segments.join('/');
+					const path = '/' + segments.join('/');
 
-					if (processed_id.includes('[')) continue;
-					const path = `/${get_route_segments(processed_id).join('/')}`;
-					void enqueue(null, config.paths.base + path);
+					if (!path.includes('[')) enqueue(null, config.paths.base + encodeURI(path));
 				}
 			}
 		} else {
-			void enqueue(null, config.paths.base + entry);
+			enqueue(null, config.paths.base + encode_entry(entry));
 		}
 	}
 
-	for (const { id, entries } of route_level_entries) {
+	for (const [id, { entries = [] }] of metadata.routes) {
 		for (const entry of entries) {
-			void enqueue(null, config.paths.base + entry, undefined, id);
+			enqueue(null, config.paths.base + entry, id);
 		}
 	}
 
@@ -718,12 +532,10 @@ async function prerender({
 			throw e;
 		}
 
-		if (internals.has_arg) {
-			for (const arg of inputs) {
-				void enqueue(null, remote_prefix + internals.id + '/' + stringify_remote_arg(arg));
-			}
-		} else {
-			void enqueue(null, remote_prefix + internals.id);
+		const args = internals.has_arg ? inputs.map((arg) => '/' + stringify_remote_arg(arg)) : [''];
+
+		for (const arg of args) {
+			enqueue(null, remote_prefix + internals.id + arg);
 		}
 	}
 
@@ -736,27 +548,88 @@ async function prerender({
 		const path = key.slice(0, index);
 		const id = key.slice(index + 1);
 
-		const hashlinks = actual_hashlinks.get(path);
+		const ids = actual_hashlinks.get(path);
+
 		// ignore fragment links to pages that were not prerendered
-		if (!hashlinks) continue;
-
-		if (!hashlinks.has(id) && !SPECIAL_HASHLINKS.has(id)) {
-			handle_missing_id({ id, path, referrers: Array.from(referrers) });
+		if (ids && !ids.has(id) && !SPECIAL_HASHLINKS.has(id)) {
+			report('handleMissingId', { id, path, referrers: Array.from(referrers) });
 		}
 	}
 
-	/** @type {string[]} */
-	const not_prerendered = [];
+	const routes = [...prerender_map.keys()].filter(
+		(id) => prerender_map.get(id) === true && !prerendered_routes.has(id)
+	);
 
-	for (const [route_id, prerender] of prerender_map) {
-		if (prerender === true && !prerendered_routes.has(route_id)) {
-			not_prerendered.push(route_id);
-		}
-	}
-
-	if (not_prerendered.length > 0) {
-		handle_not_prerendered_route({ routes: not_prerendered });
-	}
+	if (routes.length > 0) report('handleUnseenRoutes', { routes });
 
 	return { prerendered, prerender_map };
+}
+
+/**
+ * An entry can be encoded already, unless its path contains a `%` that is not part of an escape sequence
+ * @param {string} entry
+ */
+function encode_entry(entry) {
+	const [path] = entry.split(/[?#]/, 1);
+
+	try {
+		decodeURI(path);
+		return path;
+	} catch {
+		return encodeURI(path);
+	}
+}
+
+/**
+ * Shows the path being crawled, replacing the previous one. This avoids a wall of text
+ * when there are many pages
+ */
+function show_progress() {
+	const { stdout, stderr } = process;
+	const { write } = stdout;
+
+	let updated = 0;
+
+	// whether the last line of output is ours, so that we never clear output from the app
+	let ours = false;
+	let needs_newline = true;
+
+	for (const stream of [stdout, stderr]) {
+		stream.write = new Proxy(stream.write, {
+			apply(target, this_arg, args) {
+				const chunk = args[0];
+
+				if (chunk.length > 0) {
+					ours = false;
+					needs_newline = chunk.at(-1) !== (typeof chunk === 'string' ? '\n' : 10);
+				}
+
+				return Reflect.apply(target, this_arg, args);
+			}
+		});
+	}
+
+	function clear() {
+		// move the cursor up a line, and clear it
+		if (ours) write.call(stdout, '\x1B[1A\x1B[2K');
+	}
+
+	return {
+		clear,
+
+		/** @param {string} path */
+		async update(path) {
+			clear();
+			write.call(stdout, `${needs_newline ? '\n' : ''}crawling ${path}\n`);
+			ours = true;
+			needs_newline = false;
+
+			if (Date.now() - updated > 50) {
+				updated = Date.now();
+
+				// without this, the update will rarely be visible, and progress will appear stuck
+				await new Promise((f) => setTimeout(f, 0));
+			}
+		}
+	};
 }

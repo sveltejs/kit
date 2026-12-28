@@ -57,7 +57,7 @@ test('environment variables override TCP server defaults', async () => {
 	expect(loaded.serve).toHaveBeenCalledWith(
 		expect.objectContaining({
 			hostname: '127.0.0.1',
-			port: '4000',
+			port: 4000,
 			reusePort: true,
 			ipv6Only: true,
 			idleTimeout: 30,
@@ -97,11 +97,24 @@ test('removes a stale socket file before listening', async () => {
 });
 
 test.each([
+	[{ PORT: '' }, 'expected a non-negative integer'],
+	[{ PORT: ' ' }, 'expected a non-negative integer'],
+	[{ PORT: '65536' }, 'between 0 and 65535'],
 	[{ CONNECTION_IDLE_TIMEOUT: '256' }, 'between 0 and 255'],
 	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole bytes'],
 	[{ DEVELOPMENT: 'sometimes' }, 'expected a boolean']
 ])('rejects invalid startup environment %j', async (env, message) => {
 	await expect(load_start({ env })).rejects.toThrow(message);
+});
+
+test.each(['', ' '])('rejects %j as the default port unless it is overridden', async (port) => {
+	const serverOptions = { port };
+	await expect(load_start({ serverOptions })).rejects.toThrow(
+		'Invalid value for serverOptions.port'
+	);
+
+	const { serve } = await load_start({ serverOptions, env: { PORT: '4000' } });
+	expect(serve).toHaveBeenCalledWith(expect.objectContaining({ port: 4000 }));
 });
 
 test('refuses to start on a Bun older than 1.4', async () => {

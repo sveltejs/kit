@@ -103,7 +103,7 @@ if (command === 'sync') {
 		const sveltekit_config = extract_svelte_config(vite_config);
 
 		const sync = await import('./core/sync/sync.js');
-		sync.all_types(sveltekit_config, vite_config.root);
+		await sync.all_types(sveltekit_config, vite_config.root);
 
 		const entry = resolve_env_entry(sveltekit_config, vite_config.root);
 		await sync.env(sveltekit_config, entry, vite_config.root, values.mode);
