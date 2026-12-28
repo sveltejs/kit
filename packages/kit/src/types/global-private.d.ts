@@ -54,16 +54,6 @@ declare global {
 	 * Whether the `experimental.async` flag is applied
 	 */
 	const __SVELTEKIT_SUPPORTS_ASYNC__: boolean;
-	/**
-	 * Manifest data placeholders used by `$app/manifest`. During build, these
-	 * are bare identifiers (fake globals) that the bundler leaves as unresolved
-	 * references. They are replaced with real values by scanning the output
-	 * chunks after each build completes.
-	 */
-	const __SVELTEKIT_MANIFEST_IMMUTABLE__: string[];
-	const __SVELTEKIT_MANIFEST_ASSETS__: string[];
-	const __SVELTEKIT_MANIFEST_PRERENDERED__: string[];
-	const __SVELTEKIT_MANIFEST_ROUTES__: Array<{ id: string }>;
 	var Bun: object;
 	var Deno: object;
 }
