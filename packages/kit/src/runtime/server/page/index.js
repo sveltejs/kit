@@ -167,8 +167,16 @@ export async function render_page(event, state, page, nodes, resolve_opts) {
 
 		// how many nodes can have their data sent to the browser. If the page itself isn't hydrated,
 		// an error page that replaces it could be, along with the layouts around it
-		let hydratable = nodes.data.length;
-		while (hydratable && !new PageNodes(nodes.data.slice(0, hydratable)).csr()) hydratable -= 1;
+		let hydratable = csr ? nodes.data.length : 0;
+
+		if (!csr) {
+			for (const { idx } of nearest_error_pages(nodes.data.length - 1, nodes.data, page.errors)) {
+				if (new PageNodes(nodes.data.slice(0, idx)).csr()) {
+					hydratable = idx;
+					break;
+				}
+			}
+		}
 
 		/** @type {Array<Promise<ServerDataNode | null>>} */
 		const server_promises = nodes.data.map((node, i) => {

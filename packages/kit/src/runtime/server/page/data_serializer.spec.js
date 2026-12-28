@@ -108,6 +108,8 @@ test.each([
 	['an object without a prototype', Object.create(null), true],
 	['a cyclical reference', cyclical, true],
 	['a promise', { nested: [Promise.resolve()] }, false],
+	['a hidden `then`', Object.defineProperty({}, 'then', { value: () => {} }), false],
+	['a sparse array', { nested: [, 1] }, false],
 	['a function', { nested: [() => {}] }, false],
 	['a symbol', { nested: [Symbol()] }, false],
 	['a symbol key', { [Symbol()]: 1 }, false],

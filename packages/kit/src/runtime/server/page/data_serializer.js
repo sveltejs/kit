@@ -235,10 +235,18 @@ export function server_data_serializer_json(event, state) {
 export function is_plain_data(value, seen = new Set()) {
 	if (typeof value === 'function' || typeof value === 'symbol') return false;
 	if (typeof value !== 'object' || value === null || seen.has(value)) return true;
+	if ('then' in value) return false;
 
 	seen.add(value);
 
-	if (Array.isArray(value)) return value.every((item) => is_plain_data(item, seen));
+	if (Array.isArray(value)) {
+		for (let i = 0; i < value.length; i += 1) {
+			// a sparse array can be very long, so leave it to the serializer
+			if (!(i in value) || !is_plain_data(value[i], seen)) return false;
+		}
+
+		return true;
+	}
 
 	const proto = Object.getPrototypeOf(value);
 	if (proto !== Object.prototype && proto !== null) return value instanceof Date;
