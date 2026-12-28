@@ -211,7 +211,8 @@ export async function sveltekit(config) {
 
 /** @param {UserConfig | ResolvedConfig} vite_config */
 function resolve_root(vite_config) {
-	return posixify(vite_config.root ? path.resolve(vite_config.root) : process.cwd());
+	const root = path.resolve(vite_config.root ?? '');
+	return posixify(vite_config.resolve?.preserveSymlinks ? root : fs.realpathSync(root));
 }
 
 /**
@@ -280,6 +281,9 @@ function kit({ svelte_config }) {
 						e.config_file_unsupported({ file });
 					}
 				}
+
+				// older versions of Vite don't follow links to the root, but do so for every other file
+				return { root };
 			}
 		}
 	};
