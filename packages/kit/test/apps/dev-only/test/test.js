@@ -117,6 +117,33 @@ https://svelte.dev/e/kit/server_only_import`);
 		}
 	});
 
+	test('server-only import errors blame a web worker instead of a module that is no longer imported', async ({
+		page
+	}) => {
+		const dir = 'src/routes/illegal-imports/edited-importer/worker';
+		const file = `${dir}/+page.svelte`;
+		const contents = fs.readFileSync(file, 'utf-8');
+
+		await page.goto('/illegal-imports/edited-importer/worker', { wait_for_started: false });
+		await expect(page.locator('.message-body')).toContainText(`${dir}/old.js`);
+
+		try {
+			fs.writeFileSync(
+				file,
+				"<script>import Worker from './worker.js?worker'; $effect(() => { new Worker(); });</script>"
+			);
+
+			await expect(async () => {
+				await page.goto('/illegal-imports/edited-importer/worker', { wait_for_started: false });
+				expect(await page.textContent('.message-body', { timeout: 2000 })).toContain(
+					` ${dir}/worker.js imports\n  ${dir}/secret.server.js`
+				);
+			}).toPass();
+		} finally {
+			fs.writeFileSync(file, contents);
+		}
+	});
+
 	test('server-only folder is not importable from the client (relative import, nested server dir)', async ({
 		page
 	}) => {

@@ -18,7 +18,10 @@ import * as e from '../../../messages/build-errors.js';
 
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
 
-/** @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }> }} GetConfig */
+// Vite requests web workers with this query in dev
+const worker_pattern = /[?&]worker_file\b/;
+
+/** @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null }} GetConfig */
 
 /**
  * Ensures that client-side code can't accidentally import server-side code,
@@ -117,8 +120,10 @@ function create_guard(kit, get_config) {
 				// the directory may not exist yet when the config is resolved
 				const generated_prefix = `${posixify(preserve_symlinks ? generated : fs.realpathSync(generated))}/`;
 
-				const chain = find_chain(id, get_module_graph(this), (id) =>
-					id.startsWith(generated_prefix)
+				const chain = find_chain(
+					id,
+					get_module_graph(this, get_config().service_worker_entry_file),
+					(id) => id.startsWith(generated_prefix)
 				).map((id) => normalize_id(id, normalized_aliases, normalized_cwd));
 
 				if (
@@ -148,16 +153,17 @@ function create_guard(kit, get_config) {
 /**
  * @typedef {{
  * 	get_importers: (id: string) => string[];
- * 	is_outdated: (id: string) => boolean;
+ * 	is_entry: (id: string) => boolean;
  * }} ModuleGraph
  */
 
 /**
  * Finds out which modules import each module. This is only called once there is an error to report
  * @param {Rolldown.PluginContext} context
+ * @param {string | null} service_worker_entry_file
  * @returns {ModuleGraph}
  */
-function get_module_graph(context) {
+function get_module_graph(context, service_worker_entry_file) {
 	const { environment } = context;
 
 	if (environment.mode === 'dev') {
@@ -165,9 +171,11 @@ function get_module_graph(context) {
 
 		return {
 			get_importers: (id) =>
-				Array.from(modules.get(id)?.importers ?? [], (importer) => importer.id ?? importer.url),
-			// Vite keeps the old imports of a module that changed until it's requested again
-			is_outdated: (id) => !modules.get(id)?.transformResult
+				Array.from(modules.get(id)?.importers ?? [])
+					// Vite keeps the old imports of a module that changed until it's requested again
+					.filter((importer) => importer.transformResult)
+					.map((importer) => importer.id ?? importer.url),
+			is_entry: (id) => id === service_worker_entry_file || worker_pattern.test(id)
 		};
 	}
 
@@ -186,44 +194,40 @@ function get_module_graph(context) {
 
 	return {
 		get_importers: (id) => importers.get(id) ?? [],
-		is_outdated: () => false
+		is_entry: (id) => !!context.getModuleInfo(id)?.isEntry
 	};
 }
 
 /**
- * Returns the shortest import chain from `id` up to the user's client entrypoint,
- * preferring chains that don't go through outdated modules
+ * Returns the shortest import chain from `id` up to the user's client entrypoint
  * @param {string} id
  * @param {ModuleGraph} graph
  * @param {(id: string) => boolean} is_generated
  */
-function find_chain(id, { get_importers, is_outdated }, is_generated) {
-	const current = [[id]];
-	/** @type {string[][]} */
-	const outdated = [];
+function find_chain(id, { get_importers, is_entry }, is_generated) {
+	const chains = [[id]];
 	const visited = new Set([id]);
+	/** @type {string[] | undefined} */
+	let entry;
+	/** @type {string[] | undefined} */
+	let orphan;
 
-	for (const chains of [current, outdated]) {
-		/** @type {string[] | undefined} */
-		let fallback;
+	// this visits the chains that are added along the way
+	for (const chain of chains) {
+		const last = chain[chain.length - 1];
+		const importers = get_importers(last);
+		if (importers.some(is_generated)) return chain;
 
-		// this visits the chains that are added along the way
-		for (const chain of chains) {
-			const importers = get_importers(chain[chain.length - 1]);
-			if (importers.some(is_generated)) return chain;
+		// in dev, Vite keeps modules that nothing uses anymore, so these are less certain
+		if (is_entry(last)) entry ??= chain;
+		else if (importers.length === 0) orphan ??= chain;
 
-			// nothing imports the service worker
-			if (importers.length === 0) fallback ??= chain;
-
-			for (const importer of importers) {
-				if (visited.has(importer)) continue;
-				visited.add(importer);
-				(is_outdated(importer) ? outdated : chains).push([...chain, importer]);
-			}
+		for (const importer of importers) {
+			if (visited.has(importer)) continue;
+			visited.add(importer);
+			chains.push([...chain, importer]);
 		}
-
-		if (fallback) return fallback;
 	}
 
-	return current[0];
+	return entry ?? orphan ?? chains[0];
 }

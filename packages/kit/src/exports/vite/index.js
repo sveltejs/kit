@@ -637,7 +637,8 @@ function kit({ svelte_config }) {
 				? plugin_guard(svelte_config, () => ({
 						vite,
 						root,
-						normalized_aliases
+						normalized_aliases,
+						service_worker_entry_file
 					}))
 				: undefined,
 			plugin_service_worker_build(svelte_config, () => ({
