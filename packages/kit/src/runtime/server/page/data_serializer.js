@@ -225,3 +225,26 @@ export function server_data_serializer_json(event, state) {
 		}
 	};
 }
+
+/**
+ * Whether `value` only contains JSON-like data, in which case serializing it has no side effects
+ * @param {any} value
+ * @param {Set<object>} [seen]
+ * @returns {boolean}
+ */
+export function is_plain_data(value, seen = new Set()) {
+	if (typeof value === 'function' || typeof value === 'symbol') return false;
+	if (typeof value !== 'object' || value === null || seen.has(value)) return true;
+
+	seen.add(value);
+
+	if (Array.isArray(value)) return value.every((item) => is_plain_data(item, seen));
+
+	const proto = Object.getPrototypeOf(value);
+	if (proto !== Object.prototype && proto !== null) return value instanceof Date;
+
+	return (
+		Object.getOwnPropertySymbols(value).length === 0 &&
+		Object.values(value).every((item) => is_plain_data(item, seen))
+	);
+}

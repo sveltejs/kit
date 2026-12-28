@@ -426,7 +426,7 @@ export async function render_response({
 						${properties.join(',\n\t\t\t\t\t\t')}
 					};`);
 
-		const args = ['element'];
+		let args = 'element';
 
 		blocks.push('const element = document.currentScript.parentElement;');
 
@@ -444,15 +444,13 @@ export async function render_response({
 				serialized.error = devalue.uneval(error);
 			}
 
-			const hydrate = [
-				`node_ids: [${branch.map(({ node }) => node.index).join(', ')}]`,
-				`data: ${data}`,
-				`form: ${serialized.form}`,
-				`error: ${serialized.error}`
-			];
+			let hydrate = `node_ids: [${branch.map(({ node }) => node.index).join(', ')}],
+							data: ${data},
+							form: ${serialized.form},
+							error: ${serialized.error}`;
 
 			if (status !== 200 && !error) {
-				hydrate.push(`status: ${status}`);
+				hydrate += `,\n\t\t\t\t\t\t\tstatus: ${status}`;
 			}
 
 			if (client.routes) {
@@ -461,15 +459,15 @@ export async function render_response({
 						'\n',
 						'\n\t\t\t\t\t\t\t'
 					); // make output after it's put together with the rest more readable
-					hydrate.push(`params: ${devalue.uneval(event.params)}`, `server_route: ${stringified}`);
+					hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\tserver_route: ${stringified}`;
 				}
 			} else if (__SVELTEKIT_EMBEDDED__) {
-				hydrate.push(`params: ${devalue.uneval(event.params)}`, `route: ${s(event.route)}`);
+				hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\troute: ${s(event.route)}`;
 			}
 
-			args.push(`{
-							${hydrate.join(',\n\t\t\t\t\t\t\t')}
-						}`);
+			args += `, {
+							${hydrate}
+						}`;
 		}
 
 		const remote_data = await collect_remote_data({}, event, state);
@@ -502,7 +500,7 @@ export async function render_response({
 
 		// `app` must be in scope for any `app.decode(...)` calls in the serialized data
 		blocks.push(`ready.then(({ app, start }) => {
-						${serialized_data}start(${args.join(', ')});
+						${serialized_data}start(${args});
 					});`);
 
 		if (__SVELTEKIT_SERVICE_WORKER__) {
@@ -527,7 +525,8 @@ export async function render_response({
 					}`);
 		}
 
-		const page_script = blocks.join('\n\n\t\t\t\t\t');
+		// unlike `join`, `+` doesn't copy the page data
+		const page_script = blocks.reduce((script, block) => `${script}\n\n\t\t\t\t\t${block}`);
 
 		// the inlined bundle is passed in from outside, so that our variables can't
 		// shadow globals that it uses

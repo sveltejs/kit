@@ -16,7 +16,11 @@ import {
 	is_action_json_request,
 	is_action_request
 } from './actions.js';
-import { server_data_serializer, server_data_serializer_json } from './data_serializer.js';
+import {
+	is_plain_data,
+	server_data_serializer,
+	server_data_serializer_json
+} from './data_serializer.js';
 import { load_data, load_server_data } from './load_data.js';
 import { render_response } from './render.js';
 import { DEV } from 'esm-env';
@@ -161,6 +165,11 @@ export async function render_page(event, state, page, nodes, resolve_opts) {
 				? server_data_serializer_json(event, state)
 				: null;
 
+		// how many nodes can have their data sent to the browser. If the page itself isn't hydrated,
+		// an error page that replaces it could be, along with the layouts around it
+		let hydratable = nodes.data.length;
+		while (hydratable && !new PageNodes(nodes.data.slice(0, hydratable)).csr()) hydratable -= 1;
+
 		/** @type {Array<Promise<ServerDataNode | null>>} */
 		const server_promises = nodes.data.map((node, i) => {
 			if (load_error) {
@@ -191,7 +200,8 @@ export async function render_page(event, state, page, nodes, resolve_opts) {
 						}
 					});
 
-					if (node) {
+					// serializing also handles rejected promises and reports invalid data
+					if (node && (i < hydratable || !is_plain_data(server_data?.data))) {
 						data_serializer.add_node(i, server_data);
 					}
 
