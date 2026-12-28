@@ -127,6 +127,13 @@ jobs:
           COMPILE: 'true'
         run: pnpm test:platform
 
+      - name: Test executable compiled ahead of time
+        working-directory: ${{ env.APP }}
+        env:
+          COMPILE: 'true'
+          AOT: 'true'
+        run: pnpm test:platform
+
       - name: Compile optimized cross-target executable
         working-directory: ${{ env.APP }}
         env:

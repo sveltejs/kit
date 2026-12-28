@@ -101,7 +101,7 @@ export default function (opts = {}) {
 
 			const result = await Bun.build({
 				...buildOptions,
-				sourcemap: buildOptions.sourcemap ?? 'external',
+				sourcemap: buildOptions.sourcemap ?? 'linked',
 				entrypoints: [`${dest}/index.js`],
 				target: 'bun',
 				format: 'esm',
@@ -118,16 +118,15 @@ export default function (opts = {}) {
 						.concat(options.assets ?? [])
 				}
 			});
-			if (!result.success) {
-				for (const log of result.logs) {
-					// BuildMessage properties are not enumerable, so console.error(log) prints `{}`
-					const message = log.message ?? String(log);
-					if (log.level === 'error') builder.log.error(message);
-					else if (log.level === 'warning') builder.log.warn(message);
-					else builder.log.info(message);
-				}
-				throw new AggregateError(result.logs);
+			for (const log of result.logs) {
+				// BuildMessage properties are not enumerable, so console.error(log) prints `{}`
+				const message = Bun.inspect(log);
+				if (log.level === 'error') builder.log.error(message);
+				// typed as `warning`, but Bun reports `warn`
+				else if (log.level.startsWith('warn')) builder.log.warn(message);
+				else builder.log.info(message);
 			}
+			if (!result.success) throw new AggregateError(result.logs);
 		},
 
 		supports: {

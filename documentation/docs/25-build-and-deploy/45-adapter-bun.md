@@ -93,24 +93,13 @@ When a prefix is configured, the server fails at startup if it finds an unknown 
 
 ### serverOptions
 
-JSON-serializable defaults passed to `Bun.serve`. The supported properties are:
-
-- `hostname`
-- `port`
-- `unix`
-- `reusePort`
-- `ipv6Only`
-- `idleTimeout`
-- `maxRequestBodySize`
-- `development`
+JSON-serializable defaults passed to [`Bun.serve`](https://bun.com/docs/runtime/http/server), such as `hostname`, `port`, `idleTimeout` and `maxRequestBodySize`. The adapter sets `fetch` and `routes` itself, and does not support `websocket`, `error`, `tls` or `http3`. Use a custom Bun integration if your application requires those options.
 
 Environment variables take precedence over these defaults. A configured Unix socket takes precedence over `hostname`, `port`, `reusePort`, and `ipv6Only`.
 
-The generated server owns `fetch` and `routes`. It does not expose `websocket`, `error`, TLS, HTTP/3, or HTTP/1 configuration through `serverOptions`. Use a custom Bun integration if your application requires those `Bun.serve` options.
-
 ### buildOptions
 
-`buildOptions` configures the `Bun.build` call that turns the server into an executable, so it only applies when `compile` is set. The adapter accepts `sourcemap`, `minify`, `bytecode`, `banner`, `footer`, `drop`, `features`, `optimizeImports`, `external`, and `compile`. The entrypoint, output directory, top-level `target`, and module `format` are reserved. Source maps default to `external`; set `sourcemap: 'none'` to disable them.
+`buildOptions` configures the `Bun.build` call that turns the server into an executable, so it only applies when `compile` is set. It accepts [the same options](https://bun.com/docs/bundler), except for `entrypoints`, `outdir`, `target`, `format`, `conditions` and `throw`, which the adapter sets itself. `sourcemap` defaults to `linked`; set it to `none` to disable source maps.
 
 #### Compiled executables
 
@@ -148,8 +137,7 @@ adapter({
 			target: 'bun-linux-x64'
 		},
 		minify: true,
-		bytecode: true,
-		sourcemap: 'linked'
+		bytecode: true
 	}
 });
 ```
@@ -158,9 +146,30 @@ The result in this example is `dist/application`. Platform targets, native depen
 
 Executables bundle production dependencies, since there is no `node_modules` to resolve them from. To resolve a package from `node_modules` at runtime instead, list it in `external` and set `compile: { autoloadPackageJson: true }`. Packages that read files relative to their own location, such as `jsdom`, only work this way.
 
+#### Ahead-of-time compilation
+
+> [!NOTE] Ahead-of-time compilation is experimental in Bun, and requires Bun 1.5 or newer. Older versions ignore the option.
+
+By default, an executable contains your server's JavaScript, which Bun compiles while it runs. Set `aot: true` to [compile it to machine code](https://bun.com/docs/compiler/aot) during the build instead, which makes the executable smaller:
+
+```js
+// @errors: 2307
+import adapter from '@sveltejs/adapter-bun';
+// ---cut---
+adapter({
+	buildOptions: {
+		compile: {
+			aot: true
+		}
+	}
+});
+```
+
+These executables run on the platform that built them, and only load `.env` files if you also set `autoloadDotenv: true`. Bun prints a warning during the build for code that may behave differently, such as an `import(...)` of a path that is only known at runtime.
+
 ## Environment variables
 
-Bun loads `.env` files automatically. If `envPrefix` is set, add that prefix to each name in this section.
+Bun loads `.env` files automatically, except in executables that are compiled ahead of time. If `envPrefix` is set, add that prefix to each name in this section.
 
 ### Listener
 
@@ -177,6 +186,8 @@ SOCKET_PATH=/tmp/sveltekit.sock bun ./build
 ```
 
 `REUSE_PORT` enables Bun's `reusePort` option and `IPV6_ONLY` enables `ipv6Only`. Boolean variables accept `1`, `true`, `yes`, and `on`, or `0`, `false`, `no`, and `off`, without regard to letter case.
+
+To run several processes on the same port, set `REUSE_PORT`. Since Bun 1.5, a second process otherwise fails with `EADDRINUSE`.
 
 ### Request limits and diagnostics
 

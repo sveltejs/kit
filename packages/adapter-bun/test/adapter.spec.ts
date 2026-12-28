@@ -195,7 +195,7 @@ describe('build output', () => {
 			outdir: `${root}/build`,
 			target: 'bun',
 			format: 'esm',
-			sourcemap: 'external',
+			sourcemap: 'linked',
 			conditions: ['bun', 'node'],
 			throw: false,
 			compile: { outfile: 'server', assets: embedded }
@@ -213,14 +213,14 @@ describe('build output', () => {
 		expect(bun_build.mock.calls[0][0].compile.assets).toEqual([`${staging}/client`, './templates']);
 	});
 
-	test('passes supported advanced options while retaining reserved options', async () => {
+	test('passes other options on to Bun while retaining reserved options', async () => {
 		await adapter({
 			out: 'dist',
 			buildOptions: {
 				compile: { outfile: 'application', target: 'bun-linux-x64' },
 				minify: true,
 				bytecode: true,
-				sourcemap: 'linked',
+				sourcemap: 'none',
 				drop: ['debugger'],
 				external: ['sharp']
 			}
@@ -233,7 +233,7 @@ describe('build output', () => {
 			format: 'esm',
 			minify: true,
 			bytecode: true,
-			sourcemap: 'linked',
+			sourcemap: 'none',
 			drop: ['debugger'],
 			external: ['sharp'],
 			compile: { outfile: 'application', target: 'bun-linux-x64' }
@@ -256,6 +256,22 @@ describe('build output', () => {
 		expect(bun_build.mock.calls[0][0].compile).toEqual({ ...expected, assets: embedded });
 	});
 
+	test('reports the diagnostics of a successful build', async () => {
+		bun_build.mockResolvedValueOnce({
+			success: true,
+			logs: [
+				{ level: 'warn', message: 'careful' },
+				{ level: 'verbose', message: 'explained' }
+			],
+			outputs: []
+		});
+		const builder = create_builder();
+		await adapter({ buildOptions: { compile: true } }).adapt(builder);
+
+		expect(builder.log.warn).toHaveBeenCalledWith(expect.stringContaining('careful'));
+		expect(builder.log.info).toHaveBeenCalledWith(expect.stringContaining('explained'));
+	});
+
 	test('reports every Bun diagnostic before failing the build', async () => {
 		bun_build.mockResolvedValueOnce({
 			success: false,
@@ -271,9 +287,9 @@ describe('build output', () => {
 		await expect(
 			adapter({ buildOptions: { compile: true } }).adapt(builder)
 		).rejects.toBeInstanceOf(AggregateError);
-		expect(builder.log.error).toHaveBeenCalledWith('broken');
-		expect(builder.log.warn).toHaveBeenCalledWith('careful');
-		expect(builder.log.info).toHaveBeenCalledWith('context');
+		expect(builder.log.error).toHaveBeenCalledWith(expect.stringContaining('broken'));
+		expect(builder.log.warn).toHaveBeenCalledWith(expect.stringContaining('careful'));
+		expect(builder.log.info).toHaveBeenCalledWith(expect.stringContaining('context'));
 	});
 });
 

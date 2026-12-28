@@ -1,7 +1,7 @@
 import type { Adapter } from '@sveltejs/kit';
 import './ambient.js';
 
-interface AdapterOptions {
+export interface AdapterOptions {
 	/**
 	 * The directory to build the server to.
 	 * @default 'build'
@@ -31,39 +31,23 @@ interface AdapterOptions {
 	 */
 	envPrefix?: string;
 	/**
-	 * Default options passed to `Bun.serve`. Environment variables take precedence.
-	 * The options must be JSON-serializable.
+	 * Default options passed to `Bun.serve`, except for those the adapter reserves.
+	 * Environment variables take precedence. The options must be JSON-serializable.
 	 */
-	serverOptions?: Pick<
+	serverOptions?: Omit<
 		import('bun').Serve.Options<never>,
-		| 'development'
-		| 'hostname'
-		| 'port'
-		| 'idleTimeout'
-		| 'maxRequestBodySize'
-		| 'reusePort'
-		| 'unix'
-		| 'ipv6Only'
+		'fetch' | 'routes' | 'websocket' | 'error' | 'tls' | 'http3'
 	>;
 	/**
 	 * Options for the `Bun.build` call that turns the server into an executable. Set `compile`
 	 * to create one; if it does not specify an outfile, the executable is written to
-	 * `<out>/server`. The entrypoint, output directory, top-level target, and module format
+	 * `<out>/server`. The entrypoint, output directory, top-level target, conditions, and module format
 	 * are reserved. Without `compile`, the server is built by Vite and these options are ignored.
 	 * @default {}
 	 */
-	buildOptions?: Pick<
+	buildOptions?: Omit<
 		import('bun').BuildConfig,
-		| 'sourcemap'
-		| 'minify'
-		| 'bytecode'
-		| 'banner'
-		| 'footer'
-		| 'drop'
-		| 'features'
-		| 'optimizeImports'
-		| 'external'
-		| 'compile'
+		'entrypoints' | 'outdir' | 'target' | 'format' | 'conditions' | 'throw'
 	>;
 }
 
