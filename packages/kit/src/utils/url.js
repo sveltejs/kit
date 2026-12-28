@@ -16,7 +16,8 @@ export function has_scheme_or_authority(str) {
 	return SCHEME.test(str) || str.startsWith('//');
 }
 
-const internal = new URL('a://');
+// browsers only treat `\` like `/` in URLs with certain schemes, such as `http:`
+const internal = new URL('http://sveltekit-internal');
 
 /**
  * @param {string} base
@@ -29,7 +30,7 @@ export function resolve(base, path) {
 	let url = new URL(base, internal);
 	url = new URL(path, url);
 
-	return url.protocol === internal.protocol ? url.pathname + url.search + url.hash : url.href;
+	return url.origin === internal.origin ? url.pathname + url.search + url.hash : url.href;
 }
 
 /**
