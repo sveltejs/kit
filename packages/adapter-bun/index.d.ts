@@ -1,7 +1,7 @@
 import type { Adapter } from '@sveltejs/kit';
 import './ambient.js';
 
-export interface AdapterOptions {
+interface AdapterOptions {
 	/**
 	 * The directory to build the server to.
 	 * @default 'build'
@@ -31,12 +31,19 @@ export interface AdapterOptions {
 	 */
 	envPrefix?: string;
 	/**
-	 * Default options passed to `Bun.serve`, except for those the adapter reserves.
-	 * Environment variables take precedence. The options must be JSON-serializable.
+	 * Default options passed to `Bun.serve`. Environment variables take precedence.
+	 * The options must be JSON-serializable.
 	 */
-	serverOptions?: Omit<
+	serverOptions?: Pick<
 		import('bun').Serve.Options<never>,
-		'fetch' | 'routes' | 'websocket' | 'error' | 'tls' | 'http3'
+		| 'development'
+		| 'hostname'
+		| 'port'
+		| 'idleTimeout'
+		| 'maxRequestBodySize'
+		| 'reusePort'
+		| 'unix'
+		| 'ipv6Only'
 	>;
 	/**
 	 * Options for the `Bun.build` call that turns the server into an executable. Set `compile`

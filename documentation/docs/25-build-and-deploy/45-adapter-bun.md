@@ -93,9 +93,20 @@ When a prefix is configured, the server fails at startup if it finds an unknown 
 
 ### serverOptions
 
-JSON-serializable defaults passed to [`Bun.serve`](https://bun.com/docs/runtime/http/server), such as `hostname`, `port`, `idleTimeout` and `maxRequestBodySize`. The adapter sets `fetch` and `routes` itself, and does not support `websocket`, `error`, `tls` or `http3`. Use a custom Bun integration if your application requires those options.
+JSON-serializable defaults passed to `Bun.serve`. The supported properties are:
+
+- `hostname`
+- `port`
+- `unix`
+- `reusePort`
+- `ipv6Only`
+- `idleTimeout`
+- `maxRequestBodySize`
+- `development`
 
 Environment variables take precedence over these defaults. A configured Unix socket takes precedence over `hostname`, `port`, `reusePort`, and `ipv6Only`.
+
+The generated server owns `fetch` and `routes`. It does not expose `websocket`, `error`, TLS, HTTP/3, or HTTP/1 configuration through `serverOptions`. Use a custom Bun integration if your application requires those `Bun.serve` options.
 
 ### buildOptions
 
@@ -187,7 +198,7 @@ SOCKET_PATH=/tmp/sveltekit.sock bun ./build
 
 `REUSE_PORT` enables Bun's `reusePort` option and `IPV6_ONLY` enables `ipv6Only`. Boolean variables accept `1`, `true`, `yes`, and `on`, or `0`, `false`, `no`, and `off`, without regard to letter case.
 
-To run several processes on the same port, set `REUSE_PORT`. Since Bun 1.5, a second process otherwise fails with `EADDRINUSE`.
+On Linux, set `REUSE_PORT=true` to run several processes on the same port. Since Bun 1.5, a second process otherwise fails with `EADDRINUSE`.
 
 ### Request limits and diagnostics
 

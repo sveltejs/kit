@@ -118,8 +118,11 @@ export default function (opts = {}) {
 				}
 			});
 			for (const log of result.logs) {
-				// BuildMessage properties are not enumerable, so console.error(log) prints `{}`
-				const message = Bun.inspect(log);
+				// `Bun.inspect(log)` would print source lines, which can contain private environment variables
+				const { position } = log;
+				const message = position
+					? `${position.file}:${position.line}:${position.column}: ${log.message}`
+					: log.message;
 				if (log.level === 'error') builder.log.error(message);
 				// typed as `warning`, but Bun reports `warn`
 				else if (log.level.startsWith('warn')) builder.log.warn(message);

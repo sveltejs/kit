@@ -259,7 +259,16 @@ describe('build output', () => {
 		bun_build.mockResolvedValueOnce({
 			success: true,
 			logs: [
-				{ level: 'warn', message: 'careful' },
+				{
+					level: 'warn',
+					message: 'careful',
+					position: {
+						file: '/app/server.js',
+						line: 1,
+						column: 20,
+						lineText: 'const key = "secret"'
+					}
+				},
 				{ level: 'verbose', message: 'explained' }
 			],
 			outputs: []
@@ -267,8 +276,9 @@ describe('build output', () => {
 		const builder = create_builder();
 		await adapter({ buildOptions: { compile: true } }).adapt(builder);
 
-		expect(builder.log.warn).toHaveBeenCalledWith(expect.stringContaining('careful'));
-		expect(builder.log.info).toHaveBeenCalledWith(expect.stringContaining('explained'));
+		// the source line can contain private environment variables, so it is not printed
+		expect(builder.log.warn).toHaveBeenCalledWith('/app/server.js:1:20: careful');
+		expect(builder.log.info).toHaveBeenCalledWith('explained');
 	});
 
 	test('reports every Bun diagnostic before failing the build', async () => {
@@ -286,9 +296,9 @@ describe('build output', () => {
 		await expect(
 			adapter({ buildOptions: { compile: true } }).adapt(builder)
 		).rejects.toBeInstanceOf(AggregateError);
-		expect(builder.log.error).toHaveBeenCalledWith(expect.stringContaining('broken'));
-		expect(builder.log.warn).toHaveBeenCalledWith(expect.stringContaining('careful'));
-		expect(builder.log.info).toHaveBeenCalledWith(expect.stringContaining('context'));
+		expect(builder.log.error).toHaveBeenCalledWith('broken');
+		expect(builder.log.warn).toHaveBeenCalledWith('careful');
+		expect(builder.log.info).toHaveBeenCalledWith('context');
 	});
 });
 

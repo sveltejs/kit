@@ -7,7 +7,17 @@ declare module '#@sveltejs/adapter-bun' {
 	export const base: string;
 	export const env_prefix: string;
 	export const origin: string | undefined;
-	export const server_options: NonNullable<import('./index.js').AdapterOptions['serverOptions']>;
+	export const server_options: Pick<
+		import('bun').Serve.Options<never>,
+		| 'development'
+		| 'hostname'
+		| 'port'
+		| 'idleTimeout'
+		| 'maxRequestBodySize'
+		| 'reusePort'
+		| 'unix'
+		| 'ipv6Only'
+	>;
 	/** `[helper, url, file, meta]`, where `file` is relative to `client` or `prerendered` */
 	export const assets: Array<
 		[

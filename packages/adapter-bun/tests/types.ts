@@ -26,7 +26,6 @@ adapter({
 
 // options that the adapter does not know about are passed on to Bun
 adapter({
-	serverOptions: { http2: true },
 	buildOptions: { compile: { aot: true, trim: true }, dropLabels: ['DEV'], legalComments: 'none' }
 });
 
@@ -47,12 +46,5 @@ adapter({
 	serverOptions: {
 		// @ts-expect-error the generated server owns its fetch handler
 		fetch: () => new Response('custom')
-	}
-});
-
-adapter({
-	serverOptions: {
-		// @ts-expect-error the generated server does not configure TLS
-		tls: {}
 	}
 });
