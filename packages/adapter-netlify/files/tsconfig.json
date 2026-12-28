@@ -11,5 +11,5 @@
 		},
 		"types": ["deno"]
 	},
-	"include": ["edge.js"]
+	"include": ["edge.js", "edge.spec.js", "internal.d.ts"]
 }

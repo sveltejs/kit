@@ -2,7 +2,6 @@
 import fs from 'node:fs';
 import process from 'node:process';
 import { parseArgs, styleText } from 'node:util';
-import { load_config } from './config.js';
 
 /** @param {Error} error */
 function handle_error(error) {
@@ -10,7 +9,9 @@ function handle_error(error) {
 
 	console.error(styleText(['bold', 'red'], `> ${error.message}`));
 	if (error.stack) {
-		console.error(styleText('grey', error.stack.split('\n').slice(1).join('\n')));
+		console.error(
+			styleText('grey', error.stack.split('\n').slice(error.message.split('\n').length).join('\n'))
+		);
 	}
 
 	process.exit(1);
@@ -22,7 +23,7 @@ const help = `
   Usage: svelte-package [options]
 
   Options:
-    --input, -i <input>        Input directory
+    --input, -i <input>        Input directory (default: src/lib)
     --output, -o <output>      Output directory (default: dist)
     --preserve-output, -p      Do not delete the output directory before packaging
     --types, -t                Emit type declarations (default: true)
@@ -37,7 +38,7 @@ let parsed;
 try {
 	parsed = parseArgs({
 		options: {
-			input: { type: 'string', short: 'i' },
+			input: { type: 'string', short: 'i', default: 'src/lib' },
 			output: { type: 'string', short: 'o', default: 'dist' },
 			'preserve-output': { type: 'boolean', short: 'p', default: false },
 			types: { type: 'boolean', short: 't', default: true },
@@ -70,43 +71,19 @@ if (values.help) {
 }
 
 try {
-	const config = await load_config();
-
-	// @ts-expect-error
-	if (config.package) {
-		throw new Error(
-			'config.package is no longer supported. See https://github.com/sveltejs/kit/pull/8922 for more information and how to migrate.'
-		);
-	}
-
 	const packaging = await import('./index.js');
 
 	/** @type {Options} */
 	const options = {
 		cwd: process.cwd(),
-		input: values.input ?? config.files?.lib ?? 'src/lib',
+		input: values.input,
 		output: values.output,
 		preserve_output: values['preserve-output'],
 		tsconfig: values.tsconfig,
-		types: values.types,
-		config
+		types: values.types
 	};
 
 	await (values.watch ? packaging.watch(options) : packaging.build(options));
-
-	if (!values.watch) {
-		// Preprocessors can keep resources alive after packaging (for example, Vite's Sass compiler).
-		// Flush buffered output before exiting, and allow synchronous exit handlers to run.
-		await Promise.all(
-			[process.stdout, process.stderr].map(
-				(stream) =>
-					new Promise((fulfil, reject) => {
-						stream.write('', (error) => (error ? reject(error) : fulfil(undefined)));
-					})
-			)
-		);
-		process.exit();
-	}
 } catch (error) {
 	handle_error(/** @type {Error} */ (error));
 }

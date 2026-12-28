@@ -1,3 +1,5 @@
-import * as env from '$app/env/private';
+import { log } from './helper.js';
 
-console.log('Logging private env', env);
+export const name = 'service worker';
+
+log();

@@ -6,7 +6,9 @@
 <button
 	onclick={async () => {
 		Dynamic = (await import('./Dynamic.svelte')).default;
-	}}>load component</button
+	}}
 >
+	load component
+</button>
 
 <svelte:component this={Dynamic}></svelte:component>

@@ -49,6 +49,16 @@ describe('resolve', (test) => {
 		assert.equal(resolve('/a/b/c', '//example.com/foo'), '//example.com/foo');
 	});
 
+	test('treats a backslash like a slash in a protocol-relative path', () => {
+		assert.equal(resolve('/a/b/c', '/\\example.com/foo'), '/\\example.com/foo');
+		assert.equal(resolve('/a/b/c', '\\\\example.com/foo'), '\\\\example.com/foo');
+	});
+
+	test('resolves a path when the base starts with //', () => {
+		assert.equal(resolve('//a/b', '/'), '/');
+		assert.equal(resolve('//a%20b/c', '/'), '/');
+	});
+
 	test('resolves an absolute path', () => {
 		assert.equal(resolve('/a/b/c', 'https://example.com/foo'), 'https://example.com/foo');
 	});

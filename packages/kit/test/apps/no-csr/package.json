@@ -6,16 +6,16 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
-		"check": "svelte-kit sync && node node_modules/@typescript/native/bin/tsc && svelte-check --tsgo --incremental",
+		"check": "svelte-kit sync && svelte-check --incremental",
 		"test": "pnpm test:build",
 		"test:build": "playwright test"
 	},
 	"devDependencies": {
 		"@sveltejs/kit": "workspace:^",
+		"@sveltejs/ts-content-mapper": "^0.2.0",
 		"@sveltejs/vite-plugin-svelte": "catalog:",
 		"svelte": "catalog:",
 		"svelte-check": "catalog:",
-		"@typescript/native": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:"
 	},

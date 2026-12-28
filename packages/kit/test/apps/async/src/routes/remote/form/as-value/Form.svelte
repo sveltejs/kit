@@ -24,8 +24,8 @@
 
 	<input {...form.fields.range_field.as('range', value.range_field)} />
 
-	<label
-		>Checkbox
+	<label>
+		Checkbox
 		<input {...form.fields.checkbox_field.as('checkbox', value.checkbox_field)} />
 	</label>
 	<button {...form.fields.id.as('submit', value.id)}>submit</button>

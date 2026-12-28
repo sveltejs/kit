@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** @type {typeof import('./index.js').isHidden} */
@@ -17,7 +18,9 @@ export function bundleRuntime({ name, src, input }) {
 		name: `vite-plugin-sveltekit-${stem}`,
 		apply: 'build',
 		config(config) {
-			const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+			const pkg = JSON.parse(
+				fs.readFileSync(path.resolve(config.root ?? '', 'package.json'), 'utf8')
+			);
 			// vite-plugin-svelte lists Svelte libraries here so their export conditions resolve at build time
 			const no_external = Array.isArray(config.ssr?.noExternal) ? config.ssr.noExternal : [];
 

@@ -43,7 +43,7 @@
 	<input data-testid="manual" bind:value={manual} />
 </label>
 
-<button onclick={() => void goto('', { shallow: true, state: { active: true } })}> shallow </button>
+<button onclick={() => void goto('', { shallow: true, state: { active: true } })}>shallow</button>
 <button onclick={() => (foo = new Foo('restored'))}>change transport value</button>
 
 <a href="/snapshot/helper/b">b</a>

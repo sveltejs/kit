@@ -38,6 +38,9 @@ function write(root: string, file: string, content: string, compress = false): A
 const range = write(client, 'range.txt', '0123456789', true);
 const plain = write(client, 'plain.txt', 'plain');
 const plus = write(client, 'a+b.txt', 'plus');
+const empty = write(client, 'empty.txt', '');
+// more than a stream reads at a time
+const large = write(client, 'large.txt', '0123456789'.repeat(10_000));
 const page = write(client, 'page.html', '<h1>page</h1>', true);
 const sub = write(client, 'sub/index.html', '<h1>sub</h1>');
 const chunk = write(client, '_app/immutable/chunks/x.js', 'export {}');
@@ -59,6 +62,9 @@ const files = create_file_map({
 			['/range.txt', range],
 			['/plain.txt', plain],
 			['/a+b.txt', plus],
+			['/empty.txt', empty],
+			['/large.txt', large],
+			['/short.txt', { file: 'range.txt', size: 4, etag: 'short' }],
 			['/page.html', page],
 			['/sub/index.html', sub],
 			['/_app/immutable/chunks/x.js', chunk],
@@ -313,4 +319,23 @@ test('negotiates the compressed variant', async () => {
 		headers: { 'accept-encoding': 'br', range: 'bytes=0-0' }
 	});
 	expect(partial.headers['content-range']).toBe(`bytes 0-0/${range.br}`);
+});
+
+test('reads no further than the recorded size', async () => {
+	const response = await get('/empty.txt');
+	expect(response.status).toBe(200);
+	expect(response.headers['content-length']).toBe('0');
+	expect(response.body).toBe('');
+
+	expect((await get('/short.txt')).body).toBe('0123');
+});
+
+test('streams a file that is larger than one read', async () => {
+	const response = await get('/large.txt');
+	expect(response.headers['content-length']).toBe('100000');
+	expect(response.body).toBe('0123456789'.repeat(10_000));
+
+	const partial = await get('/large.txt', { headers: { range: 'bytes=70003-70006' } });
+	expect(partial.status).toBe(206);
+	expect(partial.body).toBe('3456');
 });

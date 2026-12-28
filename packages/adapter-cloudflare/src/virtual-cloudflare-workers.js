@@ -149,6 +149,12 @@ class Span {
 	updateName() {
 		return this;
 	}
+	addLink() {
+		return this;
+	}
+	addLinks() {
+		return this;
+	}
 	end() {}
 	recordException() {}
 	spanContext() {
@@ -173,3 +179,29 @@ export const tracing = {
 		return callback(...args);
 	}
 };
+
+// inert, so that code which extends them can be imported
+export class DurableObject {}
+export class WorkerEntrypoint {}
+export class WorkflowEntrypoint {}
+export class RpcTarget {}
+export class RpcPromise {}
+export class RpcProperty {}
+export class ServiceStub {}
+export class RpcStub {}
+
+/** @type {Module['withExports']} */
+export function withExports(_, fn) {
+	if (!proxy) {
+		throw new Error(`Cannot access cloudflare:workers in a prerenderable route`);
+	}
+	return fn();
+}
+
+export function abortIsolate() {
+	throw new Error('Cannot use abortIsolate outside the Workers runtime');
+}
+
+export function restore() {
+	throw new Error('Cannot use restore outside the Workers runtime');
+}

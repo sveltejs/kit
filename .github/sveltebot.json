@@ -1,0 +1,7 @@
+{
+	"prSummary": {
+		"pkg": "@sveltejs/kit",
+		"docs": true,
+		"workspaceScope": "@sveltejs/"
+	}
+}

@@ -132,6 +132,17 @@ test('sets immutable caching only on generated immutable assets', async ({ reque
 	expect(regular.headers()['cache-control']).toBeUndefined();
 });
 
+test('embeds precompressed assets in executables', async ({ request }) => {
+	test.skip(!compiled, 'only executables are built with precompress');
+
+	const identity = await request.get('/data.json', { headers: { 'accept-encoding': 'identity' } });
+	expect(identity.headers()['content-encoding']).toBeUndefined();
+
+	const compressed = await request.get('/data.json', { headers: { 'accept-encoding': 'br' } });
+	expect(compressed.headers()['content-encoding']).toBe('br');
+	expect(await compressed.json()).toEqual(await identity.json());
+});
+
 test('disables timeouts and proxy buffering for server-sent events', async ({ request }) => {
 	const events = await request.get('/event-stream');
 	expect(events.headers()['content-type']).toContain('text/event-stream');

@@ -4,6 +4,7 @@ import { to_fs } from '../utils/vite.js';
 import { noop } from '../utils/functions.js';
 import { posixify } from '../utils/os.js';
 import { hash } from '../utils/hash.js';
+import { lookup } from '../utils/mime.js';
 
 /**
  * Resolved path of the `runtime` directory posix-ified
@@ -79,17 +80,23 @@ export function logger({ verbose } = { verbose: true }) {
 	return log;
 }
 
-/** @param {import('types').ManifestData} manifest_data */
-export function get_mime_lookup(manifest_data) {
+/**
+ * Maps the extension of every static asset, and of every file in `files`, to its MIME type
+ * @param {import('types').ManifestData} manifest_data
+ * @param {Iterable<string>} [files]
+ */
+export function get_mime_lookup(manifest_data, files = []) {
 	/** @type {Record<string, string>} */
 	const mime = {};
 
-	manifest_data.assets.forEach((asset) => {
-		if (asset.type) {
-			const ext = path.extname(asset.file);
-			mime[ext] = asset.type;
-		}
-	});
+	for (const asset of manifest_data.assets) {
+		if (asset.type) mime[path.extname(asset.file)] = asset.type;
+	}
+
+	for (const file of files) {
+		const ext = path.extname(file);
+		if (ext) mime[ext] ??= lookup(ext) || '';
+	}
 
 	return mime;
 }

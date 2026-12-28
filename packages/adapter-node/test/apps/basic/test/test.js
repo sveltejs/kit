@@ -118,3 +118,14 @@ test('serves immutable assets with an immutable cache header', async ({ request 
 	expect(response.status()).toBe(200);
 	expect(response.headers()['cache-control']).toBe('public,max-age=31536000,immutable');
 });
+
+test('reads plugin-emitted server-only assets via read() without serving them publicly', async ({
+	request
+}) => {
+	const response = await request.get('/server-only-asset');
+	expect(response.status()).toBe(200);
+	expect(await response.text()).toBe('secret server data');
+
+	const direct = await request.get('/server-only/data.txt');
+	expect(direct.status()).toBe(404);
+});

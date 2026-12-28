@@ -11,12 +11,16 @@
 	class="refreshall"
 	onclick={() => {
 		window.promise = refreshAll();
-	}}>refresh</button
+	}}
 >
+	refresh
+</button>
 
 <button
 	class="goto"
 	onclick={() => {
 		window.promise = goto('/load/invalidation/forced-goto?test', { invalidateAll: true });
-	}}>goto</button
+	}}
 >
+	goto
+</button>

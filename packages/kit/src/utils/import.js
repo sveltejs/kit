@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
  * @param {string} dependency
  * @param {string} root
  */
-function resolve_peer(dependency, root) {
+export function resolve_peer(dependency, root) {
 	let [name, ...parts] = dependency.split('/');
 	if (name[0] === '@') name += `/${parts.shift()}`;
 
@@ -31,7 +31,8 @@ function resolve_peer(dependency, root) {
 
 	const subpackage = ['.', ...parts].join('/');
 
-	let exported = pkg.exports[subpackage];
+	// typescript 6 has `main` but no `exports`
+	let exported = !pkg.exports && subpackage === '.' ? pkg.main : pkg.exports?.[subpackage];
 
 	while (typeof exported !== 'string') {
 		if (!exported) {

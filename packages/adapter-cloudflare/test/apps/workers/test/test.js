@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
+import { create_stubs } from '../../../../platform.js';
 import { location } from '../../../../../../test-utils/deploy.js';
 
 test('worker', async ({ page }) => {
@@ -10,15 +11,15 @@ test('worker', async ({ page }) => {
 
 test('cloudflare:workers', async ({ request }) => {
 	const res = await request.get('/env');
-	expect(await res.text()).toBe('from wrangler.jsonc');
+	expect(await res.text()).toBe('from cloudflare.config.ts');
 	if (!process.env.DEV) {
-		expect(res.headers()['x-instrumented']).toBe('from wrangler.jsonc');
+		expect(res.headers()['x-instrumented']).toBe('from cloudflare.config.ts');
 	}
 });
 
-test('$app/env/private reads Wrangler vars', async ({ request }) => {
+test('$app/env/private reads text bindings from cloudflare.config.ts', async ({ request }) => {
 	const res = await request.get('/env/private');
-	expect(await res.text()).toBe('from wrangler.jsonc');
+	expect(await res.text()).toBe('from cloudflare.config.ts');
 });
 
 test('Request.cf', async ({ request }) => {
@@ -54,7 +55,9 @@ test('static and prerendered assets', async ({ request }) => {
 test('prerendering throws', async ({ request }) => {
 	test.skip(!!process.env.DEV);
 	const res = await request.get('/prerender');
-	expect(await res.text()).toContain('Cannot access cloudflare:workers in a prerenderable route');
+	const body = await res.text();
+	expect(body).toContain('Cannot access cloudflare:workers in a prerenderable route');
+	expect(body).toContain('Cannot use cloudflare:sockets outside the Workers runtime');
 });
 
 test('CommonJS dependencies can require Node builtins', async ({ request }) => {
@@ -65,6 +68,17 @@ test('CommonJS dependencies can require Node builtins', async ({ request }) => {
 test('dependencies resolve the workerd export condition', async ({ request }) => {
 	const res = await request.get('/conditions');
 	expect(await res.text()).toBe('workerd');
+});
+
+test('Cloudflare builtin stubs have the same exports as the real modules', async ({ request }) => {
+	test.skip(!!process.env.DEV, 'the stubs are used during dev');
+	// not public API
+	const internal = ['internalNewHttpClient'];
+	const real = await (await request.get('/exports')).json();
+	for (const [module, stub] of create_stubs()) {
+		const expected = real[module].filter((name) => !internal.includes(name));
+		expect(Object.keys(await import(stub)).sort(), module).toEqual(expected.sort());
+	}
 });
 
 test('imports WebAssembly modules', async ({ request }) => {
@@ -79,9 +93,12 @@ test('leaves text that looks like a WebAssembly import alone', async ({ request 
 
 test('imported content cannot publish other files', () => {
 	test.skip(!!process.env.DEV);
-	// the post that /content imports names the wrangler config
+	// the post that /content imports names the cloudflare config
 	const app = location(path.resolve(import.meta.dirname, '..'));
-	const assets = path.join(app, '.svelte-kit/cloudflare/client/_app/immutable/assets');
-	const published = fs.readdirSync(assets).filter((file) => file.startsWith('wrangler'));
+	const assets = path.join(
+		app,
+		'.cloudflare/output/v1/workers/default/assets/_app/immutable/assets'
+	);
+	const published = fs.readdirSync(assets).filter((file) => file.startsWith('cloudflare'));
 	expect(published).toEqual([]);
 });

@@ -110,13 +110,15 @@ export function load_error_page(config) {
 }
 
 /**
- * @param {string} [config]
+ * @param {string | undefined} config
+ * @param {string | undefined} mode The Vite mode. Vite uses `production` if `undefined`
+ * @param {string | undefined} root The Vite root. Vite uses the working directory if `undefined`
  * @param {typeof import('vite')} [vite]
  */
-export async function load_vite_config(config, vite) {
+export async function load_vite_config(config, mode, root, vite) {
 	vite ??= /** @type {typeof import('vite')} */ (await import_peer('vite', process.cwd()));
 
-	return vite.resolveConfig({ configFile: config }, 'build', process.env.MODE ?? 'production');
+	return vite.resolveConfig({ configFile: config, mode, root }, 'build', 'production');
 }
 
 /**
