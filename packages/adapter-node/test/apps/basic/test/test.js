@@ -129,3 +129,8 @@ test('reads plugin-emitted server-only assets via read() without serving them pu
 	const direct = await request.get('/server-only/data.txt');
 	expect(direct.status()).toBe(404);
 });
+
+test('renders a component that imports a WebAssembly module', async ({ request }) => {
+	const response = await request.get('/imported-assets');
+	expect(await response.text()).toContain('1 + 2 = 3');
+});

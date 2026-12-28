@@ -39,6 +39,17 @@ test('ships plugin-emitted server-only assets in build/server and not build/clie
 	expect(fs.existsSync(path.join(app, 'build/client/server-only/data.txt'))).toBe(false);
 });
 
+test('only ships the imported assets that the server opens in build/server', () => {
+	/** @param {string} dir */
+	const assets = (dir) =>
+		fs
+			.readdirSync(path.join(app, 'build', dir, '_app/immutable/assets'))
+			.map((file) => file.split('.')[0]);
+
+	expect(assets('client')).toContain('image');
+	expect(assets('server')).toEqual(['add']);
+});
+
 test('builds from another directory', { timeout: 60_000 }, () => {
 	const cwd = path.dirname(app);
 	const out = path.join(app, 'build');

@@ -25,6 +25,7 @@ function server_only_asset() {
 /** @type {import('vite').UserConfig} */
 const config = {
 	build: {
+		assetsInlineLimit: 0,
 		minify: false
 	},
 	plugins: [

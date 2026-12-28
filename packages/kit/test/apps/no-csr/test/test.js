@@ -24,6 +24,16 @@ test.describe('Skipped client build', () => {
 		expect(img_response.status()).toBe(200);
 	});
 
+	test('only keeps the assets that the server reads in the server output', () => {
+		const files = fs.readdirSync('.svelte-kit/output/server/_app/immutable/assets');
+		expect(files).toEqual([expect.stringMatching(/^server-only\..+\.txt$/)]);
+	});
+
+	test('inlines styles', async ({ page }) => {
+		await page.goto('/assets');
+		expect(await page.locator('style').textContent()).toContain('color: purple');
+	});
+
 	test('copies static assets', async ({ request }) => {
 		const public_asset_response = await request.get('/asset.json');
 		expect(public_asset_response.status()).toBe(200);

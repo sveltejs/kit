@@ -18,9 +18,11 @@ import { find_deps, get_server_files, read_vite_manifest, resolve_css_minify } f
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
+import { find_server_assets } from '../../../core/generate_manifest/find_server_assets.js';
 import analyse from '../../../core/postbuild/analyse.js';
 import prerender from '../../../core/postbuild/prerender.js';
 import * as sync from '../../../core/sync/sync.js';
+import { write } from '../../../core/sync/utils.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
@@ -83,6 +85,12 @@ export function plugin_compile(
 
 	/** @type {ResolvedConfig} */
 	let vite_config;
+
+	/**
+	 * The assets imported by the server build. Kit writes these itself
+	 * @type {Map<string, Rolldown.OutputAsset>}
+	 */
+	const server_assets = new Map();
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
@@ -380,23 +388,41 @@ export function plugin_compile(
 			}
 		},
 
-		generateBundle(_options, bundle) {
-			// a watched build returns a watcher rather than the build output from
-			// `builder.build` so we need to retrieve it from the generateBundle hook
-			if (this.meta.watchMode) {
-				watch_build_output.set(
-					this.environment.name,
-					/** @type {Rolldown.RolldownOutput['output']} */ (Object.values(bundle))
-				);
+		generateBundle: {
+			// after Vite has written its manifest
+			order: 'post',
+			handler(_options, bundle) {
+				if (this.environment.name === 'ssr') {
+					server_assets.clear();
+
+					// Vite can only write all of these or none, and the client build
+					// writes most of them too, so hold on to them until we know what is needed
+					for (const file in bundle) {
+						const asset = bundle[file];
+						if (asset.type === 'asset' && file.startsWith(`${kit.appDir}/immutable/assets/`)) {
+							server_assets.set(file, asset);
+							delete bundle[file];
+						}
+					}
+				}
+
+				// a watched build returns a watcher rather than the build output from
+				// `builder.build` so we need to retrieve it from the generateBundle hook
+				if (this.meta.watchMode) {
+					watch_build_output.set(
+						this.environment.name,
+						/** @type {Rolldown.RolldownOutput['output']} */ (Object.values(bundle))
+					);
+				}
+
+				if (this.environment.config.consumer !== 'client') return;
+
+				this.emitFile({
+					type: 'asset',
+					fileName: `${kit.appDir}/version.json`,
+					source: s({ version: kit.version.name })
+				});
 			}
-
-			if (this.environment.config.consumer !== 'client') return;
-
-			this.emitFile({
-				type: 'asset',
-				fileName: `${kit.appDir}/version.json`,
-				source: s({ version: kit.version.name })
-			});
 		},
 
 		async buildApp(builder) {
@@ -437,6 +463,15 @@ export function plugin_compile(
 				const { remotes: remotes_by_hash, remote_original_by_hash } = get_remote_metadata();
 				const remotes = Array.from(remotes_by_hash.values());
 
+				// the server only opens assets that can be passed to `read`, and `.wasm`
+				// modules, which Vite loads from disk
+				const read_assets = new Set(find_server_assets(build_data, manifest_data.routes, remotes));
+				for (const [file, { source }] of server_assets) {
+					if (read_assets.has(file) || /\.wasm(\.js)?$/.test(file)) {
+						write(`${out}/server/${file}`, source);
+					}
+				}
+
 				const write_full_manifest = () => {
 					fs.writeFileSync(
 						manifest_path,
@@ -464,7 +499,7 @@ export function plugin_compile(
 					vite_server_manifest,
 					null,
 					assets_path,
-					server_chunks,
+					[...server_chunks, ...server_assets.values()],
 					root,
 					server_css_bundle
 				);
@@ -493,9 +528,6 @@ export function plugin_compile(
 				let immutable;
 				let inline_script = '';
 
-				const server_assets = `${out}/server/${assets_path}`;
-				const client_assets = `${out}/client/${assets_path}`;
-
 				const skip_client_build = manifest_data.nodes.every(
 					(node) => node.page_options?.csr === false
 				);
@@ -509,7 +541,7 @@ export function plugin_compile(
 				}
 
 				if (skip_client_build) {
-					copy(server_assets, client_assets);
+					for (const [file, { source }] of server_assets) write(`${out}/client/${file}`, source);
 					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 					copy(kit.files.assets, `${out}/client`);
 
@@ -574,17 +606,9 @@ export function plugin_compile(
 
 					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
 
-					if (fs.existsSync(server_assets)) {
-						for (const file of fs.readdirSync(server_assets)) {
-							const src = `${server_assets}/${file}`;
-							const dest = `${client_assets}/${file}`;
-
-							if (fs.existsSync(dest) || ssr_stylesheets.has(`${assets_path}/${file}`)) {
-								continue;
-							}
-
-							copy(src, dest);
-						}
+					for (const [file, { source }] of server_assets) {
+						const dest = `${out}/client/${file}`;
+						if (!fs.existsSync(dest) && !ssr_stylesheets.has(file)) write(dest, source);
 					}
 
 					// worker files emitted by the server build (e.g. `?worker&url` imports
