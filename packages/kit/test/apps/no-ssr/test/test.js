@@ -17,6 +17,24 @@ test('navigating to a non-existent route redirects if redirect in the root layou
 	expect(await page.textContent('h1')).toBe('home');
 });
 
+test('does not report an error when the initial load redirects to another origin', async ({
+	page
+}) => {
+	/** @type {string[]} */
+	const errors = [];
+	page.on('console', (message) => {
+		if (message.type() === 'error') errors.push(message.text());
+	});
+
+	await page.route('https://example.com/sign-in', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<h1>sign in</h1>' })
+	);
+
+	await page.goto('/redirect-external', { wait_for_started: false });
+	await expect(page.locator('h1')).toHaveText('sign in');
+	expect(errors).toEqual([]);
+});
+
 test('universal pages/layouts are not executed on the server', async ({ page }) => {
 	await page.goto('/browser-globals');
 	await expect(page.locator('p')).toHaveText('pathname: /browser-globals');

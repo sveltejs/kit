@@ -12,6 +12,40 @@ test.describe('paths', () => {
 		expect(await page.textContent('h1')).toBe('Hello');
 	});
 
+	test('does not serve a prerendered page outside the base path', async ({ request }) => {
+		const response = await request.get('/basepathhello');
+		expect(response.status()).toBe(404);
+	});
+
+	test('goto treats a sibling of the base path as external', async ({
+		page,
+		app,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.goto('/basepath/');
+		await expect(app.goto('/basepath-sibling')).rejects.toThrow('navigation_external_url');
+	});
+
+	test('does not open a page when reroute leaves the base path', async ({
+		page,
+		app,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.goto('/basepath/');
+		await expect(app.goto('/basepath/reroute-outside-base')).rejects.toThrow(
+			'navigation_route_missing'
+		);
+	});
+
+	test('serves a route that starts like the app directory', async ({ request }) => {
+		const response = await request.get('/basepath/_application');
+		expect(await response.text()).toBe('application');
+	});
+
 	test('serves assets from /basepath', async ({ request }) => {
 		const response = await request.get('/basepath/answer.txt');
 		expect(await response.text()).toBe('42');
@@ -180,6 +214,15 @@ test.describe("bundleStrategy: 'single'", () => {
 	test('app.decoders is accessed only after app has been initialised', async ({ page }) => {
 		await page.goto('/basepath/deserialize');
 		await expect(page.locator('p')).toHaveText('Hello world!');
+	});
+
+	test('hydrates custom types from load functions, queries and form actions', async ({ page }) => {
+		await page.goto('/basepath/serialization');
+		await expect(page.locator('body.started h1')).toHaveText('Loaded!');
+		await expect(page.locator('body.started p')).toHaveText('Queried!');
+
+		await page.locator('button').click();
+		await expect(page.locator('body.started h2')).toHaveText('Submitted!');
 	});
 
 	test('serialization works with streaming', async ({ page }) => {

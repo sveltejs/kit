@@ -28,6 +28,6 @@ for (const directories of [
 		const sveltekit_config = extract_svelte_config(vite_config);
 
 		const manifest_data = create_manifest_data(sveltekit_config, cwd);
-		syncAll(sveltekit_config, cwd, manifest_data);
+		await syncAll(sveltekit_config, cwd, manifest_data);
 	}
 }

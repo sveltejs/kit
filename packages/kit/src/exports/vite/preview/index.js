@@ -9,7 +9,7 @@ import sirv from 'sirv';
 import { loadEnv, normalizePath } from 'vite';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
 import { SVELTE_KIT_ASSETS } from '../../../constants.js';
-import { relative_pathname } from '../../../utils/url.js';
+import { relative_pathname, strip_base } from '../../../utils/url.js';
 import { is_chrome_devtools_request, not_found } from '../utils.js';
 import { set_error_stack } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -86,7 +86,7 @@ export async function preview(vite, svelte_config) {
 				sirv(join(svelte_config.outDir, 'output/client'), {
 					setHeaders: (res, pathname) => {
 						// only apply to immutable directory, not e.g. version.json
-						if (pathname.startsWith(`/${svelte_config.appDir}/immutable`)) {
+						if (pathname.startsWith(`/${svelte_config.appDir}/immutable/`)) {
 							res.setHeader('cache-control', 'public,max-age=31536000,immutable');
 						}
 					}
@@ -114,7 +114,7 @@ export async function preview(vite, svelte_config) {
 				return;
 			}
 
-			if (pathname.startsWith(base)) {
+			if (strip_base(pathname, base)) {
 				next();
 			} else {
 				res.statusCode = 404;
@@ -254,7 +254,7 @@ function scoped(scope, handler) {
 	if (scope === '') return handler;
 
 	return (req, res, next) => {
-		if (req.url?.startsWith(scope)) {
+		if (req.url && strip_base(req.url.split('?', 1)[0], scope)) {
 			const original_url = req.url;
 			req.url = req.url.slice(scope.length);
 			handler(req, res, () => {
