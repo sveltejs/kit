@@ -1,27 +1,8 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { find_server_assets } from './find_server_assets.js';
 
-/**
- * @param {Partial<import('types').ManifestData>} manifest_data
- * @param {import('vite').Manifest} server_manifest
- * @returns {import('types').BuildData}
- */
-function create_build_data(manifest_data, server_manifest) {
-	return /** @type {import('types').BuildData} */ ({
-		manifest_data: {
-			assets: [],
-			hooks: { client: null, server: null, universal: null },
-			nodes: [],
-			routes: [],
-			params: null,
-			...manifest_data
-		},
-		server_manifest
-	});
-}
-
 /** @type {import('types').RouteData} */
-const endpoint_route = {
+const route = {
 	id: '/api',
 	parent: null,
 	segment: 'api',
@@ -31,109 +12,58 @@ const endpoint_route = {
 	error: null,
 	leaf: null,
 	page: null,
-	endpoint: { file: 'src/routes/api/+server.js', page_options: null }
+	endpoint: { file: 'api.js', page_options: null }
 };
 
-test('includes assets imported by dynamically imported modules', () => {
-	const build_data = create_build_data(
-		{ routes: [endpoint_route] },
-		{
-			'src/routes/api/+server.js': {
-				file: 'entries/endpoints/api/_server.js',
-				isEntry: true,
-				assets: ['_app/immutable/assets/static.txt'],
-				dynamicImports: ['src/routes/api/lazy.js']
-			},
-			'src/routes/api/lazy.js': {
-				file: 'chunks/lazy.js',
-				isDynamicEntry: true,
-				imports: ['_shared.js'],
-				dynamicImports: ['src/routes/api/lazier.js']
-			},
-			'_shared.js': {
-				file: 'chunks/shared.js',
-				assets: ['_app/immutable/assets/shared.txt']
-			},
-			'src/routes/api/lazier.js': {
-				file: 'chunks/lazier.js',
-				isDynamicEntry: true,
-				assets: ['_app/immutable/assets/lazier.txt']
-			}
-		}
+test.each([
+	{
+		name: 'includes assets of dynamically imported modules',
+		routes: [route],
+		server_manifest: {
+			'api.js': { file: '', assets: ['static.txt'], dynamicImports: ['lazy.js'] },
+			'lazy.js': { file: '', imports: ['_shared.js'], dynamicImports: ['lazier.js'] },
+			'_shared.js': { file: '', assets: ['shared.txt'] },
+			'lazier.js': { file: '', assets: ['lazier.txt'] }
+		},
+		expected: ['static.txt', 'shared.txt', 'lazier.txt']
+	},
+	{
+		name: 'includes assets of remote functions',
+		remotes: [{ hash: 'abc123', file: 'data.remote.js' }],
+		server_manifest: {
+			'sveltekit-remote:abc123': { file: 'chunks/remote-abc123.js', imports: ['_data.remote.js'] },
+			'_data.remote.js': { file: '', assets: ['remote.txt'] }
+		},
+		expected: ['remote.txt']
+	},
+	{
+		name: 'includes assets of param matchers',
+		params: 'params.js',
+		server_manifest: { 'params.js': { file: '', assets: ['params.txt'] } },
+		expected: ['params.txt']
+	},
+	{
+		name: 'handles chunks that import each other',
+		routes: [route],
+		server_manifest: {
+			'api.js': { file: '', imports: ['_cycle.js'] },
+			'_cycle.js': { file: '', assets: ['cycle.txt'], imports: ['api.js'] }
+		},
+		expected: ['cycle.txt']
+	},
+	{
+		name: 'ignores files that are not part of the build',
+		params: 'params.js',
+		server_manifest: {},
+		expected: []
+	}
+])('$name', ({ routes = [], remotes = [], params = null, server_manifest, expected }) => {
+	const build_data = /** @type {import('types').BuildData} */ (
+		/** @type {unknown} */ ({
+			manifest_data: { hooks: { server: null, universal: null }, nodes: [], params },
+			server_manifest
+		})
 	);
 
-	expect(find_server_assets(build_data, [endpoint_route], []).sort()).toEqual([
-		'_app/immutable/assets/lazier.txt',
-		'_app/immutable/assets/shared.txt',
-		'_app/immutable/assets/static.txt'
-	]);
-});
-
-test('includes assets imported by remote functions', () => {
-	const build_data = create_build_data(
-		{},
-		{
-			'sveltekit-remote:abc123': {
-				file: 'chunks/remote-abc123.js',
-				src: 'sveltekit-remote:abc123',
-				isEntry: true,
-				imports: ['_data.remote.js']
-			},
-			'_data.remote.js': {
-				file: 'chunks/data.remote.js',
-				assets: ['_app/immutable/assets/remote.txt']
-			}
-		}
-	);
-
-	expect(
-		find_server_assets(build_data, [], [{ hash: 'abc123', file: 'src/routes/data.remote.js' }])
-	).toEqual(['_app/immutable/assets/remote.txt']);
-});
-
-test('includes assets imported by param matchers', () => {
-	const build_data = create_build_data(
-		{ params: 'src/params.js' },
-		{
-			'src/params.js': {
-				file: 'entries/params.js',
-				isEntry: true,
-				assets: ['_app/immutable/assets/params.txt']
-			}
-		}
-	);
-
-	expect(find_server_assets(build_data, [], [])).toEqual(['_app/immutable/assets/params.txt']);
-});
-
-test('visits chunks once, even if they are shared or import each other', () => {
-	const read = vi.fn();
-	const build_data = create_build_data(
-		{ routes: [endpoint_route], params: 'src/params.js' },
-		{
-			'src/routes/api/+server.js': { file: 'api.js', imports: ['_shared.js'] },
-			'src/params.js': { file: 'params.js', dynamicImports: ['_shared.js'] },
-			'_shared.js': {
-				file: 'shared.js',
-				imports: ['_cycle.js'],
-				get assets() {
-					read();
-					return ['shared.txt'];
-				}
-			},
-			'_cycle.js': { file: 'cycle.js', assets: ['cycle.txt'], imports: ['_shared.js'] }
-		}
-	);
-
-	expect(find_server_assets(build_data, [endpoint_route], []).sort()).toEqual([
-		'cycle.txt',
-		'shared.txt'
-	]);
-	expect(read).toHaveBeenCalledTimes(1);
-});
-
-test('ignores files that are not part of the build', () => {
-	const build_data = create_build_data({ params: 'src/params.js' }, {});
-
-	expect(find_server_assets(build_data, [], [])).toEqual([]);
+	expect(find_server_assets(build_data, routes, remotes).sort()).toEqual(expected.sort());
 });

@@ -9,7 +9,7 @@ import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
-import { find_deps, read_vite_manifest, resolve_css_minify } from './utils.js';
+import { find_deps, get_server_files, read_vite_manifest, resolve_css_minify } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
@@ -140,48 +140,15 @@ export function plugin_compile(
 				set_manifest_data(manifest_data);
 				sync.all(kit, root, manifest_data);
 
-				// add entry points for every endpoint...
-				manifest_data.routes.forEach((route) => {
-					if (route.endpoint) {
-						const resolved = path.resolve(root, route.endpoint.file);
-						const relative = decodeURIComponent(path.relative(kit.files.routes, resolved));
-						const name = posixify(path.join('entries/endpoints', relative.replace(/\.js$/, '')));
-						server_input[name] = resolved;
-					}
-				});
-
-				// ...and every component used by pages...
-				manifest_data.nodes.forEach((node) => {
-					for (const file of [node.component, node.universal, node.server]) {
-						if (file) {
-							const resolved = path.resolve(root, file);
-							const relative = decodeURIComponent(path.relative(kit.files.routes, resolved));
-
-							const name = relative.startsWith('..')
-								? posixify(path.join('entries/fallbacks', path.basename(file)))
-								: posixify(path.join('entries/pages', relative.replace(/\.js$/, '')));
-							server_input[name] = resolved;
-						}
-					}
-				});
-
-				// ...and the params file
-				if (manifest_data.params) {
-					server_input['entries/params'] = path.resolve(root, manifest_data.params);
+				// a file and a symlink to it are the same module to Vite, and the manifest only has room for one
+				const real_files = new Set();
+				for (const [name, file] of Object.entries(get_server_files(manifest_data, kit, root))) {
+					const real_file = config.resolve?.preserveSymlinks ? file : fs.realpathSync(file);
+					if (!real_files.has(real_file)) server_input[name] = file;
+					real_files.add(real_file);
 				}
 
-				// ...and the hooks files
-				if (manifest_data.hooks.server) {
-					server_input['entries/hooks.server'] = path.resolve(root, manifest_data.hooks.server);
-				}
-				if (manifest_data.hooks.universal) {
-					server_input['entries/hooks.universal'] = path.resolve(
-						root,
-						manifest_data.hooks.universal
-					);
-				}
-
-				// ...and the server instrumentation file
+				// add the server instrumentation file
 				const server_instrumentation = resolve_entry(
 					path.join(kit.files.src, 'instrumentation.server'),
 					kit.moduleExtensions
@@ -194,20 +161,6 @@ export function plugin_compile(
 						});
 					}
 					server_input['instrumentation.server'] = server_instrumentation;
-				}
-
-				// a file and a symlink to it are the same module to Vite, and the manifest only has room for one
-				if (!config.resolve?.preserveSymlinks) {
-					const files = new Set();
-
-					for (const [name, file] of Object.entries(server_input)) {
-						// virtual modules don't have a real path
-						if (!path.isAbsolute(file)) continue;
-
-						const real = fs.realpathSync(file);
-						if (files.has(real)) delete server_input[name];
-						files.add(real);
-					}
 				}
 
 				client_input = {};
@@ -474,17 +427,9 @@ export function plugin_compile(
 					routes: get_manifest_routes(manifest_data.routes)
 				});
 
-				const { nodes, routes, params, hooks } = manifest_data;
-
 				vite_server_manifest = read_vite_manifest(
 					`${out}/server/.vite/manifest.json`,
-					compact([
-						...nodes.flatMap((node) => [node.component, node.universal, node.server]),
-						...routes.map((route) => route.endpoint?.file),
-						params,
-						hooks.server,
-						hooks.universal
-					]),
+					Object.values(get_server_files(manifest_data, kit, root)),
 					root
 				);
 

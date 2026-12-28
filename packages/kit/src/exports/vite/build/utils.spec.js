@@ -6,6 +6,7 @@ import {
 	create_function_as_string,
 	find_deps,
 	generate_placeholder,
+	get_server_files,
 	read_vite_manifest,
 	resolve_css_minify
 } from './utils.js';
@@ -118,6 +119,32 @@ describe('resolve_css_minify', () => {
 		{ name: 'follows minify: terser', build: { minify: 'terser' }, expected: true }
 	])('$name', ({ build, expected }) => {
 		assert.equal(resolve_css_minify(/** @type {any} */ (build)), expected);
+	});
+});
+
+test('get_server_files names every file after its place in the app', () => {
+	const root = path.resolve('/app');
+	const files = get_server_files(
+		/** @type {any} */ ({
+			nodes: [
+				{ component: '../kit/layout.svelte' },
+				{ component: 'src/routes/[x]/+page.svelte', universal: 'src/routes/[x]/+page.js' }
+			],
+			routes: [{ endpoint: null }, { endpoint: { file: 'src/routes/api/+server.js' } }],
+			params: 'src/params.js',
+			hooks: { server: 'src/hooks.server.js', universal: null }
+		}),
+		/** @type {any} */ ({ files: { routes: path.join(root, 'src/routes') } }),
+		root
+	);
+
+	assert.deepEqual(files, {
+		'entries/endpoints/api/+server': path.join(root, 'src/routes/api/+server.js'),
+		'entries/fallbacks/layout.svelte': path.resolve(root, '../kit/layout.svelte'),
+		'entries/pages/[x]/+page.svelte': path.join(root, 'src/routes/[x]/+page.svelte'),
+		'entries/pages/[x]/+page': path.join(root, 'src/routes/[x]/+page.js'),
+		'entries/params': path.join(root, 'src/params.js'),
+		'entries/hooks.server': path.join(root, 'src/hooks.server.js')
 	});
 });
 

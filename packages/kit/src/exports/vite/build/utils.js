@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { normalizePath } from 'vite';
 import { read } from '../../../utils/filesystem.js';
+import { posixify } from '../../../utils/os.js';
 
 /**
  * Adds transitive JS and CSS dependencies to the js and css inputs.
@@ -100,6 +101,43 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 		fonts: filter_fonts(assets, manifest, root),
 		stylesheet_map
 	};
+}
+
+/**
+ * The files of the app that the server is built from, by the name of their output file
+ * @param {import('types').ManifestData} manifest_data
+ * @param {import('types').ValidatedConfig} kit
+ * @param {string} root
+ */
+export function get_server_files({ nodes, routes, params, hooks }, kit, root) {
+	/** @type {Record<string, string>} */
+	const files = {};
+
+	/**
+	 * @param {string} type
+	 * @param {string | null | undefined} file
+	 */
+	function add(type, file) {
+		if (!file) return;
+
+		const resolved = path.resolve(root, file);
+		const relative = decodeURIComponent(path.relative(kit.files.routes, resolved));
+		const name = relative.startsWith('..')
+			? path.join('entries/fallbacks', path.basename(file))
+			: path.join('entries', type, relative.replace(/\.js$/, ''));
+		files[posixify(name)] = resolved;
+	}
+
+	for (const route of routes) add('endpoints', route.endpoint?.file);
+	for (const node of nodes) {
+		for (const file of [node.component, node.universal, node.server]) add('pages', file);
+	}
+
+	if (params) files['entries/params'] = path.resolve(root, params);
+	if (hooks.server) files['entries/hooks.server'] = path.resolve(root, hooks.server);
+	if (hooks.universal) files['entries/hooks.universal'] = path.resolve(root, hooks.universal);
+
+	return files;
 }
 
 /**
