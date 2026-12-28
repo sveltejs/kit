@@ -1,4 +1,7 @@
+import { match } from '$app/paths';
 import { getRequestEvent, query } from '$app/server';
+
+export const match_path = query(async () => (await match('/remote'))?.id);
 
 export const get_event = query(() => {
 	const event = getRequestEvent();

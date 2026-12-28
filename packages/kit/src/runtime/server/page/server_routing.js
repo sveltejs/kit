@@ -1,7 +1,7 @@
 /** @import { ParamValue } from '@sveltejs/kit/params' */
 /** @import { SSRManifest } from 'types' */
 import { base, assets } from '#app/paths';
-import { relative } from '$app/paths/internal/server';
+import { get_relative_base, relative } from '$app/paths/internal/server';
 import { text } from '@sveltejs/kit';
 import * as devalue from 'devalue';
 import { s } from '../../../utils/misc.js';
@@ -44,8 +44,7 @@ export function generate_route_object(route, url, client) {
 export function resolve_paths(pathname) {
 	if (!relative) return { base, assets };
 
-	const segments = pathname.slice(base.length).split('/').slice(2);
-	const relative_base = segments.map(() => '..').join('/') || '.';
+	const relative_base = get_relative_base(pathname);
 
 	return {
 		base: relative_base,

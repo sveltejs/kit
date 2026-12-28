@@ -1,6 +1,6 @@
-import { base, assets, relative } from './internal/server.js';
+import { base, assets, get_relative_base, relative } from './internal/server.js';
 import { resolve_route, find_route } from '../../../utils/routing.js';
-import { decode_pathname, has_scheme_or_authority } from '../../../utils/url.js';
+import { decode_pathname, has_scheme_or_authority, strip_base } from '../../../utils/url.js';
 import { try_get_request_store } from '@sveltejs/kit/internal/server';
 import { manifest } from '../../server/internal.js';
 import { get_hooks } from '<sveltekit:generated>/server.js';
@@ -47,11 +47,7 @@ function prefix_path(resolved) {
 		const store = try_get_request_store();
 
 		if (store && !store.state.prerendering?.fallback) {
-			const after_base = store.event.url.pathname.slice(base.length);
-			const segments = after_base.split('/').slice(2);
-			const prefix = segments.map(() => '..').join('/') || '.';
-
-			return prefix + resolved;
+			return get_relative_base(store.event.url.pathname) + resolved;
 		}
 	}
 
@@ -62,9 +58,20 @@ function prefix_path(resolved) {
 export async function match(url) {
 	const store = try_get_request_store();
 
-	if (typeof url === 'string') {
-		const origin = store?.event.url.origin ?? 'a://a';
-		url = new URL(url, origin);
+	// queries can't access the URL of the page, so relative paths start at the root
+	const current = store?.state.is_in_remote_query
+		? new URL('/', store.event.request.url)
+		: store?.event.url;
+
+	url = new URL(url, current ?? 'a://a');
+
+	if (
+		current &&
+		url.origin !== current.origin &&
+		// `current.origin` can be wrong behind a proxy
+		url.origin !== __SVELTEKIT_PATHS_ORIGIN__
+	) {
+		return null;
 	}
 
 	const { reroute } = await get_hooks();
@@ -72,16 +79,16 @@ export async function match(url) {
 	let resolved_path;
 
 	try {
-		resolved_path = decode_pathname(
-			(await reroute?.({ url: new URL(url), fetch: store?.event.fetch ?? fetch })) ?? url.pathname
-		);
+		// like in the browser, `reroute` is only called for URLs inside the app
+		if (base && !strip_base(decode_pathname(url.pathname), base)) return null;
+
+		const rerouted = await reroute?.({ url: new URL(url), fetch: store?.event.fetch ?? fetch });
+		resolved_path = strip_base(decode_pathname(rerouted ?? url.pathname), base);
 	} catch {
 		return null;
 	}
 
-	if (base && resolved_path.startsWith(base)) {
-		resolved_path = resolved_path.slice(base.length) || '/';
-	}
+	if (!resolved_path) return null;
 
 	const matchers = await manifest.matchers();
 	const result = find_route(resolved_path, manifest.routes, matchers);
