@@ -80,19 +80,28 @@ export async function preview(vite, svelte_config) {
 		}
 
 		// generated client assets and the contents of `static`
-		vite.middlewares.use(
-			scoped(
-				assets,
-				sirv(join(svelte_config.outDir, 'output/client'), {
-					setHeaders: (res, pathname) => {
-						// only apply to immutable directory, not e.g. version.json
-						if (pathname.startsWith(`/${svelte_config.appDir}/immutable/`)) {
-							res.setHeader('cache-control', 'public,max-age=31536000,immutable');
-						}
+		const serve_client = sirv(join(svelte_config.outDir, 'output/client'), {
+			setHeaders: (res, pathname) => {
+				if (pathname.startsWith(`/${svelte_config.appDir}/immutable/`)) {
+					res.setHeader('cache-control', 'public,max-age=31536000,immutable');
+				}
+			}
+		});
+		vite.middlewares.use(scoped(assets, serve_client));
+
+		// The version belongs to the deployed app even when its assets are hosted elsewhere.
+		if (paths.assets) {
+			const version_file = `/${svelte_config.appDir}/version.json`;
+			vite.middlewares.use(
+				scoped(base, (req, res, next) => {
+					if (req.url?.split('?', 1)[0] === version_file) {
+						serve_client(req, res, next);
+					} else {
+						next();
 					}
 				})
-			)
-		);
+			);
+		}
 
 		vite.middlewares.use((req, res, next) => {
 			const original_url = /** @type {string} */ (req.url);

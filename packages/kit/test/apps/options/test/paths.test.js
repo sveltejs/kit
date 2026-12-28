@@ -8,6 +8,19 @@ test.describe.configure({ mode: 'parallel' });
 test.describe('base path', () => {
 	test.skip(variant !== 'paths-assets');
 
+	test('checks the app version on the application origin', async ({ page, javaScriptEnabled }) => {
+		test.skip(!!process.env.DEV || !javaScriptEnabled);
+		await page.goto('/path-base/');
+		await expect(page.locator('p').first()).toHaveText('Hello from the client in prod mode!');
+
+		const response = page.waitForResponse('**/version.json');
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+		const version = await response;
+		expect(version.url()).toBe(new URL('/path-base/_wheee/nested/version.json', page.url()).href);
+		expect(version.ok()).toBe(true);
+		expect(await version.json()).toHaveProperty('version');
+	});
+
 	test('serves a useful 404 when visiting unprefixed path', async ({ request }) => {
 		const html = await request.get('/slash/', { headers: { Accept: 'text/html' } });
 		expect(html.status()).toBe(404);
