@@ -96,6 +96,27 @@ test.describe('CSP', () => {
 	});
 });
 
+test.describe('csr = false', () => {
+	test('hydrates an error page with its layout data if the page that failed is not hydrated', async ({
+		request
+	}) => {
+		const response = await request.get('/path-base/csr/error/page');
+		expect(response.status()).toBe(500);
+		const content = await response.text();
+		expect(content).toContain('error page');
+		expect(content).toContain('from_layout:"layout data"');
+	});
+
+	test('handles rejected promises in the data', async ({ request }) => {
+		const response = await request.get('/path-base/csr/rejected-promise');
+		expect(await response.text()).toContain('rendered');
+
+		// an unhandled rejection would stop the server
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect((await request.get('/path-base/csr/rejected-promise')).status()).toBe(200);
+	});
+});
+
 test.describe('Custom extensions', () => {
 	test('works with arbitrary extensions', async ({ page }) => {
 		await page.goto('/path-base/custom-extensions/');

@@ -7,7 +7,7 @@ vi.stubGlobal('__SVELTEKIT_DEV__', false);
 vi.stubGlobal('__SVELTEKIT_GLOBAL_NAME__', '__sveltekit_test');
 init_transport({});
 
-const { server_data_serializer, server_data_serializer_json } =
+const { is_plain_data, server_data_serializer, server_data_serializer_json } =
 	await import('./data_serializer.js');
 const { set_hooks } = await import('../internal.js');
 
@@ -97,3 +97,26 @@ test.each([
 		expect(output[1]).toContain('"done"');
 	}
 );
+
+const cyclical = { self: /** @type {any} */ (null) };
+cyclical.self = cyclical;
+
+test.each([
+	['nothing', null, true],
+	['JSON', { a: [1, 'b', null, { c: true }], d: undefined, e: 1n }, true],
+	['a date', { date: new Date(0) }, true],
+	['an object without a prototype', Object.create(null), true],
+	['a cyclical reference', cyclical, true],
+	['a promise', { nested: [Promise.resolve()] }, false],
+	['a hidden `then`', Object.defineProperty({}, 'then', { value: () => {} }), false],
+	['a sparse array', { nested: [, 1] }, false],
+	['a function', { nested: [() => {}] }, false],
+	['a symbol', { nested: [Symbol()] }, false],
+	['a symbol key', { [Symbol()]: 1 }, false],
+	['a `__proto__` key', JSON.parse('{ "nested": [{ "__proto__": 1 }] }'), false],
+	['a promise behind a proxy', new Proxy({ a: 1 }, { get: () => Promise.resolve() }), false],
+	['a class instance', { nested: [new (class Foo {})()] }, false],
+	['a map', { map: new Map() }, false]
+])('is_plain_data with %s', (_, data, expected) => {
+	expect(is_plain_data(data)).toBe(expected);
+});
