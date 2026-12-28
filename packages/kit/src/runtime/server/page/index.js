@@ -2,6 +2,7 @@
 /** @import { PageNodeIndexes, RequestState, RequiredResolveOptions, ServerDataNode, SSRNode } from 'types' */
 import { text } from '@sveltejs/kit';
 import { Redirect } from '@sveltejs/kit/internal';
+import { encoders } from '#app/internal/transport';
 import { compact } from '../../../utils/array.js';
 import { get_status, normalize_error } from '../../../utils/error.js';
 import { noop } from '../../../utils/functions.js';
@@ -167,9 +168,12 @@ export async function render_page(event, state, page, nodes, resolve_opts) {
 
 		// how many nodes can have their data sent to the browser. If the page itself isn't hydrated,
 		// an error page that replaces it could be, along with the layouts around it
-		let hydratable = csr ? nodes.data.length : 0;
+		let hydratable = 0;
 
-		if (!csr) {
+		if (csr || Object.keys(encoders).length > 0) {
+			// `transport` encoders can handle anything, so they always have to see the data
+			hydratable = nodes.data.length;
+		} else {
 			for (const { idx } of nearest_error_pages(nodes.data.length - 1, nodes.data, page.errors)) {
 				if (new PageNodes(nodes.data.slice(0, idx)).csr()) {
 					hydratable = idx;

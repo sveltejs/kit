@@ -227,7 +227,8 @@ export function server_data_serializer_json(event, state) {
 }
 
 /**
- * Whether `value` only contains JSON-like data, in which case serializing it has no side effects
+ * Whether `value` only contains JSON-like data, in which case serializing it has no side effects.
+ * This has to read `value` the same way that `devalue` does
  * @param {any} value
  * @param {Set<object>} [seen]
  * @returns {boolean}
@@ -235,14 +236,14 @@ export function server_data_serializer_json(event, state) {
 export function is_plain_data(value, seen = new Set()) {
 	if (typeof value === 'function' || typeof value === 'symbol') return false;
 	if (typeof value !== 'object' || value === null || seen.has(value)) return true;
-	if ('then' in value) return false;
+	if (typeof value.then === 'function') return false;
 
 	seen.add(value);
 
 	if (Array.isArray(value)) {
 		for (let i = 0; i < value.length; i += 1) {
 			// a sparse array can be very long, so leave it to the serializer
-			if (!(i in value) || !is_plain_data(value[i], seen)) return false;
+			if (!Object.hasOwn(value, i) || !is_plain_data(value[i], seen)) return false;
 		}
 
 		return true;
@@ -251,13 +252,8 @@ export function is_plain_data(value, seen = new Set()) {
 	const proto = Object.getPrototypeOf(value);
 	if (proto !== Object.prototype && proto !== null) return value instanceof Date;
 
-	if (Object.getOwnPropertySymbols(value).length > 0) return false;
-
-	return Object.keys(value).every((key) => {
-		// don't run getters, a `transport` encoder may handle this object without reading them
-		const { get, value: item } = /** @type {PropertyDescriptor} */ (
-			Object.getOwnPropertyDescriptor(value, key)
-		);
-		return key !== '__proto__' && !get && is_plain_data(item, seen);
-	});
+	return (
+		Object.getOwnPropertySymbols(value).length === 0 &&
+		Object.keys(value).every((key) => key !== '__proto__' && is_plain_data(value[key], seen))
+	);
 }
