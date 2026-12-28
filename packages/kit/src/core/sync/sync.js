@@ -2,7 +2,7 @@
 import path from 'node:path';
 import create_manifest_data from './create_manifest_data/index.js';
 import { write_client_manifest } from './write_client_manifest.js';
-import { write_tsconfig } from './write_tsconfig/index.js';
+import { validate_tsconfig, write_tsconfig } from './write_tsconfig/index.js';
 import { write_types, write_all_types } from './write_types/index.js';
 import { write_app_types } from './write_app_types.js';
 import { write_server } from './write_server.js';
@@ -71,23 +71,25 @@ export function update(config, manifest_data, file, root) {
 }
 
 /**
- * Run write_tsconfig and sync.create in series during build
+ * Write and validate the tsconfig, then run sync.create during build
  * @param {ValidatedConfig} config
  * @param {string} root The project root directory
  * @param {ManifestData} manifest_data
  */
-export function all(config, root, manifest_data) {
+export async function all(config, root, manifest_data) {
 	write_tsconfig(config, root);
+	await validate_tsconfig(config, root);
 	create(config, root, manifest_data, true);
 }
 
 /**
- * Run sync.init and then generate all type files.
+ * Write and validate the tsconfig, then generate all type files.
  * @param {ValidatedConfig} config
  * @param {string} root
  */
-export function all_types(config, root) {
+export async function all_types(config, root) {
 	write_tsconfig(config, root);
+	await validate_tsconfig(config, root);
 	const manifest_data = create_manifest_data(config, root);
 	write_all_types(config, manifest_data, root);
 	write_app_types(config, manifest_data, root);

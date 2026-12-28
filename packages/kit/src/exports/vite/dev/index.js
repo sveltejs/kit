@@ -18,7 +18,6 @@ import { posixify } from '../../../utils/os.js';
 import { load_error_page } from '../../../core/config/index.js';
 import { SRC_ROOT, SVELTE_KIT_ASSETS } from '../../../constants.js';
 import * as sync from '../../../core/sync/sync.js';
-import { init_typescript } from '../../../core/sync/typescript/index.js';
 import { get_runtime_base } from '../../../core/utils.js';
 import '../../../utils/mime.js'; // extend mrmime with additional types (affects sirv too)
 import {
@@ -27,13 +26,13 @@ import {
 	is_remote_module,
 	not_found
 } from '../utils.js';
-import { SCHEME } from '../../../utils/url.js';
+import { SCHEME, strip_base } from '../../../utils/url.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
 import { get_runner } from '../../../runner.js';
 import { write_server } from '../../../core/sync/write_server.js';
-import { write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
+import { validate_tsconfig, write_tsconfig } from '../../../core/sync/write_tsconfig/index.js';
 import create_manifest_data from '../../../core/sync/create_manifest_data/index.js';
 
 /**
@@ -77,8 +76,8 @@ export async function dev(
 		return fetch(info, init);
 	};
 
-	await init_typescript(root);
 	write_tsconfig(svelte_config, root);
+	await validate_tsconfig(svelte_config, root);
 
 	/** @type {ManifestData} */
 	let manifest_data;
@@ -292,8 +291,9 @@ export async function dev(
 			return next();
 		}
 
-		if (decoded.startsWith(assets)) {
-			const pathname = decoded.slice(assets.length);
+		const pathname = strip_base(decoded, assets);
+
+		if (pathname) {
 			const file = svelte_config.files.assets + pathname;
 
 			if (fs.existsSync(file) && !fs.statSync(file).isDirectory()) {
@@ -344,9 +344,8 @@ export async function dev(
 				} catch {
 					// malformed URI — the runtime will respond with a 400
 				}
-				const file = posixify(
-					path.resolve(root, decoded.slice(svelte_config.paths.base.length + 1))
-				);
+				const pathname = strip_base(decoded, svelte_config.paths.base);
+				const file = posixify(path.resolve(root, (pathname ?? '/').slice(1)));
 				const is_file = fs.existsSync(file) && !fs.statSync(file).isDirectory();
 				const allowed =
 					!vite_dev_server.config.server.fs.strict ||
@@ -363,11 +362,11 @@ export async function dev(
 					return;
 				}
 
-				if (!decoded.startsWith(svelte_config.paths.base)) {
+				if (!pathname) {
 					return not_found(req, res, svelte_config.paths.base);
 				}
 
-				if (decoded === svelte_config.paths.base + '/service-worker.js') {
+				if (pathname === '/service-worker.js') {
 					const resolved = resolve_entry(
 						svelte_config.files.serviceWorker,
 						svelte_config.moduleExtensions

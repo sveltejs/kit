@@ -828,8 +828,6 @@ export interface SvelteKitPayload {
 	env?: Record<string, string>;
 	/** Serialized data from query/form/command functions */
 	data?: RemoteFunctionData;
-	/** Create a placeholder promise */
-	defer?: (id: number) => Promise<any>;
 	/** Resolve a placeholder promise */
 	resolve?: (data: { id: number; data: any; error: any }) => void;
 }
