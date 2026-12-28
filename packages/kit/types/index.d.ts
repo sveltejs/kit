@@ -2990,13 +2990,18 @@ declare module '$app/paths' {
 	 * */
 	export function resolve<T extends RouteIdWithSearchOrHash | PathnameWithSearchOrHash>(...args: ResolveArgs<T>): ResolvedPathname;
 	/**
-	 * Match a path or URL to a route ID and extracts any parameters.
+	 * Match a path or URL to a route ID and extract any parameters. Returns `null` if the URL is
+	 * outside the app or no route matches.
+	 *
+	 * Relative paths are resolved against the current location. During a client-side navigation,
+	 * this is the page being navigated from until the navigation completes, so inside a `load`
+	 * function you should use `new URL(path, url)` instead.
 	 *
 	 * @example
 	 * ```js
 	 * import { match } from '$app/paths';
 	 *
-	 * const route = await match('blog/hello-world');
+	 * const route = await match('/blog/hello-world');
 	 *
 	 * if (route?.id === '/blog/[slug]') {
 	 * 	const slug = route.params.slug;

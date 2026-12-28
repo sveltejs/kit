@@ -3,7 +3,6 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
-import { noop } from '../../utils/functions.js';
 import { decode_uri, resolve, SCHEME, strip_base } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
@@ -31,6 +30,13 @@ export default forked(import.meta.url, prerender);
 // ...and
 // "If decodedFragment is an ASCII case-insensitive match for the string 'top', then return the top of the document."
 const SPECIAL_HASHLINKS = new Set(['', 'top']);
+
+/** @typedef {import('types').ValidatedConfig['prerender']} PrerenderConfig */
+/** @typedef {Extract<keyof PrerenderConfig, `handle${string}`>} HandlerName */
+/**
+ * @template {HandlerName} K
+ * @typedef {Omit<Parameters<Extract<PrerenderConfig[K], (details: any) => void>>[0], 'message'>} Details
+ */
 
 /**
  * @param {{
@@ -72,66 +78,6 @@ async function prerender({
 		read: (file) => createReadableStream(`${out}/server/${file}`)
 	});
 
-	const throw_handled = () => {
-		throw new Error('__handled__');
-	};
-
-	/**
-	 * @template {{message: string}} T
-	 * @template {Omit<T, 'message'>} K
-	 * @param {string} name
-	 * @param {'fail' | 'warn' | 'ignore' | undefined | ((details: T) => void)} input
-	 * @param {(details: K) => never} fail throws the error that describes the problem
-	 * @returns {(details: K & { error?: unknown }) => void}
-	 */
-	function normalise_error_handler(name, input, fail) {
-		/**
-		 * @param {any} details
-		 */
-		function log_failure(details) {
-			const message = capture_message(() => fail(details));
-			log.error(`\n${message}\n`);
-		}
-
-		switch (input) {
-			case 'fail':
-				return (details) => {
-					log_failure(details);
-					throw_handled();
-				};
-			case 'warn':
-				return log_failure;
-			case 'ignore':
-				return noop;
-			case undefined: {
-				return (details) => {
-					log_failure(details);
-
-					log.err(
-						`To suppress or handle this error, implement \`${name}\` in https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender\n`
-					);
-
-					throw_handled();
-				};
-			}
-			default:
-				return (details) => {
-					const message = capture_message(() => fail(details));
-
-					try {
-						// @ts-expect-error TS thinks T might be of a different kind, but it's not
-						input({ ...details, message });
-					} catch (error) {
-						log.prettyError(error, import.meta.dirname);
-						throw_handled();
-					}
-				};
-		}
-	}
-
-	const OK = 2;
-	const REDIRECT = 3;
-
 	/** @type {import('types').Prerendered} */
 	const prerendered = {
 		pages: new Map(),
@@ -167,12 +113,8 @@ async function prerender({
 			assets: config.files.assets
 		});
 
-		const file = output_filename('/', true);
-		const dest = `${out}/prerendered/pages/${file}`;
-
-		write(dest, fallback);
-
-		prerendered.pages.set('/', { file });
+		write(`${out}/prerendered/pages/index.html`, fallback);
+		prerendered.pages.set('/', { file: 'index.html' });
 
 		return { prerendered, prerender_map };
 	}
@@ -188,10 +130,12 @@ async function prerender({
 	 */
 	const saved = new Map();
 
-	const handle_http_error = normalise_error_handler(
-		'handleHttpError',
-		config.prerender.handleHttpError,
-		({ status, path, referrer, referenceType }) => {
+	/**
+	 * What to throw for each problem that can be handled in the config
+	 * @type {{ [K in HandlerName]: (details: Details<K>) => never }}
+	 */
+	const errors = {
+		handleHttpError({ status, path, referrer, referenceType }) {
 			const details =
 				status === 404 && referrer ? { path, reference_type: referenceType, referrer } : { path };
 
@@ -200,38 +144,52 @@ async function prerender({
 			}
 
 			e.prerender_http_error(details);
-		}
-	);
-
-	const handle_missing_id = normalise_error_handler(
-		'handleMissingId',
-		config.prerender.handleMissingId,
-		({ path, id, referrers }) =>
-			e.prerender_missing_id({ path, id, referrers: bullet_list(referrers) })
-	);
-
-	const handle_entry_generator_mismatch = normalise_error_handler(
-		'handleEntryGeneratorMismatch',
-		config.prerender.handleEntryGeneratorMismatch,
-		({ generatedFromId, entry, matchedId }) =>
+		},
+		handleMissingId: ({ path, id, referrers }) =>
+			e.prerender_missing_id({ path, id, referrers: bullet_list(referrers) }),
+		handleEntryGeneratorMismatch: ({ generatedFromId, entry, matchedId }) =>
 			e.prerender_entry_generator_mismatch({
 				id: generatedFromId,
 				entry,
 				matched: matchedId === entry ? 'a static route' : matchedId
-			})
-	);
+			}),
+		handleUnseenRoutes: ({ routes }) => e.prerender_unseen_routes({ routes: bullet_list(routes) }),
+		handleInvalidUrl: ({ href, referrer }) =>
+			e.prerender_invalid_url(referrer ? { href, referrer } : { href })
+	};
 
-	const handle_not_prerendered_route = normalise_error_handler(
-		'handleUnseenRoutes',
-		config.prerender.handleUnseenRoutes,
-		({ routes }) => e.prerender_unseen_routes({ routes: bullet_list(routes) })
-	);
+	/**
+	 * Reports a problem as the config asks, and fails the build unless it was handled
+	 * @template {HandlerName} K
+	 * @param {K} name
+	 * @param {Details<K>} details
+	 */
+	function report(name, details) {
+		const handler = config.prerender[name];
+		if (handler === 'ignore') return;
 
-	const handle_invalid_url = normalise_error_handler(
-		'handleInvalidUrl',
-		config.prerender.handleInvalidUrl,
-		({ href, referrer }) => e.prerender_invalid_url(referrer ? { href, referrer } : { href })
-	);
+		const message = capture_message(() => errors[name](details));
+
+		if (typeof handler === 'function') {
+			try {
+				// @ts-expect-error TS can't tell that the handler and details have the same name
+				return void handler({ ...details, message });
+			} catch (error) {
+				log.prettyError(error, import.meta.dirname);
+			}
+		} else {
+			log.error(`\n${message}\n`);
+			if (handler === 'warn') return;
+
+			if (!handler) {
+				log.err(
+					`To suppress or handle this error, implement \`${name}\` in https://svelte.dev/docs/kit/@sveltejs-kit-vite#prerender\n`
+				);
+			}
+		}
+
+		throw new Error('__handled__');
+	}
 
 	const q = queue(config.prerender.concurrency);
 
@@ -268,62 +226,7 @@ async function prerender({
 	/** @type {Map<string, Promise<any>>} */
 	const remote_responses = new Map();
 
-	/** @type {null | { clear: () => void; update: (path: string) => void; updated: number }} */
-	let progress = null;
-
-	if (is_tty) {
-		// Where possible, provide progress feedback by showing the path we're
-		// currently requesting, then clearing the line once the response comes in.
-		// This avoids the wall of text that happens when you prerender
-		// many pages and log each response
-		const { stdout, stderr } = process;
-
-		let current = false;
-		let needs_newline = true;
-
-		const write = stdout.write;
-
-		/** @param {string} value */
-		const print = (value) => write.call(stdout, value);
-
-		/** @type {ProxyHandler<typeof stdout.write>} */
-		const intercept = {
-			apply(target, this_arg, args) {
-				const chunk = args[0];
-				if (chunk.length > 0) {
-					current = false;
-					needs_newline =
-						typeof chunk === 'string' ? !chunk.endsWith('\n') : chunk[chunk.length - 1] !== 10;
-				}
-				return Reflect.apply(target, this_arg, args);
-			}
-		};
-
-		stdout.write = new Proxy(stdout.write, intercept);
-		stderr.write = new Proxy(stderr.write, intercept);
-
-		progress = {
-			clear: () => {
-				// If app code writes to stdout or stderr, don't move the cursor to clear
-				// the previous progress log, because that will corrupt things
-				if (!current) return;
-
-				print('\x1B[1A'); // move cursor to start of progress update
-				print('\x1B[2K'); // clear current line
-			},
-
-			update: (path) => {
-				// if we're in the middle of a line, start a new one
-				if (needs_newline) print('\n');
-
-				print(`crawling ${path}\n`);
-				current = true;
-				needs_newline = false;
-			},
-
-			updated: 0
-		};
-	}
+	const progress = is_tty ? show_progress() : null;
 
 	/** @type {Set<string>} */
 	const resolved_route_ids = new Set();
@@ -378,24 +281,19 @@ async function prerender({
 	 */
 	async function visit(page, referrer, generated_from_id) {
 		if (!strip_base(page.path, config.paths.base)) {
-			handle_http_error({ status: 404, path: page.path, referrer, referenceType: 'linked' });
+			report('handleHttpError', {
+				status: 404,
+				path: page.path,
+				referrer,
+				referenceType: 'linked'
+			});
 			return;
 		}
 
 		/** @type {Map<string, import('types').PrerenderDependency>} */
 		const dependencies = new Map();
 
-		if (progress) {
-			progress.clear();
-			progress.update(page.path);
-
-			if (Date.now() - progress.updated > 50) {
-				progress.updated = Date.now();
-
-				// without this, the update will rarely be visible, and progress will appear stuck
-				await new Promise((f) => setTimeout(f, 0));
-			}
-		}
+		await progress?.update(page.path);
 
 		const request = new Request(page.url);
 
@@ -426,7 +324,7 @@ async function prerender({
 
 		const route_id = get_route_id(response);
 		if (route_id && generated_from_id && route_id !== generated_from_id) {
-			handle_entry_generator_mismatch({
+			report('handleEntryGeneratorMismatch', {
 				generatedFromId: generated_from_id,
 				entry: page.path,
 				matchedId: route_id
@@ -463,7 +361,7 @@ async function prerender({
 			const { ids, links, invalid } = crawl(body.toString(), page.url);
 
 			for (const href of invalid) {
-				handle_invalid_url({ href, referrer: page.path });
+				report('handleInvalidUrl', { href, referrer: page.path });
 			}
 
 			actual_hashlinks.set(page.path, new Set(ids));
@@ -490,11 +388,11 @@ async function prerender({
 	 * @param {'linked' | 'fetched'} referenceType
 	 */
 	function save(response, body, { url, path }, referrer, referenceType) {
-		const response_type = Math.floor(response.status / 100);
+		const is_redirect = response.status >= 300 && response.status < 400;
 		const headers = Object.fromEntries(response.headers);
 
 		const type = headers['content-type'];
-		const is_html = response_type === REDIRECT || matches_content_type(type, 'text/html');
+		const is_html = is_redirect || matches_content_type(type, 'text/html');
 
 		if (!is_html && response.status === 200 && path.slice(config.paths.base.length + 1) === '') {
 			e.prerender_root_non_html({ base: config.paths.base || '/' });
@@ -513,7 +411,7 @@ async function prerender({
 
 		prerendered_routes.add(get_route_id(response));
 
-		if (response_type === REDIRECT) {
+		if (is_redirect) {
 			const location = headers['location'];
 
 			if (location) {
@@ -523,18 +421,15 @@ async function prerender({
 				if (target) {
 					enqueue(path, target.pathname);
 				} else if (target === null) {
-					handle_invalid_url({ href: location, referrer: path });
+					report('handleInvalidUrl', { href: location, referrer: path });
 				}
 
 				if (!headers['x-sveltekit-normalize']) {
+					const content = escape_html(`0;url=${location}`, true);
+
 					write(
 						dest,
-						`<script>location.href=${devalue.uneval(
-							location
-						)};</script><meta http-equiv="refresh" content="${escape_html(
-							`0;url=${location}`,
-							true
-						)}">`
+						`<script>location.href=${devalue.uneval(location)};</script><meta http-equiv="refresh" content="${content}">`
 					);
 
 					saved.set(file, dest);
@@ -576,8 +471,8 @@ async function prerender({
 			}
 
 			prerendered.paths.push(path);
-		} else if (response_type !== OK) {
-			handle_http_error({ status: response.status, path, referrer, referenceType });
+		} else if (!response.ok) {
+			report('handleHttpError', { status: response.status, path, referrer, referenceType });
 		}
 	}
 
@@ -637,12 +532,10 @@ async function prerender({
 			throw e;
 		}
 
-		if (internals.has_arg) {
-			for (const arg of inputs) {
-				enqueue(null, remote_prefix + internals.id + '/' + stringify_remote_arg(arg));
-			}
-		} else {
-			enqueue(null, remote_prefix + internals.id);
+		const args = internals.has_arg ? inputs.map((arg) => '/' + stringify_remote_arg(arg)) : [''];
+
+		for (const arg of args) {
+			enqueue(null, remote_prefix + internals.id + arg);
 		}
 	}
 
@@ -655,12 +548,11 @@ async function prerender({
 		const path = key.slice(0, index);
 		const id = key.slice(index + 1);
 
-		const hashlinks = actual_hashlinks.get(path);
-		// ignore fragment links to pages that were not prerendered
-		if (!hashlinks) continue;
+		const ids = actual_hashlinks.get(path);
 
-		if (!hashlinks.has(id) && !SPECIAL_HASHLINKS.has(id)) {
-			handle_missing_id({ id, path, referrers: Array.from(referrers) });
+		// ignore fragment links to pages that were not prerendered
+		if (ids && !ids.has(id) && !SPECIAL_HASHLINKS.has(id)) {
+			report('handleMissingId', { id, path, referrers: Array.from(referrers) });
 		}
 	}
 
@@ -668,7 +560,7 @@ async function prerender({
 		(id) => prerender_map.get(id) === true && !prerendered_routes.has(id)
 	);
 
-	if (routes.length > 0) handle_not_prerendered_route({ routes });
+	if (routes.length > 0) report('handleUnseenRoutes', { routes });
 
 	return { prerendered, prerender_map };
 }
@@ -686,4 +578,58 @@ function encode_entry(entry) {
 	} catch {
 		return encodeURI(path);
 	}
+}
+
+/**
+ * Shows the path being crawled, replacing the previous one. This avoids a wall of text
+ * when there are many pages
+ */
+function show_progress() {
+	const { stdout, stderr } = process;
+	const { write } = stdout;
+
+	let updated = 0;
+
+	// whether the last line of output is ours, so that we never clear output from the app
+	let ours = false;
+	let needs_newline = true;
+
+	for (const stream of [stdout, stderr]) {
+		stream.write = new Proxy(stream.write, {
+			apply(target, this_arg, args) {
+				const chunk = args[0];
+
+				if (chunk.length > 0) {
+					ours = false;
+					needs_newline = chunk.at(-1) !== (typeof chunk === 'string' ? '\n' : 10);
+				}
+
+				return Reflect.apply(target, this_arg, args);
+			}
+		});
+	}
+
+	function clear() {
+		// move the cursor up a line, and clear it
+		if (ours) write.call(stdout, '\x1B[1A\x1B[2K');
+	}
+
+	return {
+		clear,
+
+		/** @param {string} path */
+		async update(path) {
+			clear();
+			write.call(stdout, `${needs_newline ? '\n' : ''}crawling ${path}\n`);
+			ours = true;
+			needs_newline = false;
+
+			if (Date.now() - updated > 50) {
+				updated = Date.now();
+
+				// without this, the update will rarely be visible, and progress will appear stuck
+				await new Promise((f) => setTimeout(f, 0));
+			}
+		}
+	};
 }
