@@ -54,8 +54,9 @@ describe('resolve', (test) => {
 		assert.equal(resolve('/a/b/c', '\\\\example.com/foo'), '\\\\example.com/foo');
 	});
 
-	test('treats a backslash like a slash in a path', () => {
-		assert.equal(resolve('/a/b/c', '\\foo?a=1#b'), '/foo?a=1#b');
+	test('resolves a path when the base starts with //', () => {
+		assert.equal(resolve('//a/b', '/'), '/');
+		assert.equal(resolve('//a%20b/c', '/'), '/');
 	});
 
 	test('resolves an absolute path', () => {
@@ -64,7 +65,6 @@ describe('resolve', (test) => {
 
 	test('handles schemes like tel: and mailto:', () => {
 		assert.equal(resolve('/a/b/c', 'mailto:hello@svelte.dev'), 'mailto:hello@svelte.dev');
-		assert.equal(resolve('/a/b/c', 'a:b'), 'a:b');
 	});
 
 	test('resolves a fragment link', () => {

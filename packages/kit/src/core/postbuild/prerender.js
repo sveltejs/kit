@@ -540,7 +540,9 @@ async function prerender({
 					saved.set(file, dest);
 					prerendered.redirects.set(path, {
 						status: response.status,
-						location: resolve(url.pathname, location)
+						location: target
+							? target.pathname + target.search + target.hash
+							: resolve(url.pathname, location)
 					});
 					prerendered.paths.push(path);
 				}
