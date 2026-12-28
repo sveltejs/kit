@@ -196,7 +196,6 @@ describe('build output', () => {
 			target: 'bun',
 			format: 'esm',
 			sourcemap: 'linked',
-			conditions: ['bun', 'node'],
 			throw: false,
 			compile: { outfile: 'server', assets: embedded }
 		});

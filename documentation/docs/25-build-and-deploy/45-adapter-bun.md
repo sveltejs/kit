@@ -99,7 +99,7 @@ Environment variables take precedence over these defaults. A configured Unix soc
 
 ### buildOptions
 
-`buildOptions` configures the `Bun.build` call that turns the server into an executable, so it only applies when `compile` is set. It accepts [the same options](https://bun.com/docs/bundler), except for `entrypoints`, `outdir`, `target`, `format`, `conditions` and `throw`, which the adapter sets itself. `sourcemap` defaults to `linked`; set it to `none` to disable source maps.
+`buildOptions` configures the `Bun.build` call that turns the server into an executable, so it only applies when `compile` is set. It accepts [the same options](https://bun.com/docs/bundler), except for `entrypoints`, `outdir`, `target`, `format` and `throw`, which the adapter sets itself. `sourcemap` defaults to `linked`; set it to `none` to disable source maps.
 
 #### Compiled executables
 
@@ -165,7 +165,7 @@ adapter({
 });
 ```
 
-These executables run on the platform that built them, and only load `.env` files if you also set `autoloadDotenv: true`. Bun prints a warning during the build for code that may behave differently, such as an `import(...)` of a path that is only known at runtime.
+These executables run on the platform that built them, and only load `.env` files if you also set `autoloadDotenv: true`. Bun prints a warning during the build for code that may behave differently, such as an `import(...)` of a path that is only known at runtime. Packages that patch other modules as they load, such as OpenTelemetry's auto-instrumentation, don't record anything in these executables.
 
 ## Environment variables
 

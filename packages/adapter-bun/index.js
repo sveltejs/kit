@@ -105,7 +105,6 @@ export default function (opts = {}) {
 				entrypoints: [`${dest}/index.js`],
 				target: 'bun',
 				format: 'esm',
-				conditions: ['bun', 'node'],
 				throw: false,
 				outdir: out,
 				compile: {

@@ -41,13 +41,13 @@ export interface AdapterOptions {
 	/**
 	 * Options for the `Bun.build` call that turns the server into an executable. Set `compile`
 	 * to create one; if it does not specify an outfile, the executable is written to
-	 * `<out>/server`. The entrypoint, output directory, top-level target, conditions, and module format
+	 * `<out>/server`. The entrypoint, output directory, top-level target, and module format
 	 * are reserved. Without `compile`, the server is built by Vite and these options are ignored.
 	 * @default {}
 	 */
 	buildOptions?: Omit<
 		import('bun').BuildConfig,
-		'entrypoints' | 'outdir' | 'target' | 'format' | 'conditions' | 'throw'
+		'entrypoints' | 'outdir' | 'target' | 'format' | 'throw'
 	>;
 }
 
