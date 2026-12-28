@@ -52,18 +52,9 @@ interface AdapterOptions {
 	 * are reserved. Without `compile`, the server is built by Vite and these options are ignored.
 	 * @default {}
 	 */
-	buildOptions?: Pick<
+	buildOptions?: Omit<
 		import('bun').BuildConfig,
-		| 'sourcemap'
-		| 'minify'
-		| 'bytecode'
-		| 'banner'
-		| 'footer'
-		| 'drop'
-		| 'features'
-		| 'optimizeImports'
-		| 'external'
-		| 'compile'
+		'entrypoints' | 'outdir' | 'target' | 'format' | 'throw'
 	>;
 }
 
