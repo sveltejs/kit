@@ -1315,7 +1315,7 @@
 				]
 			}
 		],
-		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions navigate within your app using SvelteKit's client-side router, so they can't go to a different origin. To leave the app, perform a full-page navigation by assigning to `window.location` or rendering a regular link."
+		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions navigate within your app using SvelteKit's client-side router, so they can't go to a different origin or to a path outside [`paths.base`](https://svelte.dev/docs/kit/configuration#paths). To leave the app, perform a full-page navigation by assigning to `window.location` or rendering a regular link."
 	},
 	"navigation_route_missing": {
 		"variants": [
@@ -1327,7 +1327,7 @@
 				]
 			}
 		],
-		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions only navigate to pages of your app. The URL is on the same origin, but no route matches it — check it for typos, and remember that routes without a `+page` (for example, those with only a `+server.js`) can't be navigated to client-side. If the URL is served by something other than SvelteKit, navigate to it with `window.location` instead."
+		"details": "[`goto`](https://svelte.dev/docs/kit/$app-navigation#goto) and the [shallow routing](https://svelte.dev/docs/kit/shallow-routing) functions only navigate to pages of your app. The URL is inside your app, but no route matches it — check it for typos, and remember that routes without a `+page` (for example, those with only a `+server.js`) can't be navigated to client-side. If the URL is served by something other than SvelteKit, navigate to it with `window.location` instead."
 	},
 	"redirect_loop": {
 		"variants": [

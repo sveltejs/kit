@@ -178,4 +178,21 @@ test.describe('hash based navigation', () => {
 		expect(url.pathname).toBe('/');
 		expect(url.hash).toBe('#/');
 	});
+
+	test('does not report an error when redirecting to another origin', async ({ page }) => {
+		/** @type {string[]} */
+		const errors = [];
+		page.on('console', (message) => {
+			if (message.text().startsWith('handleError')) errors.push(message.text());
+		});
+
+		await page.route('https://example.com/sign-in', (route) =>
+			route.fulfill({ contentType: 'text/html', body: '<h1>sign in</h1>' })
+		);
+
+		await page.goto('/');
+		await page.evaluate(() => (location.hash = '#/redirect-external'));
+		await expect(page.locator('h1')).toHaveText('sign in');
+		expect(errors).toEqual([]);
+	});
 });

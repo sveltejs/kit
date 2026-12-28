@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
 import { noop } from '../../utils/functions.js';
-import { decode_uri, resolve, SCHEME } from '../../utils/url.js';
+import { decode_uri, resolve, SCHEME, strip_base } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
@@ -195,7 +195,7 @@ async function prerender({
 			const details =
 				status === 404 && referrer ? { path, reference_type: referenceType, referrer } : { path };
 
-			if (status === 404 && !path.startsWith(config.paths.base)) {
+			if (status === 404 && !strip_base(path, config.paths.base)) {
 				e.prerender_path_outside_base(details);
 			}
 
@@ -377,7 +377,7 @@ async function prerender({
 	 * @param {string} [generated_from_id]
 	 */
 	async function visit(page, referrer, generated_from_id) {
-		if (!page.path.startsWith(config.paths.base)) {
+		if (!strip_base(page.path, config.paths.base)) {
 			handle_http_error({ status: 404, path: page.path, referrer, referenceType: 'linked' });
 			return;
 		}
@@ -414,7 +414,7 @@ async function prerender({
 				if (filepath) return readFileSync(filepath);
 
 				// Static assets emitted during build
-				if (file.startsWith(config.appDir)) {
+				if (file.startsWith(config.appDir + '/')) {
 					return readFileSync(`${out}/server/${file}`);
 				}
 

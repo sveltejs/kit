@@ -33,6 +33,16 @@ export function resolve(base, path) {
 }
 
 /**
+ * Returns the part of `pathname` that follows `base`, or `undefined` if it is outside `base`
+ * @param {string} pathname
+ * @param {string} base
+ */
+export function strip_base(pathname, base) {
+	if (pathname === base) return '/';
+	if (pathname.startsWith(base + '/')) return pathname.slice(base.length);
+}
+
+/**
  * Relative reference from `from` to `to`, which must differ only by a trailing slash
  * @param {string} from
  * @param {string} to
