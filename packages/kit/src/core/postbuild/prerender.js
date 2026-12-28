@@ -162,13 +162,13 @@ async function prerender({
 		const fallback = await generate_fallback({
 			manifest_path,
 			env,
-			out_dir: config.outDir,
+			out,
 			origin: prerender_origin,
 			assets: config.files.assets
 		});
 
 		const file = output_filename('/', true);
-		const dest = `${config.outDir}/output/prerendered/pages/${file}`;
+		const dest = `${out}/prerendered/pages/${file}`;
 
 		write(dest, fallback);
 
@@ -507,7 +507,7 @@ async function prerender({
 				: 'dependencies';
 
 		const file = output_filename(path, is_html);
-		const dest = `${config.outDir}/output/prerendered/${category}/${file}`;
+		const dest = `${out}/prerendered/${category}/${file}`;
 
 		if (saved.has(file)) return;
 

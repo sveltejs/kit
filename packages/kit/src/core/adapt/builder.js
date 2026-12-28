@@ -171,7 +171,7 @@ export function create_builder({
 			const fallback = await generate_fallback({
 				manifest_path,
 				env,
-				out_dir: config.outDir,
+				out: `${config.outDir}/output`,
 				origin: config.paths.origin || 'http://sveltekit-prerender',
 				assets: config.files.assets
 			});
