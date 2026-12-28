@@ -137,7 +137,7 @@ function file_entry(file, meta, immutable = false) {
 		const { etag, not_modified, on_disk, body, ok } = (encoding && encoded[encoding]) || identity;
 
 		const if_match = request.headers.get('if-match');
-		if (if_match && if_match !== '*' && !if_match.split(/\s*,\s*/).includes(etag)) {
+		if (if_match && if_match !== '*' && !if_match.split(',').some((tag) => tag.trim() === etag)) {
 			return new Response(null, { status: 412 });
 		}
 
