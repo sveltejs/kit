@@ -20,6 +20,11 @@ test('prerenders /path-base/redirect', () => {
 	);
 });
 
+test('prerenders a redirect to the exact base path with a query and fragment', () => {
+	const content = read('redirect-base.html');
+	assert.ok(content.includes('location.href="/path-base?from=old#top"'));
+});
+
 test('prerenders /path-base/dynamic/foo', () => {
 	const content = read('dynamic/foo.html');
 	assert.ok(content.includes('<h1>foo</h1>'));

@@ -18,7 +18,8 @@ import {
 	decode_pathname,
 	disable_search,
 	normalize_path,
-	relative_pathname
+	relative_pathname,
+	strip_base
 } from '../../utils/url.js';
 import { find_route } from '../../utils/routing.js';
 import { redirect_json_response, render_data } from './data/index.js';
@@ -345,10 +346,9 @@ export async function internal_respond(request, state) {
 	}
 
 	if (base && !state.prerendering?.fallback) {
-		if (!resolved_path.startsWith(base)) {
-			return text('Not found', { status: 404 });
-		}
-		resolved_path = resolved_path.slice(base.length) || '/';
+		const path = strip_base(resolved_path, base);
+		if (!path) return text('Not found', { status: 404 });
+		resolved_path = path;
 	}
 
 	if (is_route_resolution_request) {
