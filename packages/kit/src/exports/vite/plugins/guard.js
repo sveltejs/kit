@@ -19,14 +19,41 @@ import { posixify } from '../../../utils/os.js';
 const server_only_module_with_query_pattern = /[/.]server\.[^/?]+\?/;
 
 /**
+ * @typedef {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null; }} GetConfig
+ */
+
+/**
  * Ensures that client-side code can't accidentally import server-side code,
  * whether in `*.server.js` files, `$app/server`, any `/server/` directory, or `$app/env/private`
  * @param {ValidatedConfig} kit
- * @param {() => { vite: typeof import('vite'); root: string; normalized_aliases: Array<{ alias: string, path: string }>; service_worker_entry_file: string | null; }} get_config
+ * @param {GetConfig} get_config
  * @param {() => ManifestData} get_manifest_data
  * @returns {Plugin}
  */
 export function plugin_guard(kit, get_config, get_manifest_data) {
+	return {
+		...create_guard(kit, get_config, get_manifest_data),
+
+		config(config) {
+			const { vite } = get_config();
+
+			// vite bundles worker imports in a separate build that only runs worker.plugins.
+			// put the guard in front of all user plugins, if any
+			config.worker = vite.mergeConfig(
+				{ worker: { plugins: () => [create_guard(kit, get_config, get_manifest_data)] } },
+				{ worker: config.worker ?? {} }
+			).worker;
+		}
+	};
+}
+
+/**
+ * @param {ValidatedConfig} kit
+ * @param {GetConfig} get_config
+ * @param {() => ManifestData} get_manifest_data
+ * @returns {Plugin}
+ */
+function create_guard(kit, get_config, get_manifest_data) {
 	/** @type {string} */
 	let root;
 
@@ -71,6 +98,8 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 		},
 
 		resolveId: {
+			// otherwise `enforce: 'pre'` resolvers that run before this one are called twice
+			order: 'pre',
 			// composable filters are not accepted type-wise but still work during build
 			// see https://github.com/vitejs/rolldown-vite/issues/605
 			filter: /** @type {any} */ (
@@ -95,12 +124,21 @@ export function plugin_guard(kit, get_config, get_manifest_data) {
 						}
 
 						importers.add(normalize_id(importer, normalized_aliases, normalized_cwd));
+
+						// For `external: 'relative'` imports, `this.resolve` gives us the absolute path on disk, which
+						// the browser can't load. Return nothing so that Vite outputs the relative path instead
+						if (resolved.external === true && path.isAbsolute(resolved.id)) return;
+
+						// `this.resolve` already asked the other plugins. Returning nothing would make Vite
+						// ask the later ones again, repeating their work and any warnings they log
+						return resolved;
 					}
 				}
 			}
 		},
 
 		load: {
+			order: 'pre',
 			filter: {
 				id: [
 					exactRegex(app_server),
