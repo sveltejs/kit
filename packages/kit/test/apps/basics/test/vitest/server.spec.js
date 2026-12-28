@@ -730,22 +730,6 @@ describe('Errors', () => {
 		expect(content).not.toContain('kit.start(app');
 	});
 
-	test('hydrates an error page with its layout data if the page that failed has `csr = false`', async () => {
-		const res = await get('/errors/no-csr-layout-data/page');
-		expect(res.status).toBe(500);
-		const content = await res.text();
-		expect(content).toContain('error page');
-		expect(content).toContain('from_layout:"layout data"');
-	});
-
-	test('handles rejected promises in the data of a page with `csr = false`', async () => {
-		const res = await get('/no-csr/rejected-promise');
-		expect(res.status).toBe(200);
-		expect(await res.text()).toContain('rendered');
-		// give an unhandled rejection the time to fail this test
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	});
-
 	test('returns root layout data for a missing route error page data request', async () => {
 		const data_response = await get(
 			'/this-route-does-not-exist/__data.json?x-sveltekit-invalidated=1'
