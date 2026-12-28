@@ -23,8 +23,8 @@ const internal = new URL('a://');
  * @param {string} path
  */
 export function resolve(base, path) {
-	// special case
-	if (path[0] === '/' && path[1] === '/') return path;
+	// special case. Browsers treat `\` like `/`
+	if (/^[\\/]{2}/.test(path)) return path;
 
 	let url = new URL(base, internal);
 	url = new URL(path, url);

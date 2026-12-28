@@ -67,6 +67,18 @@ test.each([
 	expect(find(`<a href="${href}"></a>`, 'https://example.com/docs/100%25').hrefs).toEqual(expected);
 });
 
+test('reports links that cannot be parsed or decoded as they were written', () => {
+	const html = ['http://', './100%?a=1', '//example.org/%', 'https://example.org/%']
+		.map((href) => `<a href="${href}"></a>`)
+		.join('');
+
+	expect(find(html, 'https://site.test/docs/a')).toEqual({
+		ids: [],
+		hrefs: [],
+		invalid: ['http://', './100%?a=1']
+	});
+});
+
 test.each([
 	['/first/', '/first/c'],
 	['', '/c'],

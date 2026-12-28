@@ -49,10 +49,10 @@ test('links to missing fragments fail the build by default', { timeout }, () => 
 });
 
 test('links that cannot be decoded fail the build by default', { timeout }, () => {
-	const output = build('prerenderable-incorrect-fragment', { PRERENDER_LINK: '/100%' });
+	const output = build('prerenderable-incorrect-fragment', { PRERENDER_LINK: './100%?a=1' });
 
 	expect(output).toContainKitDiagnostic('prerender_invalid_url', {
-		contains: ['`/100%` (linked from `/`)']
+		contains: ['`./100%?a=1` (linked from `/`)']
 	});
 	assert.match(output, /To suppress or handle this error, implement `handleInvalidUrl`/);
 });

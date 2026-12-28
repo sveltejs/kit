@@ -50,6 +50,30 @@ const CRAWLABLE_META_NAME_ATTRS = new Set([
 ]);
 
 /**
+ * Resolves a link like a browser would. Returns `undefined` if it doesn't lead to our origin,
+ * or `null` if it can't be parsed or decoded
+ * @param {string} href
+ * @param {URL} base
+ * @param {string} [origin]
+ */
+export function resolve_link(href, base, origin = base.origin) {
+	// even if the host is ours, these are often assets that are not part of the app
+	if (PROTOCOL_RELATIVE.test(href)) return;
+
+	const url = URL.parse(href, base);
+	if (!url) return null;
+
+	if (!url.href.startsWith(origin + '/') || url.pathname.startsWith('//')) return;
+
+	try {
+		decodeURI(url.pathname);
+		return url;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Finds the ids in a page, and its links to pages and assets with the same origin
  * @param {string} html
  * @param {URL} page
@@ -69,15 +93,12 @@ export function crawl(html, page) {
 
 	/** @param {string} href */
 	const push_href = (href) => {
-		// even if the host is ours, these are often assets that are not part of the app
-		if (PROTOCOL_RELATIVE.test(href)) return;
+		const url = resolve_link(href, base ?? page, page.origin);
 
-		const url = URL.parse(href, base ?? page);
-
-		if (!url) {
-			invalid.push(href);
-		} else if (url.href.startsWith(page.origin + '/') && !url.pathname.startsWith('//')) {
+		if (url) {
 			links.push(url);
+		} else if (url === null) {
+			invalid.push(href);
 		}
 	};
 

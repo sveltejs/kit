@@ -4,14 +4,14 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { walk } from '../../utils/filesystem.js';
 import { noop } from '../../utils/functions.js';
-import { decode_uri, resolve } from '../../utils/url.js';
+import { decode_uri, resolve, SCHEME } from '../../utils/url.js';
 import { escape_html } from '../../utils/escape.js';
 import { logger } from '../utils.js';
 import { write } from '../sync/utils.js';
 import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { get_route_segments } from '../../utils/routing.js';
 import { queue } from './queue.js';
-import { crawl } from './crawl.js';
+import { crawl, resolve_link } from './crawl.js';
 import { forked } from '../../utils/fork.js';
 import * as devalue from 'devalue';
 import { createReadableStream } from '@sveltejs/kit/node';
@@ -341,18 +341,13 @@ async function prerender({
 
 	/**
 	 * @param {string} pathname an encoded pathname. A query string or hash is ignored
-	 * @param {string | null} referrer
-	 * @returns {Page | undefined}
+	 * @returns {Page}
 	 */
-	function get_page(pathname, referrer) {
+	function get_page(pathname) {
 		const url = new URL(prerender_origin + pathname);
 		url.search = url.hash = '';
 
-		try {
-			return { url, path: decodeURI(url.pathname) };
-		} catch {
-			handle_invalid_url({ href: url.pathname, referrer });
-		}
+		return { url, path: decode_uri(url.pathname) };
 	}
 
 	/**
@@ -361,9 +356,9 @@ async function prerender({
 	 * @param {string} [generated_from_id]
 	 */
 	function enqueue(referrer, pathname, generated_from_id) {
-		const page = get_page(pathname, referrer);
+		const page = get_page(pathname);
 
-		if (page && !seen.has(page.path)) {
+		if (!seen.has(page.path)) {
 			seen.add(page.path);
 			q.add(() => visit(page, referrer, generated_from_id));
 		}
@@ -456,8 +451,7 @@ async function prerender({
 
 			const body = result.body ?? new Uint8Array(await result.response.arrayBuffer());
 
-			const dependency = get_page(dependency_path, page.path);
-			if (dependency) save(result.response, body, dependency, page.path, 'fetched');
+			save(result.response, body, get_page(dependency_path), page.path, 'fetched');
 		}
 
 		// if it's a 200 HTML response, crawl it. Skip error responses, as we don't save those
@@ -479,7 +473,7 @@ async function prerender({
 
 				const linked = enqueue(page.path, pathname);
 
-				if (linked && hash) {
+				if (hash) {
 					const key = linked.path + decode_uri(hash);
 
 					expected_hashlinks.set(key, (expected_hashlinks.get(key) ?? new Set()).add(page.path));
@@ -523,10 +517,14 @@ async function prerender({
 			const location = headers['location'];
 
 			if (location) {
-				const resolved = resolve(url.pathname, location);
+				// an absolute URL was marked as external, even if it has our origin
+				const target = SCHEME.test(location) ? undefined : resolve_link(location, url);
 
-				// browsers treat `/\` like `//`, which is a link to another host
-				if (/^\/(?![\\/])/.test(resolved)) enqueue(path, resolved);
+				if (target) {
+					enqueue(path, target.pathname);
+				} else if (target === null) {
+					handle_invalid_url({ href: location, referrer: path });
+				}
 
 				if (!headers['x-sveltekit-normalize']) {
 					write(
@@ -540,7 +538,10 @@ async function prerender({
 					);
 
 					saved.set(file, dest);
-					prerendered.redirects.set(path, { status: response.status, location: resolved });
+					prerendered.redirects.set(path, {
+						status: response.status,
+						location: resolve(url.pathname, location)
+					});
 					prerendered.paths.push(path);
 				}
 			} else {
