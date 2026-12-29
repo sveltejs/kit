@@ -3,9 +3,10 @@ import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
 import { env_prefix, origin, server } from '#@sveltejs/adapter-bun';
 import { serve_static, server_assets } from './assets.js';
 import { env, number_env, origin_env } from './env.js';
+import { get_options } from './options.js';
 
-// `build/handler.js` re-exports this module for custom servers
-export { routes } from './assets.js';
+// `build/handler.js` re-exports this module, so custom servers can pass these to `Bun.serve`
+export const options = get_options();
 
 if (origin && env('ORIGIN') !== undefined) {
 	console.warn(

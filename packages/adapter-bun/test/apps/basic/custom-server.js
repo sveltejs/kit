@@ -1,8 +1,7 @@
-import { handler, routes } from './build/handler.js';
+import { handler, options } from './build/handler.js';
 
 const server = Bun.serve({
-	port: 0,
-	routes,
+	...options,
 	async fetch(request, bun_server) {
 		if (new URL(request.url).pathname === '/custom') {
 			return new Response('handled before SvelteKit');

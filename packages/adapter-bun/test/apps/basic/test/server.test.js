@@ -159,6 +159,8 @@ test('build/handler.js lets a custom server run in front of SvelteKit', async ()
 
 	const child = spawn('bun', [fileURLToPath(new URL('../custom-server.js', import.meta.url))], {
 		cwd: fileURLToPath(new URL('..', import.meta.url)),
+		// read through `options`, so the custom server does not collide with the generated one
+		env: { ...process.env, MY_CUSTOM_PORT: '0' },
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
 
@@ -180,6 +182,9 @@ test('build/handler.js lets a custom server run in front of SvelteKit', async ()
 		const platform = await fetch(new URL('/platform', url));
 		expect(platform.headers.get('x-custom-server')).toBe('true');
 		expect((await platform.json()).server).toBe(true);
+
+		const instrumented = await fetch(new URL('/instrumented', url));
+		expect(await instrumented.text()).toBe('true');
 
 		// the static routes bypass `fetch`
 		const file = await fetch(new URL('/data.json', url));

@@ -83,11 +83,23 @@ export default function (opts = {}) {
 			const entrypoint = `${server}/adapter-index.js`;
 
 			if (builder.hasServerInstrumentationFile()) {
+				const instrumentation = `${server}/instrumentation.server.js`;
+				const initializer = builder.createInstrumentationInitializer({ outputDirectory: server });
+
 				builder.instrument({
 					entrypoint,
-					instrumentation: `${server}/instrumentation.server.js`,
-					initializer: builder.createInstrumentationInitializer({ outputDirectory: server }),
+					instrumentation,
+					initializer,
 					module: { exports: [] }
+				});
+
+				// custom servers import handler.js directly, so it needs its own wrapper
+				builder.instrument({
+					entrypoint: `${server}/handler.js`,
+					instrumentation,
+					start: `${server}/handler-start.js`,
+					initializer,
+					module: { exports: ['handler', 'options'] }
 				});
 			}
 

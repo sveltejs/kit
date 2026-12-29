@@ -23,10 +23,17 @@ test('initializes SvelteKit with Bun environment variables and server-readable a
 	expect(read('missing.txt')).toBeNull();
 });
 
-test('exports the static routes for custom servers', async () => {
+test('exports the Bun.serve options, static routes included, for custom servers', async () => {
 	const loaded = await load_handler();
 
-	expect(loaded.module.routes).toBe(loaded.routes);
+	expect(loaded.module.options).toEqual(
+		expect.objectContaining({
+			port: 3000,
+			maxRequestBodySize: 512 * 1024,
+			routes: loaded.routes
+		})
+	);
+	expect(loaded.module.options).not.toHaveProperty('fetch');
 });
 
 test('serves static assets without involving SvelteKit', async () => {

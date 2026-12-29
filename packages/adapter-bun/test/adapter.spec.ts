@@ -129,7 +129,7 @@ describe('build output', () => {
 			"import './server/adapter-index.js';\n"
 		);
 		expect(write_file).toHaveBeenCalledWith(
-			'build/handler.js',
+			`${root}/build/handler.js`,
 			"export * from './server/handler.js';\n"
 		);
 		expect(bun_build).not.toHaveBeenCalled();
@@ -171,18 +171,27 @@ describe('build output', () => {
 		expect(handoff_source()).toContain('export const server_options = {};\n');
 	});
 
-	test('loads instrumentation before the generated server entrypoint', async () => {
+	test('loads instrumentation before the generated server and the custom server handler', async () => {
 		const builder = create_builder({ instrumentation: true });
 		await adapter().adapt(builder);
 
+		expect(builder.createInstrumentationInitializer).toHaveBeenCalledTimes(1);
 		expect(builder.createInstrumentationInitializer).toHaveBeenCalledWith({
 			outputDirectory: server_dir
 		});
+		expect(builder.instrument).toHaveBeenCalledTimes(2);
 		expect(builder.instrument).toHaveBeenCalledWith({
 			entrypoint,
 			instrumentation: `${server_dir}/instrumentation.server.js`,
 			initializer: `${server_dir}/__sveltekit_env_init.js`,
 			module: { exports: [] }
+		});
+		expect(builder.instrument).toHaveBeenCalledWith({
+			entrypoint: `${server_dir}/handler.js`,
+			instrumentation: `${server_dir}/instrumentation.server.js`,
+			start: `${server_dir}/handler-start.js`,
+			initializer: `${server_dir}/__sveltekit_env_init.js`,
+			module: { exports: ['handler', 'options'] }
 		});
 	});
 

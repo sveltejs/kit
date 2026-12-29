@@ -276,17 +276,15 @@ Sending a second shutdown signal forces the process to exit with status `1`.
 
 The build directory contains two entry points, `index.js` and `handler.js`. Running `index.js` — e.g. `bun ./build`, if you use the default build directory — starts the generated server.
 
-Alternatively, you can import `handler.js` and call `Bun.serve` yourself. It exports `handler`, which takes a `Request` and the Bun server and returns a `Response`, and `routes`, the static file routes the generated server passes to `Bun.serve`:
+Alternatively, you can import `handler.js` and call `Bun.serve` yourself. It exports `handler`, which takes a `Request` and the Bun server and returns a `Response`, and `options`, everything the generated server passes to `Bun.serve` except `fetch`:
 
 ```js
 // @errors: 2307
 /// file: my-server.js
-import { handler, routes } from './build/handler.js';
+import { handler, options } from './build/handler.js';
 
 Bun.serve({
-	port: 3000,
-	// optional: omit `routes` to serve static files through `fetch` instead
-	routes,
+	...options,
 	async fetch(request, server) {
 		// add a route that lives separately from the SvelteKit app
 		if (new URL(request.url).pathname === '/healthcheck') {
@@ -299,12 +297,40 @@ Bun.serve({
 });
 ```
 
-Bun answers requests that match `routes` without calling `fetch`. Leave `routes` out if your server needs to see every request, such as to add a header to static files. `handler` serves those files itself when `routes` doesn't.
+`options` applies [`serverOptions`](#Options-serverOptions) and the server [environment variables](#Environment-variables) such as `PORT`, `SOCKET_PATH` and `BODY_SIZE_LIMIT`, so a custom server listens and limits request bodies the same way as the generated one. Only `SHUTDOWN_TIMEOUT` and [graceful shutdown](#Graceful-shutdown) are left to the generated server; implement them yourself if you need them.
 
-> [!NOTE] When you use `handler.js` in a custom server, only the environment variables read by the handler itself take effect: `ORIGIN`, `PROTOCOL_HEADER`, `HOST_HEADER`, `PORT_HEADER`, `ADDRESS_HEADER`, and `XFF_DEPTH`.
->
-> The server variables (`HOST`, `PORT`, `SOCKET_PATH`, `REUSE_PORT`, `IPV6_ONLY`, `CONNECTION_IDLE_TIMEOUT`, `BODY_SIZE_LIMIT`, `DEVELOPMENT` and `SHUTDOWN_TIMEOUT`), `serverOptions`, and [graceful shutdown](#Graceful-shutdown) are only handled by the generated server. Implement them yourself in a custom server if you need the same behavior — for example, the snippet above listens on a hardcoded `3000` regardless of `PORT`.
+`options.routes` holds the static file routes. Bun answers requests that match them without calling `fetch`. Leave them out if your server needs to see every request, such as to add a header to static files — `handler` serves those files itself when `routes` doesn't:
 
-`handler.js` does not load `src/instrumentation.server.js`. If your app has one, import `./build/server/__sveltekit_env_init.js` and then `./build/server/instrumentation.server.js` before `./build/handler.js`, in the same order as `index.js`.
+```js
+// @errors: 2307
+/// file: my-server.js
+import { handler, options } from './build/handler.js';
 
-`handler.js` is not available with [`buildOptions.compile`](#Options-buildOptions), since the executable contains the generated server.
+const { routes, ...rest } = options;
+
+Bun.serve({
+	...rest,
+	async fetch(request, server) {
+		const response = await handler(request, server);
+		response.headers.set('x-frame-options', 'DENY');
+		return response;
+	}
+});
+```
+
+`handler.js` loads `src/instrumentation.server.js` before the app, like `index.js` does.
+
+`handler.js` is not written with [`buildOptions.compile`](#Options-buildOptions). To ship a custom server as an executable, build without `compile` and compile your server with `Bun.build`, embedding the client and prerendered files (leave out `./build/prerendered` if your app prerenders nothing, since Bun fails on a missing directory):
+
+```js
+// @errors: 2307
+/// file: compile.js
+await Bun.build({
+	entrypoints: ['./my-server.js'],
+	target: 'bun',
+	compile: {
+		outfile: 'server',
+		assets: ['./build/client', './build/prerendered']
+	}
+});
+```
