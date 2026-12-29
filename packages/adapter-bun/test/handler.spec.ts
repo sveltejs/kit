@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import process from 'node:process';
-import { afterEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterEach, expect, mock, spyOn, test, type Mock } from 'bun:test';
 import { mock_handoff } from './mocks.js';
 
 const environment = new Set<string>();
@@ -34,6 +35,21 @@ test('exports the Bun.serve options, static routes included, for custom servers'
 		})
 	);
 	expect(loaded.module.options).not.toHaveProperty('fetch');
+});
+
+test('keeps the socket file of a running server until SvelteKit is initialized', async () => {
+	set_env('SOCKET_PATH', '/tmp/application.sock');
+	spyOn(fs, 'statSync').mockReturnValue({ size: 0 } as ReturnType<typeof fs.statSync>);
+	const rm = spyOn(fs, 'rmSync').mockImplementation(() => {});
+
+	const init = mock(async (_options: any) => {
+		throw new Error('init failed');
+	});
+	await expect(load_handler({ init })).rejects.toThrow('init failed');
+	expect(rm).not.toHaveBeenCalled();
+
+	await load_handler();
+	expect(rm).toHaveBeenCalledWith('/tmp/application.sock');
 });
 
 test('serves static assets without involving SvelteKit', async () => {
@@ -248,11 +264,16 @@ test('leaves ordinary responses and their timeouts unchanged', async () => {
 async function load_handler({
 	origin,
 	envPrefix = '',
-	response = new Response('ok')
-}: { origin?: string; envPrefix?: string; response?: Response } = {}) {
+	response = new Response('ok'),
+	init = mock(async (_options: any) => {})
+}: {
+	origin?: string;
+	envPrefix?: string;
+	response?: Response;
+	init?: Mock<(options: any) => Promise<void>>;
+} = {}) {
 	const stream = new ReadableStream();
 	const asset = { stream: mock(() => stream) };
-	const init = mock(async (_options: any) => {});
 	const respond = mock(async (_request: Request, _options: any) => response);
 
 	class Server {

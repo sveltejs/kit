@@ -279,7 +279,7 @@ The build directory contains two entry points, `index.js` and `handler.js`. Runn
 Alternatively, you can import `handler.js` and call `Bun.serve` yourself. It exports `handler`, which takes a `Request` and the Bun server and returns a `Response`, and `options`, everything the generated server passes to `Bun.serve` except `fetch`:
 
 ```js
-// @errors: 2307
+// @errors: 2307 2868 7006
 /// file: my-server.js
 import { handler, options } from './build/handler.js';
 
@@ -299,10 +299,12 @@ Bun.serve({
 
 `options` applies [`serverOptions`](#Options-serverOptions) and the server [environment variables](#Environment-variables) such as `PORT`, `SOCKET_PATH` and `BODY_SIZE_LIMIT`, so a custom server listens and limits request bodies the same way as the generated one. Only `SHUTDOWN_TIMEOUT` and [graceful shutdown](#Graceful-shutdown) are left to the generated server; implement them yourself if you need them.
 
+> [!NOTE] If `SOCKET_PATH` or `serverOptions.unix` is set, importing `handler.js` removes an existing socket file at that path so that your server can listen on it. Don't import it with the environment of a server that is still running.
+
 `options.routes` holds the static file routes. Bun answers requests that match them without calling `fetch`. Leave them out if your server needs to see every request, such as to add a header to static files — `handler` serves those files itself when `routes` doesn't:
 
 ```js
-// @errors: 2307
+// @errors: 2307 2868 7006
 /// file: my-server.js
 import { handler, options } from './build/handler.js';
 
@@ -318,12 +320,12 @@ Bun.serve({
 });
 ```
 
-`handler.js` loads `src/instrumentation.server.js` before the app, like `index.js` does.
+`handler.js` loads `src/instrumentation.server.js` before the app, like `index.js` does. Modules that you import before `handler.js` are evaluated before the instrumentation, so import `handler.js` first if your server uses packages that you instrument.
 
 `handler.js` is not written with [`buildOptions.compile`](#Options-buildOptions). To ship a custom server as an executable, build without `compile` and compile your server with `Bun.build`, embedding the client and prerendered files (leave out `./build/prerendered` if your app prerenders nothing, since Bun fails on a missing directory):
 
 ```js
-// @errors: 2307
+// @errors: 2868
 /// file: compile.js
 await Bun.build({
 	entrypoints: ['./my-server.js'],
@@ -334,3 +336,5 @@ await Bun.build({
 	}
 });
 ```
+
+Run `bun compile.js` after building the app. This writes the executable to `./server`.

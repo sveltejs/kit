@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import path from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { location } from '../../../../../../test-utils/deploy.js';
 
 const compiled = process.env.COMPILE === 'true';
+
+// the copy of the app that `webServer` builds and runs
+const app = location(path.resolve(import.meta.dirname, '..'), true);
 
 test('provides the Bun server on platform', async ({ request }) => {
 	const response = await request.get('/platform');
@@ -154,15 +158,33 @@ test('disables timeouts and proxy buffering for server-sent events', async ({ re
 	expect(regular.headers()['x-accel-buffering']).toBeUndefined();
 });
 
-test('build/handler.js lets a custom server run in front of SvelteKit', async () => {
-	test.skip(compiled, 'executables have no separate handler module');
+test.describe('custom server', () => {
+	test.skip(compiled, 'the build is an executable, without a `handler.js`');
 
-	const child = spawn('bun', [fileURLToPath(new URL('../custom-server.js', import.meta.url))], {
-		cwd: fileURLToPath(new URL('..', import.meta.url)),
+	test('runs in front of SvelteKit', async () => {
+		await check_custom_server('bun', ['custom-server.js']);
+	});
+
+	test('can be compiled into an executable', async () => {
+		execFileSync('bun', ['compile-custom-server.js'], { cwd: app, stdio: 'inherit' });
+		await check_custom_server(path.join(app, 'custom-server'));
+	});
+});
+
+/**
+ * @param {string} command
+ * @param {string[]} [args]
+ */
+async function check_custom_server(command, args = []) {
+	const child = spawn(command, args, {
+		cwd: app,
 		// read through `options`, so the custom server does not collide with the generated one
 		env: { ...process.env, MY_CUSTOM_PORT: '0' },
 		stdio: ['ignore', 'pipe', 'inherit']
 	});
+
+	/** @type {ReturnType<typeof setTimeout> | undefined} */
+	let timeout;
 
 	try {
 		const url = await new Promise((fulfil, reject) => {
@@ -174,6 +196,7 @@ test('build/handler.js lets a custom server run in front of SvelteKit', async ()
 			});
 			child.on('error', reject);
 			child.on('exit', (code) => reject(new Error(`custom server exited with ${code}`)));
+			timeout = setTimeout(() => reject(new Error('custom server did not start')), 10000);
 		});
 
 		const custom = await fetch(new URL('/custom', url));
@@ -191,6 +214,7 @@ test('build/handler.js lets a custom server run in front of SvelteKit', async ()
 		expect(await file.json()).toEqual({ message: 'hello from a static file' });
 		expect(file.headers.get('x-custom-server')).toBeNull();
 	} finally {
+		clearTimeout(timeout);
 		child.kill();
 	}
-});
+}

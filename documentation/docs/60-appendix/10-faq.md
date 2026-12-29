@@ -159,7 +159,7 @@ export function GET({ params, url }) {
 
 ## How do I use middleware?
 
-`@sveltejs/adapter-node` builds a middleware that you can use with your own server for production mode. In dev, you can add middleware to Vite by using a Vite plugin. For example:
+`@sveltejs/adapter-node` builds a middleware that you can use with your own server for production mode. With `@sveltejs/adapter-bun`, you can run your own code in front of SvelteKit in a [custom server](adapter-bun#Custom-server). In dev, you can add middleware to Vite by using a Vite plugin. For example:
 
 ```js
 // @errors: 2307

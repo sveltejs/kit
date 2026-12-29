@@ -5,9 +5,6 @@ import { serve_static, server_assets } from './assets.js';
 import { env, number_env, origin_env } from './env.js';
 import { get_options } from './options.js';
 
-// `build/handler.js` re-exports this module, so custom servers can pass these to `Bun.serve`
-export const options = get_options();
-
 if (origin && env('ORIGIN') !== undefined) {
 	console.warn(
 		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
@@ -26,6 +23,10 @@ await server.init({
 	env: Bun.env,
 	read: (file) => server_assets.get(file)?.stream() ?? null
 });
+
+// `build/handler.js` re-exports this module, so custom servers can pass these to `Bun.serve`.
+// Created after `init`, because it removes the socket file that a running server may still use
+export const options = get_options();
 
 /**
  * The Bun-native SvelteKit request handler used by the generated server and by custom servers.
