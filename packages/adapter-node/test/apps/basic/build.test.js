@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,16 +32,31 @@ test.skipIf(process.platform === 'win32')(
 		vi.stubEnv('MY_CUSTOM_PORT', '0');
 		vi.stubEnv('INSTRUMENTATION_ENV', 'available');
 
+		const log = vi.spyOn(console, 'log');
 		const { server } = await import(path.join(app, 'build/index.js'));
 		try {
-			if (!server.listening) await once(server, 'listening');
+			await vi.waitFor(() => expect(log).toHaveBeenCalledWith(`Listening on ${socket}`));
 			expect(server.address()).toBe(socket);
 		} finally {
+			log.mockRestore();
 			server.close();
 			fs.rmSync(dir, { recursive: true });
 		}
 	}
 );
+
+test('logs the address it listens on', async () => {
+	const server = spawn(process.execPath, ['build'], {
+		cwd: app,
+		env: { ...process.env, ...env, MY_CUSTOM_HOST: '::1', MY_CUSTOM_PORT: '0' }
+	});
+	try {
+		const [output] = await once(server.stdout, 'data');
+		expect(String(output)).toMatch(/^Listening on http:\/\/\[::1\]:[1-9]\d*\n$/);
+	} finally {
+		server.kill();
+	}
+});
 
 test('dependencies are not bundled', () => {
 	const dir = path.join(app, 'build');

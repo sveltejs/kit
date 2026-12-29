@@ -1,10 +1,11 @@
+/** @import { AddressInfo } from 'node:net' */
 import http from 'node:http';
 import fs from 'node:fs';
 import process from 'node:process';
+import { format } from 'node:url';
 import { handler } from './handler.js';
 import { env } from './env.js';
 import { rm } from 'node:fs/promises';
-import { format_listening_address } from './utils.js';
 
 export const path = env('SOCKET_PATH') ?? false;
 export const host = env('HOST') ?? '0.0.0.0';
@@ -91,7 +92,8 @@ if (socket_activation) {
 
 	// given both, Node.js listens on the port and ignores the path
 	httpServer.listen(path ? { path } : { host, port }, () => {
-		console.log(`Listening on ${format_listening_address(path, host, port, httpServer.address())}`);
+		const { address, port } = /** @type {AddressInfo} */ (httpServer.address());
+		console.log(`Listening on ${path || format({ protocol: 'http', hostname: address, port })}`);
 	});
 }
 
