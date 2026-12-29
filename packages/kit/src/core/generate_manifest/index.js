@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { s } from '../../utils/misc.js';
 import { get_mime_lookup } from '../utils.js';
-import { resolve_symlinks } from '../../exports/vite/build/utils.js';
 import { compact } from '../../utils/array.js';
 import { join_relative } from '../../utils/filesystem.js';
 import { dedent } from '../sync/utils.js';
@@ -19,17 +18,9 @@ import { uneval } from 'devalue';
  *   relative_path: string;
  *   routes: RouteData[];
  *   remotes: RemoteChunk[];
- *   root: string;
  * }} opts
  */
-export function generate_manifest({
-	build_data,
-	prerendered,
-	relative_path,
-	routes,
-	remotes,
-	root
-}) {
+export function generate_manifest({ build_data, prerendered, relative_path, routes, remotes }) {
 	/**
 	 * @type {Map<any, number>} The new index of each node in the filtered nodes array
 	 */
@@ -41,7 +32,7 @@ export function generate_manifest({
 	 */
 	const used_nodes = new Set([0, 1]);
 
-	const server_assets = find_server_assets(build_data, routes, remotes, root);
+	const server_assets = find_server_assets(build_data, routes, remotes);
 
 	for (const route of routes) {
 		if (route.page) {
@@ -118,7 +109,7 @@ export function generate_manifest({
 							pattern: ${route.pattern},
 							params: ${s(route.params)},
 							page: ${route.page ? `{ layouts: ${get_nodes(route.page.layouts)}, errors: ${get_nodes(route.page.errors)}, leaf: ${reindexed.get(route.page.leaf)} }` : 'null'},
-							endpoint: ${route.endpoint ? loader(join_relative(relative_path, resolve_symlinks(build_data.server_manifest, route.endpoint.file, root).chunk.file)) : 'null'}
+							endpoint: ${route.endpoint ? loader(join_relative(relative_path, build_data.server_manifest[route.endpoint.file].file)) : 'null'}
 						}
 					`;
 				}).filter(Boolean).join(',\n')}

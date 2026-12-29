@@ -24,6 +24,11 @@ adapter({
 	}
 });
 
+// options that the adapter does not know about are passed on to Bun
+adapter({
+	buildOptions: { compile: { aot: true, trim: true }, dropLabels: ['DEV'], legalComments: 'none' }
+});
+
 adapter({
 	serverOptions: { unix: '/tmp/application.sock' },
 	buildOptions: { compile: false }

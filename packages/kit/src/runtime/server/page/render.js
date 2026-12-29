@@ -29,7 +29,7 @@ import { collect_remote_data } from '../remote-functions.js';
 import Root from '../../components/root.svelte';
 import { render } from 'svelte/server';
 import { Props, RenderNode } from '../../props.svelte.js';
-import { has_custom_transporters, uneval } from '#app/internal/transport';
+import { uneval } from '#app/internal/transport';
 import { manifest } from '../internal.js';
 import { options } from '<sveltekit:generated>/server.js';
 import * as e from '../../../messages/server-errors.js';
@@ -403,58 +403,30 @@ export async function render_response({
 			blocks.push('const deferred = new Map();');
 
 			// streamed data can reject before the page has hydrated
-			properties.push(`defer: (id) => {
-							const promise = new Promise((fulfil, reject) => {
-								deferred.set(id, { fulfil, reject });
-							});
-							promise.catch(() => {});
-							return promise;
-						}`);
+			blocks.push(`const defer = (id) => {
+						const promise = new Promise((fulfil, reject) => {
+							deferred.set(id, { fulfil, reject });
+						});
+						promise.catch(() => {});
+						return promise;
+					};`);
 
-			let app_declaration = '';
-
-			if (has_custom_transporters) {
-				if (client.inline) {
-					app_declaration = `const app = ${global}.app.app;`;
-				} else if (client.app) {
-					app_declaration = `const kit = await import(${s(prefixed(client.start))});
-							kit.init(${global});
-							const app = await import(${s(prefixed(client.app))});`;
-				} else {
-					app_declaration = `const { app } = await import(${s(prefixed(client.start))});`;
-				}
-			}
-
-			const prelude = app_declaration
-				? `${app_declaration}
-							const [data, error] = fn(app);`
-				: `const [data, error] = fn();`;
-
-			// When resolving, the id might not yet be available due to the data
-			// be evaluated upon init of kit, so we use a timeout to retry
-			properties.push(`resolve: async (id, fn) => {
-							${prelude}
-
-							const try_to_resolve = () => {
-								if (!deferred.has(id)) {
-									setTimeout(try_to_resolve, 0);
-									return;
-								}
-								const { fulfil, reject } = deferred.get(id);
-								deferred.delete(id);
-								if (error) reject(error);
-								else fulfil(data);
-							}
-							try_to_resolve();
-						}`);
+			// `deferred` has no entry for a promise whose parent failed to serialize
+			properties.push(`resolve: (id, fn) => ready.then(({ app }) => {
+							const promise = deferred.get(id);
+							if (!promise) return;
+							deferred.delete(id);
+							const [data, error] = fn(app, defer);
+							if (error) promise.reject(error);
+							else promise.fulfil(data);
+						}, () => {})`);
 		}
 
-		// create this before declaring `data`, which may contain references to `${global}`
 		blocks.push(`${global} = {
 						${properties.join(',\n\t\t\t\t\t\t')}
 					};`);
 
-		const args = ['element'];
+		let args = 'element';
 
 		blocks.push('const element = document.currentScript.parentElement;');
 
@@ -472,15 +444,13 @@ export async function render_response({
 				serialized.error = devalue.uneval(error);
 			}
 
-			const hydrate = [
-				`node_ids: [${branch.map(({ node }) => node.index).join(', ')}]`,
-				`data: ${data}`,
-				`form: ${serialized.form}`,
-				`error: ${serialized.error}`
-			];
+			let hydrate = `node_ids: [${branch.map(({ node }) => node.index).join(', ')}],
+							data: ${data},
+							form: ${serialized.form},
+							error: ${serialized.error}`;
 
 			if (status !== 200 && !error) {
-				hydrate.push(`status: ${status}`);
+				hydrate += `,\n\t\t\t\t\t\t\tstatus: ${status}`;
 			}
 
 			if (client.routes) {
@@ -489,14 +459,15 @@ export async function render_response({
 						'\n',
 						'\n\t\t\t\t\t\t\t'
 					); // make output after it's put together with the rest more readable
-					hydrate.push(`params: ${devalue.uneval(event.params)}`, `server_route: ${stringified}`);
+					hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\tserver_route: ${stringified}`;
 				}
 			} else if (__SVELTEKIT_EMBEDDED__) {
-				hydrate.push(`params: ${devalue.uneval(event.params)}`, `route: ${s(event.route)}`);
+				hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\troute: ${s(event.route)}`;
 			}
 
-			const indent = '\t'.repeat(load_env_eagerly ? 7 : 6);
-			args.push(`{\n${indent}\t${hydrate.join(`,\n${indent}\t`)}\n${indent}}`);
+			args += `, {
+							${hydrate}
+						}`;
 		}
 
 		const remote_data = await collect_remote_data({}, event, state);
@@ -506,30 +477,31 @@ export async function render_response({
 				? `${global}.data = ${uneval(remote_data)};\n\n\t\t\t\t\t\t`
 				: '';
 
-		// `client.app` is a proxy for `bundleStrategy === 'split'`
-		const boot = client.inline
-			? `${client.inline.script}
+		const load_env = load_env_eagerly
+			? `({ env: ${global}.env } = await import(${s(`${base}/${paths.app_dir}/env.js`)}));
 
-					${serialized_data}${global}.app.start(${args.join(', ')});`
+						`
+			: '';
+
+		// `client.app` is a proxy for `bundleStrategy === 'split'`
+		const load_client = client.inline
+			? `load_bundle();
+						return ${global}.app;`
 			: client.app
-				? `import(${s(prefixed(client.start))}).then(async (kit) => {
+				? `const kit = await import(${s(prefixed(client.start))});
 						kit.init(${global});
 						const app = await import(${s(prefixed(client.app))});
-						${serialized_data}kit.start(app, ${args.join(', ')});
-					});`
-				: `import(${s(prefixed(client.start))}).then((app) => {
-						${serialized_data}app.start(${args.join(', ')})
-					});`;
+						return { app, start: (...args) => kit.start(app, ...args) };`
+				: `return import(${s(prefixed(client.start))});`;
 
-		if (load_env_eagerly) {
-			blocks.push(`import(${s(`${base}/${paths.app_dir}/env.js`)}).then(({ env }) => {
-						${global}.env = env;
+		blocks.push(`const ready = (async () => {
+						${load_env}${load_client}
+					})();`);
 
-						${boot.replace(/\n/g, '\n\t')}
+		// `app` must be in scope for any `app.decode(...)` calls in the serialized data
+		blocks.push(`ready.then(({ app, start }) => {
+						${serialized_data}start(${args});
 					});`);
-		} else {
-			blocks.push(boot);
-		}
 
 		if (__SVELTEKIT_SERVICE_WORKER__) {
 			let opts = ", { type: 'module' }";
@@ -553,9 +525,22 @@ export async function render_response({
 					}`);
 		}
 
-		const init_app = `
+		// unlike `join`, `+` doesn't copy the page data
+		const page_script = blocks.reduce((script, block) => `${script}\n\n\t\t\t\t\t${block}`);
+
+		// the inlined bundle is passed in from outside, so that our variables can't
+		// shadow globals that it uses
+		const init_app = client.inline
+			? `
+				((load_bundle) => {
+					${page_script}
+				})(() => {
+					${client.inline.script}
+				});
+			`
+			: `
 				{
-					${blocks.join('\n\n\t\t\t\t\t')}
+					${page_script}
 				}
 			`;
 		await csp.add_script(init_app);

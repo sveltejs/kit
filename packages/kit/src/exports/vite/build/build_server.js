@@ -1,16 +1,15 @@
 /** @import { AssetDependencies, ManifestData, ValidatedConfig } from 'types' */
 /** @import { Manifest, Rolldown } from 'vite' */
 import fs from 'node:fs';
+import path from 'node:path';
 import {
 	create_function_as_string,
 	filter_fonts,
 	find_deps,
-	generate_placeholder,
-	resolve_symlinks
+	generate_placeholder
 } from './utils.js';
 import { s } from '../../../utils/misc.js';
 import { normalizePath } from 'vite';
-import { basename } from 'node:path';
 import { fix_css_urls } from '../../../utils/css.js';
 import { escape_for_interpolation } from '../../../utils/escape.js';
 
@@ -111,7 +110,7 @@ export function build_server_nodes(
 	}
 
 	/** path to the `.svelte-kit` directory */
-	const out_dir = normalizePath(kit.outDir);
+	const out_dir = normalizePath(path.relative(root, kit.outDir));
 
 	for (let i = 0; i < manifest_data.nodes.length; i++) {
 		const node = manifest_data.nodes[i];
@@ -144,7 +143,7 @@ export function build_server_nodes(
 			exports.push(
 				'let component_cache;',
 				`export const component = async () => component_cache ??= (await import('../${
-					resolve_symlinks(server_manifest, node.component, root).chunk.file
+					server_manifest[node.component].file
 				}')).default;`
 			);
 		}
@@ -158,9 +157,7 @@ export function build_server_nodes(
 			) {
 				exports.push(`export const universal = ${s(node.page_options, null, 2)};`);
 			} else {
-				imports.push(
-					`import * as universal from '../${resolve_symlinks(server_manifest, node.universal, root).chunk.file}';`
-				);
+				imports.push(`import * as universal from '../${server_manifest[node.universal].file}';`);
 				// TODO: when building for analysis, explain why the file was loaded on the server if we fail to load it
 				exports.push('export { universal };');
 			}
@@ -168,9 +165,7 @@ export function build_server_nodes(
 		}
 
 		if (node.server) {
-			imports.push(
-				`import * as server from '../${resolve_symlinks(server_manifest, node.server, root).chunk.file}';`
-			);
+			imports.push(`import * as server from '../${server_manifest[node.server].file}';`);
 			exports.push('export { server };');
 			exports.push(`export const server_id = ${s(node.server)};`);
 		}
@@ -269,7 +264,7 @@ export function build_server_nodes(
 
 			stylesheets.forEach((file, i) => {
 				if (stylesheets_to_inline.has(file)) {
-					const filename = basename(file);
+					const filename = path.basename(file);
 					const dest = `${out}/server/stylesheets/${filename}.js`;
 
 					const css = /** @type {string} */ (stylesheets_to_inline.get(file));

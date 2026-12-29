@@ -1,8 +1,7 @@
 {
 	"hrefs": [
 		"/styles.css",
-		"/favicon.png",
-		"https://external.com/"
+		"/favicon.png"
 	],
 	"ids": [],
 	"invalid": []

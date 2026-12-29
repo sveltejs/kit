@@ -1,14 +1,6 @@
-/**
- * @typedef {{
- *   fn: () => Promise<any>,
- *   fulfil: (value: any) => void,
- *   reject: (error: Error) => void
- * }} Task
- */
-
 /** @param {number} concurrency */
 export function queue(concurrency) {
-	/** @type {Task[]} */
+	/** @type {Array<() => any>} */
 	const tasks = [];
 	const { promise, resolve, reject } = /** @type {PromiseWithResolvers<void>} */ (
 		Promise.withResolvers()
@@ -22,27 +14,25 @@ export function queue(concurrency) {
 		// to the done promise by the user
 	});
 
-	function dequeue() {
-		if (current < concurrency) {
-			const task = tasks.shift();
+	async function dequeue() {
+		if (current >= concurrency) return;
 
-			if (task) {
-				current += 1;
-				const promise = (async () => task.fn())(); // could throw synchronously
+		const task = tasks.shift();
 
-				void promise
-					.then(task.fulfil, (err) => {
-						task.reject(err);
-						reject(err);
-					})
-					.then(() => {
-						current -= 1;
-						dequeue();
-					});
-			} else if (current === 0) {
-				closed = true;
-				resolve();
+		if (task) {
+			current += 1;
+
+			try {
+				await task();
+			} catch (error) {
+				reject(error);
 			}
+
+			current -= 1;
+			void dequeue();
+		} else if (current === 0) {
+			closed = true;
+			resolve();
 		}
 	}
 
@@ -51,13 +41,8 @@ export function queue(concurrency) {
 		add: (fn) => {
 			if (closed) throw new Error('Cannot add tasks to a queue that has ended');
 
-			const promise = new Promise((fulfil, reject) => {
-				tasks.push({ fn, fulfil, reject });
-			});
-			promise.catch(() => {});
-
-			dequeue();
-			return promise;
+			tasks.push(fn);
+			void dequeue();
 		},
 
 		done: () => {

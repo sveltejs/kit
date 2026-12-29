@@ -15,34 +15,26 @@ import {
 	prerendered_assets
 } from '#@sveltejs/adapter-node';
 import { env } from './env.js';
-import { parse_as_bytes, parse_origin } from './utils.js';
 import { create_file_map, serve_static } from './static.js';
 
 /** @import { Middleware } from './static.js' */
 
-const env_origin = env('ORIGIN', undefined);
-
-if (origin && env_origin !== undefined) {
+// `env('ORIGIN')` would reject an invalid value, even though it is ignored here
+if (origin && process.env[`${env_prefix}ORIGIN`] !== undefined) {
 	console.warn(
 		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
 	);
 }
 
-const public_origin = origin || parse_origin(env_origin);
+const public_origin = origin || env('ORIGIN');
 
-const xff_depth = parseInt(env('XFF_DEPTH', '1'));
-const address_header = env('ADDRESS_HEADER', '').toLowerCase();
-const protocol_header = env('PROTOCOL_HEADER', '').toLowerCase();
-const host_header = env('HOST_HEADER', '').toLowerCase();
-const port_header = env('PORT_HEADER', '').toLowerCase();
+const xff_depth = env('XFF_DEPTH') ?? 1;
+const address_header = env('ADDRESS_HEADER')?.toLowerCase() ?? '';
+const protocol_header = env('PROTOCOL_HEADER')?.toLowerCase() ?? '';
+const host_header = env('HOST_HEADER')?.toLowerCase() ?? '';
+const port_header = env('PORT_HEADER')?.toLowerCase() ?? '';
 
-const body_size_limit = parse_as_bytes(env('BODY_SIZE_LIMIT', '512K'));
-
-if (isNaN(body_size_limit)) {
-	throw new Error(
-		`Invalid BODY_SIZE_LIMIT: '${env('BODY_SIZE_LIMIT')}'. Please provide a numeric value.`
-	);
-}
+const body_size_limit = env('BODY_SIZE_LIMIT') ?? 512 * 1024;
 
 const asset_dir = `${dir}/client${base}`;
 const server_dir = `${dir}/server`;
@@ -158,6 +150,8 @@ function get_origin(headers) {
 
 	const host =
 		normalise_header(host_header, headers[host_header]) ||
+		// HTTP/2 requests carry the host in the `:authority` pseudo-header
+		normalise_header(':authority', headers[':authority']) ||
 		normalise_header('host', headers['host']);
 	if (!host) {
 		const header_names = host_header ? `${host_header} or host headers` : 'host header';

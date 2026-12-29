@@ -266,3 +266,23 @@ test.describe('inlineStyleThreshold', () => {
 		expect(await get_computed_style('#conditionally', 'color')).toBe('rgb(0, 0, 255)');
 	});
 });
+
+test.describe('client-rendered page outside the base path', () => {
+	test.skip(({ javaScriptEnabled }) => !javaScriptEnabled || variant !== 'paths-absolute');
+
+	for (const pathname of ['/path-base-sibling', '/elsewhere']) {
+		test(`does not reload ${pathname} endlessly`, async ({ page, request }) => {
+			const html = await (await request.get('/path-base/no-ssr')).text();
+			let loads = 0;
+
+			await page.route(`**${pathname}`, (route) => {
+				loads += 1;
+				return route.fulfill({ contentType: 'text/html', body: html });
+			});
+
+			await page.goto(pathname);
+			await expect(page.locator('body')).toContainText('404');
+			expect(loads).toBe(1);
+		});
+	}
+});
