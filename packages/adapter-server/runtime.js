@@ -39,10 +39,6 @@ export function forwardedAddress({ header, value, depth, envPrefix }) {
 
 	const addresses = value.split(',');
 
-	if (depth < 1) {
-		throw new Error(`${envPrefix}XFF_DEPTH must be a positive integer`);
-	}
-
 	if (depth > addresses.length) {
 		throw new Error(
 			`${envPrefix}XFF_DEPTH is ${depth}, but only found ${addresses.length} addresses`
