@@ -1,91 +1,34 @@
+/** @import { Parser } from '@sveltejs/adapter-server/runtime' */
 import process from 'node:process';
+import { createEnv, integer, origin } from '@sveltejs/adapter-server/runtime';
 import { env_prefix } from '#@sveltejs/adapter-node';
 
-const expected = new Set([
-	'SOCKET_PATH',
-	'HOST',
-	'PORT',
-	'ORIGIN',
-	'XFF_DEPTH',
-	'ADDRESS_HEADER',
-	'PROTOCOL_HEADER',
-	'HOST_HEADER',
-	'PORT_HEADER',
-	'BODY_SIZE_LIMIT',
-	'SHUTDOWN_TIMEOUT',
-	'IDLE_TIMEOUT',
-	'KEEP_ALIVE_TIMEOUT',
-	'HEADERS_TIMEOUT'
-]);
+/** @type {Parser<number>} */
+const number = (value) => parseInt(value);
 
-const expected_unprefixed = new Set(['LISTEN_PID', 'LISTEN_FDS']);
+/** @type {Parser<number | undefined>} */
+const timeout = (value, fail) => (value ? integer(0)(value, fail) : undefined);
 
-if (env_prefix) {
-	for (const name in process.env) {
-		if (name.startsWith(env_prefix)) {
-			const unprefixed = name.slice(env_prefix.length);
-			if (!expected.has(unprefixed)) {
-				throw new Error(
-					`You should change envPrefix (${env_prefix}) to avoid conflicts with existing environment variables — unexpectedly saw ${name}`
-				);
-			}
-		}
-	}
-}
+/** @type {Parser<number>} */
+const bytes = (value, fail) => {
+	const exponent = ['K', 'M', 'G'].indexOf(value.slice(-1).toUpperCase()) + 1;
+	const parsed = Number(exponent ? value.slice(0, -1) : value) * 1024 ** exponent;
+	return isNaN(parsed) ? fail('a number of bytes with an optional K, M, or G suffix') : parsed;
+};
 
-/**
- * @param {string} name
- * @param {any} [fallback]
- */
-export function env(name, fallback) {
-	const prefix = expected_unprefixed.has(name) ? '' : env_prefix;
-	const prefixed = prefix + name;
-	return prefixed in process.env ? process.env[prefixed] : fallback;
-}
-
-const integer_regexp = /^\d+$/;
-
-/**
- * Throw a consistently-structured parsing error for environment variables.
- * @param {string} name
- * @param {any} value
- * @param {string} description
- * @returns {never}
- */
-function parsing_error(name, value, description) {
-	throw new Error(
-		`Invalid value for environment variable ${name}: ${JSON.stringify(value)} (${description})`
-	);
-}
-
-/**
- * Check the environment for a timeout value (non-negative integer) in seconds.
- * @param {string} name
- * @param {number} [fallback]
- * @returns {number | undefined}
- */
-export function timeout_env(name, fallback) {
-	const raw = env(name, fallback);
-	if (!raw) {
-		return fallback;
-	}
-
-	if (!integer_regexp.test(raw)) {
-		parsing_error(name, raw, 'should be a non-negative integer');
-	}
-
-	const parsed = Number.parseInt(raw, 10);
-
-	// We don't technically need to check `Number.isNaN` because the value already passed the regexp test.
-	// However, just in case there's some new codepath introduced somewhere down the line, it's probably good
-	// to stick this in here.
-	if (Number.isNaN(parsed)) {
-		parsing_error(name, raw, 'should be a non-negative integer');
-	}
-
-	if (parsed < 0) {
-		parsing_error(name, raw, 'should be a non-negative integer');
-	}
-
-	return parsed;
-}
+export const env = createEnv(process.env, env_prefix, {
+	SOCKET_PATH: String,
+	HOST: String,
+	PORT: String,
+	ORIGIN: origin,
+	XFF_DEPTH: number,
+	ADDRESS_HEADER: String,
+	PROTOCOL_HEADER: String,
+	HOST_HEADER: String,
+	PORT_HEADER: String,
+	BODY_SIZE_LIMIT: bytes,
+	SHUTDOWN_TIMEOUT: number,
+	IDLE_TIMEOUT: number,
+	KEEP_ALIVE_TIMEOUT: timeout,
+	HEADERS_TIMEOUT: timeout
+});
