@@ -18,7 +18,7 @@ export function forwardedAddress(options: {
 	header: string;
 	/** The value of the header on this request */
 	value: string | null | undefined;
-	/** The value of `XFF_DEPTH` */
+	/** The value of `XFF_DEPTH`, at least 1 */
 	depth: number;
 	/** The adapter's `envPrefix`, which error messages name the variables with */
 	envPrefix: string;
