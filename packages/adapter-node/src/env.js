@@ -21,7 +21,7 @@ export const env = createEnv(process.env, env_prefix, {
 	HOST: String,
 	PORT: String,
 	ORIGIN: origin,
-	XFF_DEPTH: number,
+	XFF_DEPTH: integer(1),
 	ADDRESS_HEADER: String,
 	PROTOCOL_HEADER: String,
 	HOST_HEADER: String,

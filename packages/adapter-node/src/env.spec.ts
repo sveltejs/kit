@@ -26,6 +26,7 @@ test.each([
 test.each([
 	['KEEP_ALIVE_TIMEOUT', '-10', 'an integer of at least 0'],
 	['HEADERS_TIMEOUT', 'abc', 'an integer of at least 0'],
+	['XFF_DEPTH', '', 'an integer of at least 1'],
 	['BODY_SIZE_LIMIT', 'abc', 'a number of bytes with an optional K, M, or G suffix']
 ] as const)('%s=%j is invalid', (name, value, expected) => {
 	vi.stubEnv(name, value);
