@@ -2,22 +2,23 @@
 import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
 import { env_prefix, origin, server } from '#@sveltejs/adapter-bun';
 import { serve_static, server_assets } from './assets.js';
-import { env, number_env, origin_env } from './env.js';
+import { env } from './env.js';
 import { get_options } from './options.js';
 
-if (origin && env('ORIGIN') !== undefined) {
+// `env('ORIGIN')` would reject an invalid value, even though it is ignored here
+if (origin && Bun.env[`${env_prefix}ORIGIN`] !== undefined) {
 	console.warn(
 		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
 	);
 }
 
-const public_origin = origin || origin_env('ORIGIN');
+const public_origin = origin || env('ORIGIN');
 
-const address_header = env('ADDRESS_HEADER', '').toLowerCase();
-const protocol_header = env('PROTOCOL_HEADER', '').toLowerCase();
-const host_header = env('HOST_HEADER', '').toLowerCase();
-const port_header = env('PORT_HEADER', '').toLowerCase();
-const xff_depth = number_env('XFF_DEPTH', 1, { min: 1 });
+const address_header = env('ADDRESS_HEADER')?.toLowerCase();
+const protocol_header = env('PROTOCOL_HEADER');
+const host_header = env('HOST_HEADER');
+const port_header = env('PORT_HEADER');
+const xff_depth = env('XFF_DEPTH') ?? 1;
 
 await server.init({
 	env: Bun.env,

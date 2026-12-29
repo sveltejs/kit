@@ -1,8 +1,8 @@
 import process from 'node:process';
 import { handler, options } from './handler.js';
-import { number_env } from './env.js';
+import { env } from './env.js';
 
-const shutdown_timeout = number_env('SHUTDOWN_TIMEOUT', 30);
+const shutdown_timeout = env('SHUTDOWN_TIMEOUT') ?? 30;
 
 const server = Bun.serve({ ...options, fetch: handler });
 

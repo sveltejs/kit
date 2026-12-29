@@ -1,50 +1,36 @@
-import { afterEach, expect, test, describe, vi } from 'vitest';
-import { timeout_env } from '../src/env.js';
+import { afterEach, expect, test, vi } from 'vitest';
+import { env } from './env.js';
 
 vi.mock('#@sveltejs/adapter-node', () => ({ env_prefix: '' }));
 
-describe('timeout_env', () => {
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
-	test('parses zero correctly', () => {
-		vi.stubEnv('TIMEOUT', '0');
+test.each([
+	['PORT', '3000', '3000'],
+	['KEEP_ALIVE_TIMEOUT', '0', 0],
+	['KEEP_ALIVE_TIMEOUT', '60', 60],
+	['KEEP_ALIVE_TIMEOUT', '', undefined],
+	['SHUTDOWN_TIMEOUT', '30s', 30],
+	['BODY_SIZE_LIMIT', '200', 200],
+	['BODY_SIZE_LIMIT', '512K', 512 * 1024],
+	['BODY_SIZE_LIMIT', '200m', 200 * 1024 ** 2],
+	['BODY_SIZE_LIMIT', '1G', 1024 ** 3],
+	['BODY_SIZE_LIMIT', 'Infinity', Infinity]
+] as const)('%s=%j is %j', (name, value, expected) => {
+	vi.stubEnv(name, value);
+	expect(env(name)).toBe(expected);
+});
 
-		const timeout = timeout_env('TIMEOUT');
-		expect(timeout).toBe(0);
-	});
-
-	test('parses positive integers correctly', () => {
-		vi.stubEnv('TIMEOUT', '60');
-
-		const timeout = timeout_env('TIMEOUT');
-		expect(timeout).toBe(60);
-	});
-
-	test('returns the fallback when variable is not set', () => {
-		const timeout = timeout_env('TIMEOUT', 30);
-		expect(timeout).toBe(30);
-	});
-
-	test('returns undefined when variable is not set and no fallback is provided', () => {
-		const timeout = timeout_env('TIMEOUT');
-		expect(timeout).toBeUndefined();
-	});
-
-	test('throws an error for negative integers', () => {
-		vi.stubEnv('TIMEOUT', '-10');
-
-		expect(() => timeout_env('TIMEOUT')).toThrow(
-			'Invalid value for environment variable TIMEOUT: "-10" (should be a non-negative integer)'
-		);
-	});
-
-	test('throws an error for non-integer values', () => {
-		vi.stubEnv('TIMEOUT', 'abc');
-
-		expect(() => timeout_env('TIMEOUT')).toThrow(
-			'Invalid value for environment variable TIMEOUT: "abc" (should be a non-negative integer)'
-		);
-	});
+test.each([
+	['KEEP_ALIVE_TIMEOUT', '-10', 'an integer of at least 0'],
+	['HEADERS_TIMEOUT', 'abc', 'an integer of at least 0'],
+	['XFF_DEPTH', '', 'an integer of at least 1'],
+	['BODY_SIZE_LIMIT', 'abc', 'a number of bytes with an optional K, M, or G suffix']
+] as const)('%s=%j is invalid', (name, value, expected) => {
+	vi.stubEnv(name, value);
+	expect(() => env(name)).toThrow(
+		`Invalid value for environment variable ${name}: "${value}" (expected ${expected})`
+	);
 });
