@@ -89,7 +89,8 @@ if (socket_activation) {
 		}
 	}
 
-	httpServer.listen({ path, host, port }, () => {
+	// given both, Node.js listens on the port and ignores the path
+	httpServer.listen(path ? { path } : { host, port }, () => {
 		console.log(`Listening on ${format_listening_address(path, host, port, httpServer.address())}`);
 	});
 }
