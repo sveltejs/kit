@@ -1,3 +1,4 @@
-export const actions = {
-	default() {}
-};
+/**
+ * @satisfies {import('./$types').Actions}
+ */
+export const actions = { default() {} };

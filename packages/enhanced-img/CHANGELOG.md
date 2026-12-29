@@ -1,5 +1,11 @@
 # @sveltejs/enhanced-img
 
+## 1.0.2
+
+### Patch Changes
+
+- fix: avoid `const_tag_deprecated` warnings for computed image sources ([#18073](https://github.com/sveltejs/kit/pull/18073))
+
 ## 1.0.1
 
 ### Patch Changes

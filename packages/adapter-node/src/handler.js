@@ -1,4 +1,5 @@
 /** @import { IncomingHttpHeaders } from 'node:http' */
+import fs from 'node:fs';
 import process from 'node:process';
 import { getRequest, setResponse, createReadableStream } from '@sveltejs/kit/node';
 import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
@@ -14,69 +15,40 @@ import {
 	prerendered_assets
 } from '#@sveltejs/adapter-node';
 import { env } from './env.js';
-import { parse_as_bytes, parse_origin } from './utils.js';
 import { create_file_map, serve_static } from './static.js';
 
 /** @import { Middleware } from './static.js' */
 
-const env_origin = env('ORIGIN', undefined);
-
-if (origin && env_origin !== undefined) {
+// `env('ORIGIN')` would reject an invalid value, even though it is ignored here
+if (origin && process.env[`${env_prefix}ORIGIN`] !== undefined) {
 	console.warn(
 		`${env_prefix}ORIGIN is ignored because the SvelteKit configuration \`paths.origin\` setting was set to ${origin}`
 	);
 }
 
-const public_origin = origin || parse_origin(env_origin);
+const public_origin = origin || env('ORIGIN');
 
-const xff_depth_value = env('XFF_DEPTH', '1');
-const xff_depth = Number(xff_depth_value);
+const xff_depth = env('XFF_DEPTH') ?? 1;
+const address_header = env('ADDRESS_HEADER')?.toLowerCase() ?? '';
+const protocol_header = env('PROTOCOL_HEADER')?.toLowerCase() ?? '';
+const host_header = env('HOST_HEADER')?.toLowerCase() ?? '';
+const port_header = env('PORT_HEADER')?.toLowerCase() ?? '';
 
-if (!/^\d+$/.test(xff_depth_value) || !Number.isSafeInteger(xff_depth) || xff_depth < 1) {
-	throw new Error(
-		`Invalid ${env_prefix}XFF_DEPTH: '${xff_depth_value}'. Please provide a positive integer.`
-	);
-}
-
-const address_header = env('ADDRESS_HEADER', '').toLowerCase();
-const protocol_header = env('PROTOCOL_HEADER', '').toLowerCase();
-const host_header = env('HOST_HEADER', '').toLowerCase();
-const port_header = env('PORT_HEADER', '').toLowerCase();
-
-const body_size_limit = parse_as_bytes(env('BODY_SIZE_LIMIT', '512K'));
-
-if (isNaN(body_size_limit)) {
-	throw new Error(
-		`Invalid BODY_SIZE_LIMIT: '${env('BODY_SIZE_LIMIT')}'. Please provide a numeric value.`
-	);
-}
+const body_size_limit = env('BODY_SIZE_LIMIT') ?? 512 * 1024;
 
 const asset_dir = `${dir}/client${base}`;
+const server_dir = `${dir}/server`;
 
 await server.init({
 	env: process.env,
-	read: (file) => createReadableStream(`${asset_dir}/${file}`)
+	read: (file) =>
+		createReadableStream(
+			fs.existsSync(`${server_dir}/${file}`) ? `${server_dir}/${file}` : `${asset_dir}/${file}`
+		)
 });
 
 /** @type {Middleware} */
-const ssr = async (req, res, next) => {
-	try {
-		await render(req, res, next);
-	} catch (error) {
-		console.error(error);
-
-		if (res.headersSent) {
-			res.destroy();
-			return;
-		}
-
-		res.getHeaderNames().forEach((name) => res.removeHeader(name));
-		res.writeHead(500).end('Internal Server Error');
-	}
-};
-
-/** @type {Middleware} */
-const render = async (req, res) => {
+const ssr = async (req, res) => {
 	/** @type {Request} */
 	let request;
 	let request_origin = public_origin;
@@ -178,6 +150,8 @@ function get_origin(headers) {
 
 	const host =
 		normalise_header(host_header, headers[host_header]) ||
+		// HTTP/2 requests carry the host in the `:authority` pseudo-header
+		normalise_header(':authority', headers[':authority']) ||
 		normalise_header('host', headers['host']);
 	if (!host) {
 		const header_names = host_header ? `${host_header} or host headers` : 'host header';
@@ -193,14 +167,36 @@ function get_origin(headers) {
 		);
 	}
 
-	// a proxy on a non-standard port can forward a host that already includes the port
-	// (e.g. `example.com:8443`), so replace it rather than appending a second one
-	return port ? `${protocol}://${host.replace(/:\d*$/, '')}:${port}` : `${protocol}://${host}`;
+	// the host keeps the port the browser sent; PORT_HEADER only fills in a missing one
+	return port && !/:\d*$/.test(host) ? `${protocol}://${host}:${port}` : `${protocol}://${host}`;
 }
 
 const serve = serve_static(
 	create_file_map({ dir, base, app_path, mime_types, assets, prerendered_assets })
 );
 
-/** @type {Middleware} */
-export const handler = (req, res, next) => serve(req, res, () => ssr(req, res, next));
+/**
+ * If anything throws or rejects while handling a request (serving a static or
+ * prerendered file, or rendering), log the error and respond with a 500 instead
+ * of letting it become an uncaught exception that takes down the whole process
+ * @type {Middleware}
+ */
+export const handler = async (req, res, next) => {
+	try {
+		await serve(req, res, () => ssr(req, res, next));
+	} catch (error) {
+		console.error(error);
+
+		if (res.headersSent) {
+			res.destroy();
+			return;
+		}
+
+		res.getHeaderNames().forEach((name) => res.removeHeader(name));
+
+		// set `content-length` explicitly: if the error came from a failed `writeHead`,
+		// Node.js may still hold on to the `content-length` it was given
+		const body = 'Internal Server Error';
+		res.writeHead(500, { 'content-type': 'text/plain', 'content-length': body.length }).end(body);
+	}
+};

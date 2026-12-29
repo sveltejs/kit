@@ -6,5 +6,11 @@
 	},
 	"include": ["src", "test", "vite.config.js", "globalSetup.js", "../../vitest-matchers.d.ts"],
 	"exclude": ["src/service-worker.js"],
-	"extends": "$app/tsconfig"
+	"extends": "$app/tsconfig",
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

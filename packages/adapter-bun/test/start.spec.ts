@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import process from 'node:process';
 import { afterAll, afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
-import { mock_handoff } from './mocks.js';
+import { mock_env, mock_handoff } from './mocks.js';
 
 // the const captures the real module object before any test swaps the live binding
 const real_process = process;
@@ -57,7 +57,7 @@ test('environment variables override TCP server defaults', async () => {
 	expect(loaded.serve).toHaveBeenCalledWith(
 		expect.objectContaining({
 			hostname: '127.0.0.1',
-			port: '4000',
+			port: 4000,
 			reusePort: true,
 			ipv6Only: true,
 			idleTimeout: 30,
@@ -96,12 +96,18 @@ test('removes a stale socket file before listening', async () => {
 	expect(rm).toHaveBeenCalledWith('/tmp/application.sock');
 });
 
-test.each([
-	[{ CONNECTION_IDLE_TIMEOUT: '256' }, 'between 0 and 255'],
-	[{ BODY_SIZE_LIMIT: '1.1' }, 'whole bytes'],
-	[{ DEVELOPMENT: 'sometimes' }, 'expected a boolean']
-])('rejects invalid startup environment %j', async (env, message) => {
-	await expect(load_start({ env })).rejects.toThrow(message);
+test('rejects an invalid startup environment', async () => {
+	await expect(load_start({ env: { PORT: '' } })).rejects.toThrow('between 0 and 65535');
+});
+
+test.each(['', ' '])('rejects %j as the default port unless it is overridden', async (port) => {
+	const serverOptions = { port };
+	await expect(load_start({ serverOptions })).rejects.toThrow(
+		'Invalid value for serverOptions.port'
+	);
+
+	const { serve } = await load_start({ serverOptions, env: { PORT: '4000' } });
+	expect(serve).toHaveBeenCalledWith(expect.objectContaining({ port: 4000 }));
 });
 
 test('refuses to start on a Bun older than 1.4', async () => {
@@ -208,6 +214,7 @@ async function load_start({
 	};
 	mock.module('node:process', () => ({ default: fake_process }));
 	mock_handoff({ env_prefix: envPrefix, server_options: serverOptions });
+	await mock_env();
 
 	const routes = { '/asset': { GET: new Response('asset') } };
 	const handler = mock(() => {});

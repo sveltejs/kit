@@ -28,6 +28,14 @@ describe.each([{ edge: false }, { edge: true }])('edge: $edge', ({ edge }) => {
 		expect(redirects).toContain('/redirect-me /greeting/redirected 301');
 	});
 
+	test.skipIf(edge)(
+		'internal server files are not written to a reserved Frameworks API path',
+		() => {
+			expect(fs.existsSync(path.join(app, '.netlify/v1/server'))).toBe(false);
+			expect(fs.existsSync(path.join(app, '.netlify/v1/sveltekit/server/index.js'))).toBe(true);
+		}
+	);
+
 	test('split generates multiple function files', () => {
 		const functions = read_functions((content) =>
 			content.includes('"name": "SvelteKit /collection/[[optional]]/article"')

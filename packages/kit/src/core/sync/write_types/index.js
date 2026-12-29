@@ -1,31 +1,27 @@
+/** @import { ESTree } from 'vite' */
 import fs from 'node:fs';
 import path from 'node:path';
 import MagicString from 'magic-string';
+import { parseSync } from 'vite';
 import { walk, resolve_entry } from '../../../utils/filesystem.js';
 import { compact } from '../../../utils/array.js';
 import { posixify } from '../../../utils/os.js';
-import { ts } from '../ts.js';
+import { s } from '../../../utils/misc.js';
 import { write_if_changed, property_key } from '../utils.js';
 import { is_page_route } from '../create_manifest_data/index.js';
 const remove_relative_parent_traversals = (/** @type {string} */ path) =>
 	path.replace(/\.\.\//g, '');
-const is_whitespace = (/** @type {string} */ char) => /\s/.test(char);
+const optional_output_data = 'Partial<App.PageData> & Record<string, any> & NotThenable | void';
 
 /**
- *  @typedef {{
- *   file_name: string;
- *   modified: boolean;
- *   code: string;
- *   exports: any[];
- *  } | null} Proxy
- *
- *  @typedef {{
- *   server: Proxy,
- *   universal: Proxy
- *  }} Proxies
- *
- *  @typedef {Map<import('types').PageNode, {route: import('types').RouteData, proxies: Proxies}>} RoutesMap
+ *  @typedef {Map<import('types').PageNode, import('types').RouteData>} RoutesMap
  */
+
+/**
+ * Whether each node has a `load`. The types of a layout depend on this for every page below it
+ * @type {WeakMap<import('types').PageNode, boolean>}
+ */
+const nodes_with_load = new WeakMap();
 
 /**
  * Recursively remove empty directories under `root`, leaving `root` itself.
@@ -56,8 +52,6 @@ function remove_empty_directories(dir, root = dir) {
  * @param {string} root The project root directory
  */
 export function write_all_types(config, manifest_data, root) {
-	if (!ts) return;
-
 	const types_dir = `${config.outDir}/types`;
 
 	// empty out files that no longer need to exist
@@ -87,8 +81,10 @@ export function write_all_types(config, manifest_data, root) {
 		? /** @type {Record<string, string[]>} */ (JSON.parse(fs.readFileSync(meta_data_file, 'utf-8')))
 		: {};
 	const routes_map = create_routes_map(manifest_data);
+	// The types of a layout depend on the pages below it, so start with the deepest routes
+	const routes = [...manifest_data.routes].sort((a, b) => b.id.length - a.id.length);
 	// For each directory, write $types.d.ts
-	for (const route of manifest_data.routes) {
+	for (const route of routes) {
 		if (!route.leaf && !route.layout && !route.endpoint) continue; // nothing to do
 
 		const outdir = path.join(config.outDir, 'types', routes_dir, route.id);
@@ -173,8 +169,6 @@ export function write_all_types(config, manifest_data, root) {
  * @param {string} root The project root directory
  */
 export function write_types(config, manifest_data, file, root) {
-	if (!ts) return;
-
 	if (!path.basename(file).startsWith('+')) {
 		// Not a route file
 		return;
@@ -186,7 +180,24 @@ export function write_types(config, manifest_data, file, root) {
 	if (!route) return;
 	if (!route.leaf && !route.layout && !route.endpoint) return; // nothing to do
 
-	update_types(config, create_routes_map(manifest_data), route, root);
+	const routes_map = create_routes_map(manifest_data);
+	const outdated = [route];
+
+	for (const route of outdated) {
+		const page = route.leaf;
+		const had_load = page && nodes_with_load.get(page);
+
+		update_types(config, routes_map, route, root);
+
+		// updating the layouts above can reveal that another page has changed too
+		if (page && nodes_with_load.get(page) !== had_load) {
+			outdated.push(
+				...manifest_data.routes.filter(
+					(other) => other !== route && other.layout?.child_pages?.includes(page)
+				)
+			);
+		}
+	}
 }
 
 /**
@@ -197,9 +208,7 @@ function create_routes_map(manifest_data) {
 	/** @type {RoutesMap} */
 	const map = new Map();
 	for (const route of manifest_data.routes) {
-		if (route.leaf) {
-			map.set(route.leaf, { route, proxies: { server: null, universal: null } });
-		}
+		if (route.leaf) map.set(route.leaf, route);
 	}
 	return map;
 }
@@ -244,7 +253,7 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		);
 	}
 
-	declarations.push(`type RouteId = '${route.id}';`);
+	declarations.push(`type RouteId = ${s(route.id)};`);
 
 	// These could also be placed in our public types, but it would bloat them unnecessarily and we may want to change these in the future
 	if (route.layout || route.leaf) {
@@ -278,30 +287,10 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	}
 
 	if (route.leaf) {
-		let route_info = routes.get(route.leaf);
-		if (!route_info) {
-			// This should be defined, but belts and braces
-			route_info = { route, proxies: { server: null, universal: null } };
-			routes.set(route.leaf, route_info);
-		}
-
-		const {
-			declarations: d,
-			exports: e,
-			proxies
-		} = process_node(route.leaf, outdir, true, route_info.proxies, root);
+		const { declarations: d, exports: e } = process_node(route.leaf, outdir, true, root, to_delete);
 
 		exports.push(...e);
 		declarations.push(...d);
-
-		if (proxies.server) {
-			route_info.proxies.server = proxies.server;
-			if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		}
-		if (proxies.universal) {
-			route_info.proxies.universal = proxies.universal;
-			if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
-		}
 
 		if (route.leaf.server) {
 			exports.push(
@@ -315,7 +304,6 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 	}
 
 	if (route.layout) {
-		let all_pages_have_load = true;
 		/** @type {import('types').RouteParam[]} */
 		const layout_params = [];
 		// a layout can live in a directory that has no `+page` of its own, in which case its own id
@@ -325,27 +313,13 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 		route.layout.child_pages?.forEach((page) => {
 			const leaf = routes.get(page);
 			if (leaf) {
-				if (leaf.route.page) ids.push(`"${leaf.route.id}"`);
+				ids.push(s(leaf.id));
 
-				for (const param of leaf.route.params) {
+				for (const param of leaf.params) {
 					// skip if already added
 					if (layout_params.some((p) => p.name === param.name)) continue;
 					layout_params.push({ ...param, optional: true });
 				}
-
-				ensureProxies(page, leaf.proxies, root);
-
-				if (
-					// Be defensive - if a proxy doesn't exist (because it couldn't be created), assume a load function exists.
-					// If we didn't and it's a false negative, the user could wrongfully get a type error on layouts.
-					(leaf.proxies.server && !leaf.proxies.server.exports.includes('load')) ||
-					(leaf.proxies.universal && !leaf.proxies.universal.exports.includes('load'))
-				) {
-					all_pages_have_load = false;
-				}
-			}
-			if (!page.server && !page.universal) {
-				all_pages_have_load = false;
 			}
 		});
 
@@ -360,24 +334,24 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
 			'type LayoutParams = RouteParams & ' + generate_params_type(layout_params, outdir, config)
 		);
 
-		const {
-			exports: e,
-			declarations: d,
-			proxies
-		} = process_node(
+		if (route.layout.server || route.layout.universal) {
+			const some_page_lacks_load = route.layout.child_pages?.some((page) => !has_load(page, root));
+
+			declarations.push(
+				`type LayoutOutputDataShape<T> = ${some_page_lacks_load ? 'OutputDataShape<T>' : optional_output_data};`
+			);
+		}
+
+		const { declarations: d, exports: e } = process_node(
 			route.layout,
 			outdir,
 			false,
-			{ server: null, universal: null },
 			root,
-			all_pages_have_load
+			to_delete
 		);
 
 		exports.push(...e);
 		declarations.push(...d);
-
-		if (proxies.server?.modified) to_delete.delete(proxies.server.file_name);
-		if (proxies.universal?.modified) to_delete.delete(proxies.universal.file_name);
 
 		exports.push(
 			'export type LayoutProps = { params: LayoutParams; data: LayoutData; children: import("svelte").Snippet }'
@@ -408,15 +382,15 @@ function update_types(config, routes, route, root, to_delete = new Set()) {
  * @param {import('types').PageNode} node
  * @param {string} outdir
  * @param {boolean} is_page
- * @param {Proxies} proxies
  * @param {string} root The project root directory
- * @param {boolean} [all_pages_have_load]
+ * @param {Set<string>} to_delete
  */
-function process_node(node, outdir, is_page, proxies, root, all_pages_have_load = true) {
+function process_node(node, outdir, is_page, root, to_delete) {
 	const params = `${is_page ? 'Route' : 'Layout'}Params`;
 	const prefix = is_page ? 'Page' : 'Layout';
 
 	const route_id = is_page ? 'RouteId' : 'LayoutRouteId';
+	const output_data = is_page ? 'OutputDataShape' : 'LayoutOutputDataShape';
 
 	/** @type {string[]} */
 	const declarations = [];
@@ -428,26 +402,21 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 	/** @type {string} */
 	let data;
 
-	ensureProxies(node, proxies, root);
+	const modules = read_modules(node, root);
+	const server = node.server ? write_proxy(node.server, modules.server) : null;
+	const universal = node.universal ? write_proxy(node.universal, modules.universal) : null;
 
 	if (node.server) {
-		const basename = path.basename(node.server);
-		const proxy = proxies.server;
-		if (proxy?.modified) {
-			write_if_changed(`${outdir}/proxy${basename}`, proxy.code);
-		}
-
-		server_data = get_data_type(node.server, 'null', proxy, true);
+		server_data = get_data_type(server, 'null', true);
 
 		const parent_type = `${prefix}ServerParentData`;
 
 		declarations.push(`type ${parent_type} = ${get_parent_type(node, 'LayoutServerData')};`);
 
 		// +page.js load present -> server can return all-optional data
-		const output_data_shape =
-			node.universal || (!is_page && all_pages_have_load)
-				? 'Partial<App.PageData> & Record<string, any> & NotThenable | void'
-				: `OutputDataShape<${parent_type}>`;
+		const output_data_shape = node.universal
+			? optional_output_data
+			: `${output_data}<${parent_type}>`;
 		exports.push(
 			`export type ${prefix}ServerLoad<OutputData extends ${output_data_shape} = ${output_data_shape}> = Kit.ServerLoad<${params}, ${parent_type}, OutputData, ${route_id}>;`
 		);
@@ -456,19 +425,13 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 
 		if (is_page) {
 			let type = 'unknown';
-			if (proxy && proxy.exports.includes('actions')) {
-				// If the file wasn't tweaked, we can use the return type of the original file.
-				// The advantage is that type updates are reflected without saving.
-				const from = proxy.modified
-					? `./proxy${replace_ext_with_js(basename)}`
-					: path_to_original(outdir, node.server, root);
-
+			if (server?.exports.includes('actions')) {
 				exports.push(
 					'type ExcludeActionFailure<T> = T extends Kit.ActionFailure<any> ? never : T extends void ? never : T;',
 					'type ActionsSuccess<T extends Record<string, (...args: any) => any>> = { [Key in keyof T]: ExcludeActionFailure<Awaited<ReturnType<T[Key]>>>; }[keyof T];',
 					'type ExtractActionFailure<T> = T extends Kit.ActionFailure<infer X>	? X extends void ? never : X : never;',
 					'type ActionsFailure<T extends Record<string, (...args: any) => any>> = { [Key in keyof T]: Exclude<ExtractActionFailure<Awaited<ReturnType<T[Key]>>>, void>; }[keyof T];',
-					`type ActionsExport = typeof import('${from}').actions`,
+					`type ActionsExport = typeof import(${s(server.from)}).actions`,
 					"export type SubmitFunction = import('$app/forms').SubmitFunction<Expand<ActionsSuccess<ActionsExport>>, Expand<ActionsFailure<ActionsExport>>>"
 				);
 
@@ -485,23 +448,11 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 	declarations.push(`type ${parent_type} = ${get_parent_type(node, 'LayoutData')};`);
 
 	if (node.universal) {
-		const proxy = proxies.universal;
-		if (proxy?.modified) {
-			write_if_changed(`${outdir}/proxy${path.basename(node.universal)}`, proxy.code);
-		}
-
-		const type = get_data_type(
-			node.universal,
-			`${parent_type} & EnsureDefined<${prefix}ServerData>`,
-			proxy
-		);
+		const type = get_data_type(universal, `${parent_type} & EnsureDefined<${prefix}ServerData>`);
 
 		data = `Expand<Omit<${parent_type}, keyof ${type}> & OptionalUnion<EnsureDefined<${type}>>>`;
 
-		const output_data_shape =
-			!is_page && all_pages_have_load
-				? 'Partial<App.PageData> & Record<string, any> & NotThenable | void'
-				: `OutputDataShape<${parent_type}>`;
+		const output_data_shape = `${output_data}<${parent_type}>`;
 		exports.push(
 			`export type ${prefix}Load<OutputData extends ${output_data_shape} = ${output_data_shape}> = Kit.Load<${params}, ${prefix}ServerData, ${parent_type}, OutputData, ${route_id}>;`
 		);
@@ -515,69 +466,77 @@ function process_node(node, outdir, is_page, proxies, root, all_pages_have_load 
 
 	exports.push(`export type ${prefix}Data = ${data};`);
 
-	return { declarations, exports, proxies };
+	return { declarations, exports };
 
 	/**
-	 * @param {string} file_path
+	 * Writes a proxy for the module if its types need to be tweaked, and
+	 * returns the path that its types should be imported from
+	 * @param {string} file
+	 * @param {ReturnType<typeof tweak_types>} tweaked
+	 */
+	function write_proxy(file, tweaked) {
+		if (!tweaked) return null;
+
+		// If the file wasn't tweaked, we can use the return type of the original file.
+		// The advantage is that type updates are reflected without saving.
+		let from = path_to_original(outdir, file, root);
+
+		if (tweaked.modified) {
+			const proxy = `proxy${path.basename(file)}`;
+			write_if_changed(`${outdir}/${proxy}`, tweaked.code);
+			to_delete.delete(proxy);
+			from = `./${replace_ext_with_js(proxy)}`;
+		}
+
+		return { exports: tweaked.exports, from };
+	}
+
+	/**
+	 * @param {ReturnType<typeof write_proxy>} module
 	 * @param {string} fallback
-	 * @param {Proxy} proxy
 	 * @param {boolean} expand
 	 */
-	function get_data_type(file_path, fallback, proxy, expand = false) {
-		if (proxy) {
-			if (proxy.exports.includes('load')) {
-				// If the file wasn't tweaked, we can use the return type of the original file.
-				// The advantage is that type updates are reflected without saving.
-				const from = proxy.modified
-					? `./proxy${replace_ext_with_js(path.basename(file_path))}`
-					: path_to_original(outdir, file_path, root);
-				const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import('${from}').load>>>`;
-				return expand ? `Expand<OptionalUnion<EnsureDefined<${type}>>>` : type;
-			} else {
-				return fallback;
-			}
-		} else {
-			return 'unknown';
-		}
+	function get_data_type(module, fallback, expand = false) {
+		if (!module) return 'unknown';
+		if (!module.exports.includes('load')) return fallback;
+
+		const type = `Kit.LoadProperties<Awaited<ReturnType<typeof import(${s(module.from)}).load>>>`;
+		return expand ? `Expand<OptionalUnion<EnsureDefined<${type}>>>` : type;
 	}
 }
 
 /**
- * This function populates the proxies object, if necessary and not already done.
- * Proxies are used to tweak the code of a file before it's typechecked.
- * They are needed in two places - when generating the types for a page or layout.
- * To not do the same work twice, we generate the proxies once and pass them around.
- *
+ * Read the modules of a node, and remember whether it has a `load`
  * @param {import('types').PageNode} node
- * @param {Proxies} proxies
  * @param {string} root The project root directory
  */
-function ensureProxies(node, proxies, root) {
-	if (node.server && !proxies.server) {
-		proxies.server = createProxy(node.server, true, root);
-	}
+function read_modules(node, root) {
+	/**
+	 * @param {string | undefined} file
+	 * @param {boolean} is_server
+	 */
+	const read = (file, is_server) =>
+		file ? tweak_types(file, fs.readFileSync(path.resolve(root, file), 'utf8'), is_server) : null;
 
-	if (node.universal && !proxies.universal) {
-		proxies.universal = createProxy(node.universal, false, root);
-	}
+	const server = read(node.server, true);
+	const universal = read(node.universal, false);
+
+	// if a module can't be parsed, assume that it has a `load`
+	const all_have_load = [server, universal].every(
+		(module) => module?.exports.includes('load') ?? true
+	);
+	nodes_with_load.set(node, !!(node.server || node.universal) && all_have_load);
+
+	return { server, universal };
 }
 
 /**
- * @param {string} file_path
- * @param {boolean} is_server
+ * @param {import('types').PageNode} node
  * @param {string} root The project root directory
- * @returns {Proxy}
  */
-function createProxy(file_path, is_server, root) {
-	const proxy = tweak_types(fs.readFileSync(path.resolve(root, file_path), 'utf8'), is_server);
-	if (proxy) {
-		return {
-			...proxy,
-			file_name: `proxy${path.basename(file_path)}`
-		};
-	} else {
-		return null;
-	}
+function has_load(node, root) {
+	if (!nodes_with_load.has(node)) read_modules(node, root);
+	return nodes_with_load.get(node);
 }
 
 /**
@@ -659,255 +618,216 @@ function generate_params_type(params, outdir, config) {
 }
 
 /**
+ * @param {ESTree.Node | null | undefined} node
+ * @returns {node is ESTree.Function | ESTree.ArrowFunctionExpression}
+ */
+function is_function(node) {
+	return (
+		node?.type === 'FunctionDeclaration' ||
+		node?.type === 'FunctionExpression' ||
+		node?.type === 'ArrowFunctionExpression'
+	);
+}
+
+/**
+ * Returns a function's first parameter, without its default value
+ * @param {ESTree.Function | ESTree.ArrowFunctionExpression} fn
+ * @returns {ESTree.BindingPattern | ESTree.BindingRestElement}
+ */
+function get_first_param(fn) {
+	const param = fn.params[0];
+	return /** @type {ESTree.BindingPattern | ESTree.BindingRestElement} */ (
+		param.type === 'AssignmentPattern' ? param.left : param
+	);
+}
+
+/**
+ * @param {ESTree.Function | ESTree.ArrowFunctionExpression} fn
+ */
+function get_first_param_name(fn) {
+	const param = get_first_param(fn);
+	const binding = param.type === 'RestElement' ? param.argument : param;
+	return binding.type === 'Identifier' ? binding.name : 'event';
+}
+
+/**
+ * Finds the `@type {...}` tags in a JSDoc comment
+ * @param {string} content
+ * @param {{ start: number, end: number }} comment
+ */
+function find_type_tags(content, comment) {
+	/** @type {Array<{ start: number, type_start: number, type_end: number }>} */
+	const tags = [];
+
+	for (const match of content.slice(comment.start, comment.end).matchAll(/@type[\s*]*\{/g)) {
+		const start = comment.start + match.index;
+		const type_start = start + match[0].length;
+
+		let type_end = type_start;
+		for (let depth = 1; type_end < comment.end; type_end += 1) {
+			if (content[type_end] === '{') depth += 1;
+			if (content[type_end] === '}' && --depth === 0) {
+				tags.push({ start, type_start, type_end });
+				break;
+			}
+		}
+	}
+
+	return tags;
+}
+
+/**
+ * Moves the types of `load` and `actions` to their parameters, so that
+ * their return types are inferred when the file is typechecked
+ * @param {string} filename Determines the syntax that `content` is parsed with
  * @param {string} content
  * @param {boolean} is_server
- * @returns {Omit<NonNullable<Proxy>, 'file_name'> | null}
+ * @returns {{ modified: boolean, code: string, exports: string[] } | null} `null` if the file has syntax errors
  */
-export function tweak_types(content, is_server) {
+export function tweak_types(filename, content, is_server) {
 	const names = new Set(is_server ? ['load', 'actions'] : ['load']);
 
-	try {
-		let modified = false;
+	const { program, module, comments, errors } = parseSync(filename, content, {
+		sourceType: 'module'
+	});
+	if (errors.length > 0) return null;
 
-		const ast = ts.createSourceFile(
-			'filename.ts',
-			content,
-			ts.ScriptTarget.Latest,
-			false,
-			ts.ScriptKind.TS
-		);
+	const code = new MagicString(content);
+	let modified = false;
 
-		const code = new MagicString(content);
+	const exports = module.staticExports
+		.flatMap(({ entries }) => entries)
+		.filter(
+			({ isType, exportName }) => !isType && names.has(/** @type {string} */ (exportName.name))
+		)
+		.map(({ exportName }) => /** @type {string} */ (exportName.name));
 
-		const exports = new Map();
-		/** @param {import('typescript').BindingName} name */
-		function add_export(name) {
-			if (ts.isIdentifier(name)) {
-				if (names.has(name.text)) exports.set(name.text, name.text);
-			} else {
-				for (const element of name.elements) {
-					if (ts.isBindingElement(element)) add_export(element.name);
+	/**
+	 * Replaces the `@type` tags in the JSDoc comments right before `node`
+	 * @param {ESTree.Node} node
+	 * @param {ESTree.Node} value
+	 */
+	function replace_jsdoc_type_tags(node, value) {
+		let replaced = false;
+		let end = node.start;
+
+		for (const comment of comments.toReversed()) {
+			if (comment.end > end) continue;
+			if (content.slice(comment.end, end).trim()) break;
+			end = comment.start;
+
+			if (!content.startsWith('/**', comment.start)) continue;
+
+			for (const { start, type_start, type_end } of find_type_tags(content, comment)) {
+				if (is_function(value) && value.params.length > 0) {
+					code.overwrite(start, start + '@type'.length, '@param');
+					code.appendLeft(type_start, 'Parameters<');
+					code.appendLeft(type_end, '>[0]');
+					code.appendLeft(type_end + 1, ` ${get_first_param_name(value)}`);
+				} else {
+					code.remove(start, content[type_end + 1] === ' ' ? type_end + 2 : type_end + 1);
 				}
+				replaced = modified = true;
 			}
 		}
 
-		ast.forEachChild((node) => {
-			if (
-				ts.isExportDeclaration(node) &&
-				node.exportClause &&
-				ts.isNamedExports(node.exportClause)
-			) {
-				node.exportClause.elements.forEach((element) => {
-					const exported = element.name;
-					if (names.has(element.name.text)) {
-						const local = element.propertyName || element.name;
-						exports.set(exported.text, local.text);
-					}
-				});
-			}
-
-			if (
-				ts.canHaveModifiers(node) &&
-				ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
-			) {
-				if (ts.isFunctionDeclaration(node) && node.name?.text && names.has(node.name?.text)) {
-					exports.set(node.name.text, node.name.text);
-				}
-
-				if (ts.isVariableStatement(node)) {
-					node.declarationList.declarations.forEach((declaration) => {
-						add_export(declaration.name);
-					});
-				}
-			}
-		});
-
-		/**
-		 * @param {import('typescript').Node} node
-		 * @param {import('typescript').Node} value
-		 */
-		function replace_jsdoc_type_tags(node, value) {
-			let _modified = false;
-			// @ts-ignore
-			if (node.jsDoc) {
-				// @ts-ignore
-				for (const comment of node.jsDoc) {
-					for (const tag of comment.tags ?? []) {
-						if (ts.isJSDocTypeTag(tag)) {
-							const is_fn =
-								ts.isFunctionDeclaration(value) ||
-								ts.isFunctionExpression(value) ||
-								ts.isArrowFunction(value);
-
-							if (is_fn && value.parameters?.length > 0) {
-								const name = ts.isIdentifier(value.parameters[0].name)
-									? value.parameters[0].name.text
-									: 'event';
-								code.overwrite(tag.tagName.pos, tag.tagName.end, 'param');
-								code.prependRight(tag.typeExpression.pos + 1, 'Parameters<');
-								code.appendLeft(tag.typeExpression.end - 1, '>[0]');
-								code.appendLeft(tag.typeExpression.end, ` ${name}`);
-							} else {
-								code.overwrite(tag.pos, tag.end, '');
-							}
-							_modified = true;
-						}
-					}
-				}
-			}
-			modified = modified || _modified;
-			return _modified;
-		}
-
-		/**
-		 * @param {number} name_end position of the identifier the annotation is attached to
-		 * @param {import('typescript').TypeNode} type_node
-		 * @returns {string} the removed annotation's text
-		 */
-		function strip_type_annotation(name_end, type_node) {
-			let a = type_node.pos;
-			const b = type_node.end;
-			while (is_whitespace(content[a])) a += 1;
-
-			const type = content.slice(a, b);
-			code.remove(name_end, type_node.end);
-			modified = true;
-			return type;
-		}
-
-		/**
-		 * Types the first parameter of an untyped arrow/function expression.
-		 * @param {import('typescript').Expression | undefined} rhs
-		 * @param {string} type
-		 * @returns {boolean} `false` if there was nothing to annotate
-		 */
-		function annotate_first_param(rhs, type) {
-			if (
-				!rhs ||
-				!(ts.isArrowFunction(rhs) || ts.isFunctionExpression(rhs)) ||
-				!rhs.parameters.length
-			) {
-				return false;
-			}
-
-			const arg = rhs.parameters[0];
-			const add_parens = content[arg.pos - 1] !== '(';
-
-			if (add_parens) code.prependRight(arg.pos, '(');
-
-			if (arg.type) return false;
-
-			code.appendLeft(arg.name.end, `: ${type}` + (add_parens ? ')' : ''));
-			return true;
-		}
-
-		/**
-		 * @param {import('typescript').Expression | undefined} initializer
-		 * @param {(prop: import('typescript').PropertyAssignment) => void} callback
-		 */
-		function for_each_action(initializer, callback) {
-			if (initializer && ts.isObjectLiteralExpression(initializer)) {
-				for (const prop of initializer.properties) {
-					if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
-						callback(prop);
-					}
-				}
-			}
-		}
-
-		ast.forEachChild((node) => {
-			if (ts.isFunctionDeclaration(node) && node.name?.text && node.name?.text === 'load') {
-				// remove JSDoc comment above `export function load ...`
-				replace_jsdoc_type_tags(node, node);
-			}
-
-			if (ts.isVariableStatement(node)) {
-				// remove JSDoc comment above `export const load = ...`
-				if (
-					ts.isIdentifier(node.declarationList.declarations[0].name) &&
-					names.has(node.declarationList.declarations[0].name.text) &&
-					node.declarationList.declarations[0].initializer
-				) {
-					replace_jsdoc_type_tags(node, node.declarationList.declarations[0].initializer);
-				}
-
-				for (const declaration of node.declarationList.declarations) {
-					if (
-						ts.isIdentifier(declaration.name) &&
-						declaration.name.text === 'load' &&
-						declaration.initializer
-					) {
-						// edge case — remove JSDoc comment above individual export
-						replace_jsdoc_type_tags(declaration, declaration.initializer);
-
-						if (declaration.type) {
-							const type = strip_type_annotation(declaration.name.end, declaration.type);
-
-							if (!annotate_first_param(declaration.initializer, `Parameters<${type}>[0]`)) {
-								// prevent "type X is imported but not used" (isn't silenced by @ts-nocheck) when svelte-check runs
-								code.append(`;null as any as ${type};`);
-							}
-						}
-					} else if (
-						is_server &&
-						ts.isIdentifier(declaration.name) &&
-						declaration.name?.text === 'actions' &&
-						declaration.initializer
-					) {
-						// remove JSDoc comment from `export const actions = ..`
-						const removed = replace_jsdoc_type_tags(node, declaration.initializer);
-						// ... and move type to each individual action
-						if (removed) {
-							for_each_action(declaration.initializer, (prop) => {
-								const rhs = prop.initializer;
-								const replaced = replace_jsdoc_type_tags(prop, rhs);
-								if (
-									!replaced &&
-									rhs &&
-									(ts.isArrowFunction(rhs) || ts.isFunctionExpression(rhs)) &&
-									rhs.parameters?.[0]
-								) {
-									const name = ts.isIdentifier(rhs.parameters[0].name)
-										? rhs.parameters[0].name.text
-										: 'event';
-									code.prependRight(
-										rhs.pos,
-										`/** @param {import('./$types').RequestEvent} ${name} */ `
-									);
-								}
-							});
-						}
-
-						if (declaration.type) {
-							const type = strip_type_annotation(declaration.name.end, declaration.type);
-							code.append(`;null as any as ${type};`);
-
-							// ... and move type to each individual action
-							for_each_action(declaration.initializer, (prop) => {
-								annotate_first_param(prop.initializer, "import('./$types').RequestEvent");
-							});
-						}
-					}
-				}
-			}
-		});
-
-		if (modified) {
-			// Ignore all type errors so they don't show up twice when svelte-check runs
-			// Account for possible @ts-check which would overwrite @ts-nocheck
-			if (code.original.startsWith('// @ts-check')) {
-				code.prependLeft('// @ts-check'.length, '\n// @ts-nocheck\n');
-			} else {
-				code.prepend('// @ts-nocheck\n');
-			}
-		}
-
-		return {
-			modified,
-			code: code.toString(),
-			exports: Array.from(exports.keys())
-		};
-	} catch {
-		return null;
+		return replaced;
 	}
+
+	/**
+	 * @param {ESTree.TSTypeAnnotation} annotation
+	 * @returns {string} the removed type
+	 */
+	function strip_type_annotation({ start, end, typeAnnotation }) {
+		code.remove(start, end);
+		modified = true;
+		return content.slice(typeAnnotation.start, typeAnnotation.end);
+	}
+
+	/**
+	 * Types the first parameter of an untyped function
+	 * @param {ESTree.Node} fn
+	 * @param {string} type
+	 * @returns {boolean} `false` if there was nothing to annotate
+	 */
+	function annotate_first_param(fn, type) {
+		if (!is_function(fn) || fn.params.length === 0) return false;
+
+		const param = get_first_param(fn);
+		if (param.typeAnnotation) return false;
+
+		const { start } = fn.params[0];
+		const add_parens = !content.slice(fn.start, start).includes('(');
+
+		if (add_parens) code.prependRight(start, '(');
+		code.appendLeft(param.end, `: ${type}` + (add_parens ? ')' : ''));
+		return true;
+	}
+
+	for (const node of program.body) {
+		const statement = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
+
+		if (statement?.type === 'FunctionDeclaration' && statement.id?.name === 'load') {
+			replace_jsdoc_type_tags(node, statement);
+		}
+
+		if (statement?.type !== 'VariableDeclaration') continue;
+
+		for (const declaration of statement.declarations) {
+			const { id, init } = declaration;
+			if (id.type !== 'Identifier' || !names.has(id.name) || !init) continue;
+
+			let replaced = replace_jsdoc_type_tags(declaration, init);
+			if (declaration === statement.declarations[0]) {
+				replaced = replace_jsdoc_type_tags(node, init) || replaced;
+			}
+
+			const type = id.typeAnnotation && strip_type_annotation(id.typeAnnotation);
+
+			if (id.name === 'load') {
+				if (type && !annotate_first_param(init, `Parameters<${type}>[0]`)) {
+					// prevent "type X is imported but not used" (isn't silenced by @ts-nocheck) when svelte-check runs
+					code.append(`;null as any as ${type};`);
+				}
+				continue;
+			}
+
+			if (type) code.append(`;null as any as ${type};`);
+			if (init.type !== 'ObjectExpression') continue;
+
+			// move the type of `actions` to each individual action
+			for (const action of init.properties) {
+				if (action.type !== 'Property' || action.method || action.key.type !== 'Identifier')
+					continue;
+
+				const { value } = action;
+
+				if (type) {
+					annotate_first_param(value, "import('./$types').RequestEvent");
+				} else if (
+					replaced &&
+					!replace_jsdoc_type_tags(action, value) &&
+					is_function(value) &&
+					value.params.length > 0
+				) {
+					code.prependRight(
+						value.start,
+						`/** @param {import('./$types').RequestEvent} ${get_first_param_name(value)} */ `
+					);
+				}
+			}
+		}
+	}
+
+	if (modified) {
+		// Ignore all type errors so they don't show up twice when svelte-check runs
+		// Account for possible @ts-check which would overwrite @ts-nocheck
+		if (content.startsWith('// @ts-check')) {
+			code.prependLeft('// @ts-check'.length, '\n// @ts-nocheck\n');
+		} else {
+			code.prepend('// @ts-nocheck\n');
+		}
+	}
+
+	return { modified, code: code.toString(), exports };
 }

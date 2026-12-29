@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { normalizePath } from 'vite';
+import { read } from '../../../utils/filesystem.js';
+import { posixify } from '../../../utils/os.js';
 
 /**
  * Adds transitive JS and CSS dependencies to the js and css inputs.
@@ -11,8 +13,12 @@ import { normalizePath } from 'vite';
  * @returns {import('types').AssetDependencies}
  */
 export function find_deps(manifest, entry, add_dynamic_css, root) {
-	/** @type {Set<string>} */
-	const seen = new Set();
+	/**
+	 * Maps each visited chunk to whether it was visited with `add_js`. A chunk first reached
+	 * through a dynamic import must be visited again if a static import reaches it later.
+	 * @type {Map<string, boolean>}
+	 */
+	const seen = new Map();
 
 	/** @type {Set<string>} */
 	const imports = new Set();
@@ -33,10 +39,10 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 	 * @param {number} dynamic_import_depth
 	 */
 	function traverse(current, add_js, initial_importer, dynamic_import_depth) {
-		if (seen.has(current)) return;
-		seen.add(current);
+		if (seen.has(current) && (seen.get(current) || !add_js)) return;
+		seen.set(current, add_js);
 
-		const { chunk } = resolve_symlinks(manifest, current, root);
+		const chunk = manifest[current];
 
 		if (add_js) imports.add(chunk.file);
 
@@ -82,15 +88,13 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 		}
 	}
 
-	const { chunk, file } = resolve_symlinks(manifest, entry, root);
-
-	traverse(file, true, entry, 0);
+	traverse(entry, true, entry, 0);
 
 	const assets = Array.from(imported_assets);
 
 	return {
 		assets,
-		file: chunk.file,
+		file: manifest[entry].file,
 		imports: Array.from(imports),
 		stylesheets: Array.from(stylesheets),
 		// TODO do we need this separately?
@@ -100,20 +104,65 @@ export function find_deps(manifest, entry, add_dynamic_css, root) {
 }
 
 /**
- * @param {import('vite').Manifest} manifest
- * @param {string} file
+ * The files of the app that the server is built from, by the name of their output file
+ * @param {import('types').ManifestData} manifest_data
+ * @param {import('types').ValidatedConfig} kit
  * @param {string} root
  */
-export function resolve_symlinks(manifest, file, root) {
-	while (!manifest[file]) {
-		const next = normalizePath(path.relative(root, fs.realpathSync(file)));
-		if (next === file) throw new Error(`Could not find file "${file}" in Vite manifest`);
-		file = next;
+export function get_server_files({ nodes, routes, params, hooks }, kit, root) {
+	/** @type {Record<string, string>} */
+	const files = {};
+
+	/**
+	 * @param {string} type
+	 * @param {string | null | undefined} file
+	 */
+	function add(type, file) {
+		if (!file) return;
+
+		const resolved = path.resolve(root, file);
+		const relative = decodeURIComponent(path.relative(kit.files.routes, resolved));
+		const name = relative.startsWith('..')
+			? path.join('entries/fallbacks', path.basename(file))
+			: path.join('entries', type, relative.replace(/\.js$/, ''));
+		files[posixify(name)] = resolved;
 	}
 
-	const chunk = manifest[file];
+	for (const route of routes) add('endpoints', route.endpoint?.file);
+	for (const node of nodes) {
+		for (const file of [node.component, node.universal, node.server]) add('pages', file);
+	}
 
-	return { chunk, file };
+	if (params) files['entries/params'] = path.resolve(root, params);
+	if (hooks.server) files['entries/hooks.server'] = path.resolve(root, hooks.server);
+	if (hooks.universal) files['entries/hooks.universal'] = path.resolve(root, hooks.universal);
+
+	return files;
+}
+
+/**
+ * Reads a Vite manifest. Vite lists files by their real path, so files that are symlinked,
+ * such as routes, are also added by the path that the rest of Kit knows them by
+ * @param {string} manifest_file
+ * @param {string[]} files
+ * @param {string} root
+ * @returns {import('vite').Manifest}
+ */
+export function read_vite_manifest(manifest_file, files, root) {
+	/** @type {import('vite').Manifest} */
+	const manifest = JSON.parse(read(manifest_file));
+
+	for (const file of files) {
+		const resolved = path.resolve(root, file);
+		const id = normalizePath(path.relative(root, resolved));
+		if (id in manifest) continue;
+
+		const chunk = manifest[normalizePath(path.relative(root, fs.realpathSync(resolved)))];
+		// a file that was added in watch mode is only in the manifest if something imports it
+		if (chunk) manifest[id] = chunk;
+	}
+
+	return manifest;
 }
 
 /** @type {WeakMap<import('vite').Manifest, Map<string, string>>} */

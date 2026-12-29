@@ -133,7 +133,7 @@ Because of this, dynamic environment variables can no longer be read during prer
 
 ## `form` and `data` have been removed from `use:enhance` callbacks
 
-If you provide a callback to [`use:enhance`](form-actions#Progressive-enhancement-use:enhance), it will be called with an object containing various useful properties.
+If you provide a callback to [`use:enhance`](form-actions#Progressive-enhancement-enhance), it will be called with an object containing various useful properties.
 
 In SvelteKit 1, those properties included `form` and `data`. These were deprecated some time ago in favour of `formElement` and `formData`, and have been removed altogether in SvelteKit 2.
 

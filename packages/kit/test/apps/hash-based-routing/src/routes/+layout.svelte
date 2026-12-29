@@ -17,8 +17,8 @@
 <a href="/#/reroute-b">/#/reroute-b</a>
 <button data-goto onclick={() => goto('/#/b')}>goto /#/b</button>
 <button data-shallow onclick={() => goto('/#/b', { shallow: true })}>shallow /#/b</button>
-<button data-shallow-replace onclick={() => goto('/#/a#b', { shallow: true, replace: true })}
-	>shallow replace /#/a#b</button
->
+<button data-shallow-replace onclick={() => goto('/#/a#b', { shallow: true, replace: true })}>
+	shallow replace /#/a#b
+</button>
 
 {@render children()}

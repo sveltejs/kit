@@ -18,7 +18,8 @@ import {
 	decode_pathname,
 	disable_search,
 	normalize_path,
-	relative_pathname
+	relative_pathname,
+	strip_base
 } from '../../utils/url.js';
 import { find_route } from '../../utils/routing.js';
 import { redirect_json_response, render_data } from './data/index.js';
@@ -294,6 +295,9 @@ export async function internal_respond(request, state) {
 	/** @type {PageNodes | undefined} */
 	let page_nodes;
 
+	/** @type {import('types').SSRRoute | null} */
+	let route = null;
+
 	/** @type {string} */
 	let decoded_pathname;
 
@@ -341,9 +345,6 @@ export async function internal_respond(request, state) {
 		}
 	}
 
-	/** @type {import('types').SSRRoute | null} */
-	let route = null;
-
 	if (base && !state.prerendering?.fallback) {
 		if (!resolved_path.startsWith(base)) {
 			return text('Not found', { status: 404 });
@@ -363,7 +364,7 @@ export async function internal_respond(request, state) {
 		return get_public_env(request);
 	}
 
-	if (!remote_id && resolved_path.startsWith(`/${app_dir}`)) {
+	if (!remote_id && strip_base(resolved_path, `/${app_dir}`)) {
 		// Ensure that 404'd static assets are not cached - some adapters might apply caching by default
 		const headers = new Headers();
 		headers.set('cache-control', 'public, max-age=0, must-revalidate');
@@ -511,11 +512,41 @@ export async function internal_respond(request, state) {
 									return with_request_store(null, () =>
 										resolve(merge_tracing(event, resolve_span), page_nodes, opts).then(
 											(response) => {
+												// If the route contains a page and an endpoint, the response depends on
+												// the `accept` header, so we need to add a `Vary: Accept` header. This
+												// happens here rather than inside `resolve` so that it covers every
+												// response, including errors and those with `setHeaders` values
+												const negotiated =
+													(request.method === 'GET' || request.method === 'HEAD') &&
+													!remote_id &&
+													!!route?.page &&
+													!!route.endpoint;
+
+												if (negotiated) {
+													// the returned response might have immutable headers,
+													// so we have to clone them before trying to mutate them
+													response = new Response(response.body, {
+														status: response.status,
+														statusText: response.statusText,
+														headers: new Headers(response.headers)
+													});
+												}
+
 												// add headers/cookies here, rather than inside `resolve`, so that we
 												// can do it once for all responses instead of once per `return`
 												for (const key in headers) {
 													const value = headers[key];
 													response.headers.set(key, /** @type {string} */ (value));
+												}
+
+												if (negotiated) {
+													const vary = response.headers
+														.get('vary')
+														?.split(',')
+														.map((v) => v.trim().toLowerCase());
+													if (!(vary?.includes('accept') || vary?.includes('*'))) {
+														response.headers.append('Vary', 'Accept');
+													}
 												}
 
 												add_cookies_to_headers(response.headers, new_cookies.values());
@@ -697,29 +728,6 @@ export async function internal_respond(request, state) {
 					} else {
 						// a route will always have a page or an endpoint, but TypeScript doesn't know that
 						throw new Error('Route is neither page nor endpoint. This should never happen');
-					}
-				}
-
-				// If the route contains a page and an endpoint, we need to add a
-				// `Vary: Accept` header to the response because of browser caching
-				if (
-					(request.method === 'GET' || request.method === 'HEAD') &&
-					route.page &&
-					route.endpoint
-				) {
-					const vary = response.headers
-						.get('vary')
-						?.split(',')
-						?.map((v) => v.trim().toLowerCase());
-					if (!(vary?.includes('accept') || vary?.includes('*'))) {
-						// the returned response might have immutable headers,
-						// so we have to clone them before trying to mutate them
-						response = new Response(response.body, {
-							status: response.status,
-							statusText: response.statusText,
-							headers: new Headers(response.headers)
-						});
-						response.headers.append('Vary', 'Accept');
 					}
 				}
 

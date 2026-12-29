@@ -1,5 +1,11 @@
 {
 	"extends": "$app/tsconfig",
 	"include": ["src", "vite.config.js"],
-	"exclude": ["src/service-worker"]
+	"exclude": ["src/service-worker"],
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

@@ -1,16 +1,15 @@
 /** @import { AssetDependencies, ManifestData, ValidatedConfig } from 'types' */
 /** @import { Manifest, Rolldown } from 'vite' */
 import fs from 'node:fs';
+import path from 'node:path';
 import {
 	create_function_as_string,
 	filter_fonts,
 	find_deps,
-	generate_placeholder,
-	resolve_symlinks
+	generate_placeholder
 } from './utils.js';
 import { s } from '../../../utils/misc.js';
 import { normalizePath } from 'vite';
-import { basename } from 'node:path';
 import { fix_css_urls } from '../../../utils/css.js';
 import { escape_for_interpolation } from '../../../utils/escape.js';
 
@@ -23,6 +22,7 @@ import { escape_for_interpolation } from '../../../utils/escape.js';
  * @param {string} assets_path
  * @param {(Rolldown.OutputAsset | Rolldown.OutputChunk)[]} chunks
  * @param {string} root
+ * @param {string | undefined} css_bundle file name of the combined stylesheet when `build.cssCodeSplit` is `false`
  * @returns {void}
  */
 export function build_server_nodes(
@@ -33,7 +33,8 @@ export function build_server_nodes(
 	client_manifest,
 	assets_path,
 	chunks,
-	root
+	root,
+	css_bundle
 ) {
 	fs.mkdirSync(`${out}/server/nodes`, { recursive: true });
 	fs.mkdirSync(`${out}/server/stylesheets`, { recursive: true });
@@ -109,7 +110,7 @@ export function build_server_nodes(
 	}
 
 	/** path to the `.svelte-kit` directory */
-	const out_dir = normalizePath(kit.outDir);
+	const out_dir = normalizePath(path.relative(root, kit.outDir));
 
 	for (let i = 0; i < manifest_data.nodes.length; i++) {
 		const node = manifest_data.nodes[i];
@@ -142,7 +143,7 @@ export function build_server_nodes(
 			exports.push(
 				'let component_cache;',
 				`export const component = async () => component_cache ??= (await import('../${
-					resolve_symlinks(server_manifest, node.component, root).chunk.file
+					server_manifest[node.component].file
 				}')).default;`
 			);
 		}
@@ -156,9 +157,7 @@ export function build_server_nodes(
 			) {
 				exports.push(`export const universal = ${s(node.page_options, null, 2)};`);
 			} else {
-				imports.push(
-					`import * as universal from '../${resolve_symlinks(server_manifest, node.universal, root).chunk.file}';`
-				);
+				imports.push(`import * as universal from '../${server_manifest[node.universal].file}';`);
 				// TODO: when building for analysis, explain why the file was loaded on the server if we fail to load it
 				exports.push('export { universal };');
 			}
@@ -166,9 +165,7 @@ export function build_server_nodes(
 		}
 
 		if (node.server) {
-			imports.push(
-				`import * as server from '../${resolve_symlinks(server_manifest, node.server, root).chunk.file}';`
-			);
+			imports.push(`import * as server from '../${server_manifest[node.server].file}';`);
 			exports.push('export { server };');
 			exports.push(`export const server_id = ${s(node.server)};`);
 		}
@@ -221,6 +218,12 @@ export function build_server_nodes(
 					fonts.push(...entry.fonts);
 				}
 			}
+
+			// The root layout applies to every page. Register the combined stylesheet
+			// there once for CSS inlining and builds that skip the client.
+			if (i === 0 && css_bundle) {
+				stylesheets.push(css_bundle);
+			}
 		}
 
 		exports.push(
@@ -245,13 +248,23 @@ export function build_server_nodes(
 			);
 		}
 
+		// Add every built asset so that the combined stylesheet's URLs are rewritten when it is
+		// inlined, since chunks don't list them. Otherwise, its images and fonts would 404
+		if (i === 0 && css_bundle && stylesheets_to_inline.has(css_bundle)) {
+			for (const { type, fileName } of chunks) {
+				if (type === 'asset' && fileName.startsWith(`${assets_path}/`)) {
+					vite_assets.add(fileName.slice(assets_path.length + 1));
+				}
+			}
+		}
+
 		if (stylesheets_to_inline.size) {
 			/** @type {string[]} */
 			const inline_styles = [];
 
 			stylesheets.forEach((file, i) => {
 				if (stylesheets_to_inline.has(file)) {
-					const filename = basename(file);
+					const filename = path.basename(file);
 					const dest = `${out}/server/stylesheets/${filename}.js`;
 
 					const css = /** @type {string} */ (stylesheets_to_inline.get(file));

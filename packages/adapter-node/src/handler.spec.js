@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { connect, createServer as createHttp2Server } from 'node:http2';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 const respond = vi.fn();
@@ -11,8 +12,12 @@ vi.mock('#@sveltejs/adapter-node', () => ({
 	base: '',
 	app_path: '_app',
 	origin: undefined,
-	mime_types: {},
-	assets: { entries: [], aliases: [] },
+	// a content type Node.js refuses to send, so serving this file throws
+	mime_types: { '.txt': 'text/plain\n' },
+	assets: {
+		entries: [['/broken.txt', { file: 'broken.txt', size: 1, etag: 'x' }]],
+		aliases: []
+	},
 	prerendered_assets: { entries: [], aliases: [] }
 }));
 
@@ -43,6 +48,22 @@ test('responds with 500 when the server fails to respond', async () => {
 	expect(console_error).toHaveBeenCalledWith(error);
 });
 
+test('responds with 500 when serving a static file throws', async () => {
+	const console_error = vi.spyOn(console, 'error').mockImplementation(() => {});
+	onTestFinished(() => console_error.mockRestore());
+
+	const origin = await start();
+	const response = await fetch(`${origin}/broken.txt`);
+
+	expect(response.status).toBe(500);
+	expect(await response.text()).toBe('Internal Server Error');
+	expect(console_error).toHaveBeenCalledWith(expect.objectContaining({ code: 'ERR_INVALID_CHAR' }));
+
+	// the server is still up for other requests
+	respond.mockResolvedValueOnce(new Response('ok'));
+	expect((await fetch(`${origin}/page`)).status).toBe(200);
+});
+
 test('passes successful responses through', async () => {
 	respond.mockResolvedValueOnce(new Response('hello', { headers: { 'x-test': 'yes' } }));
 
@@ -54,7 +75,7 @@ test('passes successful responses through', async () => {
 	expect(await response.text()).toBe('hello');
 });
 
-test('applies PORT_HEADER when the forwarded host already includes the port', async () => {
+test('applies PORT_HEADER only when the forwarded host has no port', async () => {
 	vi.stubEnv('HOST_HEADER', 'x-forwarded-host');
 	vi.stubEnv('PORT_HEADER', 'x-forwarded-port');
 	onTestFinished(() => {
@@ -77,10 +98,11 @@ test('applies PORT_HEADER when the forwarded host already includes the port', as
 	await once(server, 'listening');
 	const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
 
-	// a proxy listening on a non-standard port can forward the host with that port included
+	// the host's own port is the one the browser used, so it wins over the forwarded port
 	for (const [host, expected] of [
 		['example.com', 'https://example.com:8443/page'],
 		['example.com:8443', 'https://example.com:8443/page'],
+		['example.com:9443', 'https://example.com:9443/page'],
 		['[::1]:8443', 'https://[::1]:8443/page']
 	]) {
 		const response = await fetch(`http://127.0.0.1:${port}/page`, {
@@ -92,19 +114,50 @@ test('applies PORT_HEADER when the forwarded host already includes the port', as
 	}
 });
 
-test('rejects an XFF_DEPTH that is not a positive integer at startup', async () => {
+test('uses the :authority pseudo-header of an HTTP/2 request', async () => {
+	vi.stubEnv('HOST_HEADER', 'x-forwarded-host');
 	onTestFinished(() => {
 		vi.unstubAllEnvs();
 	});
 
 	// the env vars are read when the handler is loaded
-	for (const value of ['abc', '0', '1abc', '2.5', '']) {
-		vi.stubEnv('XFF_DEPTH', value);
-		vi.resetModules();
-		await expect(import('./handler.js')).rejects.toThrow(`Invalid XFF_DEPTH: '${value}'`);
-	}
-
-	vi.stubEnv('XFF_DEPTH', '2');
 	vi.resetModules();
-	await expect(import('./handler.js')).resolves.toHaveProperty('handler');
+	const { handler } = await import('./handler.js');
+
+	respond.mockImplementation((request) => new Response(request.url));
+	onTestFinished(() => {
+		respond.mockReset();
+	});
+
+	const server = createHttp2Server((req, res) =>
+		handler(/** @type {any} */ (req), /** @type {any} */ (res), () => {})
+	);
+	onTestFinished(() => server[Symbol.asyncDispose]());
+
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+	const client = connect(`http://127.0.0.1:${port}`);
+	onTestFinished(() => client.close());
+
+	for (const [request_headers, expected] of /** @type {const} */ ([
+		[{}, `https://127.0.0.1:${port}/page`],
+		// `getRequest` replaces `host` with `:authority`, so the URL has to agree with it
+		[{ ':authority': 'example.com', host: 'other.example' }, 'https://example.com/page'],
+		// a proxy can connect with its own `:authority`, so `HOST_HEADER` comes first
+		[
+			{ ':authority': 'upstream.example', 'x-forwarded-host': 'example.com' },
+			'https://example.com/page'
+		]
+	])) {
+		const stream = client.request({ ':path': '/page', ...request_headers });
+		const [headers] = await once(stream, 'response');
+		stream.setEncoding('utf8');
+		let body = '';
+		for await (const chunk of stream) body += chunk;
+
+		expect(headers[':status']).toBe(200);
+		expect(body).toBe(expected);
+	}
 });

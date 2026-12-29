@@ -5,5 +5,11 @@
 		"noEmit": true
 	},
 	"include": ["src", "test", "vite.config.js"],
-	"extends": "$app/tsconfig"
+	"extends": "$app/tsconfig",
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": ["src/**/*"]
+		}
+	]
 }

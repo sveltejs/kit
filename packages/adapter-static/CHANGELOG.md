@@ -1,5 +1,13 @@
 # @sveltejs/adapter-static
 
+## 4.0.2
+
+### Patch Changes
+
+- fix: resolve `pages` and `assets` against the Vite `root` instead of the working directory ([#17996](https://github.com/sveltejs/kit/pull/17996))
+- Updated dependencies:
+  - @sveltejs/kit@3.6.0
+
 ## 4.0.1
 
 ### Patch Changes

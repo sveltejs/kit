@@ -1,3 +1,4 @@
+import process from 'node:process';
 import { expect } from '@playwright/test';
 import { test } from '../../../utils.js';
 
@@ -16,5 +17,28 @@ test.describe('embed', () => {
 			expect(await page.textContent('[data-testid="a"]')).toBe('a (server)');
 			expect(await page.textContent('[data-testid="b"]')).toBe('b (server)');
 		}
+	});
+
+	test('keeps the streamed data of each component separate', async ({
+		page,
+		javaScriptEnabled
+	}) => {
+		test.skip(!javaScriptEnabled);
+
+		await page.goto('/embed');
+		await expect(page.getByTestId('streamed-a')).toHaveText('streamed a');
+		await expect(page.getByTestId('streamed-b')).toHaveText('streamed b');
+	});
+});
+
+test.describe('build', () => {
+	test.skip(() => !!process.env.DEV);
+
+	test('loads a single stylesheet when build.cssCodeSplit is false', async ({ page }) => {
+		await page.goto('/css-code-split');
+
+		await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
+		await expect(page.locator('h1')).toHaveCSS('color', 'rgb(0, 0, 255)');
+		await expect(page.locator('p')).toHaveCSS('color', 'rgb(255, 0, 0)');
 	});
 });

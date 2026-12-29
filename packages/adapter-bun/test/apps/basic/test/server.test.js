@@ -17,7 +17,7 @@ test('provides the Bun server on platform', async ({ request }) => {
 });
 
 test('keeps production dependencies external', async ({ request }) => {
-	// TODO drop the skip once Bun bundles css-tree's createRequire (oven-sh/bun#36565)
+	// TODO drop the skip once Bun bundles css-tree's createRequire (oven-sh/bun#36564)
 	test.skip(compiled, 'executables bundle dependencies, which breaks jsdom');
 	const response = await request.get('/dependency');
 	expect(response.status()).toBe(200);
@@ -93,7 +93,7 @@ test('serves prerendered pages, endpoints, and canonical redirects', async ({ re
 
 	const redirect = await request.get('/prerendered?via=test', { maxRedirects: 0 });
 	expect(redirect.status()).toBe(308);
-	expect(redirect.headers()['location']).toBe('/prerendered/?via=test');
+	expect(redirect.headers()['location']).toBe('./prerendered/?via=test');
 });
 
 test('uses SvelteKit for non-GET requests that share a static pathname', async ({ request }) => {
@@ -130,6 +130,17 @@ test('sets immutable caching only on generated immutable assets', async ({ reque
 
 	const regular = await request.get('/data.json');
 	expect(regular.headers()['cache-control']).toBeUndefined();
+});
+
+test('embeds precompressed assets in executables', async ({ request }) => {
+	test.skip(!compiled, 'only executables are built with precompress');
+
+	const identity = await request.get('/data.json', { headers: { 'accept-encoding': 'identity' } });
+	expect(identity.headers()['content-encoding']).toBeUndefined();
+
+	const compressed = await request.get('/data.json', { headers: { 'accept-encoding': 'br' } });
+	expect(compressed.headers()['content-encoding']).toBe('br');
+	expect(await compressed.json()).toEqual(await identity.json());
 });
 
 test('disables timeouts and proxy buffering for server-sent events', async ({ request }) => {

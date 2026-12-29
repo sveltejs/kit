@@ -1,9 +1,10 @@
+/** @import { JavaScriptTag } from 'devalue' */
 import * as devalue from 'devalue';
 import { compact } from '../../../utils/array.js';
 import { create_async_iterator } from '../../../utils/streaming.js';
 import { serialize_uses, throw_devalue_error } from '../utils.js';
 import { handle_error_and_jsonify } from '../errors.js';
-import { encoders } from '#app/internal/transport';
+import { encoders, is_devalue_5, replacer as transport_replacer } from '#app/internal/transport';
 import { capture_error } from '../../../messages/internal/server.js';
 import * as e from '../../../messages/server-errors.js';
 
@@ -21,14 +22,21 @@ export function server_data_serializer(event, state) {
 	const iterator = create_async_iterator();
 	const global = __SVELTEKIT_GLOBAL_NAME__;
 
+	/** @type {(js: JavaScriptTag, id: number) => any} */
+	const defer = is_devalue_5 ? (_, id) => `defer(${id})` : (js, id) => js`defer(${id})`;
+
 	/** @param {number} index */
 	function get_replacer(index) {
-		/** @param {any} thing */
-		return function replacer(thing) {
+		/**
+		 * @param {any} thing
+		 * @param {JavaScriptTag} js
+		 */
+		return function replacer(thing, js) {
 			if (typeof thing?.then === 'function') {
 				const id = promise_id++;
 
-				const promise = thing
+				// without this, promises inside a library's promise can be sent before it and get lost
+				const promise = Promise.resolve(thing)
 					.then(/** @param {any} data */ (data) => ({ data }))
 					.catch(
 						/** @param {any} error */ async (error) => ({
@@ -37,7 +45,7 @@ export function server_data_serializer(event, state) {
 					)
 					.then(
 						/**
-						 * @param {{data: any; error: any}} result
+						 * @param {{ data?: any; error?: any }} result
 						 */
 						async ({ data, error }) => {
 							let str;
@@ -59,22 +67,17 @@ export function server_data_serializer(event, state) {
 
 							return {
 								index,
-								str: `${global}.resolve(${id}, ${str.includes('app.decode') ? `(app) => ${str}` : `() => ${str}`})`
+								str: `${global}.resolve(${id}, (app, defer) => ${str})`
 							};
 						}
 					);
 
 				iterator.add(promise);
 
-				return `${global}.defer(${id})`;
-			} else {
-				for (const key in encoders) {
-					const encoded = encoders[key](thing);
-					if (encoded) {
-						return `app.decode('${key}', ${devalue.uneval(encoded, replacer)})`;
-					}
-				}
+				return defer(js, id);
 			}
+
+			return transport_replacer(thing, js);
 		};
 	}
 
@@ -149,7 +152,8 @@ export function server_data_serializer_json(event, state) {
 			/** @type {'data' | 'error'} */
 			let key = 'data';
 
-			const promise = thing
+			// without this, promises inside a library's promise can be sent before it and get lost
+			const promise = Promise.resolve(thing)
 				.catch(
 					/** @param {any} error */ async (error) => {
 						key = 'error';
@@ -220,4 +224,36 @@ export function server_data_serializer_json(event, state) {
 			};
 		}
 	};
+}
+
+/**
+ * Whether `value` only contains JSON-like data, in which case serializing it has no side effects.
+ * This has to read `value` the same way that `devalue` does
+ * @param {any} value
+ * @param {Set<object>} [seen]
+ * @returns {boolean}
+ */
+export function is_plain_data(value, seen = new Set()) {
+	if (typeof value === 'function' || typeof value === 'symbol') return false;
+	if (typeof value !== 'object' || value === null || seen.has(value)) return true;
+	if (typeof value.then === 'function') return false;
+
+	seen.add(value);
+
+	if (Array.isArray(value)) {
+		for (let i = 0; i < value.length; i += 1) {
+			// a sparse array can be very long, so leave it to the serializer
+			if (!Object.hasOwn(value, i) || !is_plain_data(value[i], seen)) return false;
+		}
+
+		return true;
+	}
+
+	const proto = Object.getPrototypeOf(value);
+	if (proto !== Object.prototype && proto !== null) return value instanceof Date;
+
+	return (
+		Object.getOwnPropertySymbols(value).length === 0 &&
+		Object.keys(value).every((key) => key !== '__proto__' && is_plain_data(value[key], seen))
+	);
 }

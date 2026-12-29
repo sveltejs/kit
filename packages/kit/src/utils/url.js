@@ -23,8 +23,8 @@ const internal = new URL('a://');
  * @param {string} path
  */
 export function resolve(base, path) {
-	// special case
-	if (path[0] === '/' && path[1] === '/') return path;
+	// special case. Browsers treat `\` like `/`
+	if (/^[\\/]{2}/.test(path)) return path;
 
 	let url = new URL(base, internal);
 	url = new URL(path, url);
@@ -32,9 +32,14 @@ export function resolve(base, path) {
 	return url.protocol === internal.protocol ? url.pathname + url.search + url.hash : url.href;
 }
 
-/** @param {string} path */
-export function is_root_relative(path) {
-	return path[0] === '/' && path[1] !== '/';
+/**
+ * Returns the part of `pathname` that follows `base`, or `undefined` if it is outside `base`
+ * @param {string} pathname
+ * @param {string} base
+ */
+export function strip_base(pathname, base) {
+	if (pathname === base) return '/';
+	if (pathname.startsWith(base + '/')) return pathname.slice(base.length);
 }
 
 /**

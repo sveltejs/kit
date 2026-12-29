@@ -46,6 +46,7 @@ const pathname_prefix = hash_routing ? '#' : base;
 
 /**
  * Resolve a pathname by prefixing it with the base path, if any, or resolve a route ID by populating dynamic segments with parameters.
+ * An argument that starts with `/` is resolved as a route ID, and any other argument is resolved as a pathname.
  * In hash routing mode, the returned URL starts with `#`.
  *
  * During server rendering, the base path is relative and depends on the page currently being rendered.
@@ -83,13 +84,18 @@ export function resolve(...args) {
 }
 
 /**
- * Match a path or URL to a route ID and extracts any parameters.
+ * Match a path or URL to a route ID and extract any parameters. Returns `null` if the URL is
+ * outside the app or no route matches.
+ *
+ * Relative paths are resolved against the current location. During a client-side navigation,
+ * this is the page being navigated from until the navigation completes, so inside a `load`
+ * function you should use `new URL(path, url)` instead.
  *
  * @example
  * ```js
  * import { match } from '$app/paths';
  *
- * const route = await match('blog/hello-world');
+ * const route = await match('/blog/hello-world');
  *
  * if (route?.id === '/blog/[slug]') {
  * 	const slug = route.params.slug;

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { get_mime_lookup, get_runtime_base } from '../../../core/utils.js';
 import { from_fs, to_fs } from '../../../utils/vite.js';
+import { lookup } from '../../../utils/mime.js';
 import { compact } from '../../../utils/array.js';
 import * as e from '../../../messages/build-errors.js';
 import { styleText } from 'node:util';
@@ -35,7 +36,10 @@ export function generate_manifest(
 		app_dir: svelte_config.appDir,
 		app_path: svelte_config.appDir,
 		assets: new Set(manifest_data.assets.map((asset) => asset.file)),
-		mime_types: get_mime_lookup(manifest_data),
+		// server assets are not known up front in dev, so types are looked up when asked for
+		mime_types: new Proxy(get_mime_lookup(manifest_data), {
+			get: (types, /** @type {string} */ ext) => types[ext] ?? (ext[0] === '.' ? lookup(ext) : '')
+		}),
 		client: {
 			start: `${get_runtime_base(root)}/client/entry.js`,
 			app: `${to_fs(svelte_config.outDir)}/generated/dev/client/app.js`,
@@ -100,7 +104,8 @@ export function generate_manifest(
 							vite,
 							vite_dev_server,
 							runner,
-							/** @type {string} */ (node.component)
+							/** @type {string} */ (node.component),
+							root
 						);
 
 						module_nodes.push(module_node);
@@ -118,7 +123,8 @@ export function generate_manifest(
 							vite,
 							vite_dev_server,
 							runner,
-							node.universal
+							node.universal,
+							root
 						);
 						module_nodes.push(module_node);
 						result.universal = module;
@@ -126,7 +132,7 @@ export function generate_manifest(
 				}
 
 				if (node.server) {
-					const { module } = await resolve(vite, vite_dev_server, runner, node.server);
+					const { module } = await resolve(vite, vite_dev_server, runner, node.server, root);
 					result.server = module;
 				}
 
@@ -253,9 +259,10 @@ export async function loud_ssr_load_module(vite, vite_dev_server, runner, url) {
  * @param {ViteDevServer} vite_dev_server
  * @param {ModuleRunner} runner
  * @param {string} id
+ * @param {string} root
  */
-async function resolve(vite, vite_dev_server, runner, id) {
-	const url = id.startsWith('..') ? to_fs(path.resolve(id)) : `/${id}`;
+async function resolve(vite, vite_dev_server, runner, id, root) {
+	const url = id.startsWith('..') ? to_fs(path.resolve(root, id)) : `/${id}`;
 
 	const module = await loud_ssr_load_module(vite, vite_dev_server, runner, url);
 

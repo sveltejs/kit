@@ -1,10 +1,8 @@
 /** @import { BuildData, RemoteChunk, RouteData } from 'types' */
 import fs from 'node:fs';
 import path from 'node:path';
-import { lookup as mime_lookup } from '../../utils/mime.js';
 import { s } from '../../utils/misc.js';
 import { get_mime_lookup } from '../utils.js';
-import { resolve_symlinks } from '../../exports/vite/build/utils.js';
 import { compact } from '../../utils/array.js';
 import { join_relative } from '../../utils/filesystem.js';
 import { dedent } from '../sync/utils.js';
@@ -20,17 +18,9 @@ import { uneval } from 'devalue';
  *   relative_path: string;
  *   routes: RouteData[];
  *   remotes: RemoteChunk[];
- *   root: string;
  * }} opts
  */
-export function generate_manifest({
-	build_data,
-	prerendered,
-	relative_path,
-	routes,
-	remotes,
-	root
-}) {
+export function generate_manifest({ build_data, prerendered, relative_path, routes, remotes }) {
 	/**
 	 * @type {Map<any, number>} The new index of each node in the filtered nodes array
 	 */
@@ -42,7 +32,7 @@ export function generate_manifest({
 	 */
 	const used_nodes = new Set([0, 1]);
 
-	const server_assets = find_server_assets(build_data, routes, remotes, root);
+	const server_assets = find_server_assets(build_data, routes, remotes);
 
 	for (const route of routes) {
 		if (route.page) {
@@ -83,21 +73,13 @@ export function generate_manifest({
 		return `[${string},]`;
 	}
 
-	const mime_types = get_mime_lookup(build_data.manifest_data);
+	// also records extensions that only exist in prerendered output, e.g. a prerendered favicon.ico
+	const mime_types = get_mime_lookup(build_data.manifest_data, [...server_assets, ...prerendered]);
 
 	/** @type {Record<string, number>} */
 	const files = {};
 	for (const file of server_assets) {
 		files[file] = fs.statSync(path.resolve(build_data.out_dir, 'server', file)).size;
-
-		const ext = path.extname(file);
-		mime_types[ext] ??= mime_lookup(ext) || '';
-	}
-
-	// record extensions that only exist in prerendered output, e.g. a prerendered favicon.ico
-	for (const pathname of prerendered) {
-		const ext = path.extname(pathname);
-		if (ext) mime_types[ext] ??= mime_lookup(ext) || '';
 	}
 
 	// prettier-ignore
@@ -127,7 +109,7 @@ export function generate_manifest({
 							pattern: ${route.pattern},
 							params: ${s(route.params)},
 							page: ${route.page ? `{ layouts: ${get_nodes(route.page.layouts)}, errors: ${get_nodes(route.page.errors)}, leaf: ${reindexed.get(route.page.leaf)} }` : 'null'},
-							endpoint: ${route.endpoint ? loader(join_relative(relative_path, resolve_symlinks(build_data.server_manifest, route.endpoint.file, root).chunk.file)) : 'null'}
+							endpoint: ${route.endpoint ? loader(join_relative(relative_path, build_data.server_manifest[route.endpoint.file].file)) : 'null'}
 						}
 					`;
 				}).filter(Boolean).join(',\n')}

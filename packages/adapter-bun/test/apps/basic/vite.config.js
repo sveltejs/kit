@@ -20,7 +20,7 @@ const buildOptions =
 				sourcemap: /** @type {const} */ ('linked')
 			}
 		: process.env.COMPILE === 'true'
-			? { compile: true }
+			? { compile: process.env.AOT === 'true' ? { aot: true } : true }
 			: {};
 
 export default defineConfig({
@@ -31,6 +31,7 @@ export default defineConfig({
 		sveltekit({
 			adapter: adapter({
 				envPrefix: 'MY_CUSTOM_',
+				precompress: process.env.COMPILE === 'true',
 				buildOptions
 			})
 		})

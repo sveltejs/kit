@@ -7,9 +7,14 @@ import path from 'node:path';
 import process from 'node:process';
 import { styleText } from 'node:util';
 import { code, include } from '@rolldown/pluginutils';
+import {
+	plugin_app_manifest,
+	replace_manifest_globals,
+	replace_manifest_globals_in_dir
+} from './app-manifest.js';
 import { build_server_nodes } from './build_server.js';
 import { treeshake_prerendered_remotes } from './remote.js';
-import { find_deps, resolve_css_minify, resolve_symlinks } from './utils.js';
+import { find_deps, get_server_files, read_vite_manifest, resolve_css_minify } from './utils.js';
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
@@ -21,8 +26,7 @@ import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
 import { logger, runtime_directory } from '../../../core/utils.js';
 import { compact } from '../../../utils/array.js';
-import { copy, read, resolve_entry, walk } from '../../../utils/filesystem.js';
-import { load_and_validate_params } from '../../../core/params.js';
+import { copy, read, resolve_entry } from '../../../utils/filesystem.js';
 import { posixify } from '../../../utils/os.js';
 import { stackless } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -44,7 +48,6 @@ import { s } from '../../../utils/misc.js';
  * @param {ValidatedConfig} kit
  * @param {() => Config} get_config
  * @param {(metadata: ServerMetadata) => void} set_build_metadata
- * @param {(data: ManifestData) => void} set_manifest_data
  * @param {() => Record<string, EnvVarConfig<any>> | null} get_explicit_env_config
  * @param {() => ({ remotes: Map<string, RemoteChunk>; remote_original_by_hash: Map<string, string> })} get_remote_metadata
  * @param {(fn: () => Promise<void>) => void} set_finalise
@@ -54,7 +57,6 @@ export function plugin_compile(
 	kit,
 	get_config,
 	set_build_metadata,
-	set_manifest_data,
 	get_explicit_env_config,
 	get_remote_metadata,
 	set_finalise
@@ -90,6 +92,8 @@ export function plugin_compile(
 	 * @type {Record<string, string[]>}
 	 */
 	let tracked_features = {};
+	/** @type {Record<string, string>} */
+	let client_input;
 	/** @type {Manifest} */
 	let vite_server_manifest;
 	/** @type {Manifest | null} */
@@ -109,7 +113,7 @@ export function plugin_compile(
 		config: {
 			// avoids overwriting the base setting that's also set by Vitest
 			order: 'pre',
-			handler(config) {
+			async handler(config) {
 				let kit_global;
 				let sourcemapIgnoreList;
 
@@ -136,51 +140,17 @@ export function plugin_compile(
 				};
 
 				manifest_data = create_manifest_data(kit, root);
-				set_manifest_data(manifest_data);
-				sync.all(kit, root, manifest_data);
+				await sync.all(kit, root, manifest_data);
 
-				// add entry points for every endpoint...
-				manifest_data.routes.forEach((route) => {
-					if (route.endpoint) {
-						const resolved = path.resolve(root, route.endpoint.file);
-						const relative = decodeURIComponent(path.relative(kit.files.routes, resolved));
-						const name = posixify(path.join('entries/endpoints', relative.replace(/\.js$/, '')));
-						server_input[name] = resolved;
-					}
-				});
-
-				// ...and every component used by pages...
-				manifest_data.nodes.forEach((node) => {
-					for (const file of [node.component, node.universal, node.server]) {
-						if (file) {
-							const resolved = path.resolve(root, file);
-							const relative = decodeURIComponent(path.relative(kit.files.routes, resolved));
-
-							const name = relative.startsWith('..')
-								? posixify(path.join('entries/fallbacks', path.basename(file)))
-								: posixify(path.join('entries/pages', relative.replace(/\.js$/, '')));
-							server_input[name] = resolved;
-						}
-					}
-				});
-
-				// ...and the params file
-				if (manifest_data.params) {
-					server_input['entries/params'] = path.resolve(root, manifest_data.params);
+				// a file and a symlink to it are the same module to Vite, and the manifest only has room for one
+				const real_files = new Set();
+				for (const [name, file] of Object.entries(get_server_files(manifest_data, kit, root))) {
+					const real_file = config.resolve?.preserveSymlinks ? file : fs.realpathSync(file);
+					if (!real_files.has(real_file)) server_input[name] = file;
+					real_files.add(real_file);
 				}
 
-				// ...and the hooks files
-				if (manifest_data.hooks.server) {
-					server_input['entries/hooks.server'] = path.resolve(root, manifest_data.hooks.server);
-				}
-				if (manifest_data.hooks.universal) {
-					server_input['entries/hooks.universal'] = path.resolve(
-						root,
-						manifest_data.hooks.universal
-					);
-				}
-
-				// ...and the server instrumentation file
+				// add the server instrumentation file
 				const server_instrumentation = resolve_entry(
 					path.join(kit.files.src, 'instrumentation.server'),
 					kit.moduleExtensions
@@ -195,8 +165,7 @@ export function plugin_compile(
 					server_input['instrumentation.server'] = server_instrumentation;
 				}
 
-				/** @type {Record<string, string>} */
-				const client_input = {};
+				client_input = {};
 
 				if (kit.output.bundleStrategy !== 'split') {
 					client_input['bundle'] = `${runtime_directory}/client/bundle.js`;
@@ -213,6 +182,14 @@ export function plugin_compile(
 				}
 
 				const inline = kit.output.bundleStrategy === 'inline';
+
+				// use the same value for the client and server builds. Otherwise, we can't tell
+				// which styles a page uses and it renders unstyled
+				const css_code_split =
+					!inline &&
+					(initial_config.environments?.client?.build?.cssCodeSplit ??
+						initial_config.build?.cssCodeSplit ??
+						true);
 
 				/** @type {string} */
 				const base = (kit.paths.assets || kit.paths.base) + '/';
@@ -234,7 +211,7 @@ export function plugin_compile(
 					// to the current chunk rather than the root.
 					base: relative ? './' : base,
 					build: {
-						cssCodeSplit: !inline,
+						cssCodeSplit: inline ? false : initial_config.build?.cssCodeSplit,
 						cssMinify: resolve_css_minify(initial_config.build),
 						manifest: true,
 						rolldownOptions: {
@@ -267,6 +244,7 @@ export function plugin_compile(
 						ssrEmitAssets: true
 					},
 					worker: {
+						plugins: () => [plugin_app_manifest()],
 						rolldownOptions: {
 							output: {
 								entryFileNames: `${app_immutable}/workers/[name]-[hash].js`,
@@ -283,6 +261,7 @@ export function plugin_compile(
 						ssr: {
 							build: {
 								copyPublicDir: false,
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/server`,
 								target: 'node22',
 								rolldownOptions: {
@@ -303,32 +282,15 @@ export function plugin_compile(
 						},
 						client: {
 							build: {
+								cssCodeSplit: css_code_split,
 								outDir: `${out}/client`,
 								rolldownOptions: {
 									input: inline ? client_input['bundle'] : client_input,
 									output: {
 										format: inline ? 'iife' : 'esm',
 										entryFileNames: `${app_immutable}/[name].[hash].js`,
-										chunkFileNames: (/** @type {Rolldown.PreRenderedChunk} */ chunk_info) => {
-											// The manifest data chunk gets a fixed (non-hashed) filename so
-											// that importers' content hashes are stable regardless of the
-											// manifest content — this breaks the content-hash feedback loop
-											if (chunk_info.name === 'sveltekit-manifest') {
-												return `${kit.appDir}/manifest.js`;
-											}
-											return `${app_immutable}/chunks/[hash].js`;
-										},
-										codeSplitting:
-											kit.output.bundleStrategy === 'split'
-												? {
-														groups: [
-															{
-																name: 'sveltekit-manifest',
-																test: '<sveltekit:generated>/app-manifest.js'
-															}
-														]
-													}
-												: false
+										chunkFileNames: `${app_immutable}/chunks/[hash].js`,
+										codeSplitting: kit.output.bundleStrategy === 'split' ? undefined : false
 									},
 									// This silences Rolldown warnings about not supporting `import.meta`
 									// for the `iife` output format. We don't care because it's
@@ -451,17 +413,10 @@ export function plugin_compile(
 
 			/** @param {Rolldown.RolldownOutput['output']} server_chunks */
 			const process_ssr_build = async (server_chunks) => {
-				// Replace manifest placeholders in SSR output. `assets` and `routes`
-				// are known from `manifest_data`. `immutable` and `prerendered` are not
-				// known yet — they get sentinel strings that are replaced after
-				// the client build and after prerendering respectively.
-				replace_manifest_placeholder_variables(server_chunks, `${out}/server`, {
-					assets: manifest_data.assets.map((asset) => ({ path: asset.file })),
-					routes: get_manifest_routes(manifest_data.routes)
-				});
-
-				vite_server_manifest = /** @type {Manifest} */ (
-					JSON.parse(read(`${out}/server/.vite/manifest.json`))
+				vite_server_manifest = read_vite_manifest(
+					`${out}/server/.vite/manifest.json`,
+					Object.values(get_server_files(manifest_data, kit, root)),
+					root
 				);
 
 				const manifest_path = `${out}/server/manifest-full.js`;
@@ -482,17 +437,24 @@ export function plugin_compile(
 				const { remotes: remotes_by_hash, remote_original_by_hash } = get_remote_metadata();
 				const remotes = Array.from(remotes_by_hash.values());
 
-				fs.writeFileSync(
-					manifest_path,
-					`export const manifest = ${generate_manifest({
-						build_data,
-						prerendered: [],
-						relative_path: '.',
-						routes: manifest_data.routes,
-						remotes,
-						root
-					})};\n`
-				);
+				const write_full_manifest = () => {
+					fs.writeFileSync(
+						manifest_path,
+						`export const manifest = ${generate_manifest({
+							build_data,
+							prerendered: [],
+							relative_path: '.',
+							routes: manifest_data.routes,
+							remotes
+						})};\n`
+					);
+				};
+
+				write_full_manifest();
+
+				const server_css_bundle = builder.environments.ssr.config.build.cssCodeSplit
+					? undefined
+					: vite_server_manifest['style.css']?.file;
 
 				// first, build server nodes without the client manifest so we can analyse it
 				build_server_nodes(
@@ -503,7 +465,8 @@ export function plugin_compile(
 					null,
 					assets_path,
 					server_chunks,
-					root
+					root,
+					server_css_bundle
 				);
 
 				log.info('Analysing routes');
@@ -516,7 +479,9 @@ export function plugin_compile(
 					tracked_features,
 					env,
 					remotes,
-					vite_config_file: vite_config.configFile
+					vite_config_file: vite_config.configFile,
+					vite_mode: vite_config.inlineConfig.mode,
+					vite_root: vite_config.inlineConfig.root
 				});
 				set_build_metadata(metadata);
 
@@ -524,8 +489,9 @@ export function plugin_compile(
 
 				/** @type {Record<string, EnvVarConfig<any>> | null} */
 				const explicit_env_config = get_explicit_env_config();
-				/** @type {Array<{ path: string }> | null} */
-				let immutable = null;
+				/** @type {Array<{ path: string }>} */
+				let immutable;
+				let inline_script = '';
 
 				const server_assets = `${out}/server/${assets_path}`;
 				const client_assets = `${out}/client/${assets_path}`;
@@ -546,6 +512,21 @@ export function plugin_compile(
 					copy(server_assets, client_assets);
 					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 					copy(kit.files.assets, `${out}/client`);
+
+					// leave out files that are only used on the server, like the client manifest does
+					/** @type {Set<string>} */
+					const files = new Set(server_css_bundle && [server_css_bundle]);
+					for (const node of manifest_data.nodes) {
+						for (const file of [node.component, node.universal]) {
+							if (!file) continue;
+							const entry = posixify(path.relative(root, path.resolve(root, file)));
+							const { assets, stylesheets } = find_deps(vite_server_manifest, entry, true, root);
+							for (const dep of [...stylesheets, ...assets]) files.add(dep);
+						}
+					}
+					immutable = Array.from(files, (path) => ({ path }));
+					replace_manifest_globals_in_dir(`${out}/server`, { immutable });
+					replace_manifest_globals_in_dir(`${out}/client`, { immutable });
 				} else {
 					// ...and build the client
 					write_client_manifest(
@@ -591,6 +572,8 @@ export function plugin_compile(
 							.flat()
 					);
 
+					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
+
 					if (fs.existsSync(server_assets)) {
 						for (const file of fs.readdirSync(server_assets)) {
 							const src = `${server_assets}/${file}`;
@@ -608,8 +591,10 @@ export function plugin_compile(
 					// in server-only modules) must be served to the client, too
 					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
 
-					vite_client_manifest = /** @type {Manifest} */ (
-						JSON.parse(read(`${out}/client/.vite/manifest.json`))
+					vite_client_manifest = read_vite_manifest(
+						`${out}/client/.vite/manifest.json`,
+						Object.values(client_input),
+						root
 					);
 
 					/**
@@ -645,21 +630,10 @@ export function plugin_compile(
 						if (inline_style) inlined.add(inline_style.fileName);
 					}
 
-					// Replace manifest placeholders in client output. `immutable` is
-					// computed from the Vite client manifest, `assets` and `routes`
-					// from `manifest_data`. `prerendered` is left as a placeholder
-					// for now — it's replaced after prerendering completes.
 					immutable = collect_immutable(vite_client_manifest, kit.appDir, inlined);
 
-					replace_manifest_placeholder_variables(client_chunks, `${out}/client`, {
-						immutable,
-						assets: manifest_data.assets.map((asset) => ({ path: asset.file })),
-						routes: get_manifest_routes(manifest_data.routes)
-					});
-
-					// Now that the client build is done, replace the `build` sentinel
-					// in the SSR output with the real build files
-					replace_manifest_placeholder_strings(`${out}/server`, { immutable });
+					replace_manifest_globals_in_dir(`${out}/server`, { immutable });
+					replace_manifest_globals_in_dir(`${out}/client`, { immutable });
 
 					const has_explicit_dynamic_public_env = Object.values(explicit_env_config ?? {}).some(
 						(variable) => variable.public && !variable.static
@@ -682,8 +656,7 @@ export function plugin_compile(
 							path.relative(root, `${runtime_directory}/client/entry.js`)
 						);
 						const start = find_deps(vite_client_manifest, start_entry, false, root);
-						const runtime_entry = resolve_symlinks(vite_client_manifest, start_entry, root).chunk
-							.dynamicImports?.[0]; // client/entry.js dynamically imports client/client-entry.js
+						const runtime_entry = vite_client_manifest[start_entry].dynamicImports?.[0]; // client/entry.js dynamically imports client/client-entry.js
 						if (!runtime_entry) throw new Error('Could not find the client runtime chunk');
 						const runtime = find_deps(vite_client_manifest, runtime_entry, false, root);
 						const app = deps_of(`${out_dir}/generated/build/client-optimized/app.js`);
@@ -713,13 +686,8 @@ export function plugin_compile(
 								if (node.component || node.universal) {
 									const entry = `${out_dir}/generated/build/client-optimized/nodes/${i}.js`;
 									const deps = deps_of(entry, true);
-									const file = resolve_symlinks(
-										/** @type {Manifest} */ (vite_client_manifest),
-										`${out_dir}/generated/build/client-optimized/nodes/${i}.js`,
-										root
-									).chunk.file;
 
-									return { file, css: deps.stylesheets };
+									return { file: deps.file, css: deps.stylesheets };
 								}
 							});
 							build_data.client.nodes = nodes.map((node) => node?.file);
@@ -754,8 +722,10 @@ export function plugin_compile(
 						};
 
 						if (kit.output.bundleStrategy === 'inline') {
+							inline_script = read(`${out}/client/${start.file}`);
 							build_data.client.inline = {
-								script: read(`${out}/client/${start.file}`),
+								// elements in prerendered pages could otherwise provide the global with their `id`
+								script: replace_manifest_globals(inline_script, { prerendered: [] }),
 								style: /** @type {string | undefined} */ (inline_style?.source)
 							};
 
@@ -767,18 +737,15 @@ export function plugin_compile(
 						}
 					}
 
+					const client_css_bundle =
+						kit.output.bundleStrategy === 'inline' ||
+						builder.environments.client.config.build.cssCodeSplit
+							? undefined
+							: vite_client_manifest['style.css']?.file;
+					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
+
 					// regenerate manifest now that we have client entry...
-					fs.writeFileSync(
-						manifest_path,
-						`export const manifest = ${generate_manifest({
-							build_data,
-							prerendered: [],
-							relative_path: '.',
-							routes: manifest_data.routes,
-							remotes,
-							root
-						})};\n`
-					);
+					write_full_manifest();
 
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
@@ -789,7 +756,8 @@ export function plugin_compile(
 						vite_client_manifest,
 						assets_path,
 						client_chunks,
-						root
+						root,
+						client_css_bundle
 					);
 				}
 
@@ -804,6 +772,8 @@ export function plugin_compile(
 						verbose,
 						env,
 						vite_config_file: vite_config.configFile,
+						vite_mode: vite_config.inlineConfig.mode,
+						vite_root: vite_config.inlineConfig.root,
 						is_tty: process.stdout.isTTY
 					});
 
@@ -821,23 +791,22 @@ export function plugin_compile(
 
 				prerendered = prerender_results.prerendered;
 
-				// Replace the `prerendered` sentinel in both SSR and client output
-				// with the real prerendered paths. The other sentinels (`build`)
-				// were already replaced after the client build.
 				const prerendered_paths = prerendered.paths.map((p) => {
 					return { path: p.replace(kit.paths.base, '').slice(1) };
 				});
 
-				replace_manifest_placeholder_strings(`${out}/server`, { prerendered: prerendered_paths });
-				replace_manifest_placeholder_strings(`${out}/client`, { prerendered: prerendered_paths });
+				replace_manifest_globals_in_dir(`${out}/server`, { prerendered: prerendered_paths });
+				replace_manifest_globals_in_dir(`${out}/client`, { prerendered: prerendered_paths });
 
 				// For `inline` strategy, the entry file was deleted and read into
-				// `build_data.client.inline.script` — replace the sentinel there too
-				if (build_data.client?.inline?.script) {
-					build_data.client.inline.script = build_data.client.inline.script.replaceAll(
-						'"__sveltekit_manifest_prerendered__"',
-						JSON.stringify(prerendered_paths)
-					);
+				// `inline_script` — replace the global there too
+				if (build_data.client?.inline) {
+					build_data.client.inline.script = replace_manifest_globals(inline_script, {
+						prerendered: prerendered_paths
+					});
+
+					// the fallback page is rendered with this manifest
+					write_full_manifest();
 				}
 
 				// generate a new manifest that doesn't include prerendered pages
@@ -850,8 +819,7 @@ export function plugin_compile(
 						routes: manifest_data.routes.filter(
 							(route) => prerender_results.prerender_map.get(route.id) !== true
 						),
-						remotes,
-						root
+						remotes
 					})};\n`
 				);
 
@@ -871,7 +839,7 @@ export function plugin_compile(
 					/** @type {typeof import('$app/manifest')} */
 					const app_manifest = {
 						assets: manifest_data.assets.map((asset) => ({ path: asset.file })),
-						immutable: immutable ?? [],
+						immutable,
 						prerendered: prerendered_paths,
 						routes: get_manifest_routes(manifest_data.routes)
 					};
@@ -880,16 +848,6 @@ export function plugin_compile(
 					// overwriting it if they run a client environment build
 					if (service_worker_entry_file) {
 						log.info('Building service worker');
-
-						// Add defines for `$app/manifest`
-						builder.environments.serviceWorker.config.define = {
-							...builder.environments.serviceWorker.config.define,
-
-							__SVELTEKIT_MANIFEST_ASSETS__: s(app_manifest.assets),
-							__SVELTEKIT_MANIFEST_IMMUTABLE__: s(app_manifest.immutable),
-							__SVELTEKIT_MANIFEST_PRERENDERED__: s(app_manifest.prerendered),
-							__SVELTEKIT_MANIFEST_ROUTES__: s(app_manifest.routes)
-						};
 
 						// we have to overwrite this because it can't be configured per environment in the config hook
 						builder.environments.serviceWorker.config.experimental.renderBuiltUrl = (filename) => {
@@ -904,6 +862,12 @@ export function plugin_compile(
 							service_worker_build,
 							watch_build_output
 						);
+
+						// this includes web workers, which older versions of Vite write again
+						replace_manifest_globals_in_dir(`${out}/client`, {
+							immutable: app_manifest.immutable,
+							prerendered: app_manifest.prerendered
+						});
 					}
 
 					console.log(
@@ -933,12 +897,6 @@ export function plugin_compile(
 			// `vite build`
 			ssr_build = Array.isArray(ssr_build) ? ssr_build[0] : ssr_build;
 			if ('output' in ssr_build) {
-				await load_and_validate_params({
-					routes: manifest_data.routes,
-					params_path: manifest_data.params,
-					root
-				});
-
 				return await process_ssr_build(ssr_build.output);
 			}
 
@@ -952,20 +910,19 @@ export function plugin_compile(
 				// runs. However, those don't re-run during watch mode. So, we need to
 				// re-initialise them manually here
 				manifest_data = create_manifest_data(kit, root);
-				set_manifest_data(manifest_data);
-				sync.all(kit, root, manifest_data);
+				await sync.all(kit, root, manifest_data);
+
+				// Vite reuses workers until one of their files changes, and it doesn't watch this one
+				const worker_plugin = /** @type {any} */ (
+					vite_config.plugins.find((plugin) => plugin.name === 'vite:worker')
+				);
+				worker_plugin?.watchChange?.(`${out_dir}/generated/build/app-manifest.js`);
 
 				tracked_features = {};
 
 				finalise = null;
 
 				fs.mkdirSync(out, { recursive: true });
-
-				await load_and_validate_params({
-					routes: manifest_data.routes,
-					params_path: manifest_data.params,
-					root
-				});
 			};
 
 			ssr_build.on('change', before_ssr_build_rerun);
@@ -1050,91 +1007,6 @@ const collect_immutable = (manifest, app_dir, inlined) => {
 	}
 
 	return Array.from(files, (path) => ({ path }));
-};
-
-/**
- * Replaces manifest data placeholder identifiers in output chunks with real
- * values, or strings that are valid JS (so thecode doesn't crash during prerendering)
- * but findable on disk for later replacement by `replace_manifest_placeholder_strings`.
- *
- * @param {Rolldown.RolldownOutput['output']} chunks
- * @param {string} output_dir
- * @param {{
- *   immutable?: Array<{ path: string }>;
- *   assets?: Array<{ path: string }>;
- *   prerendered?: Array<{ path: string }>;
- *   routes?: Array<{ id: string; page: boolean; endpoint: boolean }>;
- * }} values
- */
-const replace_manifest_placeholder_variables = (chunks, output_dir, values) => {
-	/** @type {Record<string, string>} */
-	const replacements = {
-		__SVELTEKIT_MANIFEST_IMMUTABLE__: JSON.stringify(
-			values.immutable ?? '__sveltekit_manifest_build__'
-		),
-		__SVELTEKIT_MANIFEST_ASSETS__: JSON.stringify(values.assets ?? '__sveltekit_manifest_files__'),
-		__SVELTEKIT_MANIFEST_PRERENDERED__: JSON.stringify(
-			values.prerendered ?? '__sveltekit_manifest_prerendered__'
-		),
-		__SVELTEKIT_MANIFEST_ROUTES__: JSON.stringify(values.routes ?? '__sveltekit_manifest_routes__')
-	};
-
-	for (const chunk of chunks) {
-		if (chunk.type !== 'chunk') continue;
-		if (!chunk.code.includes('__SVELTEKIT_MANIFEST_')) continue;
-
-		let code = chunk.code;
-
-		for (const [identifier, replacement] of Object.entries(replacements)) {
-			code = code.replaceAll(identifier, replacement);
-		}
-
-		const file_path = `${output_dir}/${chunk.fileName}`;
-		fs.writeFileSync(file_path, code);
-	}
-};
-
-/**
- * Replaces manifest sentinel strings in files on disk with real values.
- * This is used for values that weren't known when the first replacement
- * pass ran (e.g. `build` wasn't known until after the client build,
- * `prerendered` wasn't known until after prerendering).
- *
- * @param {string} dir Directory to scan for .js files
- * @param {{
- *   immutable?: Array<{ path: string }>;
- *   prerendered?: Array<{ path: string }>;
- * }} values
- */
-const replace_manifest_placeholder_strings = (dir, values) => {
-	/** @type {Array<[string, string]>} */
-	const replacements = [];
-
-	if (values.immutable !== undefined) {
-		replacements.push(['__sveltekit_manifest_build__', JSON.stringify(values.immutable)]);
-	}
-	if (values.prerendered !== undefined) {
-		replacements.push(['__sveltekit_manifest_prerendered__', JSON.stringify(values.prerendered)]);
-	}
-
-	for (const file of walk(dir)) {
-		if (!file.endsWith('.js')) continue;
-
-		const file_path = `${dir}/${file}`;
-		let code = read(file_path);
-		let changed = false;
-
-		for (const [sentinel, replacement] of replacements) {
-			if (code.includes(sentinel)) {
-				code = code.replaceAll(`"${sentinel}"`, replacement);
-				changed = true;
-			}
-		}
-
-		if (changed) {
-			fs.writeFileSync(file_path, code);
-		}
-	}
 };
 
 /**

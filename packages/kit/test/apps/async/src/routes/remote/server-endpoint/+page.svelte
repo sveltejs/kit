@@ -8,7 +8,8 @@
 	onclick={() =>
 		fetch('/remote/server-endpoint/api')
 			.then((r) => r.json())
-			.then((r) => (result = r.result))}
+			.then((r) => (result = r.result))
+	}
 >
 	get
 </button>
@@ -17,7 +18,8 @@
 	onclick={() =>
 		fetch('/remote/server-endpoint/api', { method: 'POST' })
 			.then((r) => r.json())
-			.then((r) => (result = r.result))}
+			.then((r) => (result = r.result))
+	}
 >
 	post
 </button>

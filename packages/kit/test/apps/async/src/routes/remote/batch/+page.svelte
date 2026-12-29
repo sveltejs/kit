@@ -22,9 +22,9 @@
 				<span id="batch-result-{idx + 1}">{(await promise)?.title}</span>
 
 				{#snippet failed(error: unknown)}
-					<span id="batch-result-{idx + 1}"
-						>Error loading todo {id}: {(error as App.Error).message}</span
-					>
+					<span id="batch-result-{idx + 1}">
+						Error loading todo {id}: {(error as App.Error).message}
+					</span>
 				{/snippet}
 			</svelte:boundary>
 		</li>

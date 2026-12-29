@@ -1,3 +1,4 @@
+/** @import { Attachment } from 'svelte/attachments' */
 /** @import { ActionResult, SubmitFunction } from './types.js' */
 import { HttpError, SvelteKitError } from '@sveltejs/kit/internal';
 import { DEV } from 'esm-env';
@@ -29,7 +30,11 @@ function clone(element) {
 }
 
 /**
- * This action enhances a `<form>` element that otherwise would work without JavaScript.
+ * Enhances a `<form>` element that otherwise would work without JavaScript.
+ *
+ * ```svelte
+ * <form method="POST" {@attach enhance()}>
+ * ```
  *
  * The `submit` function is called upon submission with the given FormData and the `action` that should be triggered.
  * If `cancel` is called, the form will not be submitted.
@@ -51,10 +56,40 @@ function clone(element) {
  * - `navigate: false` to apply non-redirect results to the current page rather than navigating to `result.location`; redirects are always followed
  * @template {Record<string, unknown> | undefined} Success
  * @template {Record<string, unknown> | undefined} Failure
- * @param {HTMLFormElement} form_element The form element
- * @param {SubmitFunction<Success, Failure>} submit Submit callback
+ * @overload
+ * @param {SubmitFunction<Success, Failure>} [submit] Submit callback
+ * @returns {Attachment<HTMLFormElement>}
  */
-export function enhance(form_element, submit = noop) {
+/**
+ * @template {Record<string, unknown> | undefined} Success
+ * @template {Record<string, unknown> | undefined} Failure
+ * @overload
+ * @param {HTMLFormElement} form_element The form element
+ * @param {SubmitFunction<Success, Failure>} [submit] Submit callback
+ * @returns {{ destroy(): void }}
+ */
+/**
+ * @param {HTMLFormElement | SubmitFunction<any, any>} [form_or_submit]
+ * @param {SubmitFunction<any, any>} [submit]
+ * @returns {Attachment<HTMLFormElement> | { destroy(): void }}
+ */
+export function enhance(form_or_submit, submit) {
+	if (typeof form_or_submit === 'object') {
+		if (DEV) {
+			w.enhance_action_deprecated(undefined, { element: form_or_submit });
+		}
+
+		return enhance_form(form_or_submit, submit);
+	}
+
+	return (form) => enhance_form(form, form_or_submit).destroy;
+}
+
+/**
+ * @param {HTMLFormElement} form_element
+ * @param {SubmitFunction<any, any>} submit
+ */
+function enhance_form(form_element, submit = noop) {
 	if (DEV && clone(form_element).method !== 'post') {
 		e.enhance_invalid_method();
 	}
@@ -252,7 +287,6 @@ export function enhance(form_element, submit = noop) {
 					invalidateAll: opts?.invalidateAll,
 					navigate: opts?.navigate
 				}),
-			// @ts-expect-error generic constraints stuff we don't care about
 			result
 		});
 	}

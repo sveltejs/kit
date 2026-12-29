@@ -70,23 +70,29 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				precompress
 			} = options ?? platform?.defaults ?? /** @type {import('./index.js').AdapterOptions} */ ({});
 
-			rmSync(assets, { force: true, recursive: true });
-			rmSync(pages, { force: true, recursive: true });
+			// a platform's defaults stay relative to the working directory, like what `platform.done` writes.
+			// `builder.root` is undefined before SvelteKit 3.6
+			const base = !options && platform ? '' : (builder.root ?? '');
+			const pages_dir = path.resolve(base, pages);
+			const assets_dir = path.resolve(base, assets);
+
+			rmSync(assets_dir, { force: true, recursive: true });
+			rmSync(pages_dir, { force: true, recursive: true });
 
 			builder.generateEnvModule();
-			builder.writeClient(assets);
-			builder.writePrerendered(pages);
+			builder.writeClient(assets_dir);
+			builder.writePrerendered(pages_dir);
 
 			if (fallback) {
-				await builder.generateFallback(path.join(pages, fallback));
+				await builder.generateFallback(path.join(pages_dir, fallback));
 			}
 
 			if (precompress) {
 				builder.log.minor('Compressing assets and pages');
 				if (pages === assets) {
-					await builder.compress(assets);
+					await builder.compress(assets_dir);
 				} else {
-					await Promise.all([builder.compress(assets), builder.compress(pages)]);
+					await Promise.all([builder.compress(assets_dir), builder.compress(pages_dir)]);
 				}
 			}
 

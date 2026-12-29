@@ -1,5 +1,34 @@
 # @sveltejs/adapter-netlify
 
+## 7.1.2
+
+### Patch Changes
+
+- fix: support reading and fetching imported assets in edge functions when `paths.base` is set ([#18028](https://github.com/sveltejs/kit/pull/18028))
+
+- fix: read files from the requested domain in edge functions ([#18058](https://github.com/sveltejs/kit/pull/18058))
+- Updated dependencies:
+  - @sveltejs/kit@3.6.0
+
+## 7.1.1
+
+### Patch Changes
+
+- fix: write the adapter's internal server files to `.netlify/v1/sveltekit` so they can't clash with Netlify Frameworks API paths ([#17931](https://github.com/sveltejs/kit/pull/17931))
+- Updated dependencies:
+  - @sveltejs/kit@3.5.0
+
+## 7.1.0
+
+### Minor Changes
+
+- feat: allow configuring the Node.js runtime version with the adapter's optional `nodeVersion` option ([#17272](https://github.com/sveltejs/kit/pull/17272))
+
+### Patch Changes
+
+- Updated dependencies:
+  - @sveltejs/kit@3.4.1
+
 ## 7.0.1
 
 ### Patch Changes
