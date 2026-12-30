@@ -4,7 +4,7 @@ import { respond as handle } from './respond.js';
 import { create_request_state } from './state.js';
 import { get_hooks } from '<sveltekit:generated>/server.js';
 import { set_hooks, fix_stack_trace } from './internal.js';
-import { restore, save } from './dev.js';
+import { active_render, restore, save } from './dev.js';
 import { init_tracing, try_get_request_store } from '@sveltejs/kit/internal/server';
 import { DEV } from 'esm-env';
 import { init_transport } from '#app/internal/transport';
@@ -65,18 +65,20 @@ if (DEV) {
 
 	globalThis.fetch = (info, init) => {
 		const state = try_get_request_store()?.state;
+		const render = IN_WEBCONTAINER
+			? active_render
+			: state?.is_in_render && !state.is_in_remote_function
+				? state
+				: null;
 
-		if (state?.is_in_render) {
-			// in webcontainers, components still have the store of the last remote function they called
-			const in_component = IN_WEBCONTAINER || !state.is_in_remote_function;
-
+		if (render) {
 			// throw synchronously, because `{#await fetch(...)}` ignores rejections during SSR
-			if (in_component && typeof info === 'string' && !SCHEME.test(info)) {
+			if (typeof info === 'string' && !SCHEME.test(info)) {
 				e.ssr_fetch_relative_url({ url: info });
 			}
 
-			if (!state.is_in_remote_function && !warned.has(state)) {
-				warned.add(state);
+			if (!state?.is_in_remote_function && !warned.has(render)) {
+				warned.add(render);
 				w.ssr_fetch_eager();
 			}
 		}

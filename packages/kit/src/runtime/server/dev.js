@@ -20,3 +20,15 @@ export function save(key, value) {
 export function restore(key) {
 	return state[key];
 }
+
+/**
+ * The state of the page that is being rendered. Only used in webcontainers, where the request
+ * store is unreliable after an `await` but requests are handled one at a time
+ * @type {import('types').RequestState | null}
+ */
+export let active_render = null;
+
+/** @param {import('types').RequestState | null} state */
+export function set_active_render(state) {
+	active_render = state;
+}

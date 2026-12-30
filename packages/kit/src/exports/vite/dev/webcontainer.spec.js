@@ -24,32 +24,49 @@ test(
 		const root = fs.mkdtempSync(path.join(import.meta.dirname, 'app-'));
 		onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
 
-		fs.mkdirSync(path.join(root, 'src/routes/remote'), { recursive: true });
-		fs.writeFileSync(path.join(root, 'src/app.html'), '%sveltekit.head%%sveltekit.body%');
-		fs.writeFileSync(path.join(root, 'src/routes/+page.svelte'), '<h1>home</h1>');
-		fs.writeFileSync(
-			path.join(root, 'src/routes/remote/data.remote.js'),
-			`import { query } from '$app/server';
-		export const get = query(() => 'data');`
-		);
-		fs.writeFileSync(
-			path.join(root, 'src/routes/remote/+page.svelte'),
-			`<script>
-			import { get } from './data.remote.js';
-			const data = await get();
-		</script>
-		{#await fetch('/' + data)}pending{/await}`
-		);
-		fs.writeFileSync(
-			path.join(root, 'src/hooks.server.js'),
-			`export async function handle({ event, resolve }) {
-			const response = await resolve(event);
-			await fetch('data:,');
-			const message = await fetch('/relative').catch((e) => e.message);
-			response.headers.set('x-fetch-error', message.split('\\n')[0]);
-			return response;
-		}`
-		);
+		/** @type {Record<string, string>} */
+		const files = {
+			'app.html': '%sveltekit.head%%sveltekit.body%',
+			'hooks.server.js': `
+			export async function handle({ event, resolve }) {
+				const response = await resolve(event);
+				// give a batch that was scheduled during the render time to run
+				await new Promise((fulfil) => setTimeout(fulfil, 10));
+				await fetch('data:,');
+				const message = await fetch('/relative').catch((e) => e.message);
+				response.headers.set('x-fetch-error', message.split('\\n')[0]);
+				return response;
+			}`,
+			'routes/data.remote.js': `
+			import { getRequestEvent, query } from '$app/server';
+			export const get = query(() => 'data');
+			export const get_nested = query(async () =>
+				(await getRequestEvent().fetch('/endpoint')).text()
+			);
+			export const get_batch = query.batch('unchecked', () => (id) => id);`,
+			'routes/endpoint/+server.js': `export const GET = () => new Response('data');`,
+			'routes/+page.svelte': '<h1>home</h1>',
+			'routes/batch/+page.svelte': `
+			<script>
+				import { get_batch } from '../data.remote.js';
+			</script>
+			<h1>loading: {get_batch(1).loading}</h1>`
+		};
+
+		for (const name of ['get', 'get_nested']) {
+			files[`routes/${name}/+page.svelte`] = `
+			<script>
+				import { ${name} } from '../data.remote.js';
+				const data = await ${name}();
+			</script>
+			{#await fetch('/' + data)}pending{/await}`;
+		}
+
+		for (const file in files) {
+			const filename = path.join(root, 'src', file);
+			fs.mkdirSync(path.dirname(filename), { recursive: true });
+			fs.writeFileSync(filename, files[file]);
+		}
 
 		const server = await vite.createServer({
 			configFile: false,
@@ -71,17 +88,22 @@ test(
 		const url = `${server.resolvedUrls?.local[0]}`;
 
 		// code that runs after a render is not a component
-		const home = await fetch(url);
-		expect({ body: await home.text(), errors: error.mock.calls }).toEqual({
-			body: expect.stringContaining('<h1>home</h1>'),
-			errors: []
-		});
-		expect(home.headers.get('x-fetch-error')).toBe('fetch_relative_url');
-		expect(warn).not.toHaveBeenCalled();
+		for (const pathname of ['', 'batch']) {
+			const response = await fetch(url + pathname);
+			expect({ body: await response.text(), errors: error.mock.calls }).toEqual({
+				body: expect.stringContaining('<h1>'),
+				errors: []
+			});
+			expect(response.headers.get('x-fetch-error')).toBe('fetch_relative_url');
+			expect(warn).not.toHaveBeenCalled();
+		}
 
 		// a component is still a component after it called a remote function
-		const remote = await fetch(url + 'remote');
-		expect(remote.status).toBe(500);
-		expect(String(error.mock.calls[0][0])).toContain('ssr_fetch_relative_url');
+		for (const pathname of ['get', 'get_nested']) {
+			error.mockClear();
+			const response = await fetch(url + pathname);
+			expect(response.status).toBe(500);
+			expect(String(error.mock.calls[0]?.[0])).toContain('ssr_fetch_relative_url');
+		}
 	}
 );
