@@ -21,10 +21,15 @@ vi.mock('#app/state/client', () => ({
 	notify_version: () => {}
 }));
 
-const { fail_unhandled_refreshes, remote_request, categorize_updates, QUERY_OVERRIDE_KEY } =
-	await import('./shared.svelte.js');
+const {
+	fail_unhandled_refreshes,
+	remote_request,
+	categorize_updates,
+	QUERY_FUNCTION_ID,
+	QUERY_OVERRIDE_KEY
+} = await import('./shared.svelte.js');
 const { HttpError, HandledHttpError } = await import('@sveltejs/kit/internal');
-const { query_map, live_query_map } = await import('../client.js');
+const { query_map, query_responses, live_query_map } = await import('../client.js');
 const devalue = await import('devalue');
 const { command } = await import('./command.svelte.js');
 
@@ -87,6 +92,20 @@ test('invalid update arguments throw without changing their value', () => {
 	);
 });
 
+test('query function updates discard parked responses for evicted keys', () => {
+	const read = () => {};
+	Object.defineProperty(read, QUERY_FUNCTION_ID, { value: 'hash/query' });
+
+	query_responses['hash/query/[-1]'] = { v: 'stale' };
+	query_responses['hash/other/[-1]'] = { v: 'keep' };
+
+	const { refreshes } = categorize_updates([read]);
+
+	expect(refreshes).toEqual(new Set());
+	expect(Object.hasOwn(query_responses, 'hash/query/[-1]')).toBe(false);
+	expect(query_responses['hash/other/[-1]']).toEqual({ v: 'keep' });
+});
+
 /**
  * Build a mock fetch Response. `remote_request` reads `response.headers` before
  * anything else, so every mock needs a `headers` object.
@@ -108,6 +127,10 @@ describe('remote_request transport error handling', () => {
 		vi.unstubAllGlobals();
 		query_map.clear();
 		live_query_map.clear();
+
+		for (const key of Object.keys(query_responses)) {
+			delete query_responses[key];
+		}
 	});
 
 	test('non-OK response with JSON error body preserves status and error body', async () => {
