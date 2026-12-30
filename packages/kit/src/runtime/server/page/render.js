@@ -5,6 +5,8 @@ import { DEV } from 'esm-env';
 import { isRedirect } from '@sveltejs/kit';
 import * as paths from '#app/paths';
 import { relative } from '$app/paths/internal/server';
+import { IN_WEBCONTAINER } from '../../../constants.js';
+import { noop } from '../../../utils/functions.js';
 import { escape_html } from '../../../utils/escape.js';
 import { serialize_data } from './serialize_data.js';
 import { s } from '../../../utils/misc.js';
@@ -219,6 +221,9 @@ export async function render_response({
 
 		rendered = await with_request_store({ event, state: render_state }, async () => {
 			return render(Root, { ...render_opts, props });
+		}).finally(() => {
+			// the store is never reset in webcontainers, so later code would seem to be rendering
+			if (IN_WEBCONTAINER) with_request_store({ event, state }, noop);
 		});
 
 		if (rendered.hashes) {
