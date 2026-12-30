@@ -52,7 +52,10 @@ export class RenderNode {
 	component;
 
 	/** @type {Component | undefined} */
-	error;
+	error = $state.raw();
+
+	/** @type {boolean} */
+	guarded = $state.raw(false);
 
 	/** @type {Record<string, any>} */
 	data = $state.raw({});
@@ -64,9 +67,16 @@ export class RenderNode {
 	 *
 	 * @param {Component} component
 	 * @param {Component | undefined} error
+	 * @param {Promise<Component | undefined>} [pending]
 	 */
-	constructor(component, error) {
+	constructor(component, error, pending) {
 		this.component = component;
 		this.error = error;
+		this.guarded = !!error || !!pending;
+
+		void pending?.then((error) => {
+			this.error = error;
+			this.guarded = !!error;
+		});
 	}
 }

@@ -24,8 +24,6 @@ export let encoders = {};
 /** @type {Record<string, (data: any) => any>} */
 export let decoders = {};
 
-export let has_custom_transporters = false;
-
 /**
  * Whether we're running with `devalue` 5, which passes `uneval` replacers a nested
  * `uneval` and expects a string back, rather than the `js` tag `devalue` 6 passes.
@@ -70,8 +68,6 @@ function devalue_5_replacer(thing, uneval) {
  */
 export function init_transport(transport) {
 	const transporters = Object.entries(transport);
-
-	has_custom_transporters = transporters.length > 0;
 
 	encoders = Object.fromEntries(transporters.map(([k, v]) => [k, v.encode]));
 	decoders = Object.fromEntries(transporters.map(([k, v]) => [k, v.decode]));

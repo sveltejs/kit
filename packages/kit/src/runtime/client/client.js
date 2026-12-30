@@ -9,7 +9,13 @@
 import { DEV } from 'esm-env';
 import { settled, tick, fork, onMount, hydrate, mount } from 'svelte';
 import { HttpError, Redirect, SvelteKitError, HandledHttpError } from '@sveltejs/kit/internal';
-import { decode_pathname, strip_hash, make_trackable, normalize_path } from '../../utils/url.js';
+import {
+	decode_pathname,
+	strip_base,
+	strip_hash,
+	make_trackable,
+	normalize_path
+} from '../../utils/url.js';
 import { dev_fetch, initial_fetch, lock_fetch, subsequent_fetch, unlock_fetch } from './fetcher.js';
 import { parse_routes, parse_server_route } from './parse.js';
 import * as storage from './session-storage.js';
@@ -62,10 +68,11 @@ import {
 } from '../pathname.js';
 import { noop_span } from '../../telemetry.js';
 import { read_ndjson } from './ndjson.js';
+// @ts-ignore
 import Root from '../components/root.svelte';
 import { Props, RenderNode } from '../props.svelte.js';
 import { init_transport, parse, stringify } from '#app/internal/transport';
-import { build_error_chain, nearest_error_pages } from '../error-chain.js';
+import { load_error_chain, nearest_error_pages } from '../error-chain.js';
 import * as e from '../../messages/client-errors.js';
 import * as w from '../../messages/client-warnings.js';
 import * as shared_errors from '../../messages/shared-errors.js';
@@ -497,18 +504,9 @@ async function _start(_app, _target, data) {
 	default_layout_loader = _app.nodes[0];
 	default_error_loader = _app.nodes[1];
 
-	const [root_layout] = await Promise.all([default_layout_loader(), default_error_loader()]);
-
-	// the root boundary stays unarmed: the root +error.svelte renders at the node below it
-	const tree = new RenderNode(root_layout.component, undefined);
-
-	props = new Props({
-		page,
-		tree,
-		form: undefined,
-		error: undefined,
-		onerror: (_, reset) => resetters.add(reset)
-	});
+	// Failures are handled when loading the branch or the fallback error page.
+	void default_layout_loader().catch(noop);
+	void default_error_loader().catch(noop);
 
 	const history_metadata = get_history_metadata();
 	current_history_index = history_metadata?.historyIndex ?? 0;
@@ -536,10 +534,10 @@ async function _start(_app, _target, data) {
 		);
 	}
 
-	set_history_options(
-		current_history_index,
-		/** @type {HistoryMetadata} */ (get_history_metadata())
-	);
+	// inside `loading="lazy"` iframes, Safari 27 doesn't follow the spec and leaves `history.state`
+	// as `null` after `replaceState`, so reading it back here would prevent the app from starting.
+	// See https://bugs.webkit.org/show_bug.cgi?id=320488
+	set_history_options(current_history_index, { resetIndex: current_reset_index });
 
 	// if we reload the page, or Cmd-Shift-T back to it,
 	// recover scroll position
@@ -878,6 +876,14 @@ async function _preload_code(url) {
  * @param {boolean} should_hydrate
  */
 async function initialize(result, target, should_hydrate) {
+	props = new Props({
+		page,
+		tree: result.props.tree,
+		form: result.props.form,
+		error: result.props.error,
+		onerror: (_, reset) => resetters.add(reset)
+	});
+
 	if (__SVELTEKIT_DEV__ && result.state.error && document.querySelector('vite-error-overlay'))
 		return;
 
@@ -899,7 +905,7 @@ async function initialize(result, target, should_hydrate) {
 		if (style) style.remove();
 	}
 
-	apply_navigation_result(result);
+	update_page(result.props.page);
 
 	// TODO treeshake `hydrate` in csr mode
 	const render = should_hydrate ? hydrate : mount;
@@ -984,6 +990,8 @@ async function get_navigation_result_from_branch({
 	// eslint-disable-next-line no-self-assign
 	url.search = url.search; // turn `/?` into `/`
 
+	const root_layout = /** @type {import('./types.js').BranchNode} */ (branch[0]);
+
 	/** @type {import('./types.js').NavigationFinished} */
 	const result = {
 		type: 'loaded',
@@ -996,7 +1004,8 @@ async function get_navigation_result_from_branch({
 		},
 		props: {
 			page: { ...page },
-			tree: /** @type {RenderNode} */ ({})
+			// The root boundary stays unarmed: the root +error.svelte renders at the node below it
+			tree: new RenderNode(root_layout.node.component, undefined)
 		}
 	};
 
@@ -1011,15 +1020,19 @@ async function get_navigation_result_from_branch({
 	let data = {};
 	let data_changed = !page;
 
-	const error_components =
-		errors &&
-		(await build_error_chain(branch, errors, (loader) => loader().then((e) => e.component)));
+	// start loading the error pages but don't wait for them
+	const error_chain =
+		errors && load_error_chain(branch, errors, (loader) => loader().then((node) => node.component));
+
+	// wait for the error pages to load only if we need to render it now
+	// eslint-disable-next-line @typescript-eslint/await-thenable
+	const error_components = error && error_chain && (await Promise.all(error_chain));
 
 	let current_node = result.props.tree;
 	let current_depth = 1;
 
 	/** @type {RenderNode | undefined} */
-	let previous_node = props.tree;
+	let previous_node = props?.tree;
 
 	for (let i = 0; i < branch.length; i += 1) {
 		const node = branch[i];
@@ -1052,9 +1065,12 @@ async function get_navigation_result_from_branch({
 			const next = branch[next_index];
 
 			if (next) {
+				const depth = current_depth++;
+
 				current_node = current_node.child = new RenderNode(
 					next.node.component,
-					error_components?.[current_depth++]
+					error_components?.[depth],
+					error_components ? undefined : error_chain?.[depth]
 				);
 
 				previous_node = previous_node?.child;
@@ -1816,6 +1832,7 @@ export async function get_navigation_intent(url, invalidating) {
 		if (!rerouted) return;
 
 		const path = get_url_path(rerouted);
+		if (!path) return;
 
 		for (const route of routes) {
 			const params = route.exec(path);
@@ -1851,13 +1868,16 @@ export async function get_navigation_intent(url, invalidating) {
 	}
 }
 
-/** @param {URL} url */
+/**
+ * The decoded path to match against routes, or `undefined` if the URL is outside the app
+ * @param {URL} url
+ */
 function get_url_path(url) {
-	return (
-		decode_pathname(
-			app.hash ? url.hash.replace(/^#/, '').replace(/[?#].+/, '') : url.pathname.slice(base.length)
-		) || '/'
-	);
+	const path = app.hash
+		? url.hash.replace(/^#/, '').replace(/[?#].+/, '') || '/'
+		: strip_base(url.pathname, base);
+
+	return path && decode_pathname(path);
 }
 
 /** @param {URL} url */
@@ -1993,26 +2013,19 @@ async function navigate({
 	let navigation_result = intent && (await load_route({ ...intent, action_result }));
 
 	if (!navigation_result) {
-		const external = is_external_url(url, base, app.hash);
-		// Special case for hash mode during DEV: If someone accidentally forgets to use a hash for the link,
-		// they would end up here in an endless loop. Fall back to error page in that case
-		const missing_hash = external && DEV && app.hash;
-
-		if (external && !missing_hash) {
+		// loading the page we are already on again would lead to an endless loop
+		if ((type !== 'enter' || redirect_count > 0) && is_external_url(url, base, app.hash)) {
 			return await native_navigation(url, replace_state);
 		}
 
 		navigation_result = await server_fallback(
 			url,
 			{ id: null },
-			await handle_error(
-				new SvelteKitError(
-					404,
-					'Not Found',
-					`Not found: ${url.pathname}${missing_hash ? ' (did you forget the hash?)' : ''}`
-				),
-				{ url, params: {}, route: { id: null } }
-			),
+			await handle_error(new SvelteKitError(404, 'Not Found', `Not found: ${url.pathname}`), {
+				url,
+				params: {},
+				route: { id: null }
+			}),
 			replace_state
 		);
 	}
@@ -2597,7 +2610,7 @@ let warned_on_replace_state_function = false;
 async function resolve_intent(url, caller) {
 	const resolved = new URL(resolve_url(url));
 
-	if (resolved.origin !== origin) {
+	if (is_external_url(resolved, base, app.hash)) {
 		e.navigation_external_url({ caller, url: String(url) });
 	}
 
@@ -2819,8 +2832,7 @@ export async function preloadCode(id) {
 			// warn rather than throw, since under client routing an endpoint-only route id is
 			// indistinguishable from a typo — the client manifest only contains routes with a `+page`
 			// the most common migration mistake is passing a pathname, which used to work
-			const candidates = [id];
-			if (base && id.startsWith(base)) candidates.push(id.slice(base.length) || '/');
+			const candidates = [id, strip_base(id, base) ?? id];
 
 			if (
 				__SVELTEKIT_CLIENT_ROUTING__ &&
@@ -3349,6 +3361,11 @@ function _start_router() {
 			current_navigation_index = navigation_index;
 			current_reset_index = reset_index;
 
+			// fix an entry whose `history_info` was not persisted, which could happen on
+			// iOS Safari, which doesn't fire `beforeunload`, or when cookies are disabled,
+			// which prevents restoring it from from `sessionStorage`
+			set_history_options(current_history_index, history_metadata);
+
 			const token = navigation_token;
 			const shallow_intent = shallow_url
 				? await get_navigation_intent(shallow_url, false)
@@ -3693,13 +3710,14 @@ async function process_stream(resolve, res) {
 		} else if (node.type === 'chunk') {
 			// This is a subsequent chunk containing deferred data
 			const { id, data, error } = node;
-			const deferred = /** @type {import('types').Deferred} */ (deferreds.get(id));
+			// there is no entry for a promise whose parent failed to serialize
+			const deferred = deferreds.get(id);
 			deferreds.delete(id);
 
 			if (error) {
-				deferred.reject(deserialize(error));
+				deferred?.reject(deserialize(error));
 			} else {
-				deferred.fulfil(deserialize(data));
+				deferred?.fulfil(deserialize(data));
 			}
 		}
 	}

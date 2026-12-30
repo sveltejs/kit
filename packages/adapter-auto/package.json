@@ -35,7 +35,7 @@
 	"scripts": {
 		"lint": "oxfmt --check .",
 		"format": "oxfmt --write .",
-		"check": "node node_modules/@typescript/native/bin/tsc",
+		"check": "tsc",
 		"test": "vitest run",
 		"test:unit": "vitest run"
 	},
@@ -43,7 +43,7 @@
 		"@changesets/get-release-plan": "^5.0.2",
 		"@sveltejs/kit": "workspace:^",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
+		"typescript": "catalog:",
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {

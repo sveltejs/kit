@@ -218,7 +218,14 @@ export const server_only_directory_pattern = /\/server\//;
  * @param {{ root: string; node_modules: string; routes: string; assets: string }} dirs posixified absolute paths
  * @returns {boolean}
  */
-export function is_server_only_path(id, { root, node_modules, routes, assets }) {
+export function is_server_only_path(id, dirs) {
+	// vite can resolve modules to `C:/app` while the root is `c:/app`
+	id = uppercase_drive(id);
+	const root = uppercase_drive(dirs.root);
+	const node_modules = uppercase_drive(dirs.node_modules);
+	const routes = uppercase_drive(dirs.routes);
+	const assets = uppercase_drive(dirs.assets);
+
 	if (!id.startsWith(root + '/') || id.startsWith(node_modules + '/')) return false;
 
 	const relative = id.slice(root.length);
@@ -229,6 +236,11 @@ export function is_server_only_path(id, { root, node_modules, routes, assets }) 
 			!id.startsWith(routes + '/') &&
 			!id.startsWith(assets + '/'))
 	);
+}
+
+/** @param {string} file */
+function uppercase_drive(file) {
+	return file.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
 }
 
 /**
@@ -297,6 +309,10 @@ export const enforced_config = {
 			preserveEntrySignatures: true
 		},
 		ssr: true
+	},
+	environments: {
+		client: { build: { cssCodeSplit: true } },
+		ssr: { build: { cssCodeSplit: true } }
 	},
 	publicDir: true,
 	resolve: {

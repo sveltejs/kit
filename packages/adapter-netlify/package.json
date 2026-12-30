@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/adapter-netlify",
-	"version": "7.1.1",
+	"version": "7.1.2",
 	"description": "A SvelteKit adapter that creates a Netlify app",
 	"keywords": [
 		"adapter",
@@ -28,30 +28,30 @@
 	"types": "index.d.ts",
 	"files": [
 		"files/*.js",
+		"!files/*.spec.js",
 		"index.js",
 		"utils.js",
 		"index.d.ts",
 		"ambient.d.ts"
 	],
 	"scripts": {
-		"check": "pnpm tsc-native && pnpm tsc-native --project files/tsconfig.json",
+		"check": "tsc && tsc --project files/tsconfig.json",
 		"lint": "oxfmt --check .",
 		"format": "oxfmt --write .",
 		"test:unit": "vitest run",
 		"test:build": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test:build",
-		"test": "pnpm test:unit && pnpm test:build",
-		"tsc-native": "node node_modules/@typescript/native/bin/tsc"
+		"test": "pnpm test:unit && pnpm test:build"
 	},
 	"dependencies": {
 		"@netlify/types": "^3.0.0",
 		"rolldown": "^1.2.3"
 	},
 	"devDependencies": {
-		"@netlify/edge-functions": "^4.0.0",
+		"@netlify/edge-functions": "^5.0.0",
 		"@sveltejs/kit": "workspace:^",
 		"@types/deno": "^2.7.0",
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
+		"typescript": "catalog:",
 		"vitest": "catalog:"
 	},
 	"peerDependencies": {

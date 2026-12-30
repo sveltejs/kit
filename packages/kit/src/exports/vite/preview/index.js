@@ -8,7 +8,7 @@ import { createReadableStream, getRequest, setResponse } from '../../../exports/
 import { send_file } from '../../../exports/node/send_file.js';
 import { SVELTE_KIT_ASSETS } from '../../../constants.js';
 import { walk } from '../../../utils/filesystem.js';
-import { relative_pathname } from '../../../utils/url.js';
+import { relative_pathname, strip_base } from '../../../utils/url.js';
 import { file_response, is_chrome_devtools_request, not_found } from '../utils.js';
 import { set_error_stack } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -120,7 +120,7 @@ export async function preview(vite, svelte_config) {
 				return;
 			}
 
-			if (pathname.startsWith(base)) {
+			if (strip_base(pathname, base)) {
 				next();
 			} else {
 				res.statusCode = 404;

@@ -1,19 +1,21 @@
+/** @import { AddressInfo } from 'node:net' */
 import http from 'node:http';
 import fs from 'node:fs';
 import process from 'node:process';
+import { format } from 'node:url';
 import { handler } from './handler.js';
-import { env, timeout_env } from './env.js';
+import { env } from './env.js';
 import { rm } from 'node:fs/promises';
-import { format_listening_address } from './utils.js';
 
-export const path = env('SOCKET_PATH', false);
-export const host = env('HOST', '0.0.0.0');
-export const port = env('PORT', !path && '3000');
+export const path = env('SOCKET_PATH') ?? false;
+export const host = env('HOST') ?? '0.0.0.0';
+export const port = env('PORT') ?? (!path && '3000');
 
-const shutdown_timeout = parseInt(env('SHUTDOWN_TIMEOUT', '30'));
-const idle_timeout = parseInt(env('IDLE_TIMEOUT', '0'));
-const listen_pid = parseInt(env('LISTEN_PID', '0'));
-const listen_fds = parseInt(env('LISTEN_FDS', '0'));
+const shutdown_timeout = env('SHUTDOWN_TIMEOUT') ?? 30;
+const idle_timeout = env('IDLE_TIMEOUT') ?? 0;
+// set by systemd, so they never have the prefix
+const listen_pid = parseInt(process.env.LISTEN_PID ?? '0');
+const listen_fds = parseInt(process.env.LISTEN_FDS ?? '0');
 // https://www.freedesktop.org/software/systemd/man/latest/sd_listen_fds.html
 const SD_LISTEN_FDS_START = 3;
 
@@ -36,13 +38,13 @@ let idle_timeout_id;
 
 const httpServer = http.createServer();
 
-const keep_alive_timeout = timeout_env('KEEP_ALIVE_TIMEOUT');
+const keep_alive_timeout = env('KEEP_ALIVE_TIMEOUT');
 if (keep_alive_timeout !== undefined) {
 	// Convert the keep-alive timeout from seconds to milliseconds (the unit Node.js expects).
 	httpServer.keepAliveTimeout = keep_alive_timeout * 1000;
 }
 
-const headers_timeout = timeout_env('HEADERS_TIMEOUT');
+const headers_timeout = env('HEADERS_TIMEOUT');
 if (headers_timeout !== undefined) {
 	// Convert the headers timeout from seconds to milliseconds (the unit Node.js expects).
 	httpServer.headersTimeout = headers_timeout * 1000;
@@ -88,8 +90,10 @@ if (socket_activation) {
 		}
 	}
 
-	httpServer.listen({ path, host, port }, () => {
-		console.log(`Listening on ${format_listening_address(path, host, port, httpServer.address())}`);
+	// given both, Node.js listens on the port and ignores the path
+	httpServer.listen(path ? { path } : { host, port }, () => {
+		const { address, port } = /** @type {AddressInfo} */ (httpServer.address());
+		console.log(`Listening on ${path || format({ protocol: 'http', hostname: address, port })}`);
 	});
 }
 

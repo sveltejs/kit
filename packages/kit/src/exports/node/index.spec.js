@@ -1,8 +1,9 @@
 import { EventEmitter, once } from 'node:events';
 import { createServer, validateHeaderValue } from 'node:http';
+import * as http2 from 'node:http2';
 import { connect } from 'node:net';
 import { PassThrough } from 'node:stream';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { getRequest, setResponse } from './index.js';
 
 /**
@@ -296,6 +297,29 @@ test('errors an unfinished request body when the connection closes after the res
 	} finally {
 		server.close();
 	}
+});
+
+test('converts the headers of an HTTP/2 request', async () => {
+	const server = http2.createServer().listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+	const client = http2.connect(`http://127.0.0.1:${port}`);
+	onTestFinished(() => {
+		client.destroy();
+		server.close();
+	});
+
+	client.request({ 'set-cookie': ['a=1', 'b=2'], 'x-multi': ['1', '2'] });
+	const [incoming] = await once(server, 'request');
+
+	// Node adds pseudo-headers and a `sensitiveHeaders` symbol, which `Request` rejects
+	const request = getRequest({ request: incoming, base: 'http://localhost' });
+	expect([...request.headers]).toEqual([
+		['host', `127.0.0.1:${port}`],
+		['set-cookie', 'a=1,b=2'],
+		['x-multi', '1, 2']
+	]);
 });
 
 // https://github.com/sveltejs/kit/issues/16778

@@ -1,8 +1,13 @@
-import { assert, describe, test } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, assert, beforeAll, describe, test } from 'vitest';
 import {
 	create_function_as_string,
 	find_deps,
 	generate_placeholder,
+	get_server_files,
+	read_vite_manifest,
 	resolve_css_minify
 } from './utils.js';
 import { fix_css_urls } from '../../../utils/css.js';
@@ -114,5 +119,65 @@ describe('resolve_css_minify', () => {
 		{ name: 'follows minify: terser', build: { minify: 'terser' }, expected: true }
 	])('$name', ({ build, expected }) => {
 		assert.equal(resolve_css_minify(/** @type {any} */ (build)), expected);
+	});
+});
+
+test('get_server_files names every file after its place in the app', () => {
+	const root = path.resolve('/app');
+	const files = get_server_files(
+		/** @type {any} */ ({
+			nodes: [
+				{ component: '../kit/layout.svelte' },
+				{ component: 'src/routes/[x]/+page.svelte', universal: 'src/routes/[x]/+page.js' }
+			],
+			routes: [{ endpoint: null }, { endpoint: { file: 'src/routes/api/+server.js' } }],
+			params: 'src/params.js',
+			hooks: { server: 'src/hooks.server.js', universal: null }
+		}),
+		/** @type {any} */ ({ files: { routes: path.join(root, 'src/routes') } }),
+		root
+	);
+
+	assert.deepEqual(files, {
+		'entries/endpoints/api/+server': path.join(root, 'src/routes/api/+server.js'),
+		'entries/fallbacks/layout.svelte': path.resolve(root, '../kit/layout.svelte'),
+		'entries/pages/[x]/+page.svelte': path.join(root, 'src/routes/[x]/+page.svelte'),
+		'entries/pages/[x]/+page': path.join(root, 'src/routes/[x]/+page.js'),
+		'entries/params': path.join(root, 'src/params.js'),
+		'entries/hooks.server': path.join(root, 'src/hooks.server.js')
+	});
+});
+
+describe('read_vite_manifest', () => {
+	const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-vite-manifest-')));
+	const root = path.join(tmp, 'app');
+	const manifest_file = path.join(tmp, 'manifest.json');
+	const chunk = { file: 'api.js' };
+
+	beforeAll(() => {
+		fs.mkdirSync(path.join(root, 'shared'), { recursive: true });
+		fs.writeFileSync(path.join(root, 'shared/+server.js'), '');
+		fs.mkdirSync(path.join(root, 'src/routes'), { recursive: true });
+		fs.writeFileSync(path.join(root, 'src/params.js'), '');
+		fs.symlinkSync(path.join(root, 'shared'), path.join(root, 'src/routes/api'), 'junction');
+		fs.writeFileSync(manifest_file, JSON.stringify({ 'shared/+server.js': chunk }));
+	});
+
+	afterAll(() => {
+		fs.rmSync(tmp, { recursive: true, force: true });
+	});
+
+	test('adds symlinked files by their own path', () => {
+		const files = ['src/routes/api/+server.js'];
+		assert.deepEqual(read_vite_manifest(manifest_file, files, root), {
+			'shared/+server.js': chunk,
+			'src/routes/api/+server.js': chunk
+		});
+	});
+
+	test('leaves out files that are not part of the build', () => {
+		assert.deepEqual(read_vite_manifest(manifest_file, ['src/params.js'], root), {
+			'shared/+server.js': chunk
+		});
 	});
 });

@@ -16,9 +16,17 @@ export interface AdapterOptions {
 	 * Whether bindings with `dev.remote` in `cloudflare.config.ts` connect to the real resources
 	 * on your Cloudflare account during `vite dev` and `vite preview`.
 	 * @default true
-	 * @see https://developers.cloudflare.com/workers/vite-plugin/reference/api/#interface-pluginconfig
+	 * @see https://developers.cloudflare.com/workers/local-development/#remote-bindings
 	 */
 	remoteBindings?: PluginConfig['remoteBindings'];
+
+	/**
+	 * The port the debugger should connect to during `vite dev` and `vite preview`. You may disable
+	 * the debugging inspector by setting this to `false`.
+	 * @default 9229
+	 * @see https://developers.cloudflare.com/workers/vite-plugin/reference/debugging/
+	 */
+	inspectorPort?: PluginConfig['inspectorPort'];
 
 	/**
 	 * Whether to build a Worker. It defaults to `true`. Set this to `false` if you only

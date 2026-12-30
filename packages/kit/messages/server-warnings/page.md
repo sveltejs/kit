@@ -19,15 +19,15 @@ This is only checked during development.
 
 ## form_action_error_without_ssr
 
-> The form action returned an error, but `+error.svelte` wasn't rendered because SSR is off. To get the error page with CSR, enhance your form with `use:enhance`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance
+> The form action returned an error, but `+error.svelte` wasn't rendered because SSR is off. To get the error page with CSR, enhance your form with `{@attach enhance()}`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance
 
-Without JavaScript, a form submission loads a new page, which is where the [error page](https://svelte.dev/docs/kit/routing#error) for a failed action would appear. With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make. Enhance the form with [`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance), so that the browser submits it and receives the result. This is only checked during development.
+Without JavaScript, a form submission loads a new page, which is where the [error page](https://svelte.dev/docs/kit/routing#error) for a failed action would appear. With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make. Enhance the form with [`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance), so that the browser submits it and receives the result. This is only checked during development.
 
 ## form_action_data_without_ssr
 
-> The form action returned a value, but it isn't available in `page.form`, because SSR is off. To handle the returned value in CSR, enhance your form with `use:enhance`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance
+> The form action returned a value, but it isn't available in `page.form`, because SSR is off. To handle the returned value in CSR, enhance your form with `{@attach enhance()}`. See https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance
 
-Without JavaScript, a form submission loads a new page, which would get the action's data as [`form`](https://svelte.dev/docs/kit/form-actions#Anatomy-of-an-action). With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make, so the data is lost. Enhance the form with [`use:enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-use:enhance), so that the browser submits it and receives the result. This is only checked during development.
+Without JavaScript, a form submission loads a new page, which would get the action's data as [`form`](https://svelte.dev/docs/kit/form-actions#Anatomy-of-an-action). With [`ssr = false`](https://svelte.dev/docs/kit/page-options#ssr) that page is only rendered in the browser, which can't see the result of a submission it didn't make, so the data is lost. Enhance the form with [`enhance`](https://svelte.dev/docs/kit/form-actions#Progressive-enhancement-enhance), so that the browser submits it and receives the result. This is only checked during development.
 
 ## ssr_fetch_eager
 

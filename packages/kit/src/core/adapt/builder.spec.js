@@ -68,7 +68,9 @@ test('copy files', () => {
 		// @ts-expect-error
 		prerender_map: {},
 		// @ts-expect-error
-		log: {}
+		log: {},
+		// @ts-expect-error - only root is used by these tests
+		vite_config: { root: '' }
 	});
 
 	const dest = join(import.meta.dirname, 'output');
@@ -92,7 +94,9 @@ test('compress files', async () => {
 	const builder = create_builder({
 		// @ts-expect-error - we don't need the whole config for this test
 		build_data: {},
-		route_data: []
+		route_data: [],
+		// @ts-expect-error - only root is used by these tests
+		vite_config: { root: '' }
 	});
 
 	const targets = [
@@ -116,7 +120,9 @@ test('compress returns an empty array for a directory that does not exist', asyn
 	const builder = create_builder({
 		// @ts-expect-error - we don't need the whole config for this test
 		build_data: {},
-		route_data: []
+		route_data: [],
+		// @ts-expect-error - only root is used by these tests
+		vite_config: { root: '' }
 	});
 
 	assert.deepEqual(await builder.compress('does/not/exist'), []);

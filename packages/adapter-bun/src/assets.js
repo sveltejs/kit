@@ -4,10 +4,10 @@ import {
 	assets,
 	base,
 	dir,
-	embed,
 	redirects,
 	server_assets as server_files
 } from '#@sveltejs/adapter-bun';
+import fs from 'node:fs';
 import path from 'node:path';
 import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-server/runtime';
 
@@ -18,14 +18,26 @@ import { negotiateEncoding, trailingSlashLocation } from '@sveltejs/adapter-serv
 
 const CONTENT_ENCODING = { br: 'br', gz: 'gzip' };
 
+// from this size on, Bun uses sendfile on Linux, which is cheaper than answering from memory
+const MAX_FILE_SIZE = 1024 * 1024;
+let available_memory = 64 * MAX_FILE_SIZE;
+
 /**
- * Embedded assets are imported by identity path; on-disk assets live under the
- * output directory next to the hand-off module.
- * @param {string} subdir
- * @param {string} filename
+ * @param {string} file
+ * @returns {Blob | undefined}
  */
-function resolve_file(subdir, filename) {
-	return embed ? filename : path.resolve(dir, subdir, filename);
+function read(file) {
+	if (Bun.isStandaloneExecutable) return;
+
+	try {
+		const { size } = fs.statSync(file);
+		if (size >= MAX_FILE_SIZE || size > available_memory) return;
+		const blob = new Blob([fs.readFileSync(file)]);
+		available_memory -= blob.size;
+		return blob;
+	} catch {
+		// Bun answers for unreadable files
+	}
 }
 
 /**
@@ -91,11 +103,16 @@ function file_entry(file, meta, immutable = false) {
 	const variant = (encoding) => {
 		const etag = encoding ? `"${meta.hash}-${encoding}"` : `"${meta.hash}"`;
 		const headers = { ...base_headers, etag };
+		const path = encoding ? `${file}.${encoding}` : file;
+		const on_disk = encoding ? Bun.file(path) : source;
+		/** @type {Blob | undefined} */
+		let body;
 
 		return {
 			etag,
 			not_modified: { status: 304, headers: new Headers(headers) },
-			body: encoding ? Bun.file(`${file}.${encoding}`) : source,
+			on_disk,
+			body: () => (body ??= read(path) ?? on_disk),
 			ok: {
 				headers: new Headers(
 					encoding ? { ...headers, 'content-encoding': CONTENT_ENCODING[encoding] } : headers
@@ -117,17 +134,25 @@ function file_entry(file, meta, immutable = false) {
 			compressed && request.headers.get('range') === null
 				? negotiateEncoding(request.headers.get('accept-encoding'), meta)
 				: undefined;
-		const { etag, not_modified, body, ok } = (encoding && encoded[encoding]) || identity;
+		const { etag, not_modified, on_disk, body, ok } = (encoding && encoded[encoding]) || identity;
 
-		return is_fresh(request, etag, meta.mtime)
-			? new Response(null, not_modified)
-			: new Response(body, ok);
+		const if_match = request.headers.get('if-match');
+		if (if_match && if_match !== '*' && !if_match.split(',').some((tag) => tag.trim() === etag)) {
+			return new Response(null, { status: 412 });
+		}
+
+		if (is_fresh(request, etag, meta.mtime)) return new Response(null, not_modified);
+
+		// Bun ignores ranges in memory, and HEAD does not need the contents
+		const whole = request.method === 'GET' && request.headers.get('range') === null;
+		return new Response(whole ? body() : on_disk, ok);
 	};
 
-	// Given the validators as headers, a Bun file route answers conditional requests, HEAD and
-	// Range without calling into JavaScript. It opens the file before checking them though, which
-	// makes its 304 slower than `serve`'s, so only files that are never revalidated use it
-	const native = immutable && !compressed ? new Response(identity.body, identity.ok) : undefined;
+	// answered without calling into JavaScript, but also without ranges
+	const native =
+		immutable && !compressed && Bun.isStandaloneExecutable
+			? new Response(source, identity.ok)
+			: undefined;
 
 	return { serve, native };
 }
@@ -170,7 +195,7 @@ for (const [kind, url, filename, meta] of assets) {
 	if (kind === 'prerendered_page') {
 		// url already contains base, with reserved characters kept percent-encoded
 		const pathname = decode(url);
-		add(pathname, file_entry(resolve_file('prerendered', filename), meta));
+		add(pathname, file_entry(path.join(dir, 'prerendered', filename), meta));
 
 		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : `${pathname}/`;
 		if (inverted) add(inverted, { serve: redirect_to_canonical });
@@ -180,12 +205,12 @@ for (const [kind, url, filename, meta] of assets) {
 	const pathname = path.posix.join(base, url);
 
 	if (kind === 'prerendered_asset') {
-		add(decode(pathname), file_entry(resolve_file('prerendered', filename), meta));
+		add(decode(pathname), file_entry(path.join(dir, 'prerendered', filename), meta));
 		continue;
 	}
 
 	const entry = file_entry(
-		resolve_file('client', filename),
+		path.join(dir, 'client', filename),
 		meta,
 		url.startsWith(`${app_dir}/immutable/`)
 	);
@@ -220,5 +245,5 @@ export function serve_static(request, url) {
 }
 
 export const server_assets = new Map(
-	server_files.map(([file, embedded = file]) => [file, Bun.file(resolve_file('client', embedded))])
+	server_files.map((file) => [file, Bun.file(path.join(dir, 'client', file))])
 );

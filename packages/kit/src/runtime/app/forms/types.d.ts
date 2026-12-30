@@ -3,11 +3,11 @@ import type { MaybePromise } from '../../../types/private.js';
 /**
  * When calling a form action via fetch, the response will be one of these shapes.
  * ```svelte
- * <form method="post" use:enhance={() => {
+ * <form method="post" {@attach enhance(() => {
  *   return ({ result }) => {
  * 		// result is of type ActionResult
  *   };
- * }}
+ * })}>
  * ```
  *
  * Success and failure results carry the root-relative `pathname + search` of the action URL, with

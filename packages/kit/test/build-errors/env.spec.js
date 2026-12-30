@@ -34,7 +34,10 @@ test('$app/env/private is not importable from client hooks outside the project r
 
 test('$app/env/private is not importable from the service worker', { timeout }, () => {
 	expect(build('env-private-service-worker', env)).toContainKitDiagnostic('server_only_import', {
-		contains: ['$app/env/private']
+		contains: [
+			// the entry is reported even though the helper imports it too
+			' src/service-worker.js imports\n  src/helper.js imports\n   $app/env/private'
+		]
 	});
 });
 

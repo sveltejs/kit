@@ -18,7 +18,7 @@ let origin;
 const initialized = server.init({
 	env,
 	read: async (file) => {
-		const url = `${origin}/${file}`;
+		const url = `${origin}${base_path}/${file}`;
 		const response = await env.ASSETS_BINDING.fetch(url);
 
 		if (!response.ok) {

@@ -64,6 +64,32 @@ test('renders a server-side redirect', () => {
 	});
 });
 
+test('prerenders the path of every redirect and entry', () => {
+	const slugs = Object.fromEntries(
+		fs
+			.readdirSync(`${build}/path-target`)
+			.filter((file) => file.endsWith('.html'))
+			.map((file) => [file, /<h1>(.*)<\/h1>/.exec(read(`path-target/${file}`))?.[1]])
+	);
+
+	expect(slugs).toEqual({
+		'100%.html': '100%',
+		'a%20b.html': 'a%20b',
+		'a@b.html': 'a@b',
+		'c%23.html': 'c#',
+		'entry 100%beef.html': 'entry 100%beef',
+		'entry 50%.html': 'entry 50%',
+		'entry%23encoded.html': 'entry#encoded',
+		'entry-hash.html': 'entry-hash',
+		'entry-query.html': 'entry-query',
+		'getter.html': 'getter',
+		'redirect-hash.html': 'redirect-hash',
+		'redirect-query.html': 'redirect-query',
+		'what%3F.html': 'what?'
+	});
+	expect(read('path-redirect/query.html')).toContain('"/path-target/redirect-query?tab=1"');
+});
+
 test('does not double-encode redirect locations', () => {
 	const content = read('redirect-encoded.html');
 	assert.equal(
@@ -313,4 +339,13 @@ test('identifies missing ids', () => {
 	expect(missing_ids[0].message).toContainKitDiagnostic('prerender_missing_id', {
 		contains: ['/missing-id#missing-id', 'id="missing-id"']
 	});
+});
+
+test('prerenders every page that fetches the same missing file', () => {
+	expect(read('fetch-404.html')).toContain('<h1>status: 404</h1>');
+	expect(read('fetch-404/again.html')).toContain('<h1>status: 404</h1>');
+});
+
+test('reads static files that start like the app directory', () => {
+	expect(read('fetch-file-like-app-dir.html')).toContain('<h1>ok: true</h1>');
 });

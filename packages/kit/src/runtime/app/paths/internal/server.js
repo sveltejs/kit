@@ -7,6 +7,15 @@ export let assets = __SVELTEKIT_PATHS_ASSETS__ || base;
 export const app_dir = __SVELTEKIT_APP_DIR__;
 export const relative = __SVELTEKIT_PATHS_RELATIVE__;
 
+/**
+ * The relative path from a document at `pathname` to the base path
+ * @param {string} pathname
+ */
+export function get_relative_base(pathname) {
+	const segments = pathname.slice(base.length).split('/').slice(2);
+	return segments.map(() => '..').join('/') || '.';
+}
+
 /** @param {string} path */
 export function set_assets(path) {
 	assets = path;

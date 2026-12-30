@@ -8,5 +8,13 @@
 		"resolveJsonModule": true,
 		"sourceMap": true,
 		"noEmit": true
-	}
+	},
+	"contentMappers": [
+		{
+			"package": "@sveltejs/ts-content-mapper",
+			"include": [
+				"src/**/*"
+			]
+		}
+	]
 }

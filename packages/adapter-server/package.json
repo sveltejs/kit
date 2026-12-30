@@ -1,6 +1,6 @@
 {
 	"name": "@sveltejs/adapter-server",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Building blocks for SvelteKit adapters that generate a standalone server",
 	"keywords": [
 		"adapter",
@@ -38,13 +38,13 @@
 	"scripts": {
 		"test": "pnpm test:unit",
 		"test:unit": "vitest run",
-		"check": "node node_modules/@typescript/native/bin/tsc",
+		"check": "tsc",
 		"lint": "oxfmt --check .",
 		"format": "oxfmt --write ."
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",
-		"@typescript/native": "catalog:",
+		"typescript": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:"
 	},

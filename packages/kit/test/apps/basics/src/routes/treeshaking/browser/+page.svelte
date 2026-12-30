@@ -5,6 +5,4 @@
 <p>
 	{browser ? 'client' : 'server'}
 </p>
-<p>
-	negated: {!browser ? 'server' : 'client'}
-</p>
+<p>negated: {!browser ? 'server' : 'client'}</p>

@@ -2236,23 +2236,20 @@ const entities = {
 	'zwnj;': '‌'
 };
 
-const numeric = /&#(x)?([0-9a-f]+);/gi;
-const named = new RegExp(
-	`&(${Object.keys(entities)
-		.sort((a, b) => b.length - a.length)
-		.join('|')})`,
-	'g'
-);
+// a name without a semicolon is left alone if it runs into other text, so `?a=1&copy=2` is unaffected
+const REFERENCE = /&(?:#(x[0-9a-f]+|[0-9]+);?|([a-z0-9]+(?:;|(?![a-z0-9=]))))/gi;
 
-/** @param {string} str */
+/**
+ * Decode the character references in an attribute value
+ * @param {string} str
+ */
 export function decode(str) {
-	return str
-		.replace(numeric, (_match, hex, code) => {
-			const codepoint = hex ? parseInt(code, 16) : +code;
-			// mirror the HTML parser, which replaces invalid numeric references with U+FFFD
-			return Number.isInteger(codepoint) && codepoint <= 0x10ffff
-				? String.fromCodePoint(codepoint)
-				: '\ufffd';
-		})
-		.replace(named, (_match, entity) => entities[entity]);
+	return str.replace(REFERENCE, (match, code, name) => {
+		if (name) return Object.hasOwn(entities, name) ? entities[name] : match;
+
+		const codepoint = Number(/^x/i.test(code) ? `0${code}` : code);
+
+		// mirror the HTML parser, which replaces invalid numeric references with U+FFFD
+		return codepoint <= 0x10ffff ? String.fromCodePoint(codepoint) : '\ufffd';
+	});
 }
