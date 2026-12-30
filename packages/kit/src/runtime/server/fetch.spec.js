@@ -88,3 +88,33 @@ describe('redirect handling', () => {
 		expect(body).toBe(external ? 'private data' : 'redirect');
 	});
 });
+
+test.each(['/100%', '/caf%E9'])(
+	'fetches external URLs whose path is not valid percent-encoded UTF-8 (%j)',
+	async (path) => {
+		/** @type {Array<string | undefined>} */
+		const requests = [];
+		const server = createServer((request, response) => {
+			requests.push(request.url);
+			response.end('ok');
+		});
+		onTestFinished(() => server[Symbol.asyncDispose]());
+
+		server.listen(0, '127.0.0.1');
+		await once(server, 'listening');
+		const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+		const url = new URL('http://app.invalid/');
+		const fetch = create_fetch({
+			event: /** @type {RequestEvent} */ ({ url, request: new Request(url) }),
+			state: create_request_state(/** @type {InternalRequestOptions} */ ({})),
+			get_cookie_header: () => '',
+			set_internal: () => {}
+		});
+
+		const response = await fetch(`http://127.0.0.1:${port}${path}`);
+
+		expect(await response.text()).toBe('ok');
+		expect(requests).toEqual([path]);
+	}
+);

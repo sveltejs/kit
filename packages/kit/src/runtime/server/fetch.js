@@ -56,7 +56,12 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 					request.headers.delete('origin');
 				}
 
-				const decoded = decodeURIComponent(url.pathname);
+				let decoded = url.pathname;
+				try {
+					decoded = decodeURIComponent(decoded);
+				} catch {
+					// ignore invalid URI
+				}
 
 				if (url.origin !== event.url.origin || !strip_base(decoded, paths.base)) {
 					// Allow cookie passthrough for "credentials: same-origin" and "credentials: include"
