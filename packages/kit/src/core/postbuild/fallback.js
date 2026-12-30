@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createReadableStream } from '@sveltejs/kit/node';
 import { forked } from '../../utils/fork.js';
 import * as e from '../../messages/build-errors.js';
 
@@ -22,7 +23,12 @@ async function generate_fallback({ manifest_path, env, out, origin, assets }) {
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const { init, respond } = await configure({ building: true, manifest, env });
+	const { init, respond } = await configure({
+		building: true,
+		manifest,
+		env,
+		read: (file) => createReadableStream(`${out}/server/${file}`)
+	});
 	await init();
 
 	const response = await respond(new Request(origin + '/[fallback]'), {
