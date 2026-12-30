@@ -38,7 +38,6 @@ fs.writeFileSync(huge, Buffer.alloc(huge_size));
 const routes = {
 	'/strong': { file, size: 10, etag: '"abc"', type: 'text/plain', headers: { vary: 'x' } },
 	'/weak': { file, size: 10, etag: 'W/"abc"' },
-	'/encoded': { file, size: 10, etag: '"abc.br"', encoding: 'br' },
 	'/empty': { file: empty, size: 0, etag: '"empty"' },
 	'/short': { file, size: 4, etag: '"short"' },
 	'/large': { file: large, size: 100_000, etag: '"large"' },
@@ -58,6 +57,10 @@ const server = http.createServer((req, res) => {
 	} else if (req.url === '/late') {
 		res.once('close', () => send_file(req, res, routes['/large']));
 		on_late?.();
+	} else if (req.url === '/preset') {
+		res.setHeader('content-type', 'application/json');
+		res.setHeader('vary', 'y');
+		send_file(req, res, routes['/strong']);
 	} else {
 		send_file(req, res, routes[req.url ?? '']);
 	}
@@ -120,9 +123,12 @@ test('sends the file with the headers it was given', async () => {
 
 	const untyped = await get('/weak');
 	expect(untyped.headers).not.toHaveProperty('content-type');
-	expect(untyped.headers).not.toHaveProperty('content-encoding');
+});
 
-	expect((await get('/encoded')).headers['content-encoding']).toBe('br');
+test('keeps the headers that earlier middleware set', async () => {
+	const { headers } = await get('/preset');
+	expect(headers['content-type']).toBe('application/json');
+	expect(headers.vary).toBe('y');
 });
 
 test('only allows GET and HEAD', async () => {

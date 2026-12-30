@@ -11,7 +11,6 @@ const CHUNK_SIZE = 64 * 1024;
  *   size: number;
  *   etag: string;
  *   type?: string;
- *   encoding?: string;
  *   headers?: Record<string, string>;
  * }} FileResponse `headers` are also sent with a 304, so they suit `cache-control` and `vary`
  */
@@ -35,14 +34,19 @@ function etag_matches(header, etag) {
  * @param {ServerResponse} res
  * @param {FileResponse} response
  */
-export function send_file(req, res, { file, size, etag, type, encoding, headers }) {
+export function send_file(req, res, { file, size, etag, type, headers }) {
 	if (req.method !== 'GET' && req.method !== 'HEAD') {
 		res.writeHead(405, { allow: 'GET, HEAD' }).end();
 		return;
 	}
 
 	/** @type {Record<string, string | number>} */
-	const head = { ...headers, etag };
+	const head = { etag };
+
+	// a header that earlier middleware has set wins
+	for (const name in headers) {
+		if (!res.hasHeader(name)) head[name] = headers[name];
+	}
 
 	if (etag_matches(req.headers['if-none-match'], etag)) {
 		res.writeHead(304, head).end();
@@ -50,8 +54,7 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 	}
 
 	head['accept-ranges'] = 'bytes';
-	if (type) head['content-type'] = type;
-	if (encoding) head['content-encoding'] = encoding;
+	if (type && !res.hasHeader('content-type')) head['content-type'] = type;
 
 	// the bytes to send: all of them, unless a range asks for fewer
 	let start = 0;

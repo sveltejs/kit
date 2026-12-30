@@ -280,15 +280,11 @@ export async function dev(vite, vite_dev_server, svelte_config, get_remotes, roo
 
 		if (pathname) {
 			const file = path.join(svelte_config.files.assets, pathname);
-			// `statSync` throws for a path the file system can't represent, such as a very long one
-			const stats = fs.existsSync(file) ? fs.statSync(file) : undefined;
+			const response = file_response(file);
 
 			// `has_correct_case` also rejects a path that decoding has taken outside the directory
-			if (stats?.isFile() && has_correct_case(file, svelte_config.files.assets)) {
-				send_file(req, res, {
-					...file_response(file, stats),
-					headers: { 'cache-control': 'no-cache' }
-				});
+			if (response && has_correct_case(file, svelte_config.files.assets)) {
+				send_file(req, res, { ...response, headers: { 'cache-control': 'no-cache' } });
 				return;
 			}
 		}

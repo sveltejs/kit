@@ -1,7 +1,7 @@
 /** @import { PreviewServer } from 'vite' */
 /** @import { ValidatedConfig, ServerModule } from 'types' */
 import fs from 'node:fs';
-import { join, sep } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnv } from 'vite';
 import { createReadableStream, getRequest, setResponse } from '../../../exports/node/index.js';
@@ -63,7 +63,7 @@ export async function preview(vite, svelte_config) {
 
 	const emulator = await svelte_config.adapter?.emulate?.();
 
-	const files = create_file_map(svelte_config, assets, manifest.prerendered_routes);
+	const files = create_file_map(svelte_config, assets);
 
 	return () => {
 		// Remove the base middleware. It screws with the URL.
@@ -93,16 +93,16 @@ export async function preview(vite, svelte_config) {
 				return;
 			}
 
-			let file;
+			let entry;
 
 			try {
-				file = files.get(decodeURI(pathname));
+				entry = files.get(decodeURI(pathname));
 			} catch {
 				// malformed URI
 			}
 
-			if (file === 'redirect') {
-				const canonical = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname + '/';
+			if (entry === 'redirect') {
+				const canonical = invert_slash(pathname);
 				res.writeHead(308, {
 					// relative so (possibly invisible) path prefixes are preserved
 					location: relative_pathname(pathname, canonical) + search
@@ -111,9 +111,14 @@ export async function preview(vite, svelte_config) {
 				return;
 			}
 
-			if (file) {
-				send_file(req, res, file);
-				return;
+			if (entry) {
+				// a build that runs during preview can replace or delete the file
+				const response = file_response(entry.file);
+
+				if (response) {
+					send_file(req, res, { ...response, headers: entry.headers });
+					return;
+				}
 			}
 
 			if (is_chrome_devtools_request(pathname, res)) {
@@ -162,13 +167,12 @@ export async function preview(vite, svelte_config) {
 
 /**
  * Every pathname preview answers from the build output: client assets, prerendered files,
- * and `'redirect'` for the non-canonical trailing-slash form of a prerendered path
+ * and `'redirect'` for the non-canonical trailing-slash form of a prerendered page
  * @param {ValidatedConfig} svelte_config
  * @param {string} assets
- * @param {Set<string>} prerendered
  */
-export function create_file_map(svelte_config, assets, prerendered) {
-	/** @type {Map<string, import('../../node/send_file.js').FileResponse | 'redirect'>} */
+export function create_file_map(svelte_config, assets) {
+	/** @type {Map<string, { file: string, headers?: Record<string, string> } | 'redirect'>} */
 	const files = new Map();
 
 	/**
@@ -177,13 +181,12 @@ export function create_file_map(svelte_config, assets, prerendered) {
 	 * @param {Record<string, string>} [headers]
 	 */
 	function add(pathname, file, headers) {
-		if (files.has(pathname)) return;
-
-		const stats = fs.statSync(file, { throwIfNoEntry: false });
-		if (stats?.isFile()) files.set(pathname, { ...file_response(file, stats), headers });
+		if (!files.has(pathname)) files.set(pathname, { file, headers });
 	}
 
-	const client = join(svelte_config.outDir, 'output/client');
+	const { appDir, outDir, paths } = svelte_config;
+
+	const client = join(outDir, 'output/client');
 	const immutable = { 'cache-control': 'public,max-age=31536000,immutable' };
 
 	// dotfiles are not served, apart from `.well-known`
@@ -192,7 +195,7 @@ export function create_file_map(svelte_config, assets, prerendered) {
 		.sort();
 
 	for (const file of client_files) {
-		const hashed = file.startsWith(`${svelte_config.appDir}/immutable/`);
+		const hashed = file.startsWith(`${appDir}/immutable/`);
 		add(`${assets}/${file}`, join(client, file), hashed ? immutable : undefined);
 	}
 
@@ -200,35 +203,48 @@ export function create_file_map(svelte_config, assets, prerendered) {
 	for (const file of client_files) {
 		if (!file.endsWith('.html')) continue;
 
-		const is_index = file === 'index.html' || file.endsWith('/index.html');
-		const with_slash = `${assets}/${is_index ? file.slice(0, -10) : file.slice(0, -5) + '/'}`;
-
-		add(with_slash, join(client, file));
-		add(with_slash.slice(0, -1), join(client, file));
+		const pathname = `${assets}/${page_path(file)}`;
+		add(pathname, join(client, file));
+		add(invert_slash(pathname), join(client, file));
 	}
 
-	const base = svelte_config.paths.base;
+	/** @type {string[]} */
+	const pages = [];
 
-	for (const pathname of prerendered) {
-		// invert `output_filename` in the prerenderer
-		const file = pathname.slice(base.length + 1) || 'index.html';
+	for (const category of ['dependencies', 'pages', 'data']) {
+		const dir = join(outDir, 'output/prerendered', category);
+		if (!fs.existsSync(dir)) continue;
 
-		for (const category of ['pages', 'dependencies', 'data']) {
-			const dir = join(svelte_config.outDir, 'output/prerendered', category);
-			const candidate = join(dir, file);
+		for (const file of walk(dir)) {
+			add(`${paths.base}/${file}`, join(dir, file));
 
-			// a decoded `\` is a path separator on Windows, which can take the path out of the directory
-			if (!candidate.startsWith(dir + sep)) continue;
-
-			add(pathname, candidate);
-			add(pathname, candidate + (file.endsWith('/') ? 'index.html' : '.html'));
+			if (file.endsWith('.html')) {
+				const pathname = `${paths.base}/${page_path(file)}`;
+				add(pathname, join(dir, file));
+				pages.push(pathname);
+			}
 		}
 	}
 
-	for (const pathname of prerendered) {
-		const inverted = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname + '/';
+	for (const pathname of pages) {
+		const inverted = invert_slash(pathname);
 		if (!files.has(inverted)) files.set(inverted, 'redirect');
 	}
 
 	return files;
+}
+
+/**
+ * `foo.html` is the page `foo`, and `foo/index.html` is the page `foo/`
+ * @param {string} file
+ */
+function page_path(file) {
+	return file.replace(/(^|\/)index\.html$|\.html$/, '$1');
+}
+
+/**
+ * @param {string} pathname
+ */
+function invert_slash(pathname) {
+	return pathname.endsWith('/') ? pathname.slice(0, -1) : pathname + '/';
 }

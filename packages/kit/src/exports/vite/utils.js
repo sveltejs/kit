@@ -14,12 +14,16 @@ import { bullet_list } from '../../utils/format.js';
 import { lookup } from '../../utils/mime.js';
 
 /**
- * A file as dev and preview serve it, validated by its size and modification time
+ * A file as dev and preview serve it, validated by its size and modification time.
+ * Returns `undefined` if there is no such file
  * @param {string} file
- * @param {fs.Stats} stats
- * @returns {import('../node/send_file.js').FileResponse}
+ * @returns {import('../node/send_file.js').FileResponse | undefined}
  */
-export function file_response(file, stats) {
+export function file_response(file) {
+	// `statSync` would throw for a path the file system can't represent, such as a very long one
+	const stats = fs.existsSync(file) ? fs.statSync(file) : undefined;
+	if (!stats?.isFile()) return;
+
 	let type = lookup(file);
 	if (type === 'text/html') type += ';charset=utf-8';
 
