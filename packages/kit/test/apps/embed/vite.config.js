@@ -10,6 +10,11 @@ const config = {
 	clearScreen: false,
 	plugins: [
 		sveltekit({
+			adapter: {
+				name: 'test-adapter',
+				adapt() {},
+				supports: { read: ({ config, route }) => config.read === route.id }
+			},
 			embedded: true
 		})
 	],

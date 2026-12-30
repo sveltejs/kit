@@ -10,16 +10,14 @@ export default forked(import.meta.url, generate_fallback);
  * @param {{
  *   manifest_path: string;
  *   env: Record<string, string>
- *   out_dir: string;
+ *   out: string;
  *   origin: string;
  *   assets: string;
  * }} opts
  */
-async function generate_fallback({ manifest_path, env, out_dir, origin, assets }) {
-	const server_root = join(out_dir, 'output');
-
+async function generate_fallback({ manifest_path, env, out, origin, assets }) {
 	/** @type {import('types').ServerModule} */
-	const { configure } = await import(pathToFileURL(`${server_root}/server/index.js`).href);
+	const { configure } = await import(pathToFileURL(`${out}/server/index.js`).href);
 
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;

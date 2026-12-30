@@ -1,12 +1,9 @@
 /** @import { RemoteChunk } from 'types' */
-import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validate_server_exports } from '../../utils/exports.js';
-import { extract_svelte_config, load_vite_config } from '../config/index.js';
 import { forked } from '../../utils/fork.js';
 import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS } from '../../constants.js';
 import { has_server_load, resolve_route } from '../../utils/routing.js';
-import { check_feature } from '../features.js';
 import { load_and_validate_params } from '../params.js';
 import { createReadableStream } from '@sveltejs/kit/node';
 import { PageNodes } from '../../utils/page_nodes.js';
@@ -20,29 +17,15 @@ export default forked(import.meta.url, analyse);
 /**
  * @param {{
  *   hash: boolean;
+ *   out: string;
  *   manifest_path: string;
  *   manifest_data: import('types').ManifestData;
  *   server_manifest: import('vite').Manifest;
- *   tracked_features: Record<string, string[]>;
  *   env: Record<string, string>;
  *   remotes: RemoteChunk[];
- *   vite_config_file: string | undefined;
- *   vite_mode: string | undefined;
- *   vite_root: string | undefined;
  * }} opts
  */
-async function analyse({
-	hash,
-	manifest_path,
-	manifest_data,
-	server_manifest,
-	tracked_features,
-	env,
-	remotes,
-	vite_config_file,
-	vite_mode,
-	vite_root
-}) {
+async function analyse({ hash, out, manifest_path, manifest_data, server_manifest, env, remotes }) {
 	// this worker validates exports and resolves `entries` with Kit's own modules, rather than the
 	// bundled server's copies that `configure` affects, so its shared errors need the full text too
 	enable_verbose_errors();
@@ -50,18 +33,14 @@ async function analyse({
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const vite_config = await load_vite_config(vite_config_file, vite_mode, vite_root);
-	const config = extract_svelte_config(vite_config);
-	const server_root = join(config.outDir, 'output');
-
 	/** @type {import('types').ServerModule} */
-	const { configure } = await import(pathToFileURL(`${server_root}/server/index.js`).href);
+	const { configure } = await import(pathToFileURL(`${out}/server/index.js`).href);
 
 	await configure({
 		building: true,
 		manifest,
 		env,
-		read: (file) => createReadableStream(`${server_root}/server/${file}`)
+		read: (file) => createReadableStream(`${out}/server/${file}`)
 	});
 
 	// Validate the compiled matchers after initialising their build-time state.
@@ -81,7 +60,7 @@ async function analyse({
 
 	if (manifest_data.hooks.universal) {
 		const file = server_manifest[manifest_data.hooks.universal].file;
-		const hooks = await import(pathToFileURL(`${server_root}/server/${file}`).href);
+		const hooks = await import(pathToFileURL(`${out}/server/${file}`).href);
 		metadata.has_reroute = 'reroute' in hooks;
 	}
 
@@ -135,17 +114,6 @@ async function analyse({
 
 		const route_config = page?.config ?? endpoint?.config ?? {};
 		const prerender = page?.prerender ?? endpoint?.prerender;
-
-		if (prerender !== true) {
-			for (const feature of list_features(
-				route,
-				manifest_data,
-				server_manifest,
-				tracked_features
-			)) {
-				check_feature(route.id, route_config, feature, config.adapter);
-			}
-		}
 
 		const page_methods = page?.methods ?? [];
 		const api_methods = endpoint?.methods ?? [];
@@ -264,58 +232,4 @@ function analyse_page(layouts, leaf) {
 		methods,
 		prerender: nodes.prerender()
 	};
-}
-
-/**
- * @param {import('types').SSRRoute} route
- * @param {import('types').ManifestData} manifest_data
- * @param {import('vite').Manifest} server_manifest
- * @param {Record<string, string[]>} tracked_features
- */
-function list_features(route, manifest_data, server_manifest, tracked_features) {
-	const features = new Set();
-
-	const route_data = /** @type {import('types').RouteData} */ (
-		manifest_data.routes.find((r) => r.id === route.id)
-	);
-
-	const visited = new Set();
-	/** @param {string} id */
-	function visit(id) {
-		if (visited.has(id)) return;
-		visited.add(id);
-
-		const chunk = server_manifest[id];
-		if (!chunk) return;
-
-		if (chunk.file in tracked_features) {
-			for (const feature of tracked_features[chunk.file]) {
-				features.add(feature);
-			}
-		}
-
-		if (chunk.imports) {
-			for (const id of chunk.imports) {
-				visit(id);
-			}
-		}
-	}
-
-	let page_node = route_data?.leaf;
-	while (page_node) {
-		if (page_node.server) visit(page_node.server);
-		page_node = page_node.parent ?? null;
-	}
-
-	if (route_data.endpoint) {
-		visit(route_data.endpoint.file);
-	}
-
-	if (manifest_data.hooks.server) {
-		// TODO if hooks.server.js imports `read`, it will be in the entry chunk
-		// we don't currently account for that case
-		visit(manifest_data.hooks.server);
-	}
-
-	return Array.from(features);
 }

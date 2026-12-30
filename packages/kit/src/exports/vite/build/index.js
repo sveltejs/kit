@@ -1,4 +1,3 @@
-/** @import { TopLevelFilterExpression } from '@rolldown/pluginutils' */
 /** @import { EnvVarConfig } from '@sveltejs/kit/env' */
 /** @import { BuildData, ManifestData, Prerendered, ServerMetadata, RemoteChunk, ValidatedConfig } from 'types' */
 /** @import { Manifest, Plugin, ResolvedConfig, Rolldown, UserConfig } from 'vite' */
@@ -6,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { styleText } from 'node:util';
-import { code, include } from '@rolldown/pluginutils';
 import {
 	plugin_app_manifest,
 	replace_manifest_globals,
@@ -86,12 +84,6 @@ export function plugin_compile(
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
-	/**
-	 * A map showing which features (such as `$app/server:read`) are defined
-	 * in which chunks, so that we can later determine which routes use which features
-	 * @type {Record<string, string[]>}
-	 */
-	let tracked_features = {};
 	/** @type {Record<string, string>} */
 	let client_input;
 	/** @type {Manifest} */
@@ -357,29 +349,6 @@ export function plugin_compile(
 			return environment.name !== 'serviceWorker';
 		},
 
-		renderChunk: {
-			// composable filters are not accepted type-wise but still work during build
-			// see https://github.com/vitejs/rolldown-vite/issues/605
-			filter: /** @type {any} */ (
-				/** @satisfies {TopLevelFilterExpression[]} */ ([include(code('__SVELTEKIT_TRACK__'))])
-			),
-			handler(code, chunk) {
-				// composable filters only work during build so we still need this guard for dev
-				// see https://github.com/vitejs/rolldown-vite/issues/605
-				if (code.includes('__SVELTEKIT_TRACK__')) {
-					return {
-						// Rolldown changes our single quotes to double quotes so we need it in the regex too
-						code: code.replace(/__SVELTEKIT_TRACK__\(['"](.+?)['"]\)/g, (_, label) => {
-							(tracked_features[chunk.name + '.js'] ??= []).push(label);
-							// put extra whitespace at the end of the comment to preserve the source size and avoid interfering with source maps
-							return `/* track ${label}            */`;
-						}),
-						map: null // TODO we may need to generate a sourcemap in future
-					};
-				}
-			}
-		},
-
 		generateBundle(_options, bundle) {
 			// a watched build returns a watcher rather than the build output from
 			// `builder.build` so we need to retrieve it from the generateBundle hook
@@ -473,15 +442,12 @@ export function plugin_compile(
 
 				const { metadata } = await analyse({
 					hash: kit.router.type === 'hash',
+					out,
 					manifest_path,
 					manifest_data,
 					server_manifest: vite_server_manifest,
-					tracked_features,
 					env,
-					remotes,
-					vite_config_file: vite_config.configFile,
-					vite_mode: vite_config.inlineConfig.mode,
-					vite_root: vite_config.inlineConfig.root
+					remotes
 				});
 				set_build_metadata(metadata);
 
@@ -917,8 +883,6 @@ export function plugin_compile(
 					vite_config.plugins.find((plugin) => plugin.name === 'vite:worker')
 				);
 				worker_plugin?.watchChange?.(`${out_dir}/generated/build/app-manifest.js`);
-
-				tracked_features = {};
 
 				finalise = null;
 

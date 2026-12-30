@@ -18,12 +18,6 @@ import * as e from '../../../messages/server-errors.js';
  * @since 2.4.0
  */
 export function read(asset) {
-	__SVELTEKIT_TRACK__('$app/server:read');
-
-	if (!read_implementation) {
-		e.read_implementation_missing();
-	}
-
 	// handle inline assets internally
 	const match = /^data:([^;,]+)?(;base64)?,/.exec(asset);
 	if (match) {
@@ -50,6 +44,10 @@ export function read(asset) {
 				'Content-Type': type
 			}
 		});
+	}
+
+	if (!read_implementation) {
+		e.read_implementation_missing();
 	}
 
 	// Vite keeps some of the import's query or hash on the asset URL (e.g. `?v=1`, or `?no-inline`

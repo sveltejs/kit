@@ -2,12 +2,9 @@ import { afterAll, expect, test, vi } from 'vitest';
 
 vi.stubGlobal('__SVELTEKIT_DEV__', false);
 vi.stubGlobal('__SVELTEKIT_APP_VERSION__', 'test');
-vi.stubGlobal('__SVELTEKIT_TRACK__', vi.fn());
 afterAll(() => vi.unstubAllGlobals());
 
 const { read } = await import('./index.js');
-const { set_read_implementation } = await import('../../server/internal.js');
-set_read_implementation(() => new ReadableStream());
 
 test.each(['', 'hello', 'café', '中文', '\u{1f680}'])(
 	'read uses the byte length of an inline asset: %j',
@@ -31,3 +28,7 @@ test.each(['data:text/plain,café', 'data:text/plain;base64,Y2Fmw6k='])(
 		expect(response.headers.get('content-length')).toBe('5');
 	}
 );
+
+test('read needs an implementation for files that are not inlined', () => {
+	expect(() => read('/_app/immutable/assets/file.txt')).toThrow('No `read` implementation');
+});

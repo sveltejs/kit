@@ -31,6 +31,19 @@ test.describe('embed', () => {
 	});
 });
 
+test('checks whether the adapter supports `read` during dev but not the build', async ({
+	request
+}) => {
+	const text = async (/** @type {string} */ path) => (await request.get(path)).text();
+	const content = 'hello from a file\n';
+
+	expect(await text('/read')).toContain(
+		process.env.DEV ? 'in `/read` when using `test-adapter`' : content
+	);
+	expect(await text('/read/supported')).toBe(content);
+	expect(await text('/read/prerendered')).toBe(content);
+});
+
 test.describe('build', () => {
 	test.skip(() => !!process.env.DEV);
 

@@ -723,8 +723,8 @@ export interface RequestState {
 	/** @internal reads from the filesystem when user code tries to fetch a static asset */
 	readonly read?: (file: string) => Buffer<ArrayBuffer>;
 	/**
-	 * Used to set up `__SVELTEKIT_TRACK__` which checks if a used feature is supported.
-	 * E.g. if `read` from `$app/server` is used, it checks whether the route's config is compatible.
+	 * Used during development to check whether the adapter supports `read` from `$app/server`
+	 * for the current route and its config.
 	 */
 	readonly before_handle?: (
 		event: RequestEvent,

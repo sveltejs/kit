@@ -108,12 +108,12 @@ async function prerender({
 		const fallback = await generate_fallback({
 			manifest_path,
 			env,
-			out_dir: config.outDir,
+			out,
 			origin: prerender_origin,
 			assets: config.files.assets
 		});
 
-		write(`${config.outDir}/output/prerendered/pages/index.html`, fallback);
+		write(`${out}/prerendered/pages/index.html`, fallback);
 		prerendered.pages.set('/', { file: 'index.html' });
 
 		return { prerendered, prerender_map };
@@ -405,7 +405,7 @@ async function prerender({
 				: 'dependencies';
 
 		const file = output_filename(path, is_html);
-		const dest = `${config.outDir}/output/prerendered/${category}/${file}`;
+		const dest = `${out}/prerendered/${category}/${file}`;
 
 		if (saved.has(file)) return;
 

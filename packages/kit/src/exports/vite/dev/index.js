@@ -27,7 +27,6 @@ import {
 	not_found
 } from '../utils.js';
 import { SCHEME, strip_base } from '../../../utils/url.js';
-import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
 import { get_runner } from '../../../runner.js';
@@ -47,17 +46,21 @@ export async function dev(vite, vite_dev_server, svelte_config, get_remotes, roo
 	/** @type {AsyncLocalStorage<{ event: RequestEvent, config: any, prerender: PrerenderOption }>} */
 	const async_local_storage = new AsyncLocalStorage();
 
-	globalThis.__SVELTEKIT_TRACK__ = (label) => {
+	/** @param {string} file */
+	function read(file) {
+		const { adapter } = svelte_config;
 		const context = async_local_storage.getStore();
-		if (!context || context.prerender === true) return;
 
-		check_feature(
-			/** @type {string} */ (context.event.route.id),
-			context.config,
-			label,
-			svelte_config.adapter
-		);
-	};
+		if (adapter && context && context.prerender !== true) {
+			const id = /** @type {string} */ (context.event.route.id);
+
+			if (!adapter.supports?.read?.({ route: { id }, config: context.config })) {
+				e.adapter_read_unsupported({ route: id, adapter: adapter.name });
+			}
+		}
+
+		return createReadableStream(from_fs(file));
+	}
 
 	const fetch = globalThis.fetch;
 	globalThis.fetch = (info, init) => {
@@ -403,7 +406,7 @@ export async function dev(vite, vite_dev_server, svelte_config, get_remotes, roo
 				const { init, respond } = await configure({
 					manifest,
 					env,
-					read: (file) => createReadableStream(from_fs(file)),
+					read,
 					assets,
 					fix_stack_trace
 				});
