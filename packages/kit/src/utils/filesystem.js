@@ -76,6 +76,34 @@ export function copy(source, target, opts = {}) {
 }
 
 /**
+ * Moves the contents of `source` to `target`. Only directories that exist in both have to be
+ * traversed, so unlike `copy` this is fast even if there are many files
+ * @param {string} source
+ * @param {string} target
+ */
+export function move(source, target) {
+	const from = fs.statSync(source, { throwIfNoEntry: false });
+	if (!from) return;
+
+	const to = fs.statSync(target, { throwIfNoEntry: false });
+
+	if (from.isDirectory() && to?.isDirectory()) {
+		for (const name of fs.readdirSync(source)) {
+			move(path.join(source, name), path.join(target, name));
+		}
+		return;
+	}
+
+	try {
+		if (!to) fs.mkdirSync(path.dirname(target), { recursive: true });
+		fs.renameSync(source, target);
+	} catch {
+		// for example because `target` is on a different device
+		copy(source, target);
+	}
+}
+
+/**
  * Get a list of all files in a directory
  * @param {string} cwd - the directory to walk
  * @param {string} [dir] - the subdirectory to walk, relative to `cwd`

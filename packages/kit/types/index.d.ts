@@ -259,6 +259,13 @@ declare module '@sveltejs/kit' {
 		 */
 		writePrerendered: (dest: string) => string[];
 		/**
+		 * Move prerendered files to `dest`. This is much faster than `writePrerendered` if there are many pages, but they are no longer in SvelteKit's
+		 * output directory afterwards. The adapter must therefore handle `vite preview` itself if the app is meant to be previewed.
+		 * @param dest the destination folder
+		 * @since 3.8.0
+		 */
+		movePrerendered: (dest: string) => void;
+		/**
 		 * Write server-side code to `dest`.
 		 * @param dest the destination folder
 		 * @returns an array of files written to `dest`
