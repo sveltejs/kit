@@ -30,6 +30,7 @@ test(
 			'hooks.server.js': `
 			export async function handle({ event, resolve }) {
 				const response = await resolve(event);
+				if (event.isSubRequest) return response;
 				// give a batch that was scheduled during the render time to run
 				await new Promise((fulfil) => setTimeout(fulfil, 10));
 				await fetch('data:,');
@@ -103,7 +104,9 @@ test(
 			error.mockClear();
 			const response = await fetch(url + pathname);
 			expect(response.status).toBe(500);
-			expect(String(error.mock.calls[0]?.[0])).toContain('ssr_fetch_relative_url');
+			expect(error.mock.calls).toHaveLength(1);
+			expect(String(error.mock.calls[0][0])).toContain('ssr_fetch_relative_url');
+			expect(String(error.mock.calls[0][0])).toContain('`/data`');
 		}
 	}
 );
