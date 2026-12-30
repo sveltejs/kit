@@ -183,6 +183,7 @@ export async function internal_respond(request, state) {
 	}
 
 	const headers = state.headers;
+	let responded = false;
 
 	const { cookies, new_cookies, get_cookie_header, set_internal, set_trailing_slash } = get_cookies(
 		request,
@@ -210,6 +211,10 @@ export async function internal_respond(request, state) {
 		request,
 		route: { id: null },
 		setHeaders: (new_headers) => {
+			if (responded) {
+				e.set_headers_after_response();
+			}
+
 			if (DEV) {
 				validateHeaders(new_headers);
 			}
@@ -622,6 +627,9 @@ export async function internal_respond(request, state) {
 	 * @param {import('@sveltejs/kit/hooks').ResolveOptions} [opts]
 	 */
 	async function resolve(event, page_nodes, opts) {
+		// `handle` can call `resolve` more than once
+		responded = false;
+
 		try {
 			if (opts) {
 				resolve_opts = {
@@ -801,13 +809,10 @@ export async function internal_respond(request, state) {
 			// HttpError from endpoint can end up here - TODO should it be handled there instead?
 			return await handle_fatal_error(event, state, e);
 		} finally {
+			responded = true;
+
 			event.cookies.set = () => {
 				e.cookies_set_after_response();
-			};
-
-			// @ts-expect-error this has to be assigned lazily
-			event.setHeaders = () => {
-				e.set_headers_after_response();
 			};
 		}
 	}

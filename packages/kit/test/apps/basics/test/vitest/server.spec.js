@@ -1064,6 +1064,13 @@ describe('web workers', () => {
 	);
 });
 
+describe('setHeaders', () => {
+	test('throws once the response has been generated', async () => {
+		const response = await get('/?set-headers-after-resolve');
+		expect(await response.text()).toContain('set_headers_after_response');
+	});
+});
+
 describe('tracing', () => {
 	/**
 	 * @param {import('../../../../types.js').SpanTree} span
