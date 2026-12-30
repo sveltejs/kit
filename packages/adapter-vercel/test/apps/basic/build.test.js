@@ -209,3 +209,43 @@ test('ships plugin-emitted server-only assets only in functions that import them
 	assert.equal(result.status, 0, result.stderr);
 	assert.include(result.stdout, '200 secret server data');
 });
+
+test('__pathname duplicate values do not force another route', () => {
+	const fn_dir = fs.realpathSync(`${output}/functions/api/json.func`);
+	const vc_config = JSON.parse(fs.readFileSync(`${fn_dir}/.vc-config.json`, 'utf8'));
+	const result = spawnSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'-e',
+			`const { default: handler } = await import('./' + ${JSON.stringify(vc_config.handler)});
+			const response = await handler.fetch(new Request('http://localhost/api/json?__pathname=/isr&__pathname=/api/json'));
+			console.log(response.status, await response.text());`
+		],
+		{ cwd: fn_dir, encoding: 'utf8', env: { ...process.env, INSTRUMENTATION_ENV: '' } }
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.include(result.stdout, '200 {"ok":true}');
+});
+
+test('__pathname cross-route value does not render another route', () => {
+	const fn_dir = fs.realpathSync(`${output}/functions/isr.func`);
+	const vc_config = JSON.parse(fs.readFileSync(`${fn_dir}/.vc-config.json`, 'utf8'));
+	const result = spawnSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'-e',
+			`const { default: handler } = await import('./' + ${JSON.stringify(vc_config.handler)});
+			const response = await handler.fetch(new Request('http://localhost/isr?__pathname=/api/json'));
+			const text = await response.text();
+			console.log(response.status, text.includes('ISR Page'));
+			console.log(text.includes('{"ok":true}'));
+		`
+		],
+		{ cwd: fn_dir, encoding: 'utf8', env: { ...process.env, INSTRUMENTATION_ENV: '' } }
+	);
+	assert.equal(result.status, 0, result.stderr);
+	assert.include(result.stdout, '200 true');
+	assert.include(result.stdout, 'false');
+});
