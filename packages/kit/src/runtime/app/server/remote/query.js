@@ -80,13 +80,7 @@ export function query(validate_or_fn, maybe_fn) {
 			const { event, state } = get_request_store();
 
 			return create_query_resource(__, payload, event, state, () =>
-				run_remote_function(
-					event,
-					{ ...state, is_in_remote_query: true },
-					false,
-					() => validated_arg,
-					fn
-				)
+				run_remote_function(event, state, 'is_in_remote_query', () => validated_arg, fn)
 			);
 		}
 	};
@@ -101,13 +95,7 @@ export function query(validate_or_fn, maybe_fn) {
 		const payload = stringify_remote_arg(arg);
 
 		return create_query_resource(__, payload, event, state, () =>
-			run_remote_function(
-				event,
-				{ ...state, is_in_remote_query: true },
-				false,
-				() => validate(arg),
-				fn
-			)
+			run_remote_function(event, state, 'is_in_remote_query', () => validate(arg), fn)
 		);
 	};
 
@@ -163,14 +151,7 @@ function live(validate_or_fn, maybe_fn) {
 	 * @param {any} get_input
 	 */
 	const run = (event, state, get_input) =>
-		run_remote_generator(
-			event,
-			{ ...state, is_in_remote_query: true },
-			false,
-			get_input,
-			fn,
-			__.name
-		);
+		run_remote_generator(event, state, 'is_in_remote_query', get_input, fn, __.name);
 
 	/** @type {RemoteQueryLiveInternals} */
 	const __ = {
@@ -289,8 +270,8 @@ function batch(validate_or_fn, maybe_fn) {
 				try {
 					return await run_remote_function(
 						event,
-						{ ...state, is_in_remote_query: true },
-						false,
+						state,
+						'is_in_remote_query',
 						async () => Promise.all(entries.map((entry) => entry.get_validated())),
 						async (input) => {
 							const get_result = await fn(input);
@@ -332,8 +313,8 @@ function batch(validate_or_fn, maybe_fn) {
 
 			return run_remote_function(
 				event,
-				{ ...state, is_in_remote_query: true },
-				false,
+				state,
+				'is_in_remote_query',
 				async () => Promise.all(args.map(validate)),
 				async (/** @type {any[]} */ input) => {
 					const get_result = await fn(input);
@@ -401,8 +382,8 @@ export function refresh(event, state, internals, payload, fn) {
 	}
 
 	if (!event.isRemoteRequest && state.is_in_remote_form_or_command) {
-		// ...or this is a no-JS (native) form submission, where the page re-renders
-		// anyway so there's no live client cache to apply a single-flight update to.
+		// ...or this is a no-JS (native) form submission or a command called from an
+		// endpoint or action, so there's no live client cache to apply a single-flight update to.
 		return;
 	}
 

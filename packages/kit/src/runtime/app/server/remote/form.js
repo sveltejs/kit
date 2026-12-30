@@ -117,7 +117,7 @@ export function form(validate_or_fn, maybe_fn) {
 						output.result = await run_remote_function(
 							event,
 							state,
-							true,
+							'is_in_remote_form_or_command',
 							() => data,
 							(data) => (!maybe_fn ? fn() : fn(data, issue))
 						);

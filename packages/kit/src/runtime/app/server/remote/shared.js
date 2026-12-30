@@ -5,6 +5,8 @@ import { ValidationError } from '@sveltejs/kit/internal';
 import { with_request_store } from '@sveltejs/kit/internal/server';
 import * as e from '../../../../messages/server-errors.js';
 
+/** @typedef {'is_in_remote_query' | 'is_in_remote_prerender' | 'is_in_remote_form_or_command'} RemoteContext */
+
 /**
  * @param {any} validate_or_fn
  * @param {((arg?: any) => any) | undefined} [maybe_fn]
@@ -81,10 +83,13 @@ export async function get_response(internals, payload, state, get_result) {
 /**
  * @param {RequestEvent} event
  * @param {RequestState} state
- * @param {boolean} allow_cookies
+ * @param {RemoteContext} context
  * @returns {RequestStore}
  */
-function derive_remote_function_event(event, state, allow_cookies) {
+function derive_remote_function_event(event, state, context) {
+	state = { ...state, is_in_remote_function: true, [context]: true };
+	const readonly = state.is_in_remote_query || state.is_in_remote_prerender;
+
 	/** @type {RequestEvent} */
 	const derived = {
 		...event,
@@ -94,7 +99,7 @@ function derive_remote_function_event(event, state, allow_cookies) {
 		cookies: {
 			...event.cookies,
 			set: (name, value, opts) => {
-				if (!allow_cookies) {
+				if (readonly) {
 					e.remote_cookie_forbidden({ operation: 'set' });
 				}
 
@@ -105,7 +110,7 @@ function derive_remote_function_event(event, state, allow_cookies) {
 				return event.cookies.set(name, value, opts);
 			},
 			delete: (name, opts) => {
-				if (!allow_cookies) {
+				if (readonly) {
 					e.remote_cookie_forbidden({ operation: 'delete' });
 				}
 
@@ -130,13 +135,7 @@ function derive_remote_function_event(event, state, allow_cookies) {
 		}
 	}
 
-	return {
-		event: derived,
-		state: {
-			...state,
-			is_in_remote_function: true
-		}
-	};
+	return { event: derived, state };
 }
 
 /**
@@ -144,12 +143,12 @@ function derive_remote_function_event(event, state, allow_cookies) {
  * @template T
  * @param {RequestEvent} event
  * @param {RequestState} state
- * @param {boolean} allow_cookies
+ * @param {RemoteContext} context
  * @param {() => any} get_input
  * @param {(arg?: any) => T} fn
  */
-export async function run_remote_function(event, state, allow_cookies, get_input, fn) {
-	const store = derive_remote_function_event(event, state, allow_cookies);
+export async function run_remote_function(event, state, context, get_input, fn) {
+	const store = derive_remote_function_event(event, state, context);
 
 	// In two parts, each with_event, so that runtimes without async local storage can still get the event at the start of the function
 	const input = await with_request_store(store, get_input);
@@ -161,13 +160,13 @@ export async function run_remote_function(event, state, allow_cookies, get_input
  * @template T
  * @param {RequestEvent} event
  * @param {RequestState} state
- * @param {boolean} allow_cookies
+ * @param {RemoteContext} context
  * @param {() => any} get_input
  * @param {(arg?: any) => RemoteLiveQueryUserFunctionReturnType<T>} fn
  * @param {string} name
  */
-export async function* run_remote_generator(event, state, allow_cookies, get_input, fn, name) {
-	const store = derive_remote_function_event(event, state, allow_cookies);
+export async function* run_remote_generator(event, state, context, get_input, fn, name) {
+	const store = derive_remote_function_event(event, state, context);
 
 	// In two parts, each with_event, so that runtimes without async local storage can still get the event at the start of the function / calls to next
 	const input = await with_request_store(store, get_input);

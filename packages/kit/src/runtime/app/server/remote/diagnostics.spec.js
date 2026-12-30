@@ -126,7 +126,7 @@ test.each(['set', 'delete'])('queries cannot %s cookies', async (operation) => {
 		run_remote_function(
 			store.event,
 			store.state,
-			false,
+			'is_in_remote_query',
 			() => undefined,
 			() => {
 				const cookies = getRequestEvent().cookies;
@@ -146,7 +146,7 @@ test.each(['set', 'delete'])(
 			run_remote_function(
 				store.event,
 				store.state,
-				true,
+				'is_in_remote_form_or_command',
 				() => undefined,
 				() => {
 					const cookies = getRequestEvent().cookies;
@@ -162,7 +162,7 @@ test('mutations forward absolute cookie operations and queries can read cookies'
 	await run_remote_function(
 		store.event,
 		store.state,
-		true,
+		'is_in_remote_form_or_command',
 		() => undefined,
 		() => {
 			const cookies = getRequestEvent().cookies;
@@ -180,7 +180,7 @@ test('remote functions cannot set headers', async () => {
 		run_remote_function(
 			store.event,
 			store.state,
-			true,
+			'is_in_remote_form_or_command',
 			() => undefined,
 			() => getRequestEvent().setHeaders({ test: 'value' })
 		)
@@ -191,19 +191,18 @@ test('remote functions cannot set headers', async () => {
 test.each(['url', 'params', 'route'])(
 	'queries cannot access event.%s, including nested queries',
 	async (property) => {
-		store.state = { ...store.state, is_in_remote_query: true };
 		await expect(
 			run_remote_function(
 				store.event,
 				store.state,
-				false,
+				'is_in_remote_query',
 				() => undefined,
 				() => {
 					const event = getRequestEvent();
 					return run_remote_function(
 						event,
 						store.state,
-						false,
+						'is_in_remote_query',
 						() => undefined,
 						() => /** @type {any} */ (getRequestEvent())[property]
 					);
@@ -217,7 +216,7 @@ test('live callbacks must return an iterable', async () => {
 	const iterator = run_remote_generator(
 		store.event,
 		store.state,
-		false,
+		'is_in_remote_query',
 		() => undefined,
 		() => /** @type {any} */ ({}),
 		'live'
@@ -232,7 +231,7 @@ test('live generators retain request context and clean up when closed', async ()
 	const iterator = run_remote_generator(
 		store.event,
 		store.state,
-		false,
+		'is_in_remote_query',
 		() => undefined,
 		function* () {
 			try {
@@ -385,6 +384,17 @@ test('requested validates its function, context and limit', () => {
 		);
 	}
 	expect([...run(() => requested(read, Infinity))]).toEqual([]);
+});
+
+test('requested works in a command called outside a remote request', async () => {
+	const read = query(() => 1);
+	const mutate = command(async () => {
+		await requested(read, 1).refreshAll();
+		return 'result';
+	});
+	init({ read, mutate });
+	store.event = { ...store.event, isRemoteRequest: false };
+	await expect(run(() => mutate())).resolves.toBe('result');
 });
 
 test('requested refresh and reconnect methods retain their query-kind checks', async () => {
