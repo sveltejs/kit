@@ -196,12 +196,7 @@ export interface InternalRequestOptions extends RequestOptions {
 	/** @internal for saving dependencies during prerendering and generating fallback pages */
 	read: (file: string) => Buffer<ArrayBuffer>;
 	/** @internal used during development to check feature availability depending on the current route */
-	before_handle?: (
-		event: RequestEvent,
-		config: any,
-		prerender: PrerenderOption,
-		handle: () => Promise<Response>
-	) => Promise<Response>;
+	check_feature?: (route_id: string, config: any, feature: string) => void;
 	emulator?: Emulator;
 }
 
@@ -722,16 +717,12 @@ export interface RequestState {
 	readonly platform?: any;
 	/** @internal reads from the filesystem when user code tries to fetch a static asset */
 	readonly read?: (file: string) => Buffer<ArrayBuffer>;
+	readonly check_feature?: (route_id: string, config: any, feature: string) => void;
 	/**
-	 * Used to set up `__SVELTEKIT_TRACK__` which checks if a used feature is supported.
+	 * Used by `__SVELTEKIT_TRACK__` to check if a used feature is supported by the current route.
 	 * E.g. if `read` from `$app/server` is used, it checks whether the route's config is compatible.
 	 */
-	readonly before_handle?: (
-		event: RequestEvent,
-		config: Record<string, any>,
-		prerender: PrerenderOption,
-		handle: () => Promise<Response>
-	) => Promise<Response>;
+	track?: (feature: string) => void;
 	readonly emulator?: Emulator;
 	readonly prerendering?: PrerenderOptions;
 	/**

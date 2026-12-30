@@ -426,7 +426,7 @@ export async function internal_respond(request, state) {
 				}
 			}
 
-			if (state.before_handle || state.emulator?.platform) {
+			if (state.check_feature || state.emulator?.platform) {
 				let config = {};
 
 				/** @type {import('types').PrerenderOption} */
@@ -446,9 +446,10 @@ export async function internal_respond(request, state) {
 					event.platform = await state.emulator.platform({ config, prerender });
 				}
 
-				if (state.before_handle) {
-					return await state.before_handle(event, config, prerender, handle);
-				}
+				state.track =
+					prerender === true
+						? undefined
+						: (feature) => state.check_feature?.(route.id, config, feature);
 			}
 		}
 

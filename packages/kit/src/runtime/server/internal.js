@@ -1,4 +1,5 @@
 /** @import { ServerHooks, SSRManifest } from 'types'; */
+import { try_get_request_store } from '@sveltejs/kit/internal/server';
 import { restore, save } from './dev.js';
 import { stream_from_iterable } from '../utils.js';
 import {
@@ -22,6 +23,10 @@ const styleText =
 const read_implementation_key = Symbol.for('sveltekit.read_implementation');
 const manifest_key = Symbol.for('sveltekit.manifest');
 const hooks_key = Symbol.for('sveltekit.hooks');
+
+if (__SVELTEKIT_DEV__) {
+	globalThis.__SVELTEKIT_TRACK__ = (label) => try_get_request_store()?.state.track?.(label);
+}
 
 export let read_implementation = /** @type {((path: string) => ReadableStream<any>) | null} */ (
 	(__SVELTEKIT_DEV__ && restore(read_implementation_key)) ?? null

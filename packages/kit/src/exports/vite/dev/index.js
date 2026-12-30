@@ -1,11 +1,9 @@
-/** @import { RequestEvent } from '@sveltejs/kit' */
 /** @import { ViteDevServer } from 'vite' */
-/** @import { ManifestData, PrerenderOption, RemoteChunk, ServerModule, ValidatedConfig, SSRManifest } from 'types' */
+/** @import { ManifestData, RemoteChunk, ServerModule, ValidatedConfig, SSRManifest } from 'types' */
 import process from 'node:process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { URL } from 'node:url';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { styleText } from 'node:util';
 import sirv from 'sirv';
 import { generate_manifest, loud_ssr_load_module } from './generate_manifest.js';
@@ -44,21 +42,6 @@ import create_manifest_data from '../../../core/sync/create_manifest_data/index.
  * @return {Promise<Promise<() => void>>}
  */
 export async function dev(vite, vite_dev_server, svelte_config, get_remotes, root) {
-	/** @type {AsyncLocalStorage<{ event: RequestEvent, config: any, prerender: PrerenderOption }>} */
-	const async_local_storage = new AsyncLocalStorage();
-
-	globalThis.__SVELTEKIT_TRACK__ = (label) => {
-		const context = async_local_storage.getStore();
-		if (!context || context.prerender === true) return;
-
-		check_feature(
-			/** @type {string} */ (context.event.route.id),
-			context.config,
-			label,
-			svelte_config.adapter
-		);
-	};
-
 	const fetch = globalThis.fetch;
 	globalThis.fetch = (info, init) => {
 		if (typeof info === 'string' && !SCHEME.test(info)) {
@@ -451,11 +434,8 @@ export async function dev(vite, vite_dev_server, svelte_config, get_remotes, roo
 
 						return fs.readFileSync(path.join(svelte_config.files.assets, file));
 					},
-					before_handle: async (event, config, prerender, handle) => {
-						// we need to use .run because .enterWith() is not supported in Cloudflare Workers
-						// see https://blog.cloudflare.com/workers-node-js-asynclocalstorage/
-						return await async_local_storage.run({ event, config, prerender }, handle);
-					},
+					check_feature: (route_id, config, feature) =>
+						check_feature(route_id, config, feature, svelte_config.adapter),
 					emulator
 				});
 
