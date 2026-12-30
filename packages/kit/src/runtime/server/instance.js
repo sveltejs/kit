@@ -66,13 +66,16 @@ if (DEV) {
 	globalThis.fetch = (info, init) => {
 		const state = try_get_request_store()?.state;
 
-		if (state?.is_in_render && !state.is_in_remote_function) {
+		if (state?.is_in_render) {
+			// in webcontainers, components still have the store of the last remote function they called
+			const in_component = IN_WEBCONTAINER || !state.is_in_remote_function;
+
 			// throw synchronously, because `{#await fetch(...)}` ignores rejections during SSR
-			if (typeof info === 'string' && !SCHEME.test(info)) {
+			if (in_component && typeof info === 'string' && !SCHEME.test(info)) {
 				e.ssr_fetch_relative_url({ url: info });
 			}
 
-			if (!warned.has(state)) {
+			if (!state.is_in_remote_function && !warned.has(state)) {
 				warned.add(state);
 				w.ssr_fetch_eager();
 			}
