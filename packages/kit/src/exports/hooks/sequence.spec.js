@@ -1,27 +1,10 @@
 /** @import { RequestEvent } from '@sveltejs/kit' */
 /** @import { RequestState } from 'types' */
-import { assert, expect, test, vi } from 'vitest';
+import { assert, expect, test } from 'vitest';
+import { try_get_request_store, with_request_store } from '@sveltejs/kit/internal/server';
 import { sequence } from './sequence.js';
 
-const dummy_event = vi.hoisted(
-	() =>
-		/** @type {RequestEvent} */ ({
-			tracing: {
-				root: {}
-			}
-		})
-);
-
-vi.mock(import('@sveltejs/kit/internal/server'), async (actualPromise) => {
-	const actual = await actualPromise();
-	return {
-		...actual,
-		get_request_store: () => ({
-			event: dummy_event,
-			state: /** @type {RequestState} */ (/** @type {unknown} */ ({}))
-		})
-	};
-});
+const dummy_event = /** @type {RequestEvent} */ ({});
 
 test('applies handlers in sequence', async () => {
 	/** @type {string[]} */
@@ -183,4 +166,33 @@ test('uses first defined filterSerializedResponseHeaders option', async () => {
 	});
 
 	assert.equal(await response.text(), 'truefalse');
+});
+
+test('keeps the request store intact', async () => {
+	/** @type {unknown[]} */
+	const stores = [];
+
+	/** @type {import('@sveltejs/kit/hooks').Handle} */
+	const handle = async ({ event, resolve }) => {
+		await Promise.resolve();
+		stores.push(try_get_request_store());
+		return resolve(event);
+	};
+
+	const run = () =>
+		sequence(
+			handle,
+			handle
+		)({ event: dummy_event, resolve: () => Promise.resolve(new Response()) });
+
+	// outside a request there must be no store, rather than one without a `state`
+	await run();
+	expect(stores.splice(0)).toEqual([null, null]);
+
+	const state = /** @type {RequestState} */ ({});
+	await with_request_store({ event: dummy_event, state }, run);
+	expect(stores).toEqual([
+		{ event: dummy_event, state },
+		{ event: dummy_event, state }
+	]);
 });

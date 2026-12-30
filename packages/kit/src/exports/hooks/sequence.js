@@ -1,6 +1,10 @@
 /** @import { RequestEvent } from '@sveltejs/kit' */
 /** @import { Handle, ResolveOptions } from '@sveltejs/kit/hooks' */
-import { get_request_store, record_span, with_request_store } from '@sveltejs/kit/internal/server';
+import {
+	record_span,
+	try_get_request_store,
+	with_request_store
+} from '@sveltejs/kit/internal/server';
 
 /**
  * A helper function for sequencing multiple `handle` calls in a middleware-like manner.
@@ -80,7 +84,8 @@ export function sequence(...handlers) {
 	if (!length) return ({ event, resolve }) => resolve(event);
 
 	return ({ event, resolve }) => {
-		const { state } = get_request_store();
+		// there is no store if the handler is called outside a request, for example in a unit test
+		const store = try_get_request_store();
 		return apply_handle(0, event, {});
 
 		/**
@@ -96,7 +101,7 @@ export function sequence(...handlers) {
 				name: `sveltekit.handle.sequenced.${handle.name ? handle.name : i}`,
 				attributes: {},
 				fn: async () => {
-					return await with_request_store({ event, state }, () =>
+					const run = () =>
 						handle({
 							event,
 							resolve: (event, options) => {
@@ -133,8 +138,9 @@ export function sequence(...handlers) {
 											preload
 										});
 							}
-						})
-					);
+						});
+
+					return await (store ? with_request_store({ event, state: store.state }, run) : run());
 				}
 			});
 		}
