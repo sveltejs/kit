@@ -58,7 +58,8 @@ async function generate_fallback({ manifest_path, env, out_dir, origin, assets, 
 		}
 	});
 
-	if (response.ok || (is_error && response.status === 404)) {
+	// `error.html` and plain text responses can also have a 404 status, but they don't have this header
+	if (is_error ? response.headers.has('x-sveltekit-page') : response.ok) {
 		return await response.text();
 	}
 

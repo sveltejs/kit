@@ -743,6 +743,11 @@ export async function internal_respond(request, state) {
 				return response;
 			}
 
+			if (fallback === 'error' && event.isSubRequest) {
+				// there is no server to forward the request to during the build
+				return text('not found', { status: 404 });
+			}
+
 			if (state.error && event.isSubRequest) {
 				// avoid overwriting the headers. This could be a same origin fetch request
 				// to an external service from the root layout while rendering an error page

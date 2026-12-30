@@ -461,7 +461,8 @@ export async function render_response({
 					); // make output after it's put together with the rest more readable
 					hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\tserver_route: ${stringified}`;
 				}
-			} else if (__SVELTEKIT_EMBEDDED__) {
+			} else if (__SVELTEKIT_EMBEDDED__ || state.prerendering?.fallback === 'error') {
+				// the error page can be served at a URL that matches a route, which the client must ignore
 				hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\troute: ${s(event.route)}`;
 			}
 

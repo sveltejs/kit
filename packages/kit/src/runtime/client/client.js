@@ -3513,7 +3513,7 @@ async function _hydrate(
 	let parsed_route;
 
 	if (__SVELTEKIT_CLIENT_ROUTING__) {
-		if (!__SVELTEKIT_EMBEDDED__) {
+		if (!__SVELTEKIT_EMBEDDED__ && !route) {
 			// See https://github.com/sveltejs/kit/pull/4935#issuecomment-1328093358 for one motivation
 			// of determining the params on the client side.
 			({ params = {}, route = { id: null } } = (await get_navigation_intent(url, false)) || {});

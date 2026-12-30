@@ -34,7 +34,7 @@ test('exposes public env vars to the client', async ({ page }) => {
 test.describe('error page', () => {
 	test.beforeEach(async ({ page }) => {
 		// static hosts respond with the file at whichever URL was requested
-		await page.route('**/a/b/missing', (route) =>
+		await page.route(/\/missing$/, (route) =>
 			route.fulfill({ path: path.join(build, '404.html'), status: 404 })
 		);
 	});
@@ -48,8 +48,20 @@ test.describe('error page', () => {
 		await expect(page.locator('code')).toHaveText('/a/b/missing');
 		await page.click('button');
 		await expect(page.locator('button')).toHaveText('1');
-		await expect(page.locator('nav')).toHaveText('server data, server data, 42');
+		await expect(page.locator('nav')).toHaveText('server data, server data, 42, 404');
 		expect(errors).toEqual([]);
+	});
+
+	test('ignores a route that matches the URL', async ({ page }) => {
+		await page.goto('/posts/missing');
+		await page.click('button');
+		await expect(page.locator('button')).toHaveText('1');
+		await expect(page.locator('output')).toHaveText('{"route":null,"params":{}}');
+
+		// the root layout's data depends on the route, so it has to be loaded again
+		await page.click('a');
+		await expect(page.locator('h1')).toHaveText('hello');
+		await expect(page.locator('footer')).toHaveText('/posts/[slug]');
 	});
 
 	test.describe(() => {
@@ -58,7 +70,7 @@ test.describe('error page', () => {
 		test('is rendered at build time', async ({ page }) => {
 			await page.goto('/a/b/missing');
 			await expect(page.locator('h1')).toHaveText('404: Not Found');
-			await expect(page.locator('nav')).toHaveText('server data, server data, 42');
+			await expect(page.locator('nav')).toHaveText('server data, server data, 42, 404');
 		});
 	});
 });
