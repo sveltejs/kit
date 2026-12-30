@@ -239,6 +239,25 @@ async function update_service_worker() {
 	}
 }
 
+/**
+ * Checks whether a full page load would get a response. Any response counts, even an error.
+ * A `HEAD` request for a static file doesn't run `handle`, and isn't answered by a service
+ * worker that only handles `GET` requests.
+ * @returns {Promise<boolean>}
+ */
+async function can_reach_server() {
+	try {
+		await fetch(`${base}/${__SVELTEKIT_APP_VERSION_FILE__}`, {
+			method: 'HEAD',
+			cache: 'no-store',
+			redirect: 'manual'
+		});
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** @type {import('types').CSRRoute[]} All routes of the app. Only available when router.resolution=client */
 let routes;
 /** @type {import('types').CSRPageNodeLoader} */
@@ -1545,8 +1564,11 @@ async function load_route({ id, invalidating, url, params, route, preload, actio
 				} else if (err instanceof HttpError) {
 					error = await handle_error(err, { params, url, route: { id: route.id } });
 				} else {
-					// Referenced node could have been removed due to redeploy, check
-					if (await updated.check()) {
+					const token = navigation_token;
+
+					// Referenced node could have been removed due to redeploy, check.
+					// Don't reload if the user navigated elsewhere in the meantime
+					if ((await updated.check()) && (await can_reach_server()) && navigation_token === token) {
 						// Before reloading, try to update the service worker if it exists
 						await update_service_worker();
 						return await native_navigation(url);
@@ -2079,7 +2101,15 @@ async function navigate({
 
 		if (!navigation_result) return;
 	} else if (/** @type {number} */ (navigation_result.props.page.status) >= 400) {
-		if (await updated.check()) {
+		const should_reload = (await updated.check()) && (await can_reach_server());
+
+		// abort if user navigated during the checks
+		if (navigation_token !== nav_token) {
+			nav.reject(new Error('navigation aborted'));
+			return;
+		}
+
+		if (should_reload) {
 			// Before reloading, try to update the service worker if it exists
 			await update_service_worker();
 			return await native_navigation(url, replace_state);

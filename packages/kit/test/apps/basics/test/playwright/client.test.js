@@ -122,6 +122,80 @@ test.describe('Errors', () => {
 		release();
 		await expect(page.locator('h1')).toHaveText('500');
 	});
+
+	test.describe('after a new version was detected', () => {
+		test.skip(!!process.env.DEV, '`updated.check()` always returns `false` in dev');
+
+		// the app's service worker would delay the reload, and make the build files available offline
+		test.use({ serviceWorkers: 'block' });
+
+		test.beforeEach(async ({ page }) => {
+			await page.route('**/_app/version.json', (route) =>
+				route.fulfill({ json: { version: 'NEW_VERSION' } })
+			);
+			await page.goto('/routing');
+
+			const checked = page.waitForResponse('**/_app/version.json');
+			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+			await (await checked).finished();
+		});
+
+		test('renders the error page when a navigation fails offline', async ({ page, context }) => {
+			test.skip(variant === 'resolution', 'the route cannot be resolved offline');
+
+			await page.unroute('**/_app/version.json');
+			await context.setOffline(true);
+
+			await page.click('a[href="/routing/a"]');
+			await expect(page.locator('h1')).toHaveText('500');
+			await expect(page).toHaveURL('/routing/a');
+		});
+
+		for (const status of [200, 404, 503]) {
+			test(`reloads when a navigation fails and version.json answers ${status}`, async ({
+				page
+			}) => {
+				await page.route('**/_app/version.json', (route) =>
+					route.fulfill({ status, json: { version: 'NEW_VERSION' } })
+				);
+				await page.route('**/_app/immutable/**', (route) => route.abort());
+				await page.evaluate(() => Object.assign(window, { same_document: true }));
+
+				await page.click('a[href="/routing/a"]');
+				await expect(page.locator('h1')).toHaveText('a');
+				expect(await page.evaluate(() => 'same_document' in window)).toBe(false);
+			});
+		}
+
+		// `navigate` handles the expected error, and `load_route` the unexpected one
+		for (const href of ['/errors/load-status-without-error-client', '/errors/load-client']) {
+			test(`drops a failed navigation to ${href} that was superseded during the check`, async ({
+				page,
+				app
+			}) => {
+				/** @type {() => void} */
+				let release = () => {};
+				const released = new Promise((fulfil) => (release = () => fulfil(undefined)));
+
+				await page.route('**/_app/version.json', async (route) => {
+					await released;
+					await route.fulfill();
+				});
+
+				const checking = page.waitForRequest('**/_app/version.json');
+				const superseded = app.goto(href);
+				await checking;
+
+				await page.click('a[href="/routing/a"]');
+				await expect(page.locator('h1')).toHaveText('a');
+
+				release();
+				await superseded; // rejects if the page was reloaded
+				await expect(page).toHaveURL('/routing/a');
+				await expect(page.locator('h1')).toHaveText('a');
+			});
+		}
+	});
 });
 
 test.describe('Load', () => {
