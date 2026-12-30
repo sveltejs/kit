@@ -5,7 +5,8 @@ import process from 'node:process';
  * @typedef {{
  *   name: string;
  *   test: () => boolean;
- *   defaults: import('./index.js').AdapterOptions;
+ *   output: string;
+ *   defaults: (builder: import('@sveltejs/kit').Builder) => import('./index.js').AdapterOptions;
  *   done: (builder: import('@sveltejs/kit').Builder) => void;
  * }}
  * Platform */
@@ -32,6 +33,10 @@ function static_vercel_config(builder) {
 
 	/** @type {Record<string, { path: string }>} */
 	const overrides = {};
+
+	// prerendered files are written to `static${base}`, but their paths are relative to `base`,
+	// whereas the keys of `overrides` must be relative to `static`
+	const static_prefix = builder.config.paths.base ? `${builder.config.paths.base.slice(1)}/` : '';
 
 	for (const [path, redirect] of builder.prerendered.redirects) {
 		let src = escape_src(path);
@@ -77,7 +82,7 @@ function static_vercel_config(builder) {
 			);
 		}
 
-		overrides[page.file] = { path: overrides_path };
+		overrides[static_prefix + page.file] = { path: overrides_path };
 	}
 
 	return {
@@ -116,9 +121,10 @@ export const platforms = [
 	{
 		name: 'Vercel',
 		test: () => !!process.env.VERCEL,
-		defaults: {
-			pages: '.vercel/output/static'
-		},
+		output: '.vercel/output/static',
+		defaults: (builder) => ({
+			pages: `.vercel/output/static${builder.config.paths.base}`
+		}),
 		done: (builder) => {
 			const config = static_vercel_config(builder);
 			fs.writeFileSync('.vercel/output/config.json', JSON.stringify(config, null, '  '));
