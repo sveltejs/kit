@@ -5,8 +5,6 @@ import { DEV } from 'esm-env';
 import { isRedirect } from '@sveltejs/kit';
 import * as paths from '#app/paths';
 import { relative } from '$app/paths/internal/server';
-import { IN_WEBCONTAINER } from '../../../constants.js';
-import { active_render, set_active_render } from '../dev.js';
 import { escape_html } from '../../../utils/escape.js';
 import { serialize_data } from './serialize_data.js';
 import { s } from '../../../utils/misc.js';
@@ -32,6 +30,7 @@ import { render } from 'svelte/server';
 import { Props, RenderNode } from '../../props.svelte.js';
 import { uneval } from '#app/internal/transport';
 import { manifest } from '../internal.js';
+import { active_renders } from '../dev.js';
 import { options } from '<sveltekit:generated>/server.js';
 import * as e from '../../../messages/server-errors.js';
 import * as w from '../../../messages/server-warnings.js';
@@ -219,17 +218,18 @@ export async function render_response({
 				: undefined
 		};
 
-		const previous_render = active_render;
-		if (DEV && IN_WEBCONTAINER) set_active_render(render_state);
+		try {
+			if (DEV) active_renders.add(render_state);
 
-		rendered = await with_request_store({ event, state: render_state }, async () => {
-			return render(Root, { ...render_opts, props });
-		}).finally(() => {
-			if (DEV && IN_WEBCONTAINER) set_active_render(previous_render);
-		});
+			rendered = await with_request_store({ event, state: render_state }, async () => {
+				return render(Root, { ...render_opts, props });
+			});
 
-		if (rendered.hashes) {
-			csp.add_script_hashes(rendered.hashes.script);
+			if (rendered.hashes) {
+				csp.add_script_hashes(rendered.hashes.script);
+			}
+		} finally {
+			if (DEV) active_renders.delete(render_state);
 		}
 	} else {
 		rendered = { head: '', body: '', hashes: { script: [] } };

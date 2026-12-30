@@ -22,13 +22,8 @@ export function restore(key) {
 }
 
 /**
- * The state of the page that is being rendered. Only used in webcontainers, where the request
- * store is unreliable after an `await` but requests are handled one at a time
- * @type {import('types').RequestState | null}
+ * The states of the renders that are currently running. A request store outlives its render, for
+ * example in a `setTimeout` callback, so it can't tell if a component is still being rendered
+ * @type {Set<import('types').RequestState>}
  */
-export let active_render = null;
-
-/** @param {import('types').RequestState | null} state */
-export function set_active_render(state) {
-	active_render = state;
-}
+export const active_renders = new Set();

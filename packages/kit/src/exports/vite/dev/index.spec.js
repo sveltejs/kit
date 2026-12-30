@@ -75,7 +75,9 @@ test('only applies the render `fetch` diagnostics to code that is rendering', as
 	for (const id of ['a', 'b']) {
 		renders[id] = { started: Promise.withResolvers(), finish: Promise.withResolvers() };
 	}
-	vi.stubGlobal('renders', renders);
+	/** @type {PromiseWithResolvers<string>} */
+	const timer = Promise.withResolvers();
+	vi.stubGlobal('renders', { ...renders, timer });
 
 	onTestFinished(() => {
 		warn.mockRestore();
@@ -114,6 +116,12 @@ test('only applies the render `fetch` diagnostics to code that is rendering', as
 					import { page } from '$app/state';
 					fetch(page.url.origin + '/ok').catch(() => {});
 					fetch(page.url.origin + '/ok').catch(() => {});
+				</script>`,
+			'timer/+page.svelte': `
+				<script>
+					setTimeout(() => {
+						fetch('/ok').catch((e) => globalThis.renders.timer.resolve(e.message));
+					}, 10);
 				</script>`,
 			'remote/data.remote.js': `
 				import { query } from '$app/server';
@@ -160,6 +168,11 @@ test('only applies the render `fetch` diagnostics to code that is rendering', as
 
 	// components can't call `fetch` with a relative URL, even if the promise is ignored
 	expect((await get('await-block')).status).toBe(500);
+
+	// code that a component runs after its render must be able to catch the error
+	await get('timer');
+	expect(await timer.promise).toMatch(/^fetch_relative_url/);
+	expect(warn).not.toHaveBeenCalled();
 
 	// remote functions can, via `event.fetch`
 	expect((await get('remote')).text).toContain('rejected fetch_relative_url');
