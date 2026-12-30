@@ -1,5 +1,24 @@
 # @sveltejs/adapter-bun
 
+## 1.1.0
+
+### Minor Changes
+
+- feat: embed precompressed assets in executables when `precompress` is set ([#18137](https://github.com/sveltejs/kit/pull/18137))
+
+- feat: accept every `Bun.build` option that the adapter doesn't reserve, such as `dropLabels` and `legalComments` ([#18201](https://github.com/sveltejs/kit/pull/18201))
+
+### Patch Changes
+
+- fix: print Bun's warnings when an executable is built successfully ([#18201](https://github.com/sveltejs/kit/pull/18201))
+
+- perf: keep static files smaller than 1 MiB in memory once they have been requested, up to 64 MiB in total ([#17944](https://github.com/sveltejs/kit/pull/17944))
+
+- fix: reject a `PORT` that is not an integer from `0` through `65535`, instead of using the unprefixed `PORT` when it is empty ([#18189](https://github.com/sveltejs/kit/pull/18189))
+- Updated dependencies:
+  - @sveltejs/kit@3.7.1
+  - @sveltejs/adapter-server@0.3.0
+
 ## 1.0.4
 
 ### Patch Changes

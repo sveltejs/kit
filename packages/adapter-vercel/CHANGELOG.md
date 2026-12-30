@@ -1,5 +1,13 @@
 # @sveltejs/adapter-vercel
 
+## 7.0.6
+
+### Patch Changes
+
+- fix: prevent Vercel from interpolating `$host` and other variables in prerendered page paths ([#18208](https://github.com/sveltejs/kit/pull/18208))
+- Updated dependencies:
+  - @sveltejs/kit@3.7.1
+
 ## 7.0.5
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @sveltejs/adapter-server
 
+## 0.3.0
+
+### Minor Changes
+
+- feat: add `createEnv` and parsers for environment variables to `@sveltejs/adapter-server/runtime` ([#18190](https://github.com/sveltejs/kit/pull/18190))
+
 ## 0.2.1
 
 ### Patch Changes
