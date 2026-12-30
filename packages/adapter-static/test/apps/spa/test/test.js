@@ -14,6 +14,11 @@ test('generates a fallback page', async ({ page }) => {
 	expect(await page.textContent('h1')).toEqual('the fallback page was rendered');
 });
 
+test('can use `read` in a hook while generating the fallback page', () => {
+	const html = fs.readFileSync(path.join(build, '200.html'), 'utf-8');
+	expect(html).toContain('<meta name="banner" content="read during the build" />');
+});
+
 test('does not prerender pages without prerender=true', () => {
 	expect(fs.existsSync(path.join(build, 'index.html'))).toBeFalsy();
 });
