@@ -40,6 +40,7 @@
 		"test": "pnpm test:unit && pnpm -r --filter='./test/apps/**' test:build"
 	},
 	"dependencies": {
+		"@sveltejs/adapter-static": "workspace:^",
 		"@vercel/nft": "^1.10.2"
 	},
 	"devDependencies": {

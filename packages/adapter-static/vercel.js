@@ -1,22 +1,8 @@
-import fs from 'node:fs';
-import process from 'node:process';
-
-/**
- * @typedef {{
- *   name: string;
- *   test: () => boolean;
- *   output: string;
- *   defaults: (builder: import('@sveltejs/kit').Builder) => import('./index.js').AdapterOptions;
- *   done: (builder: import('@sveltejs/kit').Builder) => void;
- * }}
- * Platform */
-
-// This function is duplicated in adapter-vercel
 /**
  * Escapes a pathname so that it can be matched literally by a Vercel route `src` regex
  * @param {string} pathname
  */
-function escape_src(pathname) {
+export function escape_src(pathname) {
 	// hex escapes rather than backslash escapes, since Vercel only appends the `$` anchor
 	// if `src` doesn't already end with `$`, and it replaces `\/` with `/`
 	return pathname.replace(
@@ -25,11 +11,14 @@ function escape_src(pathname) {
 	);
 }
 
-// This function is duplicated in adapter-vercel
-/** @param {import('@sveltejs/kit').Builder} builder */
-function static_vercel_config(builder) {
+/**
+ * The parts of Vercel's `config.json` that serve prerendered pages and client assets, for files
+ * written to `.vercel/output/static${base}`. adapter-vercel adds its own routes around them
+ * @param {import('@sveltejs/kit').Builder} builder
+ */
+export function static_routes(builder) {
 	/** @type {any[]} */
-	const prerendered_redirects = [];
+	const before = [];
 
 	/** @type {Record<string, { path: string }>} */
 	const overrides = {};
@@ -51,7 +40,7 @@ function static_vercel_config(builder) {
 			src = src.replace(/\/?$/, '/?');
 		}
 
-		prerendered_redirects.push({
+		before.push({
 			src,
 			headers: {
 				Location: redirect.location
@@ -72,7 +61,7 @@ function static_vercel_config(builder) {
 			const src = capture ? `(${escape_src(pathname)})` : escape_src(pathname);
 			const dest = capture ? '$1' : pathname;
 
-			prerendered_redirects.push(
+			before.push(
 				{ src: slash ? `${src}/` : src, dest: slash ? dest : `${dest}/` },
 				{
 					src: slash ? src : `${src}/`,
@@ -85,49 +74,33 @@ function static_vercel_config(builder) {
 		overrides[static_prefix + page.file] = { path: overrides_path };
 	}
 
-	return {
-		version: 3,
-		routes: [
-			...prerendered_redirects,
-			{
-				src: `/${builder.getAppPath()}/immutable/.+`,
-				headers: {
-					'cache-control': 'public, immutable, max-age=31536000'
-				}
-			},
-			{
-				handle: 'filesystem'
-			},
-			// Prevent incorrect caching: if a request to /_app/immutable/* doesn't match
-			// a static file, return 404 instead of falling through to dynamic routes.
-			// Otherwise, we could accidentally immutably cache dynamic content served
-			// by the fallback function. `no-store` stops the earlier immutable header
-			// from sticking to this 404, so a missing asset isn't cached for a year.
-			{
-				src: `/${builder.getAppPath()}/immutable/.+`,
-				status: 404,
-				headers: {
-					'cache-control': 'no-store'
-				},
-				continue: false
-			}
-		],
-		overrides
-	};
-}
+	const immutable = `/${builder.getAppPath()}/immutable/.+`;
 
-/** @type {Platform[]} */
-export const platforms = [
-	{
-		name: 'Vercel',
-		test: () => !!process.env.VERCEL,
-		output: '.vercel/output/static',
-		defaults: (builder) => ({
-			pages: `.vercel/output/static${builder.config.paths.base}`
-		}),
-		done: (builder) => {
-			const config = static_vercel_config(builder);
-			fs.writeFileSync('.vercel/output/config.json', JSON.stringify(config, null, '  '));
+	before.push({
+		src: immutable,
+		headers: {
+			'cache-control': 'public, immutable, max-age=31536000'
 		}
-	}
-];
+	});
+
+	const after = [
+		{
+			handle: 'filesystem'
+		},
+		// Prevent incorrect caching: if a request to /_app/immutable/* doesn't match
+		// a static file, return 404 instead of falling through to dynamic routes.
+		// Otherwise, we could accidentally immutably cache dynamic content served
+		// by the fallback function. `no-store` stops the earlier immutable header
+		// from sticking to this 404, so a missing asset isn't cached for a year.
+		{
+			src: immutable,
+			status: 404,
+			headers: {
+				'cache-control': 'no-store'
+			},
+			continue: false
+		}
+	];
+
+	return { before, after, overrides };
+}

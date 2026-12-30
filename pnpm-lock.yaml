@@ -656,6 +656,9 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(vite@8.3.7)
 
   packages/adapter-static/test/apps/prerendered:
     devDependencies:
@@ -722,6 +725,9 @@ importers:
 
   packages/adapter-vercel:
     dependencies:
+      '@sveltejs/adapter-static':
+        specifier: workspace:^
+        version: link:../adapter-static
       '@vercel/nft':
         specifier: ^1.10.2
         version: 1.11.0(supports-color@10.2.2)

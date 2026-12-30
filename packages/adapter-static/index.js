@@ -1,6 +1,9 @@
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { platforms } from './platforms.js';
+import process from 'node:process';
+import { static_routes } from './vercel.js';
+
+const static_dir = '.vercel/output/static';
 
 /** @type {typeof import('./index.js').default} */
 export default function (options) {
@@ -51,16 +54,15 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				}
 			}
 
-			const platform = platforms.find((platform) => platform.test());
+			const vercel = !!process.env.VERCEL;
+			const zero_config = vercel && !options;
 
-			if (platform) {
-				if (options) {
-					builder.log.warn(
-						`Detected ${platform.name}. Please remove adapter-static options to enable zero-config mode`
-					);
-				} else {
-					builder.log.info(`Detected ${platform.name}, using zero-config mode`);
-				}
+			if (zero_config) {
+				builder.log.info('Detected Vercel, using zero-config mode');
+			} else if (vercel) {
+				builder.log.warn(
+					'Detected Vercel. Please remove adapter-static options to enable zero-config mode'
+				);
 			}
 
 			const {
@@ -68,18 +70,20 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				assets = pages,
 				fallback,
 				precompress
-			} = options ??
-			platform?.defaults(builder) ??
-			/** @type {import('./index.js').AdapterOptions} */ ({});
+			} = zero_config
+				? /** @type {import('./index.js').AdapterOptions} */ ({
+						pages: `${static_dir}${builder.config.paths.base}`
+					})
+				: (options ?? {});
 
-			// a platform's defaults stay relative to the working directory, like what `platform.done` writes.
+			// Vercel reads its output from the working directory.
 			// `builder.root` is undefined before SvelteKit 3.6
-			const base = !options && platform ? '' : (builder.root ?? '');
+			const base = zero_config ? '' : (builder.root ?? '');
 			const pages_dir = path.resolve(base, pages);
 			const assets_dir = path.resolve(base, assets);
 
-			// a platform's defaults can point inside its output directory, which has to be emptied completely
-			const output = !options && platform ? [platform.output] : [assets_dir, pages_dir];
+			// with `paths.base`, `pages` is inside Vercel's output directory, which has to be emptied completely
+			const output = zero_config ? [static_dir] : [assets_dir, pages_dir];
 			for (const dir of output) rmSync(dir, { force: true, recursive: true });
 
 			builder.generateEnvModule();
@@ -105,7 +109,11 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				builder.log(`Wrote pages to "${pages}" and assets to "${assets}"`);
 			}
 
-			if (!options) platform?.done(builder);
+			if (zero_config) {
+				const { before, after, overrides } = static_routes(builder);
+				const config = { version: 3, routes: [...before, ...after], overrides };
+				writeFileSync('.vercel/output/config.json', JSON.stringify(config, null, '  '));
+			}
 		}
 	};
 }

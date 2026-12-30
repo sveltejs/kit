@@ -11,5 +11,5 @@
 		},
 		"types": ["node"]
 	},
-	"include": ["index.js", "test/utils.js"]
+	"include": ["*.js", "test/utils.js"]
 }

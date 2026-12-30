@@ -24,19 +24,21 @@
 			"types": "./index.d.ts",
 			"import": "./index.js"
 		},
+		"./vercel": "./vercel.js",
 		"./package.json": "./package.json"
 	},
 	"types": "index.d.ts",
 	"files": [
 		"index.js",
 		"index.d.ts",
-		"platforms.js"
+		"vercel.js"
 	],
 	"scripts": {
 		"lint": "oxfmt --check .",
 		"check": "tsc",
 		"format": "oxfmt --write .",
-		"test": "pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test"
+		"test:unit": "vitest run *.spec.js",
+		"test": "pnpm test:unit && pnpm -r --workspace-concurrency 1 --filter=\"./test/**\" test"
 	},
 	"devDependencies": {
 		"@playwright/test": "catalog:",
@@ -44,7 +46,8 @@
 		"@types/node": "catalog:",
 		"svelte": "catalog:",
 		"typescript": "catalog:",
-		"vite": "catalog:"
+		"vite": "catalog:",
+		"vitest": "catalog:"
 	},
 	"peerDependencies": {
 		"@sveltejs/kit": "^3.0.0-next.0"
