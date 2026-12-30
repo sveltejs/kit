@@ -116,6 +116,11 @@ test.describe('Static files', () => {
 		expect(await response.text()).toBe('percent\n');
 	});
 
+	test('responds to a path that is too long to be a file name', async ({ request }) => {
+		const response = await request.get(`/${'a'.repeat(300)}`);
+		expect(response.status()).toBe(404);
+	});
+
 	test('does not use Vite to serve contents of static directory', async ({ request }) => {
 		const response = await request.get('/static/static.json');
 		expect(response.status()).toBe(process.env.DEV ? 403 : 404);

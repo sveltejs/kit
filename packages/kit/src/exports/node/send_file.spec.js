@@ -2,8 +2,24 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { send_file } from './send_file.js';
+
+/** @type {fs.ReadStream[]} */
+const streams = [];
+
+vi.mock('node:fs', async (import_original) => {
+	const original = /** @type {typeof import('node:fs')} */ (await import_original());
+	return {
+		...original,
+		/** @param {Parameters<typeof original.createReadStream>} args */
+		createReadStream: (...args) => {
+			const stream = original.createReadStream(...args);
+			streams.push(stream);
+			return stream;
+		}
+	};
+});
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-send-file-'));
 const file = path.join(dir, 'range.txt');
@@ -13,6 +29,10 @@ fs.writeFileSync(empty, '');
 // more than a stream reads at a time
 const large = path.join(dir, 'large.txt');
 fs.writeFileSync(large, '0123456789'.repeat(10_000));
+// more than the socket buffers, so that a client can leave part-way
+const huge = path.join(dir, 'huge.txt');
+const huge_size = 32 * 1024 * 1024;
+fs.writeFileSync(huge, Buffer.alloc(huge_size));
 
 /** @type {Record<string, import('./send_file.js').FileResponse>} */
 const routes = {
@@ -21,10 +41,27 @@ const routes = {
 	'/encoded': { file, size: 10, etag: '"abc.br"', encoding: 'br' },
 	'/empty': { file: empty, size: 0, etag: '"empty"' },
 	'/short': { file, size: 4, etag: '"short"' },
-	'/large': { file: large, size: 100_000, etag: '"large"' }
+	'/large': { file: large, size: 100_000, etag: '"large"' },
+	'/shrunk': { file, size: 20, etag: '"shrunk"' },
+	'/shrunk-large': { file: large, size: 200_000, etag: '"shrunk-large"' }
 };
 
-const server = http.createServer((req, res) => send_file(req, res, routes[req.url ?? '']));
+/** @type {(() => void) | undefined} */
+let on_late;
+
+const server = http.createServer((req, res) => {
+	if (req.url === '/hidden-close') {
+		// `@polka/compression` takes over `res.on` and `res.once` like this
+		const { on } = res;
+		res.on = res.once = (type, listener) => (type === 'close' ? res : on.call(res, type, listener));
+		send_file(req, res, { file: huge, size: huge_size, etag: '"huge"' });
+	} else if (req.url === '/late') {
+		res.once('close', () => send_file(req, res, routes['/large']));
+		on_late?.();
+	} else {
+		send_file(req, res, routes[req.url ?? '']);
+	}
+});
 
 /** @type {string} */
 let origin;
@@ -50,6 +87,7 @@ function get(pathname, { method = 'GET', headers = {} } = {}) {
 			.request(origin + pathname, { method, headers }, (res) => {
 				/** @type {Buffer[]} */
 				const chunks = [];
+				res.on('error', reject);
 				res.on('data', (chunk) => chunks.push(chunk));
 				res.on('end', () =>
 					resolve({
@@ -172,4 +210,39 @@ test('streams a file that is larger than one read', async () => {
 	const partial = await get('/large', { headers: { range: 'bytes=70003-70006' } });
 	expect(partial.status).toBe(206);
 	expect(partial.body).toBe('3456');
+});
+
+test('drops the connection when the file is shorter than its size', async () => {
+	await expect(get('/shrunk')).rejects.toThrow();
+	await expect(get('/shrunk-large')).rejects.toThrow();
+});
+
+test('leaves no file open when the client leaves part-way', async () => {
+	streams.length = 0;
+
+	await new Promise((resolve) => {
+		const request = http.get(`${origin}/hidden-close`, (res) => {
+			res.once('data', () => request.destroy());
+			res.on('error', () => {});
+		});
+		request.on('error', () => {});
+		request.on('close', resolve);
+	});
+
+	await vi.waitFor(() => expect(streams.map((stream) => stream.closed)).toEqual([true]));
+});
+
+test('opens no file when the client has already left', async () => {
+	streams.length = 0;
+
+	/** @type {Promise<void>} */
+	const left = new Promise((resolve) => {
+		server.once('request', (_req, res) => res.once('close', () => setImmediate(resolve)));
+	});
+	const request = http.get(`${origin}/late`);
+	request.on('error', () => {});
+	on_late = () => request.destroy();
+	await left;
+
+	expect(streams).toEqual([]);
 });

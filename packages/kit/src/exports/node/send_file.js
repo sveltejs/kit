@@ -93,15 +93,25 @@ export function send_file(req, res, { file, size, etag, type, encoding, headers 
 		return;
 	}
 
-	// the headers are already sent, so a failed read can only drop the connection
+	// the headers are already sent, so a read that fails or comes up short can only drop the connection
 	if (size <= CHUNK_SIZE) {
 		// a stream would hand over a file this small in one piece too, and costs more to set up than the read
 		readFile(file, (error, data) =>
-			error ? res.destroy() : res.end(data.subarray(start, end + 1))
+			error || data.length <= end ? res.destroy() : res.end(data.subarray(start, end + 1))
 		);
 		return;
 	}
 
+	// the client can leave before this runs, in which case `close` has already fired
+	// (`res.destroyed` does not exist in HTTP/2)
+	if (res.destroyed || req.aborted) return;
+
 	// told where to stop, the stream allocates no more than it sends and does not read again to find the end
-	pipeline(createReadStream(file, { start, end }), res, () => {});
+	const stream = createReadStream(file, { start, end });
+	stream.once('end', () => {
+		if (stream.bytesRead <= end - start) res.destroy();
+	});
+	// `@polka/compression` redirects `res.on` and `res.once` to its own stream, which hides `close` from `pipeline`
+	res.prependOnceListener('close', () => stream.destroy());
+	pipeline(stream, res, () => {});
 }
