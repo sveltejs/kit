@@ -298,8 +298,10 @@ export async function internal_respond(request, state) {
 	/** @type {import('types').SSRRoute | null} */
 	let route = null;
 
-	// requests made while rendering the page still have to match routes
-	const fallback = state.depth === 0 ? state.prerendering?.fallback : undefined;
+	const fallback = state.prerendering?.fallback;
+
+	// requests made while rendering the error page still have to match routes
+	const skip_routing = fallback === 'shell' || (fallback === 'error' && state.depth === 0);
 
 	/** @type {string} */
 	let decoded_pathname;
@@ -348,7 +350,7 @@ export async function internal_respond(request, state) {
 		}
 	}
 
-	if (base && !fallback) {
+	if (base && !skip_routing) {
 		if (!resolved_path.startsWith(base)) {
 			return text('Not found', { status: 404 });
 		}
@@ -374,7 +376,7 @@ export async function internal_respond(request, state) {
 		return text('Not found', { status: 404, headers });
 	}
 
-	if (!fallback && !skip_route_resolution) {
+	if (!skip_routing && !skip_route_resolution) {
 		try {
 			const matchers = await manifest.matchers();
 			const result = find_route(resolved_path, manifest.routes, matchers);

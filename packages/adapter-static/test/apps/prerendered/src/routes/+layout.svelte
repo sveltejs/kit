@@ -3,6 +3,6 @@
 	export let data;
 </script>
 
-<nav>{data.server}, {data.fetched}</nav>
+<nav>{data.read}, {data.fetched}, {data.answer_from_api}</nav>
 
 <slot />

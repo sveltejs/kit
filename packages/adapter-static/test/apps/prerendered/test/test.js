@@ -48,7 +48,7 @@ test.describe('error page', () => {
 		await expect(page.locator('code')).toHaveText('/a/b/missing');
 		await page.click('button');
 		await expect(page.locator('button')).toHaveText('1');
-		await expect(page.locator('nav')).toHaveText('server data, 42');
+		await expect(page.locator('nav')).toHaveText('server data, server data, 42');
 		expect(errors).toEqual([]);
 	});
 
@@ -58,7 +58,7 @@ test.describe('error page', () => {
 		test('is rendered at build time', async ({ page }) => {
 			await page.goto('/a/b/missing');
 			await expect(page.locator('h1')).toHaveText('404: Not Found');
-			await expect(page.locator('nav')).toHaveText('server data, 42');
+			await expect(page.locator('nav')).toHaveText('server data, server data, 42');
 		});
 	});
 });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createReadableStream } from '@sveltejs/kit/node';
 import { forked } from '../../utils/fork.js';
 import * as e from '../../messages/build-errors.js';
 
@@ -33,7 +34,8 @@ async function generate_fallback({ manifest_path, env, out_dir, origin, assets, 
 		// unlike the shell, the error page runs the root layout's `load`
 		prerendering: is_error,
 		manifest,
-		env
+		env,
+		read: (file) => createReadableStream(`${server_root}/server/${file}`)
 	});
 	await init();
 
@@ -50,7 +52,10 @@ async function generate_fallback({ manifest_path, env, out_dir, origin, assets, 
 			remote_responses: new Map(),
 			resolved_route_ids: new Set()
 		},
-		read: (file) => readFileSync(join(assets, file))
+		read: (file) => {
+			const dir = file in manifest.server_assets ? `${server_root}/server` : assets;
+			return readFileSync(join(dir, file));
+		}
 	});
 
 	if (response.ok || (is_error && response.status === 404)) {
