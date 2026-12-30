@@ -113,6 +113,16 @@ test('prerendered page trailing slash redirects', async ({ request }) => {
 	expect(response.headers()['location']).toBe('/prerendered');
 });
 
+test('prerendered paths containing literal $host', async ({ page, request }) => {
+	const redirect = await request.get('/prerendered/$host/', { maxRedirects: 0 });
+	expect(redirect.status()).toBe(308);
+	expect(redirect.headers()['location']).toBe('/prerendered/$host');
+
+	const response = await page.goto('/prerendered/$host');
+	expect(response?.status()).toBe(200);
+	await expect(page.locator('h1')).toHaveText('/prerendered/$host');
+});
+
 test('deeply nested route works', async ({ page }) => {
 	await page.goto('/deep/nested/route');
 	await expect(page.locator('h1')).toContainText('Deep nested route');

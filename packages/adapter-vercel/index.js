@@ -435,20 +435,24 @@ function static_vercel_config(builder, config) {
 	}
 
 	for (const [path, page] of builder.prerendered.pages) {
-		let overrides_path = path.slice(1);
+		const slash = path.endsWith('/');
+		const pathname = slash ? path.slice(0, -1) : path;
+		const overrides_path = pathname.slice(1);
 
 		if (path !== '/') {
-			/** @type {string | undefined} */
-			let counterpart_route = path + '/';
-
-			if (path.endsWith('/')) {
-				counterpart_route = path.slice(0, -1);
-				overrides_path = path.slice(1, -1);
-			}
+			// Vercel interpolates variables like `$host` in destinations and headers.
+			// Use the matched pathname instead so that the dollar sign stays literal.
+			const capture = pathname.includes('$');
+			const src = capture ? `(${escape_src(pathname)})` : escape_src(pathname);
+			const dest = capture ? '$1' : pathname;
 
 			prerendered_redirects.push(
-				{ src: escape_src(path), dest: counterpart_route },
-				{ src: escape_src(counterpart_route), status: 308, headers: { Location: path } }
+				{ src: slash ? `${src}/` : src, dest: slash ? dest : `${dest}/` },
+				{
+					src: slash ? src : `${src}/`,
+					status: 308,
+					headers: { Location: slash ? `${dest}/` : dest }
+				}
 			);
 		}
 
