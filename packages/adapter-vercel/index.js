@@ -44,14 +44,24 @@ const plugin = function (defaults = {}) {
 				functions: `${dir}/functions`
 			};
 
+			// the app directory is reserved, so this can't collide with a prerendered page
+			const error_page = `${builder.config.appDir}/404.html`;
+
+			const needs_function =
+				requires_function(builder) ||
+				!(await generate_error_page(builder, `${dirs.static}/${error_page}`));
+
 			builder.log.minor('Copying assets...');
+
+			// without a function, nothing can serve `env.js` on demand
+			if (!needs_function) builder.generateEnvModule();
 
 			builder.writeClient(dirs.static);
 			builder.writePrerendered(dirs.static);
 
 			const static_config = static_vercel_config(builder, defaults);
 
-			builder.log.minor('Generating serverless function...');
+			if (needs_function) builder.log.minor('Generating serverless function...');
 
 			/**
 			 * @param {string} name
@@ -193,7 +203,7 @@ const plugin = function (defaults = {}) {
 				}
 			}
 
-			if (!singular) {
+			if (needs_function && !singular) {
 				// we need to create a catch-all route so that 404s are handled
 				// by SvelteKit rather than Vercel
 
@@ -354,7 +364,17 @@ const plugin = function (defaults = {}) {
 
 			// Catch-all route must come at the end, otherwise it will swallow all other routes,
 			// including ISR aliases if there is only one function
-			static_config.routes.push({ src: '/.*', dest: `/${INTERNAL}/catchall` });
+			if (needs_function) {
+				static_config.routes.push({ src: '/.*', dest: `/${INTERNAL}/catchall` });
+			} else {
+				const { base } = builder.config.paths;
+
+				static_config.routes.push({
+					src: base ? `${base}(?:/.*)?` : '/.*',
+					dest: `${base}/${error_page}`,
+					status: 404
+				});
+			}
 
 			builder.log.minor('Writing routes...');
 
@@ -367,6 +387,44 @@ const plugin = function (defaults = {}) {
 		}
 	};
 };
+
+/**
+ * Whether anything in the app has to run on a server. Hooks do even if every route
+ * is prerendered, because they can respond to requests that don't match a route
+ * @param {import('@sveltejs/kit').Builder} builder
+ */
+function requires_function(builder) {
+	const entries = `${builder.getServerDirectory()}/entries`;
+
+	return (
+		!builder.routes.every(is_prerendered) ||
+		builder.config.experimental.remoteFunctions ||
+		builder.config.router.resolution === 'server' ||
+		fs.existsSync(`${entries}/hooks.server.js`) ||
+		fs.existsSync(`${entries}/hooks.universal.js`)
+	);
+}
+
+/**
+ * @param {import('@sveltejs/kit').Builder} builder
+ * @param {string} dest
+ * @returns {Promise<boolean>} whether the page was generated
+ */
+async function generate_error_page(builder, dest) {
+	// `builder.generateErrorPage` is undefined before SvelteKit 3.8
+	if (!builder.generateErrorPage) return false;
+
+	try {
+		await builder.generateErrorPage(dest);
+		return true;
+	} catch {
+		// the root layout's `load` may only work with a real request
+		builder.log.warn(
+			'The error page could not be prerendered, so a function will be created to render it on demand'
+		);
+		return false;
+	}
+}
 
 /** @param {import('./index.js').ServerlessConfig} config */
 function hash_config(config) {
