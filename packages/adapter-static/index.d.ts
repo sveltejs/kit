@@ -19,6 +19,11 @@ export interface AdapterOptions {
 	 */
 	fallback?: string;
 	/**
+	 * The name of a file to write your root error page to, for hosts that serve a specific file when nothing matches the requested URL. This is commonly `404.html`, but can vary depending on your deployment platform. Unlike `fallback`, the page is rendered at build time, so it works without JavaScript.
+	 * @default undefined
+	 */
+	error?: string;
+	/**
 	 * If `true`, precompresses files with brotli and gzip. This will generate `.br` and `.gz` files.
 	 * @default false
 	 */

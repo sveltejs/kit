@@ -30,3 +30,35 @@ test('exposes public env vars to the client', async ({ page }) => {
 	expect(await page.textContent('h1')).toEqual('The answer is 42');
 	expect(await page.textContent('h2')).toEqual('The dynamic answer is 42');
 });
+
+test.describe('error page', () => {
+	test.beforeEach(async ({ page }) => {
+		// static hosts respond with the file at whichever URL was requested
+		await page.route('**/a/b/missing', (route) =>
+			route.fulfill({ path: path.join(build, '404.html'), status: 404 })
+		);
+	});
+
+	test('hydrates at any depth', async ({ page }) => {
+		/** @type {Error[]} */
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error));
+
+		await page.goto('/a/b/missing');
+		await expect(page.locator('code')).toHaveText('/a/b/missing');
+		await page.click('button');
+		await expect(page.locator('button')).toHaveText('1');
+		await expect(page.locator('nav')).toHaveText('server data, 42');
+		expect(errors).toEqual([]);
+	});
+
+	test.describe(() => {
+		test.use({ javaScriptEnabled: false });
+
+		test('is rendered at build time', async ({ page }) => {
+			await page.goto('/a/b/missing');
+			await expect(page.locator('h1')).toHaveText('404: Not Found');
+			await expect(page.locator('nav')).toHaveText('server data, 42');
+		});
+	});
+});

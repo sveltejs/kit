@@ -88,6 +88,10 @@ To create a [single page app (SPA)](single-page-apps) you must specify the name 
 
 > [!NOTE] This option has large negative performance and SEO impacts. It is only recommended in certain circumstances such as wrapping the site in a mobile app. See the [single page apps](single-page-apps) documentation for more details and alternatives.
 
+### error
+
+The name of a file to write your root [error page](routing#error) to, for hosts that serve a specific file when nothing matches the requested URL. This is commonly `404.html`, but can vary depending on your deployment platform. Unlike `fallback`, the page is rendered at build time, so it works without JavaScript.
+
 ### precompress
 
 If `true`, precompresses files with brotli and gzip. This will generate `.br` and `.gz` files.

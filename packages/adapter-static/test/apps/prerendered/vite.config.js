@@ -8,7 +8,7 @@ const config = {
 	},
 	plugins: [
 		sveltekit({
-			adapter: adapter()
+			adapter: adapter({ error: '404.html' })
 		})
 	]
 };

@@ -51,6 +51,9 @@ export async function respond_with_error({ event, state, error, resolve_opts }) 
 		if (ssr) {
 			state.error = true;
 
+			// as with any prerendered page, endpoints it fetches are prerenderable by default
+			if (state.prerendering?.fallback) state.prerender_default = true;
+
 			const server_data_promise = load_server_data({
 				event,
 				state,

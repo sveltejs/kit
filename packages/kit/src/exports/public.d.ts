@@ -216,6 +216,13 @@ export interface Builder {
 	generateFallback: (dest: string) => Promise<void>;
 
 	/**
+	 * Generate a static page for a webserver to use when nothing matches the requested URL, by rendering the root `+error.svelte` with a 404 status.
+	 * Unlike the page created by `generateFallback`, it contains the rendered HTML and the data of the root layout.
+	 * @since 3.8.0
+	 */
+	generateErrorPage: (dest: string) => Promise<void>;
+
+	/**
 	 * Generate a module exposing public environment variables as `$app/env/public` if the app uses it.
 	 */
 	generateEnvModule: () => void;

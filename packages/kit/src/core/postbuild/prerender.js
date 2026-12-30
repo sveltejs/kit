@@ -110,7 +110,9 @@ async function prerender({
 			env,
 			out_dir: config.outDir,
 			origin: prerender_origin,
-			assets: config.files.assets
+			assets: config.files.assets,
+			base: config.paths.base,
+			type: 'shell'
 		});
 
 		write(`${config.outDir}/output/prerendered/pages/index.html`, fallback);

@@ -298,6 +298,9 @@ export async function internal_respond(request, state) {
 	/** @type {import('types').SSRRoute | null} */
 	let route = null;
 
+	// requests made while rendering the page still have to match routes
+	const fallback = state.depth === 0 ? state.prerendering?.fallback : undefined;
+
 	/** @type {string} */
 	let decoded_pathname;
 
@@ -345,7 +348,7 @@ export async function internal_respond(request, state) {
 		}
 	}
 
-	if (base && !state.prerendering?.fallback) {
+	if (base && !fallback) {
 		if (!resolved_path.startsWith(base)) {
 			return text('Not found', { status: 404 });
 		}
@@ -371,7 +374,7 @@ export async function internal_respond(request, state) {
 		return text('Not found', { status: 404, headers });
 	}
 
-	if (!state.prerendering?.fallback && !skip_route_resolution) {
+	if (!fallback && !skip_route_resolution) {
 		try {
 			const matchers = await manifest.matchers();
 			const result = find_route(resolved_path, manifest.routes, matchers);
@@ -474,7 +477,11 @@ export async function internal_respond(request, state) {
 	async function handle() {
 		set_trailing_slash(trailing_slash);
 
-		if (state.prerendering && !state.prerendering.fallback && !state.prerendering.inside_reroute) {
+		if (
+			state.prerendering &&
+			state.prerendering.fallback !== 'shell' &&
+			!state.prerendering.inside_reroute
+		) {
 			disable_search(url);
 		}
 
@@ -644,7 +651,7 @@ export async function internal_respond(request, state) {
 				});
 			}
 
-			if (__SVELTEKIT_HASH_ROUTING__ || state.prerendering?.fallback) {
+			if (__SVELTEKIT_HASH_ROUTING__ || fallback === 'shell') {
 				return await render_response({
 					event,
 					state,

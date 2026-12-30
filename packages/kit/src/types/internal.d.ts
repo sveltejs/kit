@@ -247,7 +247,8 @@ export interface PrerenderDependency {
 /** Internal context for the prerendering process */
 export interface PrerenderOptions {
 	cache?: string; // including this here is a bit of a hack, but it makes it easy to add <meta http-equiv>
-	fallback?: boolean;
+	/** Set while generating a page for URLs that don't match anything: an empty shell, or the root error page */
+	fallback?: 'shell' | 'error';
 	dependencies: Map<string, PrerenderDependency>;
 	/** Results of remote `prerender` functions, shared across the whole prerender run so that each only executes once */
 	remote_responses: Map<string, Promise<any>>;

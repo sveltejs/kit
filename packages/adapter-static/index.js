@@ -67,6 +67,7 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				pages = 'build',
 				assets = pages,
 				fallback,
+				error,
 				precompress
 			} = options ??
 			platform?.defaults(builder) ??
@@ -88,6 +89,10 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 
 			if (fallback) {
 				await builder.generateFallback(path.join(pages_dir, fallback));
+			}
+
+			if (error) {
+				await builder.generateErrorPage(path.join(pages_dir, error));
 			}
 
 			if (precompress) {

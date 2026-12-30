@@ -13,9 +13,11 @@ export default forked(import.meta.url, generate_fallback);
  *   out_dir: string;
  *   origin: string;
  *   assets: string;
+ *   base: string;
+ *   type: 'shell' | 'error';
  * }} opts
  */
-async function generate_fallback({ manifest_path, env, out_dir, origin, assets }) {
+async function generate_fallback({ manifest_path, env, out_dir, origin, assets, base, type }) {
 	const server_root = join(out_dir, 'output');
 
 	/** @type {import('types').ServerModule} */
@@ -24,15 +26,26 @@ async function generate_fallback({ manifest_path, env, out_dir, origin, assets }
 	/** @type {import('types').SSRManifest} */
 	const manifest = (await import(pathToFileURL(manifest_path).href)).manifest;
 
-	const { init, respond } = await configure({ building: true, manifest, env });
+	const is_error = type === 'error';
+
+	const { init, respond } = await configure({
+		building: true,
+		// unlike the shell, the error page runs the root layout's `load`
+		prerendering: is_error,
+		manifest,
+		env
+	});
 	await init();
 
-	const response = await respond(new Request(origin + '/[fallback]'), {
+	// the real URL isn't known until the page is served
+	const url = origin + (is_error ? `${base}/404` : '/[fallback]');
+
+	const response = await respond(new Request(url), {
 		getClientAddress: () => {
 			e.prerender_client_address();
 		},
 		prerendering: {
-			fallback: true,
+			fallback: type,
 			dependencies: new Map(),
 			remote_responses: new Map(),
 			resolved_route_ids: new Set()
@@ -40,7 +53,7 @@ async function generate_fallback({ manifest_path, env, out_dir, origin, assets }
 		read: (file) => readFileSync(join(assets, file))
 	});
 
-	if (response.ok) {
+	if (response.ok || (is_error && response.status === 404)) {
 		return await response.text();
 	}
 

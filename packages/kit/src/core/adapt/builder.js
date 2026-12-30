@@ -107,6 +107,28 @@ export function create_builder({
 		app_manifest.assets.push({ path: build_data.service_worker });
 	}
 
+	/**
+	 * @param {string} dest
+	 * @param {'shell' | 'error'} type
+	 */
+	async function generate_page(dest, type) {
+		const page = await generate_fallback({
+			manifest_path: `${config.outDir}/output/server/manifest-full.js`,
+			env: loadEnv(vite_config.mode, config.env.dir, ''),
+			out_dir: config.outDir,
+			origin: config.paths.origin || 'http://sveltekit-prerender',
+			assets: config.files.assets,
+			base: config.paths.base,
+			type
+		});
+
+		if (fs.existsSync(dest)) {
+			w.adapter_fallback_overwrites({ file: dest });
+		}
+
+		write(dest, page);
+	}
+
 	return {
 		log,
 		rimraf: (dir) => fs.rmSync(dir, { force: true, recursive: true }),
@@ -164,24 +186,9 @@ export function create_builder({
 			);
 		},
 
-		async generateFallback(dest) {
-			const manifest_path = `${config.outDir}/output/server/manifest-full.js`;
-			const env = loadEnv(vite_config.mode, config.env.dir, '');
+		generateFallback: (dest) => generate_page(dest, 'shell'),
 
-			const fallback = await generate_fallback({
-				manifest_path,
-				env,
-				out_dir: config.outDir,
-				origin: config.paths.origin || 'http://sveltekit-prerender',
-				assets: config.files.assets
-			});
-
-			if (fs.existsSync(dest)) {
-				w.adapter_fallback_overwrites({ file: dest });
-			}
-
-			write(dest, fallback);
-		},
+		generateErrorPage: (dest) => generate_page(dest, 'error'),
 
 		generateEnvModule() {
 			if (!build_data.client?.uses_env_dynamic_public) return;
