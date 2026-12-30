@@ -1,9 +1,10 @@
 /** @import { RequestEvent } from '@sveltejs/kit' */
-/** @import { InternalRequestOptions, SSRManifest } from 'types' */
+/** @import { InternalRequestOptions, SSRManifest, SSRNode } from 'types' */
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { afterAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { create_request_state } from './state.js';
+import { render_response } from './page/render.js';
 
 // These fallbacks don't render pages or use the generated environment module.
 vi.mock(import('./page/render.js'), () => ({ render_response: vi.fn() }));
@@ -19,6 +20,7 @@ vi.stubGlobal('__SVELTEKIT_HASH_ROUTING__', false);
 afterAll(() => vi.unstubAllGlobals());
 
 const { create_fetch } = await import('./fetch.js');
+const { respond } = await import('./respond.js');
 const { set_hooks, set_manifest } = await import('./internal.js');
 
 set_hooks({
@@ -27,17 +29,16 @@ set_hooks({
 	handleError: () => {},
 	reroute: ({ url }) => (url.pathname === '/rerouted' ? '/prerendered' : undefined)
 });
-set_manifest(
-	/** @type {SSRManifest} */ (
-		/** @type {unknown} */ ({
-			assets: new Set(['asset.txt']),
-			server_assets: {},
-			prerendered_routes: new Set(['/prerendered']),
-			routes: [],
-			matchers: () => Promise.resolve({})
-		})
-	)
+const test_manifest = /** @type {SSRManifest} */ (
+	/** @type {unknown} */ ({
+		assets: new Set(['asset.txt']),
+		server_assets: {},
+		prerendered_routes: new Set(['/prerendered']),
+		routes: [],
+		matchers: () => Promise.resolve({})
+	})
 );
+set_manifest(test_manifest);
 
 describe('redirect handling', () => {
 	test.each([
@@ -46,6 +47,8 @@ describe('redirect handling', () => {
 		{ name: 'rerouted prerendered path fallback', path: '/rerouted' },
 		{ name: 'unresolved subrequest fallback', path: '/missing' },
 		{ name: 'error-page subrequest fallback', path: '/missing', error: true },
+		{ name: 'malformed subrequest fallback', path: '/caf%E9' },
+		{ name: 'malformed error-page subrequest fallback', path: '/caf%E9', error: true },
 		{ name: 'external fetch follows redirects', path: '/external', external: true }
 	])('$name', async ({ path, error = false, external = false }) => {
 		/** @type {Array<string | undefined>} */
@@ -89,13 +92,13 @@ describe('redirect handling', () => {
 	});
 });
 
-test.each(['/100%', '/caf%E9'])(
-	'fetches external URLs whose path is not valid percent-encoded UTF-8 (%j)',
-	async (path) => {
-		/** @type {Array<string | undefined>} */
+describe.each(['/100%', '/caf%E9'])('malformed path %j', (path) => {
+	/** Starts a server that records every request, standing in for whatever is behind the origin */
+	async function listen() {
+		/** @type {Array<{ url: string | undefined, error: string | string[] | undefined }>} */
 		const requests = [];
 		const server = createServer((request, response) => {
-			requests.push(request.url);
+			requests.push({ url: request.url, error: request.headers['x-sveltekit-error'] });
 			response.end('ok');
 		});
 		onTestFinished(() => server[Symbol.asyncDispose]());
@@ -103,6 +106,41 @@ test.each(['/100%', '/caf%E9'])(
 		server.listen(0, '127.0.0.1');
 		await once(server, 'listening');
 		const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+
+		return { origin: `http://127.0.0.1:${port}`, requests };
+	}
+
+	/**
+	 * Uses a root layout that fetches `path`, and gives up if it is rendered over and over
+	 * @returns the paths that the root layout was rendered for
+	 */
+	function mock_root_layout() {
+		/** @type {string[]} */
+		const renders = [];
+
+		/** @param {RequestEvent} event */
+		async function load({ fetch, url }) {
+			renders.push(url.pathname);
+			if (renders.length < 5) await fetch(path);
+		}
+
+		const nodes = [{ server: { load } }, {}].map(
+			(node) => () => Promise.resolve(/** @type {SSRNode} */ (/** @type {unknown} */ (node)))
+		);
+
+		set_manifest({ ...test_manifest, nodes });
+		onTestFinished(() => set_manifest(test_manifest));
+
+		vi.mocked(render_response).mockImplementation(({ status, error }) =>
+			Promise.resolve(new Response(error?.message, { status }))
+		);
+		onTestFinished(() => void vi.mocked(render_response).mockReset());
+
+		return renders;
+	}
+
+	test('fetches external URLs', async () => {
+		const { origin, requests } = await listen();
 
 		const url = new URL('http://app.invalid/');
 		const fetch = create_fetch({
@@ -112,9 +150,57 @@ test.each(['/100%', '/caf%E9'])(
 			set_internal: () => {}
 		});
 
-		const response = await fetch(`http://127.0.0.1:${port}${path}`);
+		const response = await fetch(origin + path);
 
 		expect(await response.text()).toBe('ok');
-		expect(requests).toEqual([path]);
-	}
-);
+		expect(requests).toEqual([{ url: path, error: undefined }]);
+	});
+
+	test('renders the root layout once when it fetches the path for an error page', async () => {
+		const { origin, requests } = await listen();
+		const renders = mock_root_layout();
+
+		const state = create_request_state(/** @type {InternalRequestOptions} */ ({}));
+		const response = await respond(new Request(origin + path), state);
+
+		expect(response.status).toBe(400);
+		expect(await response.text()).toBe('Malformed URI');
+		expect(renders).toEqual([path]);
+		// the header stops the server from rendering another error page with the root layout
+		expect(requests).toEqual([{ url: path, error: 'true' }]);
+	});
+
+	test('returns a 500 if an error page is already being rendered', async () => {
+		const renders = mock_root_layout();
+
+		const state = create_request_state(/** @type {InternalRequestOptions} */ ({}));
+		state.error = true;
+		const response = await respond(new Request('http://app.invalid' + path), state);
+
+		expect(response.status).toBe(500);
+		expect(await response.text()).toBe('Internal Server Error');
+		expect(renders).toEqual([]);
+	});
+
+	test('returns a plain 400 to subrequests while prerendering', async () => {
+		const renders = mock_root_layout();
+
+		const url = new URL('http://app.invalid/');
+		const fetch = create_fetch({
+			event: /** @type {RequestEvent} */ ({ url, request: new Request(url) }),
+			state: create_request_state(
+				/** @type {InternalRequestOptions} */ ({
+					prerendering: { dependencies: new Map(), remote_responses: new Map() }
+				})
+			),
+			get_cookie_header: () => '',
+			set_internal: () => {}
+		});
+
+		const response = await fetch(path);
+
+		expect(response.status).toBe(400);
+		expect(await response.text()).toBe('Malformed URI');
+		expect(renders).toEqual([]);
+	});
+});
