@@ -3,7 +3,7 @@
 
 import { error } from '@sveltejs/kit';
 import { Redirect, SvelteKitError } from '@sveltejs/kit/internal';
-import { with_request_store, merge_tracing, record_span } from '@sveltejs/kit/internal/server';
+import { with_request_store, record_span } from '@sveltejs/kit/internal/server';
 import { app_dir, base } from '#app/paths';
 import { is_form_content_type } from '../../utils/http.js';
 import { create_remote_key, parse_remote_arg, split_remote_key } from '../shared.js';
@@ -146,10 +146,9 @@ export async function handle_remote_call(event, state, id) {
 		attributes: {
 			'sveltekit.remote.call.id': id
 		},
-		fn: async (current) => {
-			const traced_event = merge_tracing(event, current);
-			const response = await with_request_store({ event: traced_event, state }, () =>
-				handle_remote_call_internal(traced_event, state, id)
+		fn: async () => {
+			const response = await with_request_store({ event, state }, () =>
+				handle_remote_call_internal(event, state, id)
 			);
 			return with_version_header(response);
 		}
@@ -563,12 +562,8 @@ export async function handle_remote_form_post(event, state, id) {
 		attributes: {
 			'sveltekit.remote.form.post.id': id
 		},
-		fn: (current) => {
-			const traced_event = merge_tracing(event, current);
-			return with_request_store({ event: traced_event, state }, () =>
-				handle_remote_form_post_internal(traced_event, state, id)
-			);
-		}
+		fn: () =>
+			with_request_store({ event, state }, () => handle_remote_form_post_internal(event, state, id))
 	});
 }
 

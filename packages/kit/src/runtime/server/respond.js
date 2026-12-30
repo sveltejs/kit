@@ -3,11 +3,12 @@ import { DEV } from 'esm-env';
 import { text } from '@sveltejs/kit';
 import { Redirect, SvelteKitError } from '@sveltejs/kit/internal';
 import {
-	merge_tracing,
+	get_current_span,
 	otel,
 	record_span,
 	with_request_store
 } from '@sveltejs/kit/internal/server';
+import { noop_span } from '../../telemetry.js';
 import { base, app_dir } from '#app/paths';
 import { is_endpoint_request, render_endpoint } from './endpoint.js';
 import { render_page } from './page/index.js';
@@ -47,6 +48,7 @@ import { get_remote_id, handle_remote_call } from './remote-functions.js';
 import { hooks, manifest } from './internal.js';
 import { options } from '<sveltekit:generated>/server.js';
 import { respond_with_error, handle_fatal_error } from './page/respond_with_error.js';
+import { capture_error } from '../../messages/internal/server.js';
 import * as e from '../../messages/server-errors.js';
 
 /** @type {import('types').RequiredResolveOptions['transformPageChunk']} */
@@ -183,6 +185,7 @@ export async function internal_respond(request, state) {
 	}
 
 	const headers = state.headers;
+	let responded = false;
 
 	const { cookies, new_cookies, get_cookie_header, set_internal, set_trailing_slash } = get_cookies(
 		request,
@@ -210,6 +213,12 @@ export async function internal_respond(request, state) {
 		request,
 		route: { id: null },
 		setHeaders: (new_headers) => {
+			if (responded) {
+				// throwing could crash the server, if this is called in a promise that nothing awaits.
+				// The headers are still added below, because `handle` can call `resolve` again
+				console.error(capture_error(() => e.set_headers_after_response()));
+			}
+
 			if (DEV) {
 				validateHeaders(new_headers);
 			}
@@ -237,6 +246,13 @@ export async function internal_respond(request, state) {
 			}
 		},
 		url,
+		tracing: {
+			enabled: __SVELTEKIT_SERVER_TRACING_ENABLED__,
+			root: noop_span,
+			get current() {
+				return get_current_span(this.root);
+			}
+		},
 		isDataRequest: is_data_request,
 		isSubRequest: state.depth > 0,
 		isRemoteRequest: !!remote_id
@@ -488,18 +504,11 @@ export async function internal_respond(request, state) {
 				'sveltekit.is_sub_request': event.isSubRequest
 			},
 			fn: async (root_span) => {
-				const traced_event = {
-					...event,
-					tracing: {
-						enabled: __SVELTEKIT_SERVER_TRACING_ENABLED__,
-						root: root_span,
-						current: root_span
-					}
-				};
+				event.tracing.root = root_span;
 
-				return await with_request_store({ event: traced_event, state }, () =>
+				return await with_request_store({ event, state }, () =>
 					hooks.handle({
-						event: traced_event,
+						event,
 						resolve: (event, opts) => {
 							return record_span({
 								name: 'sveltekit.resolve',
@@ -510,60 +519,58 @@ export async function internal_respond(request, state) {
 									// counter-intuitively, we need to clear the event, so that it's not
 									// e.g. accessible when loading modules needed to handle the request
 									return with_request_store(null, () =>
-										resolve(merge_tracing(event, resolve_span), page_nodes, opts).then(
-											(response) => {
-												// If the route contains a page and an endpoint, the response depends on
-												// the `accept` header, so we need to add a `Vary: Accept` header. This
-												// happens here rather than inside `resolve` so that it covers every
-												// response, including errors and those with `setHeaders` values
-												const negotiated =
-													(request.method === 'GET' || request.method === 'HEAD') &&
-													!remote_id &&
-													!!route?.page &&
-													!!route.endpoint;
+										resolve(event, page_nodes, opts).then((response) => {
+											// If the route contains a page and an endpoint, the response depends on
+											// the `accept` header, so we need to add a `Vary: Accept` header. This
+											// happens here rather than inside `resolve` so that it covers every
+											// response, including errors and those with `setHeaders` values
+											const negotiated =
+												(request.method === 'GET' || request.method === 'HEAD') &&
+												!remote_id &&
+												!!route?.page &&
+												!!route.endpoint;
 
-												if (negotiated) {
-													// the returned response might have immutable headers,
-													// so we have to clone them before trying to mutate them
-													response = new Response(response.body, {
-														status: response.status,
-														statusText: response.statusText,
-														headers: new Headers(response.headers)
-													});
-												}
-
-												// add headers/cookies here, rather than inside `resolve`, so that we
-												// can do it once for all responses instead of once per `return`
-												for (const key in headers) {
-													const value = headers[key];
-													response.headers.set(key, /** @type {string} */ (value));
-												}
-
-												if (negotiated) {
-													const vary = response.headers
-														.get('vary')
-														?.split(',')
-														.map((v) => v.trim().toLowerCase());
-													if (!(vary?.includes('accept') || vary?.includes('*'))) {
-														response.headers.append('Vary', 'Accept');
-													}
-												}
-
-												add_cookies_to_headers(response.headers, new_cookies.values());
-
-												if (state.prerendering && event.route.id !== null) {
-													response.headers.set('x-sveltekit-routeid', encodeURI(event.route.id));
-												}
-
-												resolve_span.setAttributes({
-													'http.response.status_code': response.status,
-													'http.response.body.size':
-														response.headers.get('content-length') || 'unknown'
+											if (negotiated) {
+												// the returned response might have immutable headers,
+												// so we have to clone them before trying to mutate them
+												response = new Response(response.body, {
+													status: response.status,
+													statusText: response.statusText,
+													headers: new Headers(response.headers)
 												});
-
-												return response;
 											}
-										)
+
+											// add headers/cookies here, rather than inside `resolve`, so that we
+											// can do it once for all responses instead of once per `return`
+											for (const key in headers) {
+												const value = headers[key];
+												response.headers.set(key, /** @type {string} */ (value));
+											}
+
+											if (negotiated) {
+												const vary = response.headers
+													.get('vary')
+													?.split(',')
+													.map((v) => v.trim().toLowerCase());
+												if (!(vary?.includes('accept') || vary?.includes('*'))) {
+													response.headers.append('Vary', 'Accept');
+												}
+											}
+
+											add_cookies_to_headers(response.headers, new_cookies.values());
+
+											if (state.prerendering && event.route.id !== null) {
+												response.headers.set('x-sveltekit-routeid', encodeURI(event.route.id));
+											}
+
+											resolve_span.setAttributes({
+												'http.response.status_code': response.status,
+												'http.response.body.size':
+													response.headers.get('content-length') || 'unknown'
+											});
+
+											return response;
+										})
 									);
 								}
 							});
@@ -622,6 +629,9 @@ export async function internal_respond(request, state) {
 	 * @param {import('@sveltejs/kit/hooks').ResolveOptions} [opts]
 	 */
 	async function resolve(event, page_nodes, opts) {
+		// `handle` can call `resolve` more than once
+		responded = false;
+
 		try {
 			if (opts) {
 				resolve_opts = {
@@ -801,13 +811,10 @@ export async function internal_respond(request, state) {
 			// HttpError from endpoint can end up here - TODO should it be handled there instead?
 			return await handle_fatal_error(event, state, e);
 		} finally {
+			responded = true;
+
 			event.cookies.set = () => {
 				e.cookies_set_after_response();
-			};
-
-			// @ts-expect-error this has to be assigned lazily
-			event.setHeaders = () => {
-				e.set_headers_after_response();
 			};
 		}
 	}

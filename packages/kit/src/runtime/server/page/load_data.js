@@ -2,7 +2,7 @@ import { DEV } from 'esm-env';
 import { noop } from '../../../utils/functions.js';
 import { disable_search, make_trackable } from '../../../utils/url.js';
 import { fetch_cache_url, validate_depends, validate_load_response } from '../../shared.js';
-import { with_request_store, merge_tracing, record_span } from '@sveltejs/kit/internal/server';
+import { with_request_store, record_span } from '@sveltejs/kit/internal/server';
 import { base64_encode } from '../../utils.js';
 import { NULL_BODY_STATUS } from '../constants.js';
 import { get_node_type, is_prerendering } from '../utils.js';
@@ -88,11 +88,10 @@ export async function load_server_data({ event, state, node, parent }) {
 			'sveltekit.load.environment': 'server',
 			'http.route': event.route.id || 'unknown'
 		},
-		fn: async (current) => {
-			const traced_event = merge_tracing(event, current);
-			const result = await with_request_store({ event: traced_event, state: load_state }, () =>
+		fn: async () => {
+			const result = await with_request_store({ event, state: load_state }, () =>
 				load.call(null, {
-					...traced_event,
+					...event,
 					fetch: (info, init) => {
 						const url = new URL(info instanceof Request ? info.url : info, event.url);
 
@@ -243,10 +242,8 @@ export async function load_data({
 			'sveltekit.load.environment': 'server',
 			'http.route': event.route.id || 'unknown'
 		},
-		fn: async (current) => {
-			const traced_event = merge_tracing(event, current);
-
-			return await with_request_store({ event: traced_event, state }, () =>
+		fn: async () => {
+			return await with_request_store({ event, state }, () =>
 				load.call(null, {
 					url: event.url,
 					params: event.params,
@@ -257,7 +254,7 @@ export async function load_data({
 					depends: noop,
 					parent,
 					untrack: (fn) => fn(),
-					tracing: traced_event.tracing
+					tracing: event.tracing
 				})
 			);
 		}

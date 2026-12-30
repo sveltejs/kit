@@ -1064,6 +1064,25 @@ describe('web workers', () => {
 	);
 });
 
+describe('setHeaders', () => {
+	test('does not throw once the response has been generated', async () => {
+		const response = await get('/?set-headers-after-resolve');
+		expect(response.status).toBe(200);
+		expect(response.headers.get('x-late')).toBeNull();
+	});
+
+	test('works when `handle` calls `resolve` again', async () => {
+		const response = await get('/headers/resolve-twice');
+		expect(await response.text()).toBe('ok');
+		expect(response.headers.get('x-second-resolve')).toBe('true');
+	});
+
+	test('does not break a promise streamed from `load`', async () => {
+		const response = await get('/headers/streamed');
+		expect(await response.text()).toContain('streamed value');
+	});
+});
+
 describe('tracing', () => {
 	/**
 	 * @param {import('../../../../types.js').SpanTree} span
@@ -1169,6 +1188,52 @@ describe('tracing', () => {
 				}
 			]
 		});
+	});
+
+	test('`tracing.current` is the enclosing SvelteKit span', async () => {
+		const test_id = randomBytes(8).toString('hex');
+		const response = await get(`/tracing/current?test_id=${test_id}`);
+		expect(response.status).toBe(200);
+
+		const [trace] = read_traces(test_id);
+		const loads = find_span(trace, 'sveltekit.resolve')?.children.filter(
+			(span) => span.name === 'sveltekit.load'
+		);
+
+		/** @param {string} file */
+		const custom = (file) => {
+			const span = loads?.find((span) =>
+				String(span.attributes['sveltekit.load.node_id']).endsWith(`tracing/current/${file}`)
+			);
+			return Object.fromEntries(
+				Object.entries(span?.attributes ?? {}).filter(([key]) => key.startsWith('custom.'))
+			);
+		};
+
+		expect(custom('+layout.server.js')).toEqual({ 'custom.load': 'layout' });
+		expect(custom('+page.server.js')).toEqual({
+			'custom.load': 'page',
+			'custom.argument': true,
+			'custom.handle_fetch': true
+		});
+	});
+
+	test('`tracing.current` is never a span of another request', async () => {
+		const ids = [randomBytes(8).toString('hex'), randomBytes(8).toString('hex')];
+		await Promise.all(ids.map((id) => get(`/tracing/batched?test_id=${id}`)));
+
+		/**
+		 * @param {import('../../../../types.js').SpanTree} span
+		 * @returns {unknown[]}
+		 */
+		const collect = (span) => [
+			...(span.attributes['custom.id'] ? [span.attributes['custom.id']] : []),
+			...span.children.flatMap(collect)
+		];
+
+		for (const id of ids) {
+			expect(read_traces(id).flatMap(collect)).toEqual([id]);
+		}
 	});
 
 	test('correct spans are created for HttpError', async () => {
