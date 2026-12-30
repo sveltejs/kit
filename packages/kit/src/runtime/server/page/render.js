@@ -10,7 +10,6 @@ import { serialize_data } from './serialize_data.js';
 import { s } from '../../../utils/misc.js';
 import { Csp } from './csp.js';
 import { uneval_action_response } from './actions.js';
-import { SCHEME } from '../../../utils/url.js';
 import {
 	client_path,
 	create_server_routing_response,
@@ -18,7 +17,7 @@ import {
 	resolve_paths
 } from './server_routing.js';
 import { add_resolution_suffix, route_id_resolution_pathname } from '../../pathname.js';
-import { try_get_request_store, with_request_store } from '@sveltejs/kit/internal/server';
+import { with_request_store } from '@sveltejs/kit/internal/server';
 import { stream_text, text_encoder } from '../../utils.js';
 import { count_non_ssi_comments, is_prerendering } from '../utils.js';
 import { hash_bytes } from './hash_bytes.js';
@@ -218,34 +217,12 @@ export async function render_response({
 				: undefined
 		};
 
-		const fetch = globalThis.fetch;
+		rendered = await with_request_store({ event, state: render_state }, async () => {
+			return render(Root, { ...render_opts, props });
+		});
 
-		try {
-			if (DEV) {
-				let warned = false;
-				globalThis.fetch = (info, init) => {
-					if (typeof info === 'string' && !SCHEME.test(info)) {
-						e.ssr_fetch_relative_url({ url: info });
-					} else if (!warned && !try_get_request_store()?.state.is_in_remote_function) {
-						w.ssr_fetch_eager();
-						warned = true;
-					}
-
-					return fetch(info, init);
-				};
-			}
-
-			rendered = await with_request_store({ event, state: render_state }, async () => {
-				return render(Root, { ...render_opts, props });
-			});
-
-			if (rendered.hashes) {
-				csp.add_script_hashes(rendered.hashes.script);
-			}
-		} finally {
-			if (DEV) {
-				globalThis.fetch = fetch;
-			}
+		if (rendered.hashes) {
+			csp.add_script_hashes(rendered.hashes.script);
 		}
 	} else {
 		rendered = { head: '', body: '', hashes: { script: [] } };

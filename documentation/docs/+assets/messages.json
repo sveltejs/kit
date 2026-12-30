@@ -140,17 +140,6 @@
 		],
 		"details": "[Service workers](https://svelte.dev/docs/kit/service-workers) run outside the page, so modules that depend on the page or the client-side router — such as `$app/forms`, `$app/navigation` and `$app/state` — aren't available there. Remove these imports from your service worker and the modules it imports."
 	},
-	"fetch_relative_url": {
-		"variants": [
-			{
-				"text": "Cannot use relative URL (`%url%`) with global `fetch` — use `event.fetch` instead: https://svelte.dev/docs/kit/web-standards#Fetch-APIs",
-				"variables": [
-					"url"
-				]
-			}
-		],
-		"details": "On the server there's no current page for a relative URL to be resolved against, so the global `fetch` needs an absolute URL. Inside `load` functions, actions, hooks and endpoints, use the [`fetch` provided by SvelteKit](https://svelte.dev/docs/kit/load#Making-fetch-requests) (for example `event.fetch` or the `fetch` argument of `load`) instead, which resolves relative URLs against the current request and can call your own endpoints without an HTTP round-trip."
-	},
 	"preview_build_missing": {
 		"variants": [
 			{
@@ -2201,6 +2190,17 @@
 			}
 		],
 		"details": "Browsers ignore cookies whose name and value are larger than 4096 bytes, so this cookie would silently never be sent back. Store less data in the cookie — for example, a session ID that refers to data stored on the server. This is only checked during development."
+	},
+	"fetch_relative_url": {
+		"variants": [
+			{
+				"text": "Cannot use relative URL (`%url%`) with global `fetch` — use `event.fetch` instead: https://svelte.dev/docs/kit/web-standards#Fetch-APIs",
+				"variables": [
+					"url"
+				]
+			}
+		],
+		"details": "On the server there's no current page for a relative URL to be resolved against, so the global `fetch` needs an absolute URL. Inside `load` functions, actions, hooks and endpoints, use the [`fetch` provided by SvelteKit](https://svelte.dev/docs/kit/load#Making-fetch-requests) (for example `event.fetch` or the `fetch` argument of `load`) instead, which resolves relative URLs against the current request and can call your own endpoints without an HTTP round-trip."
 	},
 	"fetch_response_decoded": {
 		"variants": [

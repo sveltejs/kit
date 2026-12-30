@@ -26,7 +26,7 @@ import {
 	is_remote_module,
 	not_found
 } from '../utils.js';
-import { SCHEME, strip_base } from '../../../utils/url.js';
+import { strip_base } from '../../../utils/url.js';
 import { check_feature } from '../../../core/features.js';
 import * as e from '../../../messages/build-errors.js';
 import { escape_html } from '../../../utils/escape.js';
@@ -57,15 +57,6 @@ export async function dev(vite, vite_dev_server, svelte_config, get_remotes, roo
 			label,
 			svelte_config.adapter
 		);
-	};
-
-	const fetch = globalThis.fetch;
-	globalThis.fetch = (info, init) => {
-		if (typeof info === 'string' && !SCHEME.test(info)) {
-			e.fetch_relative_url({ url: info });
-		}
-
-		return fetch(info, init);
 	};
 
 	write_tsconfig(svelte_config, root);
