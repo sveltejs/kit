@@ -1,3 +1,6 @@
+<!-- svelte-ignore a11y_missing_attribute -->
+<a id="no-href" data-sveltekit-preload-code="viewport">no href</a>
+
 <a id="eager" href="/data-sveltekit/preload-code/target/eager" data-sveltekit-preload-code="eager">
 	eager
 </a>

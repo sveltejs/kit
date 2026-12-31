@@ -1013,6 +1013,10 @@ test.describe('data-sveltekit attributes', () => {
 		/** @type {string[]} */
 		const responses = [];
 
+		/** @type {Error[]} */
+		const page_errors = [];
+		page.on('pageerror', (error) => page_errors.push(error));
+
 		const nodes_location = process.env.DEV
 			? '.svelte-kit/generated/dev/client/nodes/'
 			: '/_app/immutable/nodes/';
@@ -1061,6 +1065,9 @@ test.describe('data-sveltekit attributes', () => {
 			page.waitForLoadState('networkidle') // wait for preloading to finish
 		]);
 		expect(responses.length).toEqual(1);
+
+		// the placeholder <a> without an href must not throw when it enters the viewport
+		expect(page_errors).toEqual([]);
 	});
 
 	test('data-sveltekit-preload-data', async ({ page }) => {
