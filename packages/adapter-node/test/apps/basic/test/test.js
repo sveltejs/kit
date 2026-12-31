@@ -135,6 +135,12 @@ test('renders a component that imports a WebAssembly module', async ({ request }
 	expect(await response.text()).toContain('1 + 2 = 3');
 });
 
+test('serves assets whose URL a plugin adds to the server code', async ({ request }) => {
+	const url = await (await request.get('/linked-asset')).text();
+	const response = await request.get(url);
+	expect(await response.text()).toBe('linked by a plugin');
+});
+
 test('loads modules that Rolldown copies instead of bundling', async ({ request }) => {
 	const response = await request.get('/copied-module');
 	expect(await response.text()).toBe('copied by Rolldown');

@@ -87,6 +87,14 @@ export function plugin_compile(
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
+
+	/**
+	 * Modules that Rolldown copied to the server output instead of bundling. The files of
+	 * earlier builds stay on disk in watch mode, so this keeps them too
+	 * @type {Set<string>}
+	 */
+	const copied_modules = new Set();
+
 	/**
 	 * A map showing which features (such as `$app/server:read`) are defined
 	 * in which chunks, so that we can later determine which routes use which features
@@ -507,7 +515,6 @@ export function plugin_compile(
 				 */
 				const move_server_assets = (client_manifest) => {
 					const url_assets = new Set(chunks.flatMap((chunk) => chunk.assets ?? []));
-					const source_files = new Set(chunks.flatMap((chunk) => (chunk.src ? chunk.file : [])));
 					const client_assets = new Set(
 						Object.values(client_manifest ?? {}).flatMap((chunk) => chunk.assets ?? [])
 					);
@@ -524,6 +531,12 @@ export function plugin_compile(
 						);
 					};
 
+					for (const chunk of server_chunks) {
+						if (chunk.type !== 'asset' || !chunk.originalFileNames.length) continue;
+						if (url_assets.has(chunk.fileName) || !is_in_server_code(chunk.fileName)) continue;
+						copied_modules.add(chunk.fileName);
+					}
+
 					// plugins can emit files that must stay private next to these directories
 					for (const dir of [assets_path, workers_path]) {
 						if (!fs.existsSync(`${out}/server/${dir}`)) continue;
@@ -538,7 +551,7 @@ export function plugin_compile(
 
 							// Rolldown can copy a module that the server imports instead of bundling it.
 							// The client must not serve these, as they may contain private data
-							const is_copied_module = !is_url && source_files.has(file) && is_in_server_code(file);
+							const is_copied_module = !is_url && copied_modules.has(file);
 
 							// We don't want to copy over CSS imports as these are already accounted for
 							// in the client bundle. In most cases it would be a no-op, but for SSR builds
@@ -554,7 +567,8 @@ export function plugin_compile(
 								is_url || (client_assets.has(file) && !is_in_server_code(file));
 
 							// workers only run in the browser, but Vite loads other `.wasm` modules from disk
-							const is_opened = read_assets.has(file) || (!is_worker && file.endsWith('.wasm'));
+							const is_opened =
+								read_assets.has(file) || (is_url && !is_worker && file.endsWith('.wasm'));
 
 							if (is_client_only && !is_opened) fs.rmSync(src);
 						}

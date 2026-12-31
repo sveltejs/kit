@@ -1,5 +1,6 @@
 <script>
 	import { add } from './add.wasm';
+	import multiply from './multiply.wasm?url';
 	import image from './image.svg';
 	import worker from './worker.js?worker&url';
 	import photo from './photo.svg';
@@ -10,6 +11,7 @@
 <img src={image} alt="" />
 <a href={worker}>worker</a>
 <button onclick={() => (href = photo)}>photo</button>
+<button onclick={() => (href = multiply)}>multiply</button>
 <button onclick={async () => (href = (await import('../copied-module/database.json?url')).default)}>
 	database
 </button>

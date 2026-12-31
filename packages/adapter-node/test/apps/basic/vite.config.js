@@ -41,6 +41,26 @@ function late_asset() {
 	};
 }
 
+/** @returns {import('vite').Plugin} */
+function linked_asset() {
+	return {
+		name: 'linked-asset',
+		apply: 'build',
+		applyToEnvironment: (environment) => environment.config.consumer === 'server',
+		generateBundle(_options, bundle) {
+			const ref = this.emitFile({
+				type: 'asset',
+				name: 'linked.txt',
+				source: 'linked by a plugin'
+			});
+			const url = `/${this.getFileName(ref)}`;
+			for (const chunk of Object.values(bundle)) {
+				if (chunk.type === 'chunk') chunk.code = chunk.code.replace('__LINKED_ASSET__', url);
+			}
+		}
+	};
+}
+
 /** @type {import('vite').UserConfig} */
 const config = {
 	build: {
@@ -63,7 +83,8 @@ const config = {
 				envPrefix: 'MY_CUSTOM_'
 			})
 		}),
-		late_asset()
+		late_asset(),
+		linked_asset()
 	]
 };
 

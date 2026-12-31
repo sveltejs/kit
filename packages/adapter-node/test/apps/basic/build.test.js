@@ -50,8 +50,8 @@ test('only ships the imported assets that the server opens in build/server', () 
 			.readdirSync(path.join(app, 'build', dir, '_app/immutable/assets'))
 			.map((file) => file.split('.')[0]);
 
-	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late', 'photo']));
-	expect(assets('server').sort()).toEqual(['add', 'database', 'late', 'private']);
+	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late', 'multiply', 'photo']));
+	expect(assets('server').sort()).toEqual(['add', 'database', 'late', 'linked', 'private']);
 	expect(assets('client')).not.toContain('private');
 });
 
