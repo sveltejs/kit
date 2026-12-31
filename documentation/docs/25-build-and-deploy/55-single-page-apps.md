@@ -42,7 +42,7 @@ export default defineConfig({
 });
 ```
 
-Then create the fallback page by prerendering a page with `ssr` disabled. It doesn't need a `+page.svelte` file. The name of its directory should match the file that your host looks for. For example [Surge](https://surge.sh/help/adding-a-200-page-for-client-side-routing), a static web host, lets you add a `200.html` file that will handle any requests that don't correspond to static assets or prerendered pages:
+Then create the fallback page by [prerendering a page with `ssr` disabled](page-options#Combining-options). It doesn't need a `+page.svelte` file. The name of its directory should match the file that your host looks for. For example [Surge](https://surge.sh/help/adding-a-200-page-for-client-side-routing), a static web host, lets you add a `200.html` file that will handle any requests that don't correspond to static assets or prerendered pages:
 
 ```js
 /// file: src/routes/200/+page.js
