@@ -121,7 +121,7 @@ When building for [GitHub Pages](https://docs.github.com/en/pages/getting-starte
 
 You'll also want to replace the default 404 page shown by GitHub Pages. To do that, create `src/routes/404/+page.svelte` as described in [404 pages](#404-pages). SvelteKit prerenders it to `404.html`, so you don't need to set an adapter option.
 
-If some of your app's pages can't be prerendered, set the [`fallback`](#Options-fallback) option to `'404.html'` instead of creating that page. GitHub Pages will then serve your app as a [single-page app](single-page-apps) for those URLs.
+If some of your app's pages can't be prerendered but can be rendered in the browser, set the [`fallback`](#Options-fallback) option to `'404.html'` instead of creating that page. GitHub Pages will then serve your app as a [single-page app](single-page-apps) for those URLs.
 
 A config for GitHub Pages might look like the following:
 
