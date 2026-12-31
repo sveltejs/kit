@@ -121,7 +121,7 @@ export const platforms = [
 	{
 		name: 'Vercel',
 		test: () => !!process.env.VERCEL,
-		output: '.vercel/output/static',
+		output: '.vercel/output',
 		defaults: (builder) => ({
 			pages: `.vercel/output/static${builder.config.paths.base}`
 		}),

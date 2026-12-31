@@ -34,10 +34,13 @@ test('pages request assets that exist', () => {
 });
 
 test('files from a previous build are removed', () => {
-	const stale = `${output}/static/stale.txt`;
-	fs.writeFileSync(stale, '');
+	const stale = [`${output}/static/stale.txt`, `${output}/functions/stale.func/index.js`];
+	for (const file of stale) {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, '');
+	}
 	build(app, env);
 
-	assert.ok(!fs.existsSync(stale));
+	for (const file of stale) assert.ok(!fs.existsSync(file), `${file} still exists`);
 	assert.ok(fs.existsSync(`${output}/static/base/index.html`));
 });
