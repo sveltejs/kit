@@ -54,19 +54,17 @@ export function prevent_conflicts(routes) {
 
 /** @param {string} id */
 function normalize_route_id(id) {
-	return (
-		id
-			// remove groups
-			.replace(/(?<=^|\/)\(.+?\)(?=$|\/)/g, '')
+	return id
+		// remove groups
+		.replace(/(?<=^|\/)\(.+?\)(?=$|\/)/g, '')
 
-			.replace(/\[[ux]\+([0-9a-f]+)\]/g, (_, x) =>
-				String.fromCodePoint(parseInt(x, 16)).replace(/\//g, '%2f')
-			)
+		.replace(/\[[ux]\+([0-9a-f]+)\]/g, (_, x) =>
+			String.fromCodePoint(parseInt(x, 16)).replace(/\//g, '%2f')
+		)
 
-			// replace `[param]` with `<*>`, `[param=x]` with `<x>`, and `[[param]]` with `<?*>`
-			.replace(
-				/\[(?:(\[)|(\.\.\.))?.+?(=.+?)?\]\]?/g,
-				(_, optional, rest, matcher) => `<${optional ? '?' : ''}${rest ?? ''}${matcher ?? '*'}>`
-			)
-	);
+		// replace `[param]` with `<*>`, `[param=x]` with `<x>`, and `[[param]]` with `<?*>`
+		.replace(
+			/\[(?:(\[)|(\.\.\.))?.+?(=.+?)?\]\]?/g,
+			(_, optional, rest, matcher) => `<${optional ? '?' : ''}${rest ?? ''}${matcher ?? '*'}>`
+		);
 }
