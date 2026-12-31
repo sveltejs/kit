@@ -507,6 +507,7 @@ export function plugin_compile(
 				 */
 				const move_server_assets = (client_manifest) => {
 					const url_assets = new Set(chunks.flatMap((chunk) => chunk.assets ?? []));
+					const source_files = new Set(chunks.flatMap((chunk) => (chunk.src ? chunk.file : [])));
 					const client_assets = new Set(
 						Object.values(client_manifest ?? {}).flatMap((chunk) => chunk.assets ?? [])
 					);
@@ -532,24 +533,30 @@ export function plugin_compile(
 							const src = `${out}/server/${file}`;
 							const dest = `${out}/client/${file}`;
 
+							const is_worker = dir === workers_path;
+							const is_url = is_worker || url_assets.has(file) || ssr_stylesheets.has(file);
+
+							// Rolldown can copy a module that the server imports instead of bundling it.
+							// The client must not serve these, as they may contain private data
+							const is_copied_module = !is_url && source_files.has(file) && is_in_server_code(file);
+
 							// We don't want to copy over CSS imports as these are already accounted for
 							// in the client bundle. In most cases it would be a no-op, but for SSR builds
 							// `url(...)` paths are handled differently (relative for client, absolute for
 							// server) resulting in different hashes, and thus duplication
 							const is_duplicate = client_manifest && ssr_stylesheets.has(file);
-							if (!is_duplicate && !fs.existsSync(dest)) copy(src, dest);
 
-							// workers only run in the browser, but the manifest doesn't list the files they
-							// import. It also doesn't list files that are only used in e.g. event handlers,
-							// which aren't part of the server code. Vite loads `.wasm` modules from disk
-							const is_url =
-								dir === workers_path ||
-								(!file.endsWith('.wasm') &&
-									(url_assets.has(file) ||
-										ssr_stylesheets.has(file) ||
-										(client_assets.has(file) && !is_in_server_code(file))));
+							if (!is_duplicate && !is_copied_module && !fs.existsSync(dest)) copy(src, dest);
 
-							if (is_url && !read_assets.has(file)) fs.rmSync(src);
+							// the manifest doesn't list files that are only used in e.g. event handlers,
+							// which aren't part of the server code
+							const is_client_only =
+								is_url || (client_assets.has(file) && !is_in_server_code(file));
+
+							// workers only run in the browser, but Vite loads other `.wasm` modules from disk
+							const is_opened = read_assets.has(file) || (!is_worker && file.endsWith('.wasm'));
+
+							if (is_client_only && !is_opened) fs.rmSync(src);
 						}
 					}
 				};

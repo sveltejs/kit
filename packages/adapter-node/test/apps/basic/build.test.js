@@ -51,7 +51,8 @@ test('only ships the imported assets that the server opens in build/server', () 
 			.map((file) => file.split('.')[0]);
 
 	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late', 'photo']));
-	expect(assets('server').sort()).toEqual(['add', 'database', 'late']);
+	expect(assets('server').sort()).toEqual(['add', 'database', 'late', 'private']);
+	expect(assets('client')).not.toContain('private');
 });
 
 test('only ships workers and the assets they import in build/client', () => {
