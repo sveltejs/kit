@@ -19,7 +19,7 @@ function get_adapter() {
 				adapt: (builder) =>
 					base.adapt({
 						...builder,
-						writeClient: () => builder.writeClient(path.resolve(builder.root, 'assets'))
+						writeClient: () => builder.writeClient(path.resolve(import.meta.dirname, 'assets'))
 					})
 			};
 		}

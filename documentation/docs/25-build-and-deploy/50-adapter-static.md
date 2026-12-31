@@ -105,6 +105,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 const base = adapter({ out: 'templates' });
+const assets = path.resolve(import.meta.dirname, 'assets');
 
 export default defineConfig({
 	plugins: [
@@ -112,8 +113,6 @@ export default defineConfig({
 			adapter: {
 				...base,
 				async adapt(builder) {
-					const assets = path.resolve(builder.root, 'assets');
-
 					// remove the files from the previous build
 					fs.rmSync(assets, { force: true, recursive: true });
 
