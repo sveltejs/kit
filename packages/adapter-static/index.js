@@ -19,7 +19,7 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 					);
 
 					const options = [
-						'set the `fallback` option — see https://svelte.dev/docs/kit/single-page-apps#usage for more info.',
+						'if you are building a single-page app, follow the steps in https://svelte.dev/docs/kit/single-page-apps#Usage',
 						'add `export const prerender = true` to your root `+layout.js/.ts` or `+layout.server.js/.ts` file. This will try to prerender all pages.',
 						'add `export const prerender = true` to any `+server.js/ts` files that are not fetched by page `load` functions.'
 					];
@@ -87,6 +87,9 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 			builder.writePrerendered(pages_dir);
 
 			if (fallback) {
+				builder.log.warn(
+					'The `fallback` option is deprecated. Add a page to your app instead, see https://svelte.dev/docs/kit/adapter-static#Options-fallback'
+				);
 				await builder.generateFallback(path.join(pages_dir, fallback));
 			}
 
