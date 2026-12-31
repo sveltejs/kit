@@ -14,7 +14,7 @@ function server_only_asset() {
 			if (id !== '\0virtual:server-only-data') return;
 			const ref = this.emitFile({
 				type: 'asset',
-				fileName: 'server-only/data.txt',
+				fileName: '_app/immutable/server-only/data.txt',
 				source: 'secret server data'
 			});
 			return `export default import.meta.ROLLUP_FILE_URL_${ref};`;

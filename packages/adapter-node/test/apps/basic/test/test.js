@@ -126,7 +126,7 @@ test('reads plugin-emitted server-only assets via read() without serving them pu
 	expect(response.status()).toBe(200);
 	expect(await response.text()).toBe('secret server data');
 
-	const direct = await request.get('/server-only/data.txt');
+	const direct = await request.get('/_app/immutable/server-only/data.txt');
 	expect(direct.status()).toBe(404);
 });
 

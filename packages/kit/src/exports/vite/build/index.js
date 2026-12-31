@@ -503,31 +503,51 @@ export function plugin_compile(
 				 * server-only modules correspond to files in the build. It applies to every
 				 * asset, so this adds the ones that the client output is missing and removes
 				 * the ones that the server only uses the URL of
-				 * @param {Set<string>} [ignored] files that the client output doesn't need
+				 * @param {Manifest} [client_manifest] `undefined` if there is no client build
 				 */
-				const move_server_assets = (ignored) => {
-					const immutable_path = `${kit.appDir}/immutable`;
-					if (!fs.existsSync(`${out}/server/${immutable_path}`)) return;
-
+				const move_server_assets = (client_manifest) => {
 					const url_assets = new Set(chunks.flatMap((chunk) => chunk.assets ?? []));
+					const client_assets = new Set(
+						Object.values(client_manifest ?? {}).flatMap((chunk) => chunk.assets ?? [])
+					);
 					const read_assets = new Set(
 						find_server_assets(build_data, manifest_data.routes, remotes)
 					);
 
-					for (const name of walk(`${out}/server/${immutable_path}`)) {
-						const file = `${immutable_path}/${name}`;
-						const src = `${out}/server/${file}`;
-						const dest = `${out}/client/${file}`;
+					/** @param {string} file */
+					const is_in_server_code = (file) =>
+						server_chunks.some(
+							(chunk) => chunk.type === 'chunk' && chunk.code.includes(path.basename(file))
+						);
 
-						if (!fs.existsSync(dest) && !ignored?.has(file)) copy(src, dest);
+					// plugins can emit files that must stay private next to these directories
+					for (const dir of [assets_path, workers_path]) {
+						if (!fs.existsSync(`${out}/server/${dir}`)) continue;
 
-						// workers only run in the browser, but the manifest doesn't list the files they
-						// import. Vite loads `.wasm` modules from disk
-						const is_url =
-							file.startsWith(`${workers_path}/`) ||
-							((url_assets.has(file) || ssr_stylesheets.has(file)) && !file.endsWith('.wasm'));
+						for (const name of walk(`${out}/server/${dir}`)) {
+							const file = `${dir}/${name}`;
+							const src = `${out}/server/${file}`;
+							const dest = `${out}/client/${file}`;
 
-						if (is_url && !read_assets.has(file)) fs.rmSync(src);
+							// We don't want to copy over CSS imports as these are already accounted for
+							// in the client bundle. In most cases it would be a no-op, but for SSR builds
+							// `url(...)` paths are handled differently (relative for client, absolute for
+							// server) resulting in different hashes, and thus duplication
+							const is_duplicate = client_manifest && ssr_stylesheets.has(file);
+							if (!is_duplicate && !fs.existsSync(dest)) copy(src, dest);
+
+							// workers only run in the browser, but the manifest doesn't list the files they
+							// import. It also doesn't list files that are only used in e.g. event handlers,
+							// which aren't part of the server code. Vite loads `.wasm` modules from disk
+							const is_url =
+								dir === workers_path ||
+								(!file.endsWith('.wasm') &&
+									(url_assets.has(file) ||
+										ssr_stylesheets.has(file) ||
+										(client_assets.has(file) && !is_in_server_code(file))));
+
+							if (is_url && !read_assets.has(file)) fs.rmSync(src);
+						}
 					}
 				};
 
@@ -593,17 +613,13 @@ export function plugin_compile(
 						watch_build_output
 					);
 
-					// We don't want to copy over CSS imports as these are already accounted for
-					// in the client bundle. In most cases it would be a no-op, but for SSR builds
-					// `url(...)` paths are handled differently (relative for client, absolute for
-					// server) resulting in different hashes, and thus duplication
-					move_server_assets(ssr_stylesheets);
-
 					vite_client_manifest = read_vite_manifest(
 						`${out}/client/.vite/manifest.json`,
 						Object.values(client_input),
 						root
 					);
+
+					move_server_assets(vite_client_manifest);
 
 					/**
 					 * @param {string} entry

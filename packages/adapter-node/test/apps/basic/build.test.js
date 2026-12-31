@@ -35,8 +35,12 @@ test('everything else is bundled', () => {
 });
 
 test('ships plugin-emitted server-only assets in build/server and not build/client', () => {
-	expect(fs.existsSync(path.join(app, 'build/server/server-only/data.txt'))).toBe(true);
-	expect(fs.existsSync(path.join(app, 'build/client/server-only/data.txt'))).toBe(false);
+	expect(fs.existsSync(path.join(app, 'build/server/_app/immutable/server-only/data.txt'))).toBe(
+		true
+	);
+	expect(fs.existsSync(path.join(app, 'build/client/_app/immutable/server-only/data.txt'))).toBe(
+		false
+	);
 });
 
 test('only ships the imported assets that the server opens in build/server', () => {
@@ -46,7 +50,7 @@ test('only ships the imported assets that the server opens in build/server', () 
 			.readdirSync(path.join(app, 'build', dir, '_app/immutable/assets'))
 			.map((file) => file.split('.')[0]);
 
-	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late']));
+	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late', 'photo']));
 	expect(assets('server').sort()).toEqual(['add', 'database', 'late']);
 });
 
