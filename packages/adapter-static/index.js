@@ -64,7 +64,8 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 			}
 
 			const {
-				pages = 'build',
+				out = 'build',
+				pages = out,
 				assets = pages,
 				fallback,
 				precompress
@@ -77,6 +78,12 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 			const base = !options && platform ? '' : (builder.root ?? '');
 			const pages_dir = path.resolve(base, pages);
 			const assets_dir = path.resolve(base, assets);
+
+			if (pages_dir !== assets_dir) {
+				builder.log.warn(
+					'Writing `pages` and `assets` to separate directories is deprecated. Wrap the adapter instead, see https://svelte.dev/docs/kit/adapter-static#Separate-directories'
+				);
+			}
 
 			// a platform's defaults can point inside its output directory, which has to be emptied completely
 			const output = !options && platform ? [platform.output] : [assets_dir, pages_dir];

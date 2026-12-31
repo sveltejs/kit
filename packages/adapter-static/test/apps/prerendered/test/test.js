@@ -2,10 +2,24 @@ import * as fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { expect, test } from '@playwright/test';
-import { location } from '../../../../../../test-utils/deploy.js';
+import { build as run_build, location } from '../../../../../../test-utils/deploy.js';
 
 // the app is built and served from a deploy copy, see test-utils/serve.js
-const build = path.join(location(process.cwd()), 'build');
+const app = location(process.cwd());
+const build = path.join(app, 'build');
+
+test('can write pages and assets to separate directories', () => {
+	for (const method of ['options', 'wrapper']) {
+		fs.rmSync(path.join(app, 'templates'), { recursive: true, force: true });
+		fs.rmSync(path.join(app, 'assets'), { recursive: true, force: true });
+		run_build(app, { SEPARATE_DIRECTORIES: method });
+
+		expect(fs.existsSync(path.join(app, 'templates/index.html'))).toBeTruthy();
+		expect(fs.existsSync(path.join(app, 'templates/_app/immutable'))).toBeFalsy();
+		expect(fs.existsSync(path.join(app, 'assets/_app/immutable'))).toBeTruthy();
+		expect(fs.existsSync(path.join(app, 'assets/index.html'))).toBeFalsy();
+	}
+});
 
 test('generates HTML files', () => {
 	expect(fs.existsSync(path.join(build, 'index.html'))).toBeTruthy();
