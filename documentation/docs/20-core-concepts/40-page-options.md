@@ -172,8 +172,6 @@ export const csr = dev;
 | `true` | `true` | `false` | The page is rendered once, when you build your app, without any JavaScript |
 | `true` | `false` | `true` | The empty shell is created when you build your app. A [single-page app](single-page-apps) can use it as its fallback page |
 
-If both `ssr` and `csr` are `false`, nothing is rendered.
-
 ## trailingSlash
 
 By default, SvelteKit will remove trailing slashes from URLs — if you visit `/about/`, it will respond with a redirect to `/about`. You can change this behaviour with the `trailingSlash` option, which can be one of `'never'` (the default), `'always'`, or `'ignore'`.
