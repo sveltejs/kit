@@ -29,8 +29,7 @@
 	"types": "index.d.ts",
 	"files": [
 		"index.js",
-		"index.d.ts",
-		"platforms.js"
+		"index.d.ts"
 	],
 	"scripts": {
 		"lint": "oxfmt --check .",

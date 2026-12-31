@@ -425,7 +425,6 @@ function write(file, data) {
 	fs.writeFileSync(file, data);
 }
 
-// This function is duplicated in adapter-static
 /**
  * @param {import('@sveltejs/kit').Builder} builder
  * @param {import('./index.js').Config} config
