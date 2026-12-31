@@ -1,3 +1,4 @@
+import path from 'node:path';
 import process from 'node:process';
 import { sveltekit } from '@sveltejs/kit/vite';
 import adapter from '@sveltejs/adapter-static';
@@ -16,7 +17,10 @@ function get_adapter() {
 			return {
 				...base,
 				adapt: (builder) =>
-					base.adapt({ ...builder, writeClient: () => builder.writeClient('assets') })
+					base.adapt({
+						...builder,
+						writeClient: () => builder.writeClient(path.resolve(builder.root, 'assets'))
+					})
 			};
 		}
 
