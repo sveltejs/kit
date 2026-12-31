@@ -1,5 +1,15 @@
 # @sveltejs/adapter-static
 
+## 4.0.3
+
+### Patch Changes
+
+- fix: prevent Vercel from interpolating `$host` and other variables in prerendered page paths ([#18208](https://github.com/sveltejs/kit/pull/18208))
+
+- fix: write assets below `paths.base` in zero-config mode on Vercel ([#18226](https://github.com/sveltejs/kit/pull/18226))
+- Updated dependencies:
+  - @sveltejs/kit@3.7.1
+
 ## 4.0.2
 
 ### Patch Changes

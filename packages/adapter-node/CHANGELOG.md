@@ -1,5 +1,18 @@
 # @sveltejs/adapter-node
 
+## 6.0.9
+
+### Patch Changes
+
+- fix: read the `:authority` pseudo-header when determining the origin of HTTP/2 requests ([#17868](https://github.com/sveltejs/kit/pull/17868))
+
+- fix: listen on `SOCKET_PATH` when `PORT` is also set ([#18209](https://github.com/sveltejs/kit/pull/18209))
+
+- fix: reject an invalid `XFF_DEPTH` at startup instead of failing every `getClientAddress()` call ([#17852](https://github.com/sveltejs/kit/pull/17852))
+- Updated dependencies:
+  - @sveltejs/kit@3.7.1
+  - @sveltejs/adapter-server@0.3.0
+
 ## 6.0.8
 
 ### Patch Changes

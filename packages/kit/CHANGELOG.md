@@ -1,5 +1,83 @@
 # @sveltejs/kit
 
+## 3.7.1
+
+### Patch Changes
+
+- perf: check the request method before negotiating the `accept` header for form actions ([#18077](https://github.com/sveltejs/kit/pull/18077))
+
+- perf: only analyse the route modules that a saved file affects in dev ([#18129](https://github.com/sveltejs/kit/pull/18129))
+
+- fix: find links the same way browsers do when crawling prerendered pages ([#18135](https://github.com/sveltejs/kit/pull/18135))
+
+- fix: load built-in layouts and error pages in dev when Vite's `root` is not the current directory ([#18198](https://github.com/sveltejs/kit/pull/18198))
+
+- fix: keep the streamed data of multiple embedded pages separate ([#18170](https://github.com/sveltejs/kit/pull/18170))
+
+- fix: only mention current imports in server-only import errors during dev ([#18197](https://github.com/sveltejs/kit/pull/18197))
+
+- perf: only trace client imports when reporting a server-only import error ([#18197](https://github.com/sveltejs/kit/pull/18197))
+
+- fix: fail the build when a web worker imports a server-only module ([#17933](https://github.com/sveltejs/kit/pull/17933))
+
+- fix: don't report a 404 during development when a hash-based app redirects to another origin ([#18193](https://github.com/sveltejs/kit/pull/18193))
+
+- fix: prefer the app's TypeScript installation over a hoisted one when validating `tsconfig.json` ([#18141](https://github.com/sveltejs/kit/pull/18141))
+
+- fix: update layout `load` types as soon as a page gains or loses its `load` function ([#18129](https://github.com/sveltejs/kit/pull/18129))
+
+- fix: hydrate pages with custom `transport` types when `bundleStrategy` is `single` or `inline` ([#18170](https://github.com/sveltejs/kit/pull/18170))
+
+- fix: rename immutable files when their `$app/manifest` data changes, so that browsers don't use an outdated copy after a deployment ([#18174](https://github.com/sveltejs/kit/pull/18174))
+
+- fix: include files in `immutable` from `$app/manifest` when every page has `csr: false` ([#18174](https://github.com/sveltejs/kit/pull/18174))
+
+- fix: make `$app/manifest` work in web workers and while prerendering ([#18174](https://github.com/sveltejs/kit/pull/18174))
+
+- fix: make `match` treat relative paths, other origins and `paths.base` the same way on the server as in the browser ([#18194](https://github.com/sveltejs/kit/pull/18194))
+
+- fix: resolve promises nested inside a library's promise, and keep streaming after a value that can't be serialized, when navigating ([#18170](https://github.com/sveltejs/kit/pull/18170))
+
+- perf: pass request headers to `Request` as an object in `getRequest` ([#18088](https://github.com/sveltejs/kit/pull/18088))
+
+- perf: copy the serialized page data less often while rendering a page ([#18199](https://github.com/sveltejs/kit/pull/18199))
+
+- fix: only treat URLs as part of the app if `paths.base` matches whole path segments ([#18193](https://github.com/sveltejs/kit/pull/18193))
+
+- fix: don't prerender the target of a redirect to another host that starts with `/\` ([#18191](https://github.com/sveltejs/kit/pull/18191))
+
+- fix: prerender the right page when a redirect or entry contains `?` or `#` ([#18136](https://github.com/sveltejs/kit/pull/18136))
+
+- fix: prerender every page that fetches the same missing file, rather than only the first ([#18191](https://github.com/sveltejs/kit/pull/18191))
+
+- fix: call `handleInvalidUrl` for links and redirects that can't be decoded during prerendering ([#18191](https://github.com/sveltejs/kit/pull/18191))
+
+- fix: generate valid `$types` for routes with an apostrophe in their name ([#18129](https://github.com/sveltejs/kit/pull/18129))
+
+- fix: read static files that start with the same characters as `appDir` while prerendering ([#18193](https://github.com/sveltejs/kit/pull/18193))
+
+- fix: prevent an endless reload when a client-rendered page is served outside `paths.base` ([#18193](https://github.com/sveltejs/kit/pull/18193))
+
+- fix: make `resolve` and `asset` return paths that don't depend on the current page in remote `query` and `prerender` functions ([#18194](https://github.com/sveltejs/kit/pull/18194))
+
+- fix: generate `./$types` without TypeScript, and don't crash in Bun when TypeScript 7 is installed ([#18175](https://github.com/sveltejs/kit/pull/18175))
+
+- fix: serve routes that start with the same characters as `appDir`, such as `/_application` ([#18193](https://github.com/sveltejs/kit/pull/18193))
+
+- fix: guard server-only modules on Windows when the casing of the drive letter differs from the project root ([#18187](https://github.com/sveltejs/kit/pull/18187))
+
+- fix: allow setting `build.cssCodeSplit` to `false` in the Vite config to emit a single stylesheet ([#17981](https://github.com/sveltejs/kit/pull/17981))
+
+- fix: wait for dynamic public environment variables before loading the client on prerendered pages with streamed data ([#18170](https://github.com/sveltejs/kit/pull/18170))
+
+- fix: support symlinked hooks, `read` in symlinked routes, and building from outside the project root or through a link to it ([#18133](https://github.com/sveltejs/kit/pull/18133))
+
+- fix: leave the data of unused `$app/manifest` exports out of the bundle ([#18174](https://github.com/sveltejs/kit/pull/18174))
+
+- perf: don't serialize `load` data that is never sent to the browser because of `csr = false` ([#18199](https://github.com/sveltejs/kit/pull/18199))
+
+- perf: visit each server chunk once when looking for the assets that server code can `read` ([#18133](https://github.com/sveltejs/kit/pull/18133))
+
 ## 3.7.0
 
 ### Minor Changes
