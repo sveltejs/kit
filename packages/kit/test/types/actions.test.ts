@@ -1,3 +1,4 @@
+import { enhance } from '$app/forms';
 import * as Kit from '@sveltejs/kit';
 
 // Test: Action types inferred correctly and transformed into a union
@@ -38,3 +39,10 @@ form3 = { foo: '', status: 200 };
 const foo: any = null;
 // @ts-expect-error ActionFailure is not a class and so you can't do instanceof
 foo instanceof Kit.ActionFailure;
+
+enhance((input) => {
+	input.formData.set('name', 'Ada');
+	input.formData.append('tag', 'example');
+	// @ts-expect-error - the form data can be modified but not replaced
+	input.formData = new FormData();
+});
