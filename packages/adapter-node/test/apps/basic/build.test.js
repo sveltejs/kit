@@ -46,8 +46,21 @@ test('only ships the imported assets that the server opens in build/server', () 
 			.readdirSync(path.join(app, 'build', dir, '_app/immutable/assets'))
 			.map((file) => file.split('.')[0]);
 
-	expect(assets('client')).toContain('image');
-	expect(assets('server').sort()).toEqual(['add', 'database']);
+	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late']));
+	expect(assets('server').sort()).toEqual(['add', 'database', 'late']);
+});
+
+test('only ships workers and the assets they import in build/client', () => {
+	/** @param {string} dir */
+	const workers = (dir) =>
+		fs
+			.readdirSync(path.join(app, 'build', dir), { encoding: 'utf8', recursive: true })
+			.map((file) => path.basename(file))
+			.filter((file) => /^(worker|model)-.+\.(js|bin)$/.test(file))
+			.map((file) => file.split('-')[0]);
+
+	expect(workers('client').sort()).toEqual(['model', 'worker']);
+	expect(workers('server')).toEqual([]);
 });
 
 test('builds from another directory', { timeout: 60_000 }, () => {

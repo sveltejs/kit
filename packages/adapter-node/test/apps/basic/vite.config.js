@@ -22,6 +22,25 @@ function server_only_asset() {
 	};
 }
 
+/** @returns {import('vite').Plugin} */
+function late_asset() {
+	return {
+		name: 'late-asset',
+		apply: 'build',
+		applyToEnvironment: (environment) => environment.config.consumer === 'server',
+		generateBundle: {
+			order: 'post',
+			handler() {
+				this.emitFile({
+					type: 'asset',
+					name: 'late.txt',
+					source: 'emitted after the other assets'
+				});
+			}
+		}
+	};
+}
+
 /** @type {import('vite').UserConfig} */
 const config = {
 	build: {
@@ -43,7 +62,8 @@ const config = {
 			adapter: adapter({
 				envPrefix: 'MY_CUSTOM_'
 			})
-		})
+		}),
+		late_asset()
 	]
 };
 
