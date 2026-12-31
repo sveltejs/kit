@@ -50,27 +50,9 @@ export const prerender = true;
 
 ## Zero-config support
 
-Some platforms have zero-config support (more to come in future):
+> [!NOTE] Zero-config support is deprecated and will be removed in the next major version. To deploy to Vercel, use `adapter-vercel` with the [`static`](adapter-vercel#Static-apps) option instead.
 
-- [Vercel](https://vercel.com)
-
-On these platforms, you should omit the adapter options so that `adapter-static` can provide the optimal configuration:
-
-```js
-// @errors: 2307
-/// file: vite.config.js
-import adapter from '@sveltejs/adapter-static';
-import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
-
-export default defineConfig({
-	plugins: [
-		sveltekit({
-			adapter: adapter(---{...}---)
-		})
-	]
-});
-```
+If you build your app on [Vercel](https://vercel.com) without passing any options to `adapter-static`, it creates the files and the configuration that Vercel needs.
 
 ## Options
 

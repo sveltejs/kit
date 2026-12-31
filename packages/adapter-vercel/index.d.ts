@@ -1,7 +1,15 @@
 import { Adapter } from '@sveltejs/kit';
 import { RuntimeKey } from './utils.js';
 
-export default function plugin(config?: Config): Adapter;
+export default function plugin(options?: AdapterOptions): Adapter;
+
+export type AdapterOptions = Config & {
+	/**
+	 * If `true`, the app is deployed without a function. This requires all routes to be [prerendered](https://svelte.dev/docs/kit/page-options#prerender).
+	 * @default false
+	 */
+	static?: boolean;
+};
 
 export interface ServerlessConfig {
 	/**
