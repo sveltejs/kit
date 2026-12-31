@@ -150,7 +150,7 @@ A list of valid query parameters that contribute to the cache key. Other paramet
 
 ## Static apps
 
-If all your routes are [prerendered](page-options#prerender), you can deploy your app without a function by setting the `static` option:
+If all your routes are [prerendered](page-options#prerender) and nothing else in your app needs a server, you can deploy it without a function by setting the `static` option:
 
 ```js
 // @errors: 2307
@@ -170,7 +170,9 @@ export default defineConfig({
 });
 ```
 
-Without a function, nothing can render your `+error.svelte` if a URL doesn't exist. To replace Vercel's default page, create a [404 page](adapter-static#404-pages).
+Without a function, [hooks](hooks) like `handle` only run during the build, and [`prerender`](remote-functions#prerender) is the only type of remote function that works.
+
+Your `+error.svelte` can't be rendered for URLs that don't exist either. To replace Vercel's default page, create a [404 page](adapter-static#404-pages).
 
 ## Environment variables
 

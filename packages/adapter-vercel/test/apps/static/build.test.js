@@ -39,18 +39,34 @@ test('the function is only omitted if the `static` option is set', { timeout: 60
 	assert.deepEqual(read_config().routes.at(-1), { src: '/.*', dest: '/![-]/catchall' });
 });
 
-test('the build fails if a route is not prerendered', { timeout: 60_000 }, () => {
-	const route = `${app}/src/routes/dynamic`;
+test('server-side route resolution falls back to an empty module', { timeout: 60_000 }, () => {
+	build(app, { SERVER_ROUTING: 'true' });
 
-	fs.mkdirSync(route);
-	fs.writeFileSync(
-		`${route}/+server.js`,
-		'export const prerender = false; export const GET = () => new Response();'
-	);
+	assert.ok(!fs.existsSync(`${output}/functions`));
 
-	try {
-		assert.throws(() => build(app));
-	} finally {
-		fs.rmSync(route, { recursive: true });
-	}
+	const { routes } = read_config();
+	const url = '/v1.0/redirect/__route.js';
+	const route = routes.find(({ src, dest }) => dest && new RegExp(`^${src}$`).test(url));
+
+	assert.equal(route?.status, undefined);
+	assert.equal(fs.readFileSync(`${output}/static${route?.dest}`, 'utf8'), '');
 });
+
+// `'auto'` doesn't guarantee that a page was prerendered
+test.for(['false', "'auto'"])(
+	'the build fails if a route has `prerender = %s`',
+	{ timeout: 60_000 },
+	(prerender) => {
+		const route = `${app}/src/routes/dynamic`;
+
+		fs.mkdirSync(route);
+		fs.writeFileSync(`${route}/+page.js`, `export const prerender = ${prerender};`);
+		fs.writeFileSync(`${route}/+page.svelte`, '');
+
+		try {
+			assert.throws(() => build(app));
+		} finally {
+			fs.rmSync(route, { recursive: true });
+		}
+	}
+);

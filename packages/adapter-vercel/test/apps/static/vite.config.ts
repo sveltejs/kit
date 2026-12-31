@@ -7,6 +7,7 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			paths: { base: '/v1.0', relative: false },
+			router: { resolution: process.env.SERVER_ROUTING ? 'server' : 'client' },
 			adapter: adapter({ static: !process.env.USE_FUNCTION })
 		})
 	]

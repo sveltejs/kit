@@ -57,9 +57,21 @@ const plugin = function ({ static: is_static = false, ...defaults } = {}) {
 			const static_config = static_vercel_config(builder, defaults);
 
 			if (is_static) {
-				if (has_404_page(builder)) {
-					const { base } = builder.config.paths;
+				const { appDir, paths, router } = builder.config;
+				const { base } = paths;
 
+				if (router.resolution === 'server') {
+					// an empty module tells the client that no page matches, so that it leaves
+					// the navigation to the browser (e.g. for redirects, or files in `static`)
+					write(`${dirs.static}/${appDir}/route.js`, '');
+
+					static_config.routes.push({
+						src: `${escape_src(base)}/(?:.+/|.+\\.html)?__route\\.js`,
+						dest: `${base}/${appDir}/route.js`
+					});
+				}
+
+				if (has_404_page(builder)) {
 					static_config.routes.push({
 						src: base ? `${escape_src(base)}(?:/.*)?` : '/.*',
 						dest: `${base}/404`,
@@ -754,7 +766,7 @@ function validate_static_app(builder) {
 
 	// with hash-based routing, the whole app is a single static page
 	const dynamic_routes =
-		router.type === 'hash' ? [] : builder.routes.filter((route) => !is_prerendered(route));
+		router.type === 'hash' ? [] : builder.routes.filter((route) => route.prerender !== true);
 
 	if (dynamic_routes.length > 0) {
 		const directory = path.relative('.', files.routes);
