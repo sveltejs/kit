@@ -96,11 +96,32 @@ If `true`, precompresses files with brotli and gzip. This will generate `.br` an
 
 By default, `adapter-static` checks that either all pages and endpoints (if any) of your app were prerendered, or you have the `fallback` option set. This check exists to prevent you from accidentally publishing an app where some parts of it are not accessible, because they are not contained in the final output. If you know this is ok (for example when a certain page only exists conditionally), you can set `strict` to `false` to turn off this check.
 
+## 404 pages
+
+Many static hosts look for a file called `404.html`, and serve it when someone visits a URL that doesn't match any other file. You can create this file by adding a page at `src/routes/404`. To show the same thing as your root [`+error.svelte`](routing#error), import it and render it as a component:
+
+```svelte
+<!--- file: src/routes/404/+page.svelte --->
+<script>
+	import ErrorPage from '../+error.svelte';
+</script>
+
+<ErrorPage error={{ status: 404, message: 'Not Found' }} />
+```
+
+You also need to set [`config.paths.relative`](@sveltejs-kit-vite#paths) to `false`, and `config.paths.base` if your app is served from a subdirectory. Hosts serve `404.html` at whichever URL was requested, so relative paths to its JavaScript and CSS would break at a URL like `/a/b/missing`.
+
+Inside this page, `page.status` is `200` and `page.error` is `null`, because it was rendered successfully. Your `+error.svelte` should use the [`error` prop](errors#App-errors) instead.
+
+If your app sets [`trailingSlash`](page-options#trailingSlash) to `'always'`, add `export const trailingSlash = 'never'` to `src/routes/404/+page.js`. Otherwise the page is written to `404/index.html`, where hosts don't look for it.
+
 ## GitHub Pages
 
 When building for [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages), if your repo name is not equivalent to `your-username.github.io`, make sure to update [`config.paths.base`](@sveltejs-kit-vite#paths) to match your repo name. This is because the site will be served from `https://your-username.github.io/your-repo-name` rather than from the root.
 
-You'll also want to generate a fallback `404.html` page to replace the default 404 page shown by GitHub Pages.
+You'll also want to replace the default 404 page shown by GitHub Pages. To do that, create `src/routes/404/+page.svelte` as described in [404 pages](#404-pages). SvelteKit prerenders it to `404.html`, so you don't need to set an adapter option.
+
+If some of your app's pages can't be prerendered, set the [`fallback`](#Options-fallback) option to `'404.html'` instead of creating that page. GitHub Pages will then serve your app as a [single-page app](single-page-apps) for those URLs.
 
 A config for GitHub Pages might look like the following:
 
@@ -115,12 +136,11 @@ import { defineConfig } from 'vite';
 export default defineConfig({
 	plugins: [
 		sveltekit({
-			adapter: adapter({
-				fallback: '404.html'
-			}),
+			adapter: adapter(),
 			paths: {
-				base: process.argv.includes('dev') ? '' : process.env.BASE_PATH
-			},
+				base: process.argv.includes('dev') ? '' : process.env.BASE_PATH,
+				relative: false
+			}
 		})
 	]
 });
