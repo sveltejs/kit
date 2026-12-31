@@ -3,12 +3,6 @@ import path from 'node:path';
 
 /** @type {typeof import('./index.js').default} */
 export default function (options) {
-	if (options && ('pages' in options || 'assets' in options)) {
-		throw new Error(
-			'The `pages` and `assets` options of adapter-static have been replaced with a single `out` option'
-		);
-	}
-
 	return {
 		name: '@sveltejs/adapter-static',
 		async adapt(builder) {
@@ -56,29 +50,47 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				}
 			}
 
-			const { out = 'build', fallback, error, precompress } = options ?? {};
-			const dest = path.resolve(builder.root, out);
+			const { pages = 'build', assets = pages, fallback, error, precompress } = options ?? {};
 
-			rmSync(dest, { force: true, recursive: true });
+			// `builder.root` is undefined before SvelteKit 3.6
+			const root = builder.root ?? '';
+			const pages_dir = path.resolve(root, pages);
+			const assets_dir = path.resolve(root, assets);
+
+			for (const dir of [assets_dir, pages_dir]) rmSync(dir, { force: true, recursive: true });
 
 			builder.generateEnvModule();
-			builder.writeClient(dest);
-			builder.movePrerendered(dest);
+			builder.writeClient(assets_dir);
+
+			// `builder.movePrerendered` doesn't exist before SvelteKit 3.8
+			if (builder.movePrerendered) {
+				builder.movePrerendered(pages_dir);
+			} else {
+				builder.writePrerendered(pages_dir);
+			}
 
 			if (fallback) {
-				await builder.generateFallback(path.join(dest, fallback));
+				await builder.generateFallback(path.join(pages_dir, fallback));
 			}
 
 			if (error) {
-				await builder.generateErrorPage(path.join(dest, error));
+				await builder.generateErrorPage(path.join(pages_dir, error));
 			}
 
 			if (precompress) {
 				builder.log.minor('Compressing assets and pages');
-				await builder.compress(dest);
+				if (pages === assets) {
+					await builder.compress(assets_dir);
+				} else {
+					await Promise.all([builder.compress(assets_dir), builder.compress(pages_dir)]);
+				}
 			}
 
-			builder.log(`Wrote site to "${out}"`);
+			if (pages === assets) {
+				builder.log(`Wrote site to "${pages}"`);
+			} else {
+				builder.log(`Wrote pages to "${pages}" and assets to "${assets}"`);
+			}
 		}
 	};
 }

@@ -20,7 +20,7 @@ const config = ({ mode }) => ({
 		sveltekit({
 			adapter: adapter({
 				fallback: '200.html',
-				out: app_dir && `${app_dir}/build`,
+				pages: app_dir && `${app_dir}/build`,
 				strict: !app_dir
 			}),
 
