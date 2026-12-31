@@ -574,6 +574,8 @@ export function plugin_compile(
 				}
 
 				if (skip_client_build) {
+					// there may be nothing to put in it, but adapters expect it to exist
+					fs.mkdirSync(`${out}/client`, { recursive: true });
 					move_server_assets();
 					copy(kit.files.assets, `${out}/client`);
 
