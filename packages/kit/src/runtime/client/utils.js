@@ -131,10 +131,15 @@ export function get_link_info(a, base, uses_hash_router) {
 
 	// TODO replace the try/catch with `URL.parse` when browser support allows (Chrome 126, Firefox 126, Safari 18)
 	try {
-		url = new URL(a instanceof SVGAElement ? a.href.baseVal : a.href, document.baseURI);
+		const href = a instanceof SVGAElement ? a.href.baseVal : a.href;
+
+		// an <a> without an href is a placeholder link, not a link to the current page
+		if (href) {
+			url = new URL(href, document.baseURI);
+		}
 
 		// if the hash doesn't start with `#/` then it's probably linking to an id on the current page
-		if (uses_hash_router && url.hash.match(/^#[^/]/)) {
+		if (url && uses_hash_router && url.hash.match(/^#[^/]/)) {
 			const route = location.hash.split('#')[1] || '/';
 			url.hash = `#${route}${url.hash}`;
 		}
