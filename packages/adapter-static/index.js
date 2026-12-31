@@ -61,7 +61,13 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 
 			builder.generateEnvModule();
 			builder.writeClient(assets_dir);
-			builder.writePrerendered(pages_dir);
+
+			// `builder.movePrerendered` doesn't exist before SvelteKit 3.8
+			if (builder.movePrerendered) {
+				builder.movePrerendered(pages_dir);
+			} else {
+				builder.writePrerendered(pages_dir);
+			}
 
 			if (fallback) {
 				await builder.generateFallback(path.join(pages_dir, fallback));

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
-import { copy, relative_path, walk } from '../../utils/filesystem.js';
+import { copy, move, relative_path, walk } from '../../utils/filesystem.js';
 import { posixify } from '../../utils/os.js';
 import { generate_manifest } from '../generate_manifest/index.js';
 import { get_route_segments } from '../../utils/routing.js';
@@ -273,6 +273,14 @@ export function create_builder({
 				...copy(`${source}/dependencies`, dest),
 				...copy(`${source}/data`, dest)
 			];
+		},
+
+		movePrerendered(dest) {
+			const source = `${config.outDir}/output/prerendered`;
+
+			for (const category of ['pages', 'dependencies', 'data']) {
+				move(`${source}/${category}`, dest);
+			}
 		},
 
 		writeServer(dest) {

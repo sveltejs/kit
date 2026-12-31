@@ -1,8 +1,8 @@
-import { mkdtempSync, writeFileSync, readdirSync, mkdirSync, readFileSync } from 'node:fs';
+import fs, { mkdtempSync, writeFileSync, readdirSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { assert, expect, beforeEach, test } from 'vitest';
-import { copy, resolve_entry } from './filesystem.js';
+import { assert, expect, beforeEach, test, vi } from 'vitest';
+import { copy, move, resolve_entry } from './filesystem.js';
 
 const EXTENSIONS = ['.js', '.ts'];
 
@@ -192,6 +192,35 @@ test('leaves non-sourcemap .map files unchanged', () => {
 	write('assets/image.map', 'not a sourcemap\n');
 	copy(source_dir, dest_dir);
 	expect(readFileSync(join(dest_dir, 'assets/image.map'), 'utf8')).toBe('not a sourcemap\n');
+});
+
+test('moves files, merging directories that exist in both places', () => {
+	write('blog/one.html', 'one');
+	write('about.html', 'new');
+	mkdirSync(join(dest_dir, 'blog'), { recursive: true });
+	writeFileSync(join(dest_dir, 'blog/two.html'), 'two');
+	writeFileSync(join(dest_dir, 'about.html'), 'old');
+
+	move(source_dir, dest_dir);
+
+	expect(readdirSync(join(dest_dir, 'blog')).sort()).toEqual(['one.html', 'two.html']);
+	expect(readFileSync(join(dest_dir, 'about.html'), 'utf8')).toBe('new');
+	expect(fs.existsSync(join(source_dir, 'blog/one.html'))).toBe(false);
+});
+
+test('copies files that cannot be moved', () => {
+	write('blog/one.html', 'one');
+	const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+		throw new Error('EXDEV: cross-device link not permitted');
+	});
+
+	try {
+		move(join(source_dir, 'blog'), join(dest_dir, 'nested/blog'));
+	} finally {
+		rename.mockRestore();
+	}
+
+	expect(readFileSync(join(dest_dir, 'nested/blog/one.html'), 'utf8')).toBe('one');
 });
 
 test('resolves index files', () => {
