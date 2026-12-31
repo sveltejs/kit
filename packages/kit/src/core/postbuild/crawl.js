@@ -1,9 +1,9 @@
 import { decode_uri } from '../../utils/url.js';
 import { decode } from './entities.js';
 
-// a comment, a doctype or other markup that browsers ignore, or the start of an opening tag
+// a comment, a doctype or other markup that browsers ignore, a template end tag, or the start of an opening tag
 const MARKUP =
-	/<!--(?:-?>|[^]*?(?:--!?>|$))|<!\[CDATA\[[^]*?(?:]]>|$)|<[!?][^>]*|<([a-z][^\t\n\f\r />]*)/gi;
+	/<!--(?:-?>|[^]*?(?:--!?>|$))|<!\[CDATA\[[^]*?(?:]]>|$)|<[!?][^>]*|<\/(template)(?=[\t\n\f\r />])|<([a-z][^\t\n\f\r />]*)/gi;
 
 const ATTRIBUTE =
 	/[\t\n\f\r /]*([^\t\n\f\r />][^\t\n\f\r />=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)(?:"|$)|'([^']*)(?:'|$)|([^\t\n\f\r >]*)))?/y;
@@ -105,12 +105,17 @@ export function crawl(html, page) {
 	/** @type {RegExpExecArray | null} */
 	let match;
 
+	let template_depth = 0;
 	MARKUP.lastIndex = 0;
 
 	while ((match = MARKUP.exec(html))) {
-		if (!match[1]) continue;
+		if (match[1]) {
+			if (template_depth) template_depth--;
+			continue;
+		}
+		if (!match[2]) continue;
 
-		const tag = match[1].toLowerCase();
+		const tag = match[2].toLowerCase();
 
 		/** @type {Record<string, string>} */
 		const attributes = {};
@@ -140,7 +145,11 @@ export function crawl(html, page) {
 
 		MARKUP.lastIndex = end;
 
-		if (tag === 'script' || tag === 'style') continue;
+		// Template contents are inert. Keep parsing tags so nested templates and
+		// apparent end tags inside comments or raw text don't end the template early.
+		if (tag === 'template') {
+			if (++template_depth > 1) continue;
+		} else if (template_depth || tag === 'script' || tag === 'style') continue;
 
 		const { href, id, name, property, rel, src, srcset, content } = attributes;
 

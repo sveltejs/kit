@@ -91,3 +91,23 @@ test.each([
 test('resolves links against a <base> with another origin', () => {
 	expect(find('<base href="//example.org/b/"><a href="c"></a><a href="/d"></a>').hrefs).toEqual([]);
 });
+
+test('ignores inert template contents but keeps the template id and subsequent links', () => {
+	const html = `
+		<template id="card">
+			<base href="/wrong/">
+			<a id="placeholder" href="/missing"></a>
+			<template><img src="/nested.png"></template>
+			<script>const end = '</template>';</script>
+			<!-- </template> -->
+			<a href="/still-inert"></a>
+		</template>
+		<a href="next"></a>
+	`;
+
+	expect(find(html, 'https://site.test/docs/')).toEqual({
+		ids: ['card'],
+		hrefs: ['/docs/next'],
+		invalid: []
+	});
+});
