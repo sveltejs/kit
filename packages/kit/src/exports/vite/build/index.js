@@ -515,10 +515,13 @@ export function plugin_compile(
 					);
 
 					/** @param {string} file */
-					const is_in_server_code = (file) =>
-						server_chunks.some(
-							(chunk) => chunk.type === 'chunk' && chunk.code.includes(path.basename(file))
+					const is_in_server_code = (file) => {
+						// the start of the name may be escaped in the code, but the hash never is
+						const name = path.basename(file).replace(/^.*[^\w.-]/, '');
+						return server_chunks.some(
+							(chunk) => chunk.type === 'chunk' && chunk.code.includes(name)
 						);
+					};
 
 					// plugins can emit files that must stay private next to these directories
 					for (const dir of [assets_path, workers_path]) {
