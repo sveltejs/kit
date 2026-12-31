@@ -105,6 +105,32 @@ As well as the `action` attribute, we can use the `formaction` attribute on a bu
 
 > [!NOTE] We can't have default actions next to named actions, because if you POST to a named action without a redirect, the query parameter is persisted in the URL, which means the next default POST would go through the named action from before.
 
+### Keeping query parameters
+
+If you're on `/login?lang=fr`, submitting a form with `action="?/login"` replaces the query string, dropping `lang=fr`. To keep the current parameters, append them to the action URL. Filter out keys starting with `/` first, since SvelteKit uses the first such key to choose the action.
+
+```svelte
+<!--- file: src/routes/login/+page.svelte --->
+<script>
+	import { page } from '$app/state';
+
+	const params = $derived(
+		new URLSearchParams([...page.url.searchParams].filter(([key]) => !key.startsWith('/')))
+	);
+	const suffix = $derived(params.size ? `&${params}` : '');
+</script>
+
+<form method="POST" action="?/login{suffix}">
+	<!-- email and password inputs -->
+	<button>Log in</button>
+	<button formaction="?/register{suffix}">Register</button>
+</form>
+```
+
+Now, even if the URL is `/login?/login&lang=fr` after a failed login, clicking **Register** posts to `/login?/register&lang=fr`.
+
+To keep these parameters through a [redirect](#Anatomy-of-an-action-Redirects), apply the same filter to `url.searchParams` from the action's `RequestEvent` when building the redirect URL.
+
 ## Anatomy of an action
 
 Each action receives a `RequestEvent` object, allowing you to read the data with `request.formData()`. After processing the request (for example, logging the user in by setting a cookie), the action can respond with data that will be available through the `form` property on the corresponding page and through `page.form` app-wide until the next update.
