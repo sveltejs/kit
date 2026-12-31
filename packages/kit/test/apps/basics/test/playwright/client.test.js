@@ -194,7 +194,63 @@ test.describe('Errors', () => {
 				await expect(page).toHaveURL('/routing/a');
 				await expect(page.locator('h1')).toHaveText('a');
 			});
+
+			test(`drops a failed navigation to ${href} that was superseded during the service worker update`, async ({
+				page,
+				app
+			}) => {
+				/** @type {() => void} */
+				let release = () => {};
+				const released = new Promise((fulfil) => (release = () => fulfil(undefined)));
+
+				await page.route('**/service-worker.js', async (route) => {
+					await released;
+					await route.fulfill();
+				});
+
+				// service workers are blocked, so stand in for a registration that fetches its script
+				await page.evaluate(() => {
+					const registration = { update: () => fetch('/service-worker.js') };
+					Object.assign(navigator.serviceWorker, { getRegistration: async () => registration });
+				});
+
+				const updating = page.waitForRequest('**/service-worker.js');
+				const superseded = app.goto(href);
+				await updating;
+
+				await page.click('a[href="/routing/a"]');
+				await expect(page.locator('h1')).toHaveText('a');
+
+				release();
+				await superseded; // rejects if the page was reloaded
+				await expect(page).toHaveURL('/routing/a');
+				await expect(page.locator('h1')).toHaveText('a');
+			});
 		}
+
+		test('drops a navigation that was superseded before it failed', async ({ page, app }) => {
+			/** @type {() => void} */
+			let fail = () => {};
+			const failed = new Promise((fulfil) => (fail = () => fulfil(undefined)));
+
+			await app.preloadCode('/routing/a');
+			await page.route('**/_app/immutable/**', async (route) => {
+				await failed;
+				await route.abort();
+			});
+
+			const importing = page.waitForRequest('**/_app/immutable/**');
+			const superseded = app.goto('/routing/b');
+			await importing;
+
+			await page.click('a[href="/routing/a"]');
+			await expect(page.locator('h1')).toHaveText('a');
+
+			fail();
+			await superseded; // rejects if the page was reloaded
+			await expect(page).toHaveURL('/routing/a');
+			await expect(page.locator('h1')).toHaveText('a');
+		});
 	});
 });
 

@@ -258,6 +258,19 @@ async function can_reach_server() {
 	}
 }
 
+/**
+ * Checks whether a full page load would get a new version of the app, and prepares for it if so.
+ * The user can navigate elsewhere in the meantime, so callers must check for that before reloading.
+ * @returns {Promise<boolean>}
+ */
+async function prepare_reload() {
+	if (!(await updated.check()) || !(await can_reach_server())) return false;
+
+	// Before reloading, try to update the service worker if it exists
+	await update_service_worker();
+	return true;
+}
+
 /** @type {import('types').CSRRoute[]} All routes of the app. Only available when router.resolution=client */
 let routes;
 /** @type {import('types').CSRPageNodeLoader} */
@@ -1407,6 +1420,9 @@ async function load_route({ id, invalidating, url, params, route, preload, actio
 		return load_cache.promise;
 	}
 
+	// a navigation that starts while this loads supersedes it
+	let token = navigation_token;
+
 	const { errors, layouts, leaf } = route;
 
 	const loaders = [...layouts, leaf];
@@ -1564,13 +1580,12 @@ async function load_route({ id, invalidating, url, params, route, preload, actio
 				} else if (err instanceof HttpError) {
 					error = await handle_error(err, { params, url, route: { id: route.id } });
 				} else {
-					const token = navigation_token;
+					// a preload started before the navigation it became
+					if (preload) token = navigation_token;
 
 					// Referenced node could have been removed due to redeploy, check.
 					// Don't reload if the user navigated elsewhere in the meantime
-					if ((await updated.check()) && (await can_reach_server()) && navigation_token === token) {
-						// Before reloading, try to update the service worker if it exists
-						await update_service_worker();
+					if ((await prepare_reload()) && navigation_token === token) {
 						return await native_navigation(url);
 					}
 
@@ -2101,17 +2116,15 @@ async function navigate({
 
 		if (!navigation_result) return;
 	} else if (/** @type {number} */ (navigation_result.props.page.status) >= 400) {
-		const should_reload = (await updated.check()) && (await can_reach_server());
+		const should_reload = await prepare_reload();
 
-		// abort if user navigated during the checks
+		// abort if user navigated in the meantime
 		if (navigation_token !== nav_token) {
 			nav.reject(new Error('navigation aborted'));
 			return;
 		}
 
 		if (should_reload) {
-			// Before reloading, try to update the service worker if it exists
-			await update_service_worker();
 			return await native_navigation(url, replace_state);
 		}
 	}
