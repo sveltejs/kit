@@ -51,6 +51,7 @@ function linked_asset() {
 			const ref = this.emitFile({
 				type: 'asset',
 				name: 'linked.txt',
+				originalFileName: 'src/routes/linked-asset/+server.js',
 				source: 'linked by a plugin'
 			});
 			const url = `/${this.getFileName(ref)}`;

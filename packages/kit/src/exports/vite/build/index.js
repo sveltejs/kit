@@ -90,7 +90,7 @@ export function plugin_compile(
 
 	/**
 	 * Modules that Rolldown copied to the server output instead of bundling. The files of
-	 * earlier builds stay on disk in watch mode, so this keeps them too
+	 * earlier builds stay on disk in watch mode, even if the build failed, so this keeps them too
 	 * @type {Set<string>}
 	 */
 	const copied_modules = new Set();
@@ -422,6 +422,22 @@ export function plugin_compile(
 
 			/** @param {Rolldown.RolldownOutput['output']} server_chunks */
 			const process_ssr_build = async (server_chunks) => {
+				const { moduleTypes = {} } = builder.environments.ssr.config.build.rolldownOptions;
+				const copied_extensions = Object.keys(moduleTypes).filter(
+					(extension) => moduleTypes[extension] === 'copy'
+				);
+
+				for (const chunk of server_chunks) {
+					if (
+						chunk.type === 'asset' &&
+						chunk.originalFileNames.some((file) =>
+							copied_extensions.some((extension) => file.endsWith(extension))
+						)
+					) {
+						copied_modules.add(chunk.fileName);
+					}
+				}
+
 				vite_server_manifest = read_vite_manifest(
 					`${out}/server/.vite/manifest.json`,
 					Object.values(get_server_files(manifest_data, kit, root)),
@@ -530,12 +546,6 @@ export function plugin_compile(
 							(chunk) => chunk.type === 'chunk' && chunk.code.includes(name)
 						);
 					};
-
-					for (const chunk of server_chunks) {
-						if (chunk.type !== 'asset' || !chunk.originalFileNames.length) continue;
-						if (url_assets.has(chunk.fileName) || !is_in_server_code(chunk.fileName)) continue;
-						copied_modules.add(chunk.fileName);
-					}
 
 					// plugins can emit files that must stay private next to these directories
 					for (const dir of [assets_path, workers_path]) {
