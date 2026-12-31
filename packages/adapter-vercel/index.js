@@ -62,10 +62,14 @@ const plugin = function ({ static: is_static = false, ...defaults } = {}) {
 
 				if (router.resolution === 'server') {
 					// an empty module tells the client that no page matches, so that it leaves
-					// the navigation to the browser (e.g. for redirects, or files in `static`)
+					// the navigation to the browser (e.g. for redirects, or links to files)
 					write(`${dirs.static}/${appDir}/route.js`, '');
 
-					static_config.routes.push({
+					// must come before the 404 for missing immutable assets, which can be linked to as well
+					const filesystem = static_config.routes.findIndex(
+						({ handle }) => handle === 'filesystem'
+					);
+					static_config.routes.splice(filesystem + 1, 0, {
 						src: `${escape_src(base)}/(?:.+/|.+\\.html)?__route\\.js`,
 						dest: `${base}/${appDir}/route.js`
 					});

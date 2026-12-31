@@ -6,7 +6,7 @@ import { build, deploy } from '../../../../../test-utils/deploy.vitest.js';
 const app = deploy(import.meta.dirname);
 const output = path.join(app, '.vercel/output');
 
-/** @returns {{ routes: Array<{ src?: string, dest?: string, status?: number }> }} */
+/** @returns {{ routes: Array<{ handle?: string, src?: string, dest?: string, status?: number }> }} */
 const read_config = () => JSON.parse(fs.readFileSync(`${output}/config.json`, 'utf8'));
 
 test('a fully prerendered app has no functions', () => {
@@ -45,11 +45,15 @@ test('server-side route resolution falls back to an empty module', { timeout: 60
 	assert.ok(!fs.existsSync(`${output}/functions`));
 
 	const { routes } = read_config();
-	const url = '/v1.0/redirect/__route.js';
-	const route = routes.find(({ src, dest }) => dest && new RegExp(`^${src}$`).test(url));
+	const fallbacks = routes.slice(routes.findIndex(({ handle }) => handle === 'filesystem') + 1);
 
-	assert.equal(route?.status, undefined);
-	assert.equal(fs.readFileSync(`${output}/static${route?.dest}`, 'utf8'), '');
+	for (const pathname of ['/redirect', '/_app/immutable/assets/file.txt']) {
+		const url = `/v1.0${pathname}/__route.js`;
+		const route = fallbacks.find(({ src }) => new RegExp(`^${src}$`).test(url));
+
+		assert.equal(route?.status, undefined);
+		assert.equal(fs.readFileSync(`${output}/static${route?.dest}`, 'utf8'), '');
+	}
 });
 
 // `'auto'` doesn't guarantee that a page was prerendered
