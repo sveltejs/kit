@@ -699,27 +699,6 @@ importers:
         specifier: 'catalog:'
         version: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
 
-  packages/adapter-static/test/apps/vercel:
-    devDependencies:
-      '@sveltejs/adapter-static':
-        specifier: workspace:*
-        version: link:../../..
-      '@sveltejs/kit':
-        specifier: workspace:^
-        version: link:../../../../kit
-      '@sveltejs/vite-plugin-svelte':
-        specifier: 'catalog:'
-        version: 7.3.1(svelte@5.63.0(@typescript-eslint/types@8.70.1))(vite@8.3.7)
-      svelte:
-        specifier: 'catalog:'
-        version: 5.63.0(@typescript-eslint/types@8.70.1)
-      vite:
-        specifier: 'catalog:'
-        version: 8.3.7(@types/node@22.20.4)(@vitejs/devtools@0.7.6)(esbuild@0.28.2)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.4)(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(jsdom@31.3.0)(vite@8.3.7)
-
   packages/adapter-vercel:
     dependencies:
       '@vercel/nft':

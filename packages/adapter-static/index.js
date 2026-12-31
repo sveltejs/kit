@@ -1,6 +1,5 @@
 import { rmSync } from 'node:fs';
 import path from 'node:path';
-import { platforms } from './platforms.js';
 
 /** @type {typeof import('./index.js').default} */
 export default function (options) {
@@ -51,32 +50,14 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 				}
 			}
 
-			const platform = platforms.find((platform) => platform.test());
+			const { pages = 'build', assets = pages, fallback, precompress } = options ?? {};
 
-			if (platform && !options) {
-				builder.log.warn(
-					`Detected ${platform.name}, using zero-config mode. This is deprecated and will be removed in the next major version. Use @sveltejs/adapter-vercel with the \`static\` option instead: https://svelte.dev/docs/kit/adapter-vercel#Static-apps`
-				);
-			}
-
-			const {
-				pages = 'build',
-				assets = pages,
-				fallback,
-				precompress
-			} = options ??
-			platform?.defaults(builder) ??
-			/** @type {import('./index.js').AdapterOptions} */ ({});
-
-			// a platform's defaults stay relative to the working directory, like what `platform.done` writes.
 			// `builder.root` is undefined before SvelteKit 3.6
-			const base = !options && platform ? '' : (builder.root ?? '');
+			const base = builder.root ?? '';
 			const pages_dir = path.resolve(base, pages);
 			const assets_dir = path.resolve(base, assets);
 
-			// a platform's defaults can point inside its output directory, which has to be emptied completely
-			const output = !options && platform ? [platform.output] : [assets_dir, pages_dir];
-			for (const dir of output) rmSync(dir, { force: true, recursive: true });
+			for (const dir of [assets_dir, pages_dir]) rmSync(dir, { force: true, recursive: true });
 
 			builder.generateEnvModule();
 			builder.writeClient(assets_dir);
@@ -100,8 +81,6 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 			} else {
 				builder.log(`Wrote pages to "${pages}" and assets to "${assets}"`);
 			}
-
-			if (!options) platform?.done(builder);
 		}
 	};
 }

@@ -21,8 +21,7 @@ export default defineConfig({
 	plugins: [
 		sveltekit({
 			adapter: adapter({
-				// default options are shown. On some platforms
-				// these options are set automatically — see below
+				// default options are shown
 				pages: 'build',
 				assets: 'build',
 				fallback: undefined,
@@ -47,12 +46,6 @@ export const prerender = true;
 > [!NOTE] You must ensure SvelteKit's [`trailingSlash`](page-options#trailingSlash) option is set appropriately for your environment. If your host does not render `/a.html` upon receiving a request for `/a` then you will need to set `trailingSlash: 'always'` in your root layout to create `/a/index.html` instead.
 
 > [!NOTE] You must ensure SvelteKit's [`ssr`](page-options#ssr) option isn't set to `false`. Otherwise, prerendering will save an empty 'shell' page instead of the fully rendered content.
-
-## Zero-config support
-
-> [!NOTE] Zero-config support is deprecated and will be removed in the next major version. To deploy to Vercel, use `adapter-vercel` with the [`static`](adapter-vercel#Static-apps) option instead.
-
-If you build your app on [Vercel](https://vercel.com) without passing any options to `adapter-static`, it creates the files and the configuration that Vercel needs.
 
 ## Options
 
