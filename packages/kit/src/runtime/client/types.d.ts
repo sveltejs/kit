@@ -122,6 +122,8 @@ export interface NavigationState {
 }
 
 export interface HydrateOptions {
+	/** Whether this page was prerendered to a directory's index.html */
+	index_file?: boolean;
 	/** Provided in the case of a form action that returns `fail`, but otherwise derived from `error` */
 	status?: number;
 	error: App.Error | null;

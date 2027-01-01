@@ -3503,11 +3503,27 @@ function _start_router() {
  */
 async function _hydrate(
 	target,
-	{ status, error, node_ids, params, route, server_route, data: server_data_nodes, form }
+	{
+		status,
+		error,
+		node_ids,
+		params,
+		route,
+		server_route,
+		data: server_data_nodes,
+		form,
+		index_file
+	}
 ) {
 	hydrated = true;
 
 	const url = new URL(location.href);
+
+	// Keep relative links and history navigation on the same route as the hydrated page.
+	if (index_file && url.pathname.endsWith('/index.html')) {
+		url.pathname = url.pathname.slice(0, -'index.html'.length);
+		history.replaceState(history.state, '', url);
+	}
 
 	/** @type {import('types').CSRRoute | undefined} */
 	let parsed_route;

@@ -465,6 +465,10 @@ export async function render_response({
 				hydrate += `,\n\t\t\t\t\t\t\tparams: ${devalue.uneval(event.params)},\n\t\t\t\t\t\t\troute: ${s(event.route)}`;
 			}
 
+			if (!__SVELTEKIT_EMBEDDED__ && state.prerendering && event.url.pathname.endsWith('/')) {
+				hydrate += `,\n\t\t\t\t\t\t\tindex_file: true`;
+			}
+
 			args += `, {
 							${hydrate}
 						}`;
