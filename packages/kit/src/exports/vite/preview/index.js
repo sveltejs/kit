@@ -190,7 +190,10 @@ export async function preview(vite, svelte_config) {
 
 				if (prerendered) {
 					res.writeHead(200, {
-						'content-type': lookup(pathname) || 'text/html',
+						// look the type up on the file we are about to send: a request for
+						// `/article.md` is served from `article.md.html`, and answering with
+						// `text/markdown` makes browsers show the HTML as plain text
+						'content-type': lookup(filename) || 'text/html',
 						etag
 					});
 
