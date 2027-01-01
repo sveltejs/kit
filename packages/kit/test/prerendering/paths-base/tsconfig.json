@@ -5,6 +5,7 @@
 		"noEmit": true
 	},
 	"include": ["src", "test", "vite.config.js"],
+	"exclude": ["src/service-worker.js"],
 	"extends": "$app/tsconfig",
 	"contentMappers": [
 		{

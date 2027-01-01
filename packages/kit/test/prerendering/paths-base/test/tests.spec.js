@@ -43,3 +43,9 @@ test('JS assets are loaded with an absolute path', () => {
 	const content = read(`_app/immutable/entry/${app_file}`);
 	assert.ok(!content.includes('./_app/immutable'));
 });
+
+test('writes env.js for the service worker when no page imports a dynamic public variable', () => {
+	assert.include(read('service-worker.js'), 'from "/path-base/_app/env.js"');
+	assert.isTrue(fs.existsSync(`${build}/_app/env.js`));
+	assert.equal(read('_app/env.js'), 'export const env={MESSAGE:"hello"}');
+});
