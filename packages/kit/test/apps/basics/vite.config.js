@@ -61,6 +61,10 @@ export default defineConfig({
 				trustedOrigins: ['https://trusted.example.com', 'https://payment-gateway.test']
 			},
 
+			paths: {
+				additionalOrigins: ['https://additional.example.com']
+			},
+
 			prerender: {
 				entries: [
 					'*',

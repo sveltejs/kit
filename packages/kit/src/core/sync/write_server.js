@@ -21,6 +21,7 @@ export const options = {
 	app_template_contains_nonce: ${template.includes('%sveltekit.nonce%')},
 	csp: ${s(config.csp)},
 	csrf_trusted_origins: ${s(config.csrf.trustedOrigins)},
+	paths_additional_origins: ${s(config.paths.additionalOrigins)},
 	service_worker_options: ${config.serviceWorker.register ? s(config.serviceWorker.options) : 'null'},
 	templates: {
 		app: ({ head, body, assets, nonce, env }) => ${s(template)

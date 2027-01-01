@@ -28,11 +28,20 @@ function can_skip_preflight(request) {
  * deployment whose URL isn't known at build time, or an app behind a reverse
  * proxy, can declare a canonical origin — that value takes precedence.
  *
+ * An app that is also served from other origins (such as a third-party proxy) lists
+ * them in `paths.additionalOrigins`. A request from one of those is its own self-origin.
+ *
  * @param {string | undefined} paths_origin the configured `kit.paths.origin`
  * @param {string} url_origin the origin derived from `request.url`
+ * @param {string[]} additional_origins the configured `kit.paths.additionalOrigins`
+ * @param {string | null} request_origin the request's `Origin` header
  * @returns {string}
  */
-export function get_self_origin(paths_origin, url_origin) {
+export function get_self_origin(paths_origin, url_origin, additional_origins, request_origin) {
+	if (request_origin !== null && additional_origins.includes(request_origin)) {
+		return request_origin;
+	}
+
 	return paths_origin || url_origin;
 }
 

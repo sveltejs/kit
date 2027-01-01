@@ -274,6 +274,12 @@ The origin must be an absolute URL including the protocol, such as `https://my-s
 
 The origin describes where your app is publicly served, so it must use `http:` or `https:`.
 
+## config_origin_wildcard
+
+> `%keypath%` must be an exact origin — received `'%input%'` which contains a wildcard
+
+Origins are compared exactly, so an entry such as `https://*.my-site.com` would never match anything. List each origin separately.
+
 ## config_paths_assets_not_absolute
 
 > `%keypath%` option must be an absolute path, if specified

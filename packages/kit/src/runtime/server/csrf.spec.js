@@ -5,7 +5,10 @@ describe('get_self_origin', () => {
 	test('falls back to the request URL origin when paths.origin is unset', () => {
 		// The default (`paths.origin: undefined`, meaning "auto") derives the self-origin from
 		// `request.url`, preserving the historical CSRF behaviour.
-		assert.equal(get_self_origin(undefined, 'http://localhost:4173'), 'http://localhost:4173');
+		assert.equal(
+			get_self_origin(undefined, 'http://localhost:4173', [], null),
+			'http://localhost:4173'
+		);
 	});
 
 	test('uses the configured paths.origin when set, even if it differs from the request URL origin', () => {
@@ -13,17 +16,54 @@ describe('get_self_origin', () => {
 		// request URL origin is unknown or differs from the canonical deployment origin,
 		// so `paths.origin` is trusted instead.
 		assert.equal(
-			get_self_origin('http://configured-origin.test', 'http://localhost:4173'),
+			get_self_origin('http://configured-origin.test', 'http://localhost:4173', [], null),
 			'http://configured-origin.test'
 		);
 	});
 
 	test('uses the configured paths.origin even when the request URL origin is empty', () => {
-		assert.equal(get_self_origin('https://my-site.com', ''), 'https://my-site.com');
+		assert.equal(get_self_origin('https://my-site.com', '', [], null), 'https://my-site.com');
 	});
 
 	test('falls back to the request URL origin when paths.origin is unset and the URL origin is empty', () => {
-		assert.equal(get_self_origin(undefined, ''), '');
+		assert.equal(get_self_origin(undefined, '', [], null), '');
+	});
+
+	test('treats a request from one of paths.additionalOrigins as coming from the app itself', () => {
+		const additional = ['https://proxy.test'];
+
+		assert.equal(
+			get_self_origin(
+				undefined,
+				'https://preview-123.example.app',
+				additional,
+				'https://proxy.test'
+			),
+			'https://proxy.test'
+		);
+		assert.equal(
+			get_self_origin(
+				'https://my-site.com',
+				'http://localhost:4173',
+				additional,
+				'https://proxy.test'
+			),
+			'https://proxy.test'
+		);
+	});
+
+	test('keeps the main origin for requests that are not from one of paths.additionalOrigins', () => {
+		const additional = ['https://proxy.test'];
+
+		// The additional origins must not replace the origin derived from the request:
+		// a deployment whose own URL isn't known at build time (e.g. a preview deployment)
+		// still has to accept its own form submissions and remote function calls.
+		for (const request_origin of ['https://preview-123.example.app', 'https://evil.test', null]) {
+			assert.equal(
+				get_self_origin(undefined, 'https://preview-123.example.app', additional, request_origin),
+				'https://preview-123.example.app'
+			);
+		}
 	});
 });
 
