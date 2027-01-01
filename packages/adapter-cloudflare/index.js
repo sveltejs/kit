@@ -22,6 +22,7 @@ import {
 	generate_redirects,
 	append_headers,
 	is_dev_or_build,
+	sync_bindings,
 	sync_process_env
 } from './utils.js';
 
@@ -235,6 +236,7 @@ export default function (options = {}) {
 							order: 'post',
 							handler() {
 								sync_process_env(cloudflare_config.worker);
+								sync_bindings(cloudflare_config.worker);
 							}
 						}
 					},
