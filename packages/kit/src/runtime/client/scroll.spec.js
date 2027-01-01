@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { disable_scroll_handling, restore_scroll } from './scroll.js';
+import { disable_scroll_handling, restore_scroll, scroll_to_hash } from './scroll.js';
 
 const url = new URL('/', location.href);
 
@@ -27,4 +27,15 @@ test('disable_scroll_handling is consumed by the next navigation, reset or not',
 	restore_scroll(url, false, null);
 	restore_scroll(url, true, null);
 	expect(window.scrollTo).toHaveBeenCalledTimes(2);
+});
+
+test('scroll_to_hash scrolls matching fragment into view without calling scrollTo', () => {
+	document.body.innerHTML = '<h2 id="target">Target</h2>';
+	expect(scroll_to_hash(new URL('/#target', location.href), false)).toBe(true);
+	expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+	expect(window.scrollTo).not.toHaveBeenCalled();
+
+	expect(scroll_to_hash(new URL('/#missing', location.href), false)).toBe(false);
+	expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1);
+	expect(window.scrollTo).not.toHaveBeenCalled();
 });
