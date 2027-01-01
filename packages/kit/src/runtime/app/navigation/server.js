@@ -12,4 +12,4 @@ export const preloadCode = disallow_on_server('preloadCode');
 export const preloadData = disallow_on_server('preloadData');
 export const pushState = disallow_on_server('pushState');
 export const replaceState = disallow_on_server('replaceState');
-export const snapshot = noop;
+export const snapshot = () => ({ current: undefined });
