@@ -31,6 +31,31 @@ test.describe('remote functions', () => {
 		expect(response.headers()['cache-control']).toBe('private, no-store');
 	});
 
+	test('a cross-origin remote form redirect does not refresh queries on the page it leaves', async ({
+		page
+	}) => {
+		const destination = 'https://example.com/remote-form-redirect';
+		// Keep the original document alive so the query can be observed after the redirect.
+		await page.route(destination, (route) => route.fulfill({ status: 204 }));
+		await page.goto('/remote/form/redirect-cross-origin');
+		await expect(page.locator('#query-result')).toHaveText('ready');
+
+		const query_requests = [];
+		page.on('request', (request) => {
+			if (request.method() === 'GET' && request.url().includes('/_app/remote/')) {
+				query_requests.push(request.url());
+			}
+		});
+
+		await Promise.all([
+			page.waitForResponse(destination),
+			page.getByRole('button', { name: 'Leave' }).click({ noWaitAfter: true })
+		]);
+
+		await expect(page.locator('#query-result')).toHaveText('ready');
+		expect(query_requests).toEqual([]);
+	});
+
 	test('clicking a link to the current page refreshes active queries', async ({ page }) => {
 		await page.goto('/remote/link-refresh');
 		await page.locator('#reset').click();
