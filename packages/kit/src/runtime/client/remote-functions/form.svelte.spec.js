@@ -200,6 +200,94 @@ test.each(['ignored', 'field', 'all'])(
 	}
 );
 
+test('validate() follows reordered array fields when the parent array is set', async () => {
+	let validate_calls = 0;
+	const remote = form('hash/reorderForm').preflight({
+		'~standard': {
+			version: 1,
+			vendor: 'test',
+			validate: () => {
+				validate_calls++;
+				return {
+					issues:
+						validate_calls === 1
+							? [{ message: 'Required', path: ['items', 1, 'name'] }]
+							: [{ message: 'Required', path: ['items', 0, 'name'] }]
+				};
+			}
+		}
+	});
+	const { attach: mount } = attach(remote);
+	const detach = mount();
+	try {
+		remote.fields.items.set([{ name: 'a' }, { name: '' }]);
+		await remote.validate();
+		expect(remote.fields.items[1].name.issues()).toHaveLength(1);
+
+		flushSync(() => remote.fields.items.set([{ name: '' }, { name: 'a' }]));
+		expect(remote.fields.items[0].name.touched()).toBe(true);
+		expect(remote.fields.items[0].name.dirty()).toBe(true);
+
+		await remote.validate();
+		expect(remote.fields.items[0].name.issues()).toHaveLength(1);
+		expect(remote.fields.items[1].name.issues()).toBeUndefined();
+	} finally {
+		detach();
+	}
+});
+
+test('validate() follows reordered array fields when the whole form is set', async () => {
+	let validate_calls = 0;
+	const remote = form('hash/rootReorderForm').preflight({
+		'~standard': {
+			version: 1,
+			vendor: 'test',
+			validate: () => {
+				validate_calls++;
+				return {
+					issues:
+						validate_calls === 1
+							? [{ message: 'Required', path: ['items', 1, 'name'] }]
+							: [{ message: 'Required', path: ['items', 0, 'name'] }]
+				};
+			}
+		}
+	});
+	const { attach: mount } = attach(remote);
+	// set before mounting, so that this does not mark any field
+	remote.fields.items.set([{ name: 'a' }, { name: 'b' }]);
+	const detach = mount();
+	try {
+		remote.fields.items[1].name.set('');
+		await remote.validate();
+		expect(remote.fields.items[1].name.issues()).toHaveLength(1);
+
+		flushSync(() => remote.fields.set({ items: [{ name: '' }, { name: 'a' }] }));
+		await remote.validate();
+		expect(remote.fields.items[0].name.issues()).toHaveLength(1);
+	} finally {
+		detach();
+	}
+});
+
+test('setting a field to a value with circular and shared references marks every nested field', () => {
+	const remote = form('hash/circularForm');
+	const { attach: mount } = attach(remote);
+	const detach = mount();
+	try {
+		const shared = { name: 'a' };
+		/** @type {Record<string, any>} */
+		const parent = { items: [shared, shared] };
+		parent.self = parent;
+
+		remote.fields.parent.set(parent);
+		expect(remote.fields.parent.items[0].name.touched()).toBe(true);
+		expect(remote.fields.parent.items[1].name.touched()).toBe(true);
+	} finally {
+		detach();
+	}
+});
+
 test('passing a shared preflight clears stale issues on a keyed instance', async () => {
 	const validate = vi
 		.fn()

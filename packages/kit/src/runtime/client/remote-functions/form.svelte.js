@@ -62,6 +62,25 @@ function merge_with_server_issues(form_data, current_issues, client_issues) {
 }
 
 /**
+ * Invoke `visit` with the normalized key of every field nested in `value`.
+ * This walks the value that was passed in rather than reading it back out of
+ * `input`, where `$state` wraps each step of a circular reference in a new object.
+ * @param {any} value
+ * @param {(string | number)[]} path
+ * @param {(key: string) => void} visit
+ * @param {object[]} [ancestors]
+ */
+function mark_children(value, path, visit, ancestors = []) {
+	if (value === null || typeof value !== 'object' || ancestors.includes(value)) return;
+
+	for (const name of Object.keys(value)) {
+		const child = [...path, /^\d+$/.test(name) ? Number(name) : name];
+		visit(build_path_string(child));
+		mark_children(value[name], child, visit, [...ancestors, value]);
+	}
+}
+
+/**
  * Client-version of the `form` function from `$app/server`.
  * @template {RemoteFormInput} T
  * @template U
@@ -643,15 +662,27 @@ export function form(id) {
 								input = value;
 							} else if (value !== deep_get(input, path)) {
 								deep_set(input, path.map(String), value);
-
-								const key = build_path_string(path);
-
-								if (element) {
-									touched[key] = true;
-									dirty[key] = true;
-									can_validate[key] = true;
-								}
+							} else {
+								return;
 							}
+
+							if (!element) return;
+
+							if (path.length > 0) {
+								const key = build_path_string(path);
+								touched[key] = true;
+								dirty[key] = true;
+								can_validate[key] = true;
+							}
+
+							// A parent such as `items`, or the whole form, can be set to a value
+							// whose children have been reordered or replaced. Their validation
+							// state is keyed by path, so mark every child path in the new value.
+							mark_children(value, path, (key) => {
+								touched[key] = true;
+								dirty[key] = true;
+								can_validate[key] = true;
+							});
 						},
 						get_issues: (path, all) => {
 							if (DEV && unread_issues !== null && path !== undefined) {
