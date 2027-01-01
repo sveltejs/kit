@@ -161,6 +161,18 @@ describe('Caching', () => {
 		expect(revalidated.headers.get('etag')).toBe('"custom"');
 	});
 
+	test('answers 304 when a weak etag set with setHeaders matches', async () => {
+		const response = await get('/caching/weak-etag');
+		expect(response.status).toBe(200);
+		expect(response.headers.get('etag')).toBe('W/"custom"');
+
+		const revalidated = await get('/caching/weak-etag', {
+			headers: { 'if-none-match': 'W/"custom"' }
+		});
+		expect(revalidated.status).toBe(304);
+		expect(revalidated.headers.get('etag')).toBe('W/"custom"');
+	});
+
 	test('does not add an etag to no-store pages', async () => {
 		const response = await get('/caching/no-store');
 		expect(response.status).toBe(200);
