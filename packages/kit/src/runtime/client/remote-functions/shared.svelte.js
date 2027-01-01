@@ -258,6 +258,14 @@ export function categorize_updates(updates) {
 					}
 				}
 
+				// a response can be parked for a key after its cache entry is evicted;
+				// discard it so the next read doesn't consume stale data without refetching
+				for (const key of Object.keys(query_responses)) {
+					if (split_remote_key(key).id === id) {
+						delete query_responses[key];
+					}
+				}
+
 				continue;
 			}
 
