@@ -4,12 +4,14 @@ import { respond as handle } from './respond.js';
 import { create_request_state } from './state.js';
 import { get_hooks } from '<sveltekit:generated>/server.js';
 import { set_hooks, fix_stack_trace } from './internal.js';
-import { restore, save } from './dev.js';
-import { init_tracing } from '@sveltejs/kit/internal/server';
+import { active_renders, restore, save } from './dev.js';
+import { init_tracing, try_get_request_store } from '@sveltejs/kit/internal/server';
 import { DEV } from 'esm-env';
 import { init_transport } from '#app/internal/transport';
 import { capture_error } from '../../messages/internal/server.js';
 import * as e from '../../messages/server-errors.js';
+import * as w from '../../messages/server-warnings.js';
+import { SCHEME } from '../../utils/url.js';
 import { default_handle_error } from './errors.js';
 
 /** @type {Promise<any>} */
@@ -32,10 +34,20 @@ if (DEV) {
 	const fetch = restore(unwrapped_fetch_key) ?? globalThis.fetch;
 
 	/**
+	 * Renders that already warned about an eager `fetch`
+	 * @type {WeakSet<import('types').RequestState>}
+	 */
+	const warned = new WeakSet();
+
+	/**
 	 * @param {RequestInfo | URL} info
 	 * @param {RequestInit} [init]
 	 */
-	const wrapped_fetch = async (info, init) => {
+	const checked_fetch = async (info, init) => {
+		if (typeof info === 'string' && !SCHEME.test(info)) {
+			e.fetch_relative_url({ url: info });
+		}
+
 		const response = await fetch(info, init);
 		const encoding = response.headers.get('content-encoding');
 
@@ -50,7 +62,26 @@ if (DEV) {
 	};
 
 	save(unwrapped_fetch_key, fetch);
-	globalThis.fetch = wrapped_fetch;
+
+	globalThis.fetch = (info, init) => {
+		const state = try_get_request_store()?.state;
+		// in webcontainers the store is unreliable after an `await`, but only one page renders at a time
+		const render = IN_WEBCONTAINER ? [...active_renders].at(-1) : state;
+
+		if (render && active_renders.has(render)) {
+			// throw synchronously, because `{#await fetch(...)}` ignores rejections during SSR
+			if (typeof info === 'string' && !SCHEME.test(info)) {
+				e.ssr_fetch_relative_url({ url: info });
+			}
+
+			if (!state?.is_in_remote_function && !warned.has(render)) {
+				warned.add(render);
+				w.ssr_fetch_eager();
+			}
+		}
+
+		return checked_fetch(info, init);
+	};
 }
 
 /**

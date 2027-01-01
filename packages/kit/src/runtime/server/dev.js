@@ -20,3 +20,10 @@ export function save(key, value) {
 export function restore(key) {
 	return state[key];
 }
+
+/**
+ * The states of the renders that are currently running. A request store outlives its render, for
+ * example in a `setTimeout` callback, so it can't tell if a component is still being rendered
+ * @type {Set<import('types').RequestState>}
+ */
+export const active_renders = new Set();
