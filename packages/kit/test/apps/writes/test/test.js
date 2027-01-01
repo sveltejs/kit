@@ -153,6 +153,68 @@ test.describe('Filesystem updates', () => {
 		}
 	});
 
+	test('Adding a missing param matcher clears the route error', async ({
+		request,
+		javaScriptEnabled
+	}) => {
+		test.skip(!process.env.DEV || !javaScriptEnabled);
+
+		const dir = path.join(import.meta.dirname, '../src/routes/[id=integer]');
+		const file = path.join(import.meta.dirname, '../src/params.js');
+		const helper = path.join(import.meta.dirname, '../src/definitions.js');
+		const read = async () => (await request.get('/123')).text();
+
+		try {
+			fs.mkdirSync(dir);
+			fs.writeFileSync(
+				path.join(dir, '+server.js'),
+				'export const GET = () => new Response("matched");'
+			);
+			await expect.poll(read).toContain('param_matcher_missing');
+
+			fs.writeFileSync(file, 'export const params = {};');
+			await expect.poll(read).toContain('params.js');
+
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+export const params = defineParams({ integer: Number });`
+			);
+			await expect.poll(read).toBe('matched');
+
+			fs.writeFileSync(helper, 'export const definitions = {};');
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+import { definitions } from './definitions.js';
+export const params = defineParams(definitions);`
+			);
+			await expect.poll(read).toContain('param_matcher_missing');
+
+			fs.writeFileSync(helper, 'export const definitions = { integer: Number };');
+			await expect.poll(read).toBe('matched');
+
+			// an invalid file that is still loading when it gets corrected
+			fs.writeFileSync(
+				file,
+				`await new Promise((resolve) => setTimeout(resolve, 1000));
+export const params = {};`
+			);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			fs.writeFileSync(
+				file,
+				`import { defineParams } from '@sveltejs/kit/params';
+export const params = defineParams({ integer: Number });`
+			);
+			await new Promise((resolve) => setTimeout(resolve, 1500));
+			expect(await read()).toBe('matched');
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+			fs.rmSync(file, { force: true });
+			fs.rmSync(helper, { force: true });
+		}
+	});
+
 	test('Server hooks can be added and removed', async ({ request, javaScriptEnabled }) => {
 		test.skip(!process.env.DEV || !javaScriptEnabled);
 
