@@ -159,6 +159,19 @@ import { dev } from '$app/env';
 export const csr = dev;
 ```
 
+## Combining options
+
+`prerender` controls _when_ the HTML for a page is created, `ssr` controls whether that HTML includes the page's content, and `csr` controls whether JavaScript is sent to the browser. You can set each of them per page, which gives you these combinations:
+
+| `prerender` | `ssr` | `csr` | Result |
+| --- | --- | --- | --- |
+| `false` | `true` | `true` | The page is rendered on the server for each request, then hydrated. This is the default |
+| `false` | `true` | `false` | The page is rendered on the server for each request, without any JavaScript |
+| `false` | `false` | `true` | The server responds with an empty shell, and the page is rendered in the browser |
+| `true` | `true` | `true` | The page is rendered once, when you build your app, then hydrated |
+| `true` | `true` | `false` | The page is rendered once, when you build your app, without any JavaScript |
+| `true` | `false` | `true` | The empty shell is created when you build your app. A [single-page app](single-page-apps) can use it as its fallback page |
+
 ## trailingSlash
 
 By default, SvelteKit will remove trailing slashes from URLs — if you visit `/about/`, it will respond with a redirect to `/about`. You can change this behaviour with the `trailingSlash` option, which can be one of `'never'` (the default), `'always'`, or `'ignore'`.
