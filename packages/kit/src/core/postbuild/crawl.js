@@ -31,6 +31,7 @@ const CRAWLED_ATTRS = new Set([
 	'name',
 	'property',
 	'rel',
+	'shadowrootmode',
 	'src',
 	'srcset'
 ]);
@@ -145,9 +146,10 @@ export function crawl(html, page) {
 
 		MARKUP.lastIndex = end;
 
-		// Template contents are inert. Keep parsing tags so nested templates and
-		// apparent end tags inside comments or raw text don't end the template early.
+		// Declarative shadow roots render their contents without the template itself.
+		// Inside an inert template, count every nested template to match closing tags.
 		if (tag === 'template') {
+			if (!template_depth && /^(?:open|closed)$/i.test(attributes.shadowrootmode ?? '')) continue;
 			if (++template_depth > 1) continue;
 		} else if (template_depth || tag === 'script' || tag === 'style') continue;
 

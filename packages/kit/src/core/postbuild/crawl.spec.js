@@ -111,3 +111,29 @@ test('ignores inert template contents but keeps the template id and subsequent l
 		invalid: []
 	});
 });
+
+test.each(['open', 'closed', 'OpEn'])('crawls declarative shadow roots (%s)', (mode) => {
+	const html = `
+		<my-nav>
+			<template id="removed" shadowrootmode="${mode}">
+				<a href="/about"></a>
+				<template><a href="/hidden"></a></template>
+				<img src="/logo.png">
+			</template>
+		</my-nav>
+	`;
+
+	expect(find(html)).toEqual({ ids: [], hrefs: ['/about', '/logo.png'], invalid: [] });
+});
+
+test('keeps invalid shadow modes and nested declarative templates inert', () => {
+	const html = `
+		<template id="card" shadowrootmode="invalid">
+			<my-nav><template shadowrootmode="open"><a href="/hidden"></a></template></my-nav>
+			<a href="/still-hidden"></a>
+		</template>
+		<a href="/after"></a>
+	`;
+
+	expect(find(html)).toEqual({ ids: ['card'], hrefs: ['/after'], invalid: [] });
+});
