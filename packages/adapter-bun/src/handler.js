@@ -3,6 +3,7 @@ import { forwardedAddress } from '@sveltejs/adapter-server/runtime';
 import { env_prefix, origin, server } from '#@sveltejs/adapter-bun';
 import { serve_static, server_assets } from './assets.js';
 import { env } from './env.js';
+import { get_options } from './options.js';
 
 // `env('ORIGIN')` would reject an invalid value, even though it is ignored here
 if (origin && Bun.env[`${env_prefix}ORIGIN`] !== undefined) {
@@ -24,8 +25,12 @@ await server.init({
 	read: (file) => server_assets.get(file)?.stream() ?? null
 });
 
+// `build/handler.js` re-exports this module, so custom servers can pass these to `Bun.serve`.
+// Created after `init`, because it removes the socket file that a running server may still use
+export const options = get_options();
+
 /**
- * The Bun-native SvelteKit request handler used by the generated server.
+ * The Bun-native SvelteKit request handler used by the generated server and by custom servers.
  * @param {Request} request
  * @param {BunServer<undefined>} bun_server
  * @returns {Promise<Response>}

@@ -223,7 +223,9 @@ async function load_start({
 		serve_static: () => undefined,
 		server_assets: new Map()
 	}));
-	mock.module('../src/handler.js', () => ({ handler }));
+	// the real options, so these tests cover how the environment configures Bun.serve
+	const { get_options } = await import('../src/options.js');
+	mock.module('../src/handler.js', () => ({ handler, options: get_options() }));
 
 	const stop = mock(stop_implementation ?? (async () => {}));
 	const server = {

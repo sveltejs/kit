@@ -104,7 +104,7 @@ JSON-serializable defaults passed to `Bun.serve`. The supported properties are:
 
 Environment variables take precedence over these defaults. A configured Unix socket takes precedence over `hostname`, `port`, `reusePort`, and `ipv6Only`.
 
-The generated server owns `fetch` and `routes`. It does not expose `websocket`, `error`, TLS, HTTP/3, or HTTP/1 configuration through `serverOptions`. Use a custom Bun integration if your application requires those `Bun.serve` options.
+The generated server owns `fetch` and `routes`. It does not expose `websocket`, `error`, TLS, HTTP/3, or HTTP/1 configuration through `serverOptions`. Use a [custom server](#Custom-server) if your application requires those `Bun.serve` options.
 
 ### buildOptions
 
@@ -269,3 +269,70 @@ process.on('sveltekit:shutdown', async (reason) => {
 Connections that are still open after `SHUTDOWN_TIMEOUT` seconds are closed forcefully, so idle connections such as open event streams cannot delay the shutdown indefinitely. The value must be a non-negative integer and defaults to `30`.
 
 Sending a second shutdown signal forces the process to exit with status `1`.
+
+## Custom server
+
+The build directory contains two entry points, `index.js` and `handler.js`. Running `index.js` — e.g. `bun ./build`, if you use the default build directory — starts the generated server.
+
+Alternatively, you can import `handler.js` and call `Bun.serve` yourself. It exports `handler`, which takes a `Request` and the Bun server and returns a `Response`, and `options`, everything the generated server passes to `Bun.serve` except `fetch`:
+
+```js
+// @errors: 2307 2868 7006
+/// file: my-server.js
+import { handler, options } from './build/handler.js';
+
+Bun.serve({
+	...options,
+	async fetch(request, server) {
+		// add a route that lives separately from the SvelteKit app
+		if (new URL(request.url).pathname === '/healthcheck') {
+			return new Response('ok');
+		}
+
+		// let SvelteKit handle everything else, including serving prerendered pages and static assets
+		return handler(request, server);
+	}
+});
+```
+
+`options` applies [`serverOptions`](#Options-serverOptions) and the server [environment variables](#Environment-variables) such as `PORT`, `SOCKET_PATH` and `BODY_SIZE_LIMIT`, so a custom server listens and limits request bodies the same way as the generated one. Only `SHUTDOWN_TIMEOUT` and [graceful shutdown](#Graceful-shutdown) are left to the generated server; implement them yourself if you need them.
+
+> [!NOTE] If `SOCKET_PATH` or `serverOptions.unix` is set, importing `handler.js` removes an existing socket file at that path so that your server can listen on it. Don't import it with the environment of a server that is still running.
+
+`options.routes` holds the static file routes. Bun answers requests that match them without calling `fetch`. Leave them out if your server needs to see every request, such as to add a header to static files — `handler` serves those files itself when `routes` doesn't:
+
+```js
+// @errors: 2307 2868 7006
+/// file: my-server.js
+import { handler, options } from './build/handler.js';
+
+const { routes, ...rest } = options;
+
+Bun.serve({
+	...rest,
+	async fetch(request, server) {
+		const response = await handler(request, server);
+		response.headers.set('x-frame-options', 'DENY');
+		return response;
+	}
+});
+```
+
+`handler.js` loads `src/instrumentation.server.js` before the app, like `index.js` does. Modules that you import before `handler.js` are evaluated before the instrumentation, so import `handler.js` first if your server uses packages that you instrument.
+
+`handler.js` is not written with [`buildOptions.compile`](#Options-buildOptions). To ship a custom server as an executable, build without `compile` and compile your server with `Bun.build`, embedding the client and prerendered files (leave out `./build/prerendered` if your app prerenders nothing, since Bun fails on a missing directory):
+
+```js
+// @errors: 2868
+/// file: compile.js
+await Bun.build({
+	entrypoints: ['./my-server.js'],
+	target: 'bun',
+	compile: {
+		outfile: 'server',
+		assets: ['./build/client', './build/prerendered']
+	}
+});
+```
+
+Run `bun compile.js` after building the app. This writes the executable to `./server`.

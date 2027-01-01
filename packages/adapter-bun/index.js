@@ -83,17 +83,30 @@ export default function (opts = {}) {
 			const entrypoint = `${server}/adapter-index.js`;
 
 			if (builder.hasServerInstrumentationFile()) {
+				const instrumentation = `${server}/instrumentation.server.js`;
+				const initializer = builder.createInstrumentationInitializer({ outputDirectory: server });
+
 				builder.instrument({
 					entrypoint,
-					instrumentation: `${server}/instrumentation.server.js`,
-					initializer: builder.createInstrumentationInitializer({ outputDirectory: server }),
+					instrumentation,
+					initializer,
 					module: { exports: [] }
+				});
+
+				// custom servers import handler.js directly, so it needs its own wrapper
+				builder.instrument({
+					entrypoint: `${server}/handler.js`,
+					instrumentation,
+					start: `${server}/handler-start.js`,
+					initializer,
+					module: { exports: ['handler', 'options'] }
 				});
 			}
 
 			builder.copy(server, `${dest}/server`);
 			builder.copy(handoff_file, `${dest}/adapter-bun.js`);
 			fs.writeFileSync(`${dest}/index.js`, `import './server/adapter-index.js';\n`);
+			fs.writeFileSync(`${dest}/handler.js`, `export * from './server/handler.js';\n`);
 
 			if (!embed) return;
 
@@ -142,7 +155,7 @@ export default function (opts = {}) {
 					bundleRuntime({
 						name: '@sveltejs/adapter-bun',
 						src: new URL('./src', import.meta.url),
-						input: { 'adapter-index': 'index.js' }
+						input: { 'adapter-index': 'index.js', handler: 'handler.js' }
 					})
 				]
 			}
