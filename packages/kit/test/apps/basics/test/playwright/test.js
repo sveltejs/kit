@@ -368,6 +368,30 @@ test.describe('Load', () => {
 		}
 	});
 
+	test('serializes bytes() and blob() for hydration', async ({
+		page,
+		request,
+		javaScriptEnabled
+	}) => {
+		/** @type {string[]} */
+		const requests = [];
+		page.on('request', (r) => requests.push(r.url()));
+
+		await page.goto('/load/fetch-binary');
+		expect(await page.textContent('p')).toBe('bytes: 128,255,0, blob: 0,255,128');
+
+		for (const reader of ['bytes', 'blob']) {
+			const url = `/load/fetch-binary/${reader}`;
+			expect(requests.some((r) => r.endsWith(url))).toBe(false);
+			if (!javaScriptEnabled) {
+				const script = page.locator(`script[data-sveltekit-fetched][data-b64][data-url="${url}"]`);
+				expect(await script.innerHTML()).toContain('"body":"AP+A"');
+				const dependency = await request.get(url);
+				expect([...(await dependency.body())]).toEqual([0, 255, 128]);
+			}
+		}
+	});
+
 	test('fetches using a body stream serialized with b64', async ({ page, javaScriptEnabled }) => {
 		await page.goto('/load/fetch-body-stream-b64');
 
