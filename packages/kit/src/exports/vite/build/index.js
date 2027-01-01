@@ -18,6 +18,7 @@ import { find_deps, get_server_files, read_vite_manifest, resolve_css_minify } f
 import { warn_overridden_config } from '../utils.js';
 import { adapt } from '../../../core/adapt/index.js';
 import { generate_manifest } from '../../../core/generate_manifest/index.js';
+import { find_server_assets } from '../../../core/generate_manifest/find_server_assets.js';
 import analyse from '../../../core/postbuild/analyse.js';
 import prerender from '../../../core/postbuild/prerender.js';
 import * as sync from '../../../core/sync/sync.js';
@@ -26,7 +27,7 @@ import { get_manifest_routes } from '../../../core/sync/write_app_manifest.js';
 import { write_client_manifest } from '../../../core/sync/write_client_manifest.js';
 import { logger, runtime_directory } from '../../../core/utils.js';
 import { compact } from '../../../utils/array.js';
-import { copy, read, resolve_entry } from '../../../utils/filesystem.js';
+import { copy, read, resolve_entry, walk } from '../../../utils/filesystem.js';
 import { posixify } from '../../../utils/os.js';
 import { stackless } from '../../../utils/error.js';
 import * as e from '../../../messages/build-errors.js';
@@ -86,6 +87,14 @@ export function plugin_compile(
 
 	/** @type {Map<string, Rolldown.RolldownOutput['output']>} */
 	const watch_build_output = new Map();
+
+	/**
+	 * Modules that Rolldown copied to the server output instead of bundling. The files of
+	 * earlier builds stay on disk in watch mode, even if the build failed, so this keeps them too
+	 * @type {Set<string>}
+	 */
+	const copied_modules = new Set();
+
 	/**
 	 * A map showing which features (such as `$app/server:read`) are defined
 	 * in which chunks, so that we can later determine which routes use which features
@@ -413,6 +422,22 @@ export function plugin_compile(
 
 			/** @param {Rolldown.RolldownOutput['output']} server_chunks */
 			const process_ssr_build = async (server_chunks) => {
+				const { moduleTypes = {} } = builder.environments.ssr.config.build.rolldownOptions;
+				const copied_extensions = Object.keys(moduleTypes).filter(
+					(extension) => moduleTypes[extension] === 'copy'
+				);
+
+				for (const chunk of server_chunks) {
+					if (
+						chunk.type === 'asset' &&
+						chunk.originalFileNames.some((file) =>
+							copied_extensions.some((extension) => file.endsWith(extension))
+						)
+					) {
+						copied_modules.add(chunk.fileName);
+					}
+				}
+
 				vite_server_manifest = read_vite_manifest(
 					`${out}/server/.vite/manifest.json`,
 					Object.values(get_server_files(manifest_data, kit, root)),
@@ -493,8 +518,72 @@ export function plugin_compile(
 				let immutable;
 				let inline_script = '';
 
-				const server_assets = `${out}/server/${assets_path}`;
-				const client_assets = `${out}/client/${assets_path}`;
+				const chunks = Object.values(vite_server_manifest);
+				const ssr_stylesheets = new Set(chunks.flatMap((chunk) => chunk.css ?? []));
+				if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
+
+				/**
+				 * We use `build.ssrEmitAssets` so that asset URLs created from imports in
+				 * server-only modules correspond to files in the build. It applies to every
+				 * asset, so this adds the ones that the client output is missing and removes
+				 * the ones that the server only uses the URL of
+				 * @param {Manifest} [client_manifest] `undefined` if there is no client build
+				 */
+				const move_server_assets = (client_manifest) => {
+					const url_assets = new Set(chunks.flatMap((chunk) => chunk.assets ?? []));
+					const client_assets = new Set(
+						Object.values(client_manifest ?? {}).flatMap((chunk) => chunk.assets ?? [])
+					);
+					const read_assets = new Set(
+						find_server_assets(build_data, manifest_data.routes, remotes)
+					);
+
+					/** @param {string} file */
+					const is_in_server_code = (file) => {
+						// the start of the name may be escaped in the code, but the hash never is
+						const name = path.basename(file).replace(/^.*[^\w.-]/, '');
+						return server_chunks.some(
+							(chunk) => chunk.type === 'chunk' && chunk.code.includes(name)
+						);
+					};
+
+					// plugins can emit files that must stay private next to these directories
+					for (const dir of [assets_path, workers_path]) {
+						if (!fs.existsSync(`${out}/server/${dir}`)) continue;
+
+						for (const name of walk(`${out}/server/${dir}`)) {
+							const file = `${dir}/${name}`;
+							const src = `${out}/server/${file}`;
+							const dest = `${out}/client/${file}`;
+
+							const is_worker = dir === workers_path;
+							const is_url = is_worker || url_assets.has(file) || ssr_stylesheets.has(file);
+
+							// Rolldown can copy a module that the server imports instead of bundling it.
+							// The client must not serve these, as they may contain private data
+							const is_copied_module = !is_url && copied_modules.has(file);
+
+							// We don't want to copy over CSS imports as these are already accounted for
+							// in the client bundle. In most cases it would be a no-op, but for SSR builds
+							// `url(...)` paths are handled differently (relative for client, absolute for
+							// server) resulting in different hashes, and thus duplication
+							const is_duplicate = client_manifest && ssr_stylesheets.has(file);
+
+							if (!is_duplicate && !is_copied_module && !fs.existsSync(dest)) copy(src, dest);
+
+							// the manifest doesn't list files that are only used in e.g. event handlers,
+							// which aren't part of the server code
+							const is_client_only =
+								is_url || (client_assets.has(file) && !is_in_server_code(file));
+
+							// workers only run in the browser, but Vite loads other `.wasm` modules from disk
+							const is_opened =
+								read_assets.has(file) || (is_url && !is_worker && file.endsWith('.wasm'));
+
+							if (is_client_only && !is_opened) fs.rmSync(src);
+						}
+					}
+				};
 
 				const skip_client_build = manifest_data.nodes.every(
 					(node) => node.page_options?.csr === false
@@ -509,8 +598,9 @@ export function plugin_compile(
 				}
 
 				if (skip_client_build) {
-					copy(server_assets, client_assets);
-					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
+					// there may be nothing to put in it, but adapters expect it to exist
+					fs.mkdirSync(`${out}/client`, { recursive: true });
+					move_server_assets();
 					copy(kit.files.assets, `${out}/client`);
 
 					// leave out files that are only used on the server, like the client manifest does
@@ -559,43 +649,13 @@ export function plugin_compile(
 						watch_build_output
 					);
 
-					// We use `build.ssrEmitAssets` so that asset URLs created from
-					// imports in server-only modules correspond to files in the build,
-					// but we don't want to copy over CSS imports as these are already
-					// accounted for in the client bundle. In most cases it would be
-					// a no-op, but for SSR builds `url(...)` paths are handled
-					// differently (relative for client, absolute for server)
-					// resulting in different hashes, and thus duplication
-					const ssr_stylesheets = new Set(
-						Object.values(vite_server_manifest)
-							.map((chunk) => chunk.css ?? [])
-							.flat()
-					);
-
-					if (server_css_bundle) ssr_stylesheets.add(server_css_bundle);
-
-					if (fs.existsSync(server_assets)) {
-						for (const file of fs.readdirSync(server_assets)) {
-							const src = `${server_assets}/${file}`;
-							const dest = `${client_assets}/${file}`;
-
-							if (fs.existsSync(dest) || ssr_stylesheets.has(`${assets_path}/${file}`)) {
-								continue;
-							}
-
-							copy(src, dest);
-						}
-					}
-
-					// worker files emitted by the server build (e.g. `?worker&url` imports
-					// in server-only modules) must be served to the client, too
-					copy(`${out}/server/${workers_path}`, `${out}/client/${workers_path}`);
-
 					vite_client_manifest = read_vite_manifest(
 						`${out}/client/.vite/manifest.json`,
 						Object.values(client_input),
 						root
 					);
+
+					move_server_assets(vite_client_manifest);
 
 					/**
 					 * @param {string} entry

@@ -126,6 +126,22 @@ test('reads plugin-emitted server-only assets via read() without serving them pu
 	expect(response.status()).toBe(200);
 	expect(await response.text()).toBe('secret server data');
 
-	const direct = await request.get('/server-only/data.txt');
+	const direct = await request.get('/_app/immutable/server-only/data.txt');
 	expect(direct.status()).toBe(404);
+});
+
+test('renders a component that imports a WebAssembly module', async ({ request }) => {
+	const response = await request.get('/imported-assets');
+	expect(await response.text()).toContain('1 + 2 = 3');
+});
+
+test('serves assets whose URL a plugin adds to the server code', async ({ request }) => {
+	const url = await (await request.get('/linked-asset')).text();
+	const response = await request.get(url);
+	expect(await response.text()).toBe('linked by a plugin');
+});
+
+test('loads modules that Rolldown copies instead of bundling', async ({ request }) => {
+	const response = await request.get('/copied-module');
+	expect(await response.text()).toBe('copied by Rolldown');
 });

@@ -10,6 +10,7 @@ const config = {
 	clearScreen: false,
 	plugins: [
 		sveltekit({
+			inlineStyleThreshold: 1024,
 			csp: {
 				directives: {
 					'script-src': ['self'],

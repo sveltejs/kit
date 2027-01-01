@@ -73,8 +73,37 @@ test('everything else is bundled', () => {
 });
 
 test('ships plugin-emitted server-only assets in build/server and not build/client', () => {
-	expect(fs.existsSync(path.join(app, 'build/server/server-only/data.txt'))).toBe(true);
-	expect(fs.existsSync(path.join(app, 'build/client/server-only/data.txt'))).toBe(false);
+	expect(fs.existsSync(path.join(app, 'build/server/_app/immutable/server-only/data.txt'))).toBe(
+		true
+	);
+	expect(fs.existsSync(path.join(app, 'build/client/_app/immutable/server-only/data.txt'))).toBe(
+		false
+	);
+});
+
+test('only ships the imported assets that the server opens in build/server', () => {
+	/** @param {string} dir */
+	const assets = (dir) =>
+		fs
+			.readdirSync(path.join(app, 'build', dir, '_app/immutable/assets'))
+			.map((file) => file.split('.')[0]);
+
+	expect(assets('client')).toEqual(expect.arrayContaining(['image', 'late', 'multiply', 'photo']));
+	expect(assets('server').sort()).toEqual(['add', 'database', 'late', 'linked', 'private']);
+	expect(assets('client')).not.toContain('private');
+});
+
+test('only ships workers and the assets they import in build/client', () => {
+	/** @param {string} dir */
+	const workers = (dir) =>
+		fs
+			.readdirSync(path.join(app, 'build', dir), { encoding: 'utf8', recursive: true })
+			.map((file) => path.basename(file))
+			.filter((file) => /^(worker|model)-.+\.(js|bin)$/.test(file))
+			.map((file) => file.split('-')[0]);
+
+	expect(workers('client').sort()).toEqual(['model', 'worker']);
+	expect(workers('server')).toEqual([]);
 });
 
 test('builds from another directory', { timeout: 60_000 }, () => {
