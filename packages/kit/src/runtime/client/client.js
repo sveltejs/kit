@@ -3239,6 +3239,7 @@ function _start_router() {
 			};
 
 			capture_scroll(current_history_index);
+			capture_navigation_snapshot(current_history_index);
 
 			update_url(url);
 
