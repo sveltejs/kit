@@ -1,12 +1,14 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { expect, test } from 'vitest';
 import { process_config, validate_config } from '../config/index.js';
 import { load_explicit_env } from '../env.js';
 import { relative_path } from '../../utils/filesystem.js';
 import { posixify } from '../../utils/os.js';
-import { create, update } from './sync.js';
+import { create, env, update } from './sync.js';
 import { write_app_types } from './write_app_types.js';
 import create_manifest_data from './create_manifest_data/index.js';
 
@@ -104,10 +106,50 @@ export const variables = {};
 
 		await expect(load_explicit_env(config, entry, root, 'development')).rejects.toThrowKitError(
 			'env_app_import',
-			{ stackless: false, cause: expect.objectContaining({ code: 'ERR_MODULE_NOT_FOUND' }) }
+			{ stackless: false, cause: expect.any(Error) }
 		);
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test('makes $app/env modules importable without Vite', async () => {
+	const root = fs.mkdtempSync(
+		path.resolve(import.meta.dirname, '../../../test/apps/basics/node_modules/.svelte-kit-env-')
+	);
+	const entry = path.join(root, 'src/env.js');
+
+	fs.mkdirSync(path.dirname(entry));
+	fs.writeFileSync(
+		entry,
+		`import { defineEnvVars } from '@sveltejs/kit/env';
+export const variables = defineEnvVars({
+	SECRET: {},
+	COUNT: { public: true, schema: Number }
+});
+`
+	);
+	fs.writeFileSync(
+		path.join(root, 'script.js'),
+		`import { building } from '$app/env';
+import { SECRET } from '$app/env/private';
+import { COUNT } from '$app/env/public';
+console.log(JSON.stringify({ building, SECRET, COUNT }));
+`
+	);
+
+	try {
+		const config = process_config(validate_config({}), root);
+		await env(config, entry, root, 'development');
+
+		const output = execFileSync(process.execPath, [path.join(root, 'script.js')], {
+			env: { ...process.env, SECRET: 'shh', COUNT: '42' },
+			encoding: 'utf8'
+		});
+
+		expect(JSON.parse(output)).toEqual({ building: false, SECRET: 'shh', COUNT: 42 });
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
 

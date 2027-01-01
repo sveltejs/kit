@@ -130,6 +130,11 @@ export async function load_explicit_env(kit, file, root, mode) {
 			}
 		}
 
+		// vite reports this instead when `node_modules/$app` has a `package.json`
+		if (/is not exported under .+node_modules[\\/]\$app/.test(error.message)) {
+			e.env_app_import(undefined, { cause: err });
+		}
+
 		throw error;
 	} finally {
 		await server.close();
@@ -317,6 +322,31 @@ export function create_explicit_env_types(variables, relative, type) {
 			${declarations.join('\n') || `// no ${type} environment variables were defined`}
 		}
 	`;
+}
+
+/**
+ * Creates a module that reads its values from `process.env` when it is imported
+ * @param {Record<string, EnvVarConfig<any>>} variables
+ * @param {string | null} relative path to `src/env`
+ * @param {EnvType} type
+ */
+export function create_node_env_module(variables, relative, type) {
+	const names = Object.keys(variables).filter(
+		(name) => !!variables[name].public === (type === 'public')
+	);
+
+	if (!relative || names.length === 0) return 'export {};';
+
+	return [
+		`import { variables } from ${JSON.stringify(relative)};`,
+		`import { validate, handle_issues } from '@sveltejs/kit/internal/env';`,
+		`const issues = {};`,
+		...names.map(
+			(name) =>
+				`export const ${name} = validate(variables, process.env.${name}, ${JSON.stringify(name)}, issues);`
+		),
+		`handle_issues(issues);`
+	].join('\n\n');
 }
 
 export const reserved = new Set([
