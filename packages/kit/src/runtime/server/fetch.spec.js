@@ -19,7 +19,7 @@ vi.stubGlobal('__SVELTEKIT_HASH_ROUTING__', false);
 afterAll(() => vi.unstubAllGlobals());
 
 const { create_fetch } = await import('./fetch.js');
-const { set_hooks, set_manifest } = await import('./internal.js');
+const { set_hooks, set_manifest, set_read_implementation } = await import('./internal.js');
 
 set_hooks({
 	handle: ({ event, resolve }) => resolve(event),
@@ -31,7 +31,7 @@ set_manifest(
 	/** @type {SSRManifest} */ (
 		/** @type {unknown} */ ({
 			assets: new Set(['asset.txt']),
-			server_assets: {},
+			server_assets: { 'server-only.txt': 6 },
 			prerendered_routes: new Set(['/prerendered']),
 			routes: [],
 			matchers: () => Promise.resolve({})
@@ -87,4 +87,24 @@ describe('redirect handling', () => {
 		expect(response.headers.get('location')).toBe(external ? null : '/internal');
 		expect(body).toBe(external ? 'private data' : 'redirect');
 	});
+});
+
+test('does not return server-only assets', async ({ onTestFinished }) => {
+	const read = vi.fn(() => new Response('secret').body);
+	set_read_implementation(read);
+	const network = vi
+		.spyOn(globalThis, 'fetch')
+		.mockResolvedValue(new Response('not found', { status: 404 }));
+	onTestFinished(() => network.mockRestore());
+
+	const url = new URL('http://localhost/');
+	const fetch = create_fetch({
+		event: /** @type {RequestEvent} */ ({ url, request: new Request(url) }),
+		state: create_request_state(/** @type {InternalRequestOptions} */ ({})),
+		get_cookie_header: () => '',
+		set_internal: () => {}
+	});
+
+	expect((await fetch('/server-only.txt')).status).toBe(404);
+	expect(read).not.toHaveBeenCalled();
 });

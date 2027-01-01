@@ -804,9 +804,6 @@ export function plugin_compile(
 							: vite_client_manifest['style.css']?.file;
 					if (client_css_bundle) build_data.client.stylesheets.push(client_css_bundle);
 
-					// regenerate manifest now that we have client entry...
-					write_full_manifest();
-
 					// regenerate nodes with the client manifest...
 					build_server_nodes(
 						out,
@@ -820,6 +817,9 @@ export function plugin_compile(
 						client_css_bundle
 					);
 				}
+
+				// regenerate manifest now that we have the client output...
+				write_full_manifest();
 
 				// ...and prerender
 				let prerender_results;
