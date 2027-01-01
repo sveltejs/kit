@@ -101,3 +101,46 @@ test("doesn't compute ttl when vary * header is present", () => {
 		`<script type="application/json" data-sveltekit-fetched data-url="${escaped}">{"status":200,"statusText":"","headers":{},"body":""}</script>`
 	);
 });
+
+test.each([
+	'no-store, max-age=60',
+	'no-cache, max-age=60',
+	'max-age=60, No-Store',
+	'private, no-cache, max-age=60'
+])("doesn't compute ttl when cache-control is %s", (cache_control) => {
+	const response_body = '';
+	assert.equal(
+		serialize_data(
+			{
+				url: 'foo',
+				method: 'GET',
+				request_body: null,
+				response_body,
+				response: new Response(response_body, {
+					headers: { 'cache-control': cache_control }
+				})
+			},
+			() => false
+		),
+		'<script type="application/json" data-sveltekit-fetched data-url="foo">{"status":200,"statusText":"","headers":{},"body":""}</script>'
+	);
+});
+
+test('computes ttl when cache-control only contains directives that merely resemble no-store', () => {
+	const response_body = '';
+	assert.equal(
+		serialize_data(
+			{
+				url: 'foo',
+				method: 'GET',
+				request_body: null,
+				response_body,
+				response: new Response(response_body, {
+					headers: { 'cache-control': 'private, max-age=60, x-no-store' }
+				})
+			},
+			() => false
+		),
+		'<script type="application/json" data-sveltekit-fetched data-url="foo" data-ttl="60">{"status":200,"statusText":"","headers":{},"body":""}</script>'
+	);
+});

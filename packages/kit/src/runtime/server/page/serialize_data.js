@@ -83,8 +83,15 @@ export function serialize_data(fetched, filter, prerendering = false) {
 
 	// Compute the time the response should be cached, taking into account max-age and age.
 	// Do not cache at all if a `Vary: *` header is present, as this indicates that the
-	// cache is likely to get busted.
-	if (!prerendering && fetched.method === 'GET' && cache_control && !varyAny) {
+	// cache is likely to get busted, or if `no-store` or `no-cache` is present, as those
+	// take precedence over `max-age`.
+	if (
+		!prerendering &&
+		fetched.method === 'GET' &&
+		cache_control &&
+		!varyAny &&
+		!/(?:^|,)\s*no-(?:store|cache)\b/i.test(cache_control)
+	) {
 		const match = /s-maxage=(\d+)/g.exec(cache_control) ?? /max-age=(\d+)/g.exec(cache_control);
 		if (match) {
 			const ttl = +match[1] - +(age ?? '0');
