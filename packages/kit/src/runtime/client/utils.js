@@ -19,6 +19,27 @@ export function resolve_url(url) {
 	return new URL(url, baseURI);
 }
 
+/**
+ * @param {HTMLFormElement} form
+ * @param {HTMLElement | null} submitter
+ */
+export function get_form_data(form, submitter) {
+	// A custom element can dispatch a SubmitEvent with itself as the submitter,
+	// but FormData only accepts native submit buttons.
+	if (!submitter?.localName.includes('-')) return new FormData(form, submitter);
+
+	const data = new FormData(form);
+	const name = submitter.getAttribute('name');
+
+	// Form-associated custom elements match :enabled or :disabled and already
+	// participate in native form data collection.
+	if (name && !submitter.matches(':enabled, :disabled')) {
+		data.append(name, submitter.getAttribute('value') ?? '');
+	}
+
+	return data;
+}
+
 export function scroll_state() {
 	return {
 		x: pageXOffset,
