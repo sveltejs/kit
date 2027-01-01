@@ -222,7 +222,7 @@ test('encodes invalid characters', () => {
 	]);
 
 	expect(routes.map((p) => p.pattern.toString())).toEqual(
-		[/^\/$/, /^\/\]\/?$/, /^\/\[\/?$/, /^\/%3[Ff]\/?$/, /^\/%23\/?$/, /^\/"\/?$/, /^\/😀\/?$/].map(
+		[/^\/$/, /^\/"\/?$/, /^\/%23\/?$/, /^\/%3[Ff]\/?$/, /^\/\[\/?$/, /^\/\]\/?$/, /^\/😀\/?$/].map(
 			(pattern) => pattern.toString()
 		)
 	);
@@ -241,6 +241,12 @@ test('sorts routes correctly', () => {
 		'/c/foo',
 		'/d/e',
 		'/d/e[...rest]',
+		'/emo/[u+1f600]',
+		'/emo/[slug]',
+		'/esc2/[x+3a]-[x+29]',
+		'/esc2/[z]',
+		'/esc/[x+2e]well-known',
+		'/esc/[slug=any]',
 		'/e/f',
 		'/e/[...rest]/f',
 		'/f/static[...rest]',
