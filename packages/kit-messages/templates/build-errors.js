@@ -1,5 +1,5 @@
-/** @import { ThrowOptions } from './internal/build.js' */
-import { throw_error } from './internal/build.js';
+/** @import { ThrowOptions } from '@sveltejs/kit-messages/build' */
+import { throw_error } from '@sveltejs/kit-messages/build';
 
 /**
  * DESCRIPTION

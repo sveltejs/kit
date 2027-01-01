@@ -1,0 +1,30 @@
+{
+	"name": "@sveltejs/kit-messages",
+	"version": "0.0.0",
+	"description": "Shared helpers for the errors and warnings of SvelteKit and its adapters",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/sveltejs/kit.git",
+		"directory": "packages/kit-messages"
+	},
+	"license": "MIT",
+	"homepage": "https://svelte.dev",
+	"type": "module",
+	"exports": {
+		"./build": "./src/build.js",
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"src"
+	],
+	"scripts": {
+		"lint": "oxfmt --check .",
+		"check": "node node_modules/@typescript/native/bin/tsc",
+		"format": "oxfmt --write ."
+	},
+	"devDependencies": {
+		"@sveltejs/message-box": "^1.1.3",
+		"@types/node": "catalog:",
+		"@typescript/native": "catalog:"
+	}
+}

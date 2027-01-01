@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import * as e from '../build-errors.js';
-import { capture_message } from './build.js';
+import { capture_message } from '@sveltejs/kit-messages/build';
 
 test('capture_message returns the full text of a build diagnostic', () => {
 	const message = capture_message(() =>
