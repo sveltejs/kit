@@ -165,7 +165,7 @@ export function create_env_modules(config, variables, env, dir, entry, is_dev) {
 	/** @type {string[]} */
 	const private_exports = [];
 	/** @type {string[]} */
-	const sw_properties = [];
+	const public_properties = [];
 
 	let sw_dynamic = false;
 
@@ -180,7 +180,7 @@ export function create_env_modules(config, variables, env, dir, entry, is_dev) {
 
 			if (is_public) {
 				declarations.push(`explicit_public_env.${name} = ${value};`);
-				sw_properties.push(`${name}: ${value}`);
+				public_properties.push(`${name}: ${value}`);
 			}
 		} else {
 			exports.push(`export const ${name} = env.${name};\n`);
@@ -192,10 +192,10 @@ export function create_env_modules(config, variables, env, dir, entry, is_dev) {
 				setters.push(`explicit_public_env.${name} = ${name};`);
 				setters.push(`rendered_env.${name} = ${name};`);
 				sw_dynamic = true;
-				// in dev there is no prerendered env module, so the service worker inlines the value
+				// In dev, service workers and tools without a Kit-rendered page need an inlined value.
 				if (is_dev) {
 					const value = devalue.uneval(validate(variables ?? {}, env[name], name, issues));
-					sw_properties.push(`${name}: ${value}`);
+					public_properties.push(`${name}: ${value}`);
 				}
 			} else {
 				setters.push(`dynamic_private_env.${name} = ${name};`);
@@ -262,7 +262,7 @@ export function create_env_modules(config, variables, env, dir, entry, is_dev) {
 				${global} = {
 					base: location.pathname.split('/').slice(0, -1).join('/'),
 					env: {
-						${sw_properties.join(',\n\t\t') || '// empty'}
+						${public_properties.join(',\n\t\t') || '// empty'}
 					},
 					version: ${version}
 				};
@@ -280,7 +280,12 @@ export function create_env_modules(config, variables, env, dir, entry, is_dev) {
 		),
 		'public/client.js': module(
 			is_dev
-				? `const { env } = ${global};`
+				? dedent`
+					// Tools like Vitest and Storybook do not have a Kit-rendered page.
+					const env = ${global}?.env ?? {
+						${public_properties.join(',\n\t\t') || '// empty'}
+					};
+				`
 				: `import { payload } from ${JSON.stringify(posixify(path.relative(`${dir}/public`, `${runtime_directory}/client/payload.js`)))};\nconst env = payload.env;`,
 			public_exports
 		),
