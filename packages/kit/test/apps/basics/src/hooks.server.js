@@ -74,6 +74,8 @@ export const handleError = ({ event, kind, error }) => {
 		: { message: `${detail} (${status} ${message})` };
 };
 
+let resolve_count = 0;
+
 export const handle = sequence(
 	// eslint-disable-next-line prefer-arrow-callback -- this needs a name for tests
 	function set_tracing_test_id({ event, resolve }) {
@@ -87,6 +89,25 @@ export const handle = sequence(
 		event.locals.key = event.route.id;
 		event.locals.params = event.params;
 		event.locals.answer = 42;
+		return resolve(event);
+	},
+	async ({ event, resolve }) => {
+		if (event.url.pathname === '/headers/resolve-twice') {
+			await resolve(event);
+		}
+
+		const response = await resolve(event);
+		if (event.request.url.includes('?set-headers-after-resolve')) {
+			event.setHeaders({ 'x-late': '1' });
+		}
+		return response;
+	},
+	({ event, resolve }) => {
+		if (event.url.pathname === '/headers/resolve-twice') {
+			resolve_count += 1;
+			event.setHeaders({ [resolve_count % 2 ? 'x-first-resolve' : 'x-second-resolve']: 'true' });
+		}
+
 		return resolve(event);
 	},
 	({ event, resolve }) => {
@@ -222,7 +243,11 @@ export const handle = sequence(
 );
 
 /** @type {import('@sveltejs/kit/hooks').HandleFetch} */
-export async function handleFetch({ request, fetch }) {
+export async function handleFetch({ event, request, fetch }) {
+	if (event.url.pathname === '/tracing/current') {
+		event.tracing.current.setAttribute('custom.handle_fetch', true);
+	}
+
 	if (request.url.endsWith('/server-fetch-request.json')) {
 		request = new Request(
 			request.url.replace('/server-fetch-request.json', '/server-fetch-request-modified.json'),

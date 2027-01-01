@@ -1,5 +1,5 @@
 import { Redirect } from '@sveltejs/kit/internal';
-import { merge_tracing, record_span, with_request_store } from '@sveltejs/kit/internal/server';
+import { record_span, with_request_store } from '@sveltejs/kit/internal/server';
 import { BODY_DEPENDENT_METHODS, ENDPOINT_METHODS, PAGE_METHODS } from '../../constants.js';
 import { negotiate } from '../../utils/http.js';
 import { method_not_allowed } from './utils.js';
@@ -57,12 +57,9 @@ export async function render_endpoint(event, state, mod) {
 				'http.route': event.route.id || 'unknown',
 				'http.method': method
 			},
-			fn: async (current) => {
-				const traced_event = merge_tracing(event, current);
-				return with_request_store({ event: traced_event, state }, () =>
-					handler(
-						/** @type {import('@sveltejs/kit').RequestEvent<Record<string, any>>} */ (traced_event)
-					)
+			fn: async () => {
+				return with_request_store({ event, state }, () =>
+					handler(/** @type {import('@sveltejs/kit').RequestEvent<Record<string, any>>} */ (event))
 				);
 			}
 		});
