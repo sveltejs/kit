@@ -3,6 +3,11 @@
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import fs from 'node:fs';
+import { PRIVATE_DYNAMIC } from '$app/env/private';
+import { PUBLIC_DYNAMIC } from '$app/env/public';
+
+// @ts-expect-error test-only state shared with the endpoint
+globalThis.instrumentation_env = { PRIVATE_DYNAMIC, PUBLIC_DYNAMIC };
 
 /** @implements {SpanExporter} */
 class FilesystemSpanExporter {

@@ -33,24 +33,30 @@ export async function preview(vite, svelte_config) {
 		e.preview_build_missing({ dir }, { stackless: true });
 	}
 
-	const instrumentation = join(dir, 'instrumentation.server.js');
-	if (fs.existsSync(instrumentation)) {
-		await import(pathToFileURL(instrumentation).href);
-	}
-
-	/** @type {ServerModule} */
-	const { configure } = await import(pathToFileURL(join(dir, 'index.js')).href);
-
-	/** @type {{ manifest: import('types').SSRManifest }} */
-	const { manifest } = await import(pathToFileURL(join(dir, 'manifest.js')).href);
+	/** @type {import('types').SSRManifest} */
+	let manifest;
 
 	/** @type {import('types').ServerInstance} */
 	let server;
 
 	try {
+		const env = loadEnv(vite.config.mode, svelte_config.env.dir, '');
+		const instrumentation = join(dir, 'instrumentation.server.js');
+		if (fs.existsSync(instrumentation)) {
+			// Initialize only the environment before instrumentation, not the server runtime.
+			const { set_env } = await import(pathToFileURL(join(dir, 'env.js')).href);
+			set_env(env);
+			await import(pathToFileURL(instrumentation).href);
+		}
+
+		/** @type {ServerModule} */
+		const { configure } = await import(pathToFileURL(join(dir, 'index.js')).href);
+
+		({ manifest } = await import(pathToFileURL(join(dir, 'manifest.js')).href));
+
 		server = await configure({
 			manifest,
-			env: loadEnv(vite.config.mode, svelte_config.env.dir, ''),
+			env,
 			read: (file) => createReadableStream(`${dir}/${file}`),
 			assets
 		});
