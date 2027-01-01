@@ -12,7 +12,7 @@ import {
 } from '../../exports/vite/static_analysis/index.js';
 import { posixify } from '../../utils/os.js';
 import { load_explicit_env } from '../env.js';
-import { write_env } from './write_env.js';
+import { write_env, write_node_env } from './write_env.js';
 import { write_app_manifest } from './write_app_manifest.js';
 
 /**
@@ -127,6 +127,7 @@ export async function env(kit, entry, root, mode) {
 	const env_config = await load_explicit_env(kit, entry, root, mode);
 
 	write_env(entry, env_config.variables, root);
+	write_node_env(kit, entry, env_config.variables, root);
 
 	return env_config;
 }
