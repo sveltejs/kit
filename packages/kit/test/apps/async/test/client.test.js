@@ -676,15 +676,17 @@ test.describe('remote function mutations', () => {
 		expect(request_count).toBe(1);
 	});
 
-	test('query.batch redirect settles batched promises', async ({ page }) => {
-		await page.goto('/remote/batch-redirect');
+	for (const source of ['handler', 'resolver']) {
+		test(`query.batch redirect from ${source} settles batched promises`, async ({ page }) => {
+			await page.goto('/remote/batch-redirect');
 
-		await page.click('#trigger');
+			await page.click(`#${source}`);
 
-		// the redirect must both navigate and settle the awaited query
-		await expect(page.locator('#status')).toHaveText('resolved');
-		expect(page.url()).toContain('#redirected');
-	});
+			// the redirect must both navigate and settle the awaited query
+			await expect(page.locator('#status')).toHaveText('resolved');
+			expect(page.url()).toContain('#redirected');
+		});
+	}
 
 	test('non-exported remote functions are never serialized into responses', async ({ page }) => {
 		await page.goto('/remote/private-query');
