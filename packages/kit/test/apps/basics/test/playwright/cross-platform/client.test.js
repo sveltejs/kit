@@ -1405,6 +1405,28 @@ test.describe('Routing', () => {
 		expect(tabs.length > 1);
 	});
 
+	test('submits <form method="GET"> to the named frame it targets', async ({ page }) => {
+		await page.goto('/routing/form-target');
+		const results = page.frameLocator('iframe[name="results"]');
+
+		await page.locator('button', { hasText: 'form target' }).click();
+		await expect(results.locator('h1')).toHaveText('form');
+		await expect(page).toHaveURL('/routing/form-target');
+
+		await page.locator('button', { hasText: 'button formtarget' }).click();
+		await expect(results.locator('h1')).toHaveText('button');
+		await expect(page).toHaveURL('/routing/form-target');
+	});
+
+	test('responds to <form method="GET"> targeting the current window without reload', async ({
+		page
+	}) => {
+		await page.goto('/routing/form-target');
+		await page.locator('button', { hasText: '_self' }).click();
+		await expect(page.locator('h1')).toHaveText('self');
+		await expect(page.locator('h2')).toHaveText('form');
+	});
+
 	test('ignores links with no href', async ({ page }) => {
 		await page.goto('/routing/missing-href');
 		const selector = '[data-testid="count"]';

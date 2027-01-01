@@ -3282,7 +3282,8 @@ function _start_router() {
 
 		const target = submitter?.formTarget || form.target;
 
-		if (target === '_blank') return;
+		// bail out if the submission opens in a different tab, window or named frame
+		if (target && target !== '_self' && target !== '_parent' && target !== '_top') return;
 
 		const method = submitter?.formMethod || form.method;
 
