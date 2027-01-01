@@ -42,6 +42,34 @@ You can deploy to your own server or VPS using [`adapter-node`](adapter-node).
 
 You can use [`adapter-node`](adapter-node) to run a SvelteKit app within a container such as Docker or LXC.
 
+## Background work
+
+SvelteKit doesn't include a job queue or scheduler, so the way to run background work depends on where your app is deployed.
+
+With [`adapter-node`](adapter-node), your app is a long-running process, and you can start the work in the [`init`](hooks#init) hook:
+
+```js
+// @errors: 2307
+/// file: src/hooks.server.js
+import { building } from '$app/env';
+import * as jobs from '#lib/server/jobs.js';
+
+/** @type {import('@sveltejs/kit/hooks').ServerInit} */
+export async function init() {
+	// `init` can also run during the build
+	if (building) return;
+
+	jobs.start();
+	process.on('sveltekit:shutdown', () => jobs.stop());
+}
+```
+
+Stop the work when [`sveltekit:shutdown`](adapter-node#Graceful-shutdown) is emitted, otherwise it can keep the process from exiting. If you run several instances of your app, each one starts the work. During development, `init` runs on the first request, and again on the first request after you edit `hooks.server.js` or a module it imports. Work that was already started keeps running.
+
+To run the work separately from the server, create another entry point, such as `src/worker.js`, and run it with `node src/worker.js`. It can share code with your app through [`#lib`]($lib) imports, but neither the worker nor the code it shares can import modules that SvelteKit provides, such as `$app/env/private`, so read environment variables from `process.env`. The worker isn't part of the build output, so you need to deploy it and the code it imports alongside your app.
+
+On serverless platforms, use what the platform provides instead: `waitUntil` on [Vercel](adapter-vercel#Notes-Vercel-utilities) and [Cloudflare](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil) (imported from `cloudflare:workers`) for work that continues after the response has been sent, or a scheduler such as [Vercel Schedules](https://vercel.com/docs/schedules) or [Netlify scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/).
+
 ## Library
 
 You can create a library to be used by other Svelte apps with the [`@sveltejs/package`](packaging) add-on to SvelteKit by choosing the library option when running [`sv create`](/docs/cli/sv-create).
