@@ -2,7 +2,7 @@
 /** @import { Page } from '$app/state' */
 import { DEV } from 'esm-env';
 import { untrack } from 'svelte';
-import { assets } from '#app/paths';
+import { base } from '#app/paths';
 import { version } from '$app/env';
 
 /** @type {Page} */
@@ -158,7 +158,7 @@ export const updated = {
 
 		return (checking ??= (async () => {
 			try {
-				const res = await fetch(`${assets}/${__SVELTEKIT_APP_VERSION_FILE__}`, {
+				const res = await fetch(`${base}/${__SVELTEKIT_APP_VERSION_FILE__}`, {
 					headers: {
 						'cache-control': 'no-cache'
 					}
