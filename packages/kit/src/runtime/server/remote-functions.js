@@ -6,7 +6,12 @@ import { Redirect, SvelteKitError } from '@sveltejs/kit/internal';
 import { with_request_store, merge_tracing, record_span } from '@sveltejs/kit/internal/server';
 import { app_dir, base } from '#app/paths';
 import { is_form_content_type } from '../../utils/http.js';
-import { create_remote_key, parse_remote_arg, split_remote_key } from '../shared.js';
+import {
+	create_remote_key,
+	deserialize_command,
+	parse_remote_arg,
+	split_remote_key
+} from '../shared.js';
 import { stringify } from '#app/internal/transport';
 import { handle_error_and_jsonify } from './errors.js';
 import {
@@ -307,10 +312,8 @@ async function handle_remote_call_internal(event, state, id) {
 			case 'command': {
 				check_method(event, 'command', 'POST');
 
-				/** @type {{ payload: string, refreshes?: string[] }} */
-				const { payload, refreshes } = await event.request.json();
+				const { arg, refreshes } = await deserialize_command(event.request);
 				state.remote.requested = create_requested_map(refreshes);
-				const arg = parse_remote_arg(payload);
 
 				data._ = await with_request_store(
 					{ event, state: { ...state, is_in_remote_form_or_command: true } },

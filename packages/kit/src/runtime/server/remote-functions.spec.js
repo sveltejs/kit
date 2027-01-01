@@ -1,6 +1,7 @@
 import { beforeAll, expect, test, vi } from 'vitest';
 import { init_transport, parse } from '#app/internal/transport';
 import { get_request_store } from '@sveltejs/kit/internal/server';
+import { serialize_command } from '../shared.js';
 
 vi.mock('#app/env/server', () => ({ prerendering: false }));
 
@@ -147,7 +148,7 @@ test('serializes explicitly ignored requested updates', async () => {
 		/** @type {any} */ ({
 			request: new Request('http://localhost/_app/remote/hash/command', {
 				method: 'POST',
-				body: JSON.stringify({ payload: '', refreshes: ['hash/query/[-1]'] })
+				body: serialize_command(undefined, ['hash/query/[-1]'])
 			}),
 			tracing: { current: { setAttributes: vi.fn() } }
 		}),
@@ -174,7 +175,7 @@ test.each([[[['hash/query/[-1]']]], [[1]], ['hash/query/[-1]'], [{}]])(
 			/** @type {any} */ ({
 				request: new Request('http://localhost/_app/remote/hash/command', {
 					method: 'POST',
-					body: JSON.stringify({ payload: '', refreshes })
+					body: serialize_command(undefined, /** @type {any} */ (refreshes))
 				}),
 				tracing: { current: { setAttributes: vi.fn() } }
 			}),
@@ -247,7 +248,7 @@ test('validation error passes remote info to handleError', async () => {
 			request: new Request('http://localhost/_app/remote/hash/myFn', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ payload: '' })
+				body: serialize_command(undefined, [])
 			}),
 			tracing: { current: { setAttributes: vi.fn() } }
 		}),
