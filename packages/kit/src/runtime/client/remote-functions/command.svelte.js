@@ -62,7 +62,7 @@ export function command(id) {
 								}),
 								headers
 							},
-							refreshes
+							{ refreshes, allow_unmatched: true }
 						);
 
 						if (response.redirect) {

@@ -265,6 +265,60 @@ test.describe('remote function mutations', () => {
 		expect(request_count).toBe(0);
 	});
 
+	for (const evict of [true, false]) {
+		test(`a query ${evict ? 'evicted during' : 'retained after'} a refresh does not reuse stale data`, async ({
+			page,
+			browserName
+		}) => {
+			test.skip(browserName !== 'chromium', 'requires CDP garbage collection');
+			await page.goto(`/remote/evicted-refresh?id=${crypto.randomUUID()}`);
+			await expect(page.locator('#name')).toHaveText('Old name');
+			await page.getByRole('button', { name: 'Hide', exact: true }).click();
+
+			const held = Promise.withResolvers();
+			const response_ready = Promise.withResolvers();
+			await page.route(/\/get_name/, async (route) => {
+				const response = await route.fetch();
+				response_ready.resolve(undefined);
+				await held.promise;
+				await route.fulfill({ response });
+			});
+
+			await page.getByRole('button', { name: 'Touch', exact: true }).click();
+			await response_ready.promise;
+
+			try {
+				if (evict) {
+					await page.evaluate(() => {
+						const w = /** @type {any} */ (window);
+						w.query_finalizer = new FinalizationRegistry(() => (w.query_collected = true));
+						w.query_finalizer.register(w.kept_query, undefined);
+						delete w.kept_query;
+					});
+					const cdp = await page.context().newCDPSession(page);
+					await expect
+						.poll(async () => {
+							await cdp.send('HeapProfiler.collectGarbage');
+							return page.evaluate(() => /** @type {any} */ (window).query_collected);
+						})
+						.toBe(true);
+					// Yield another task so the cache finalizer's deferred eviction has run too.
+					await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+					await cdp.detach();
+				}
+			} finally {
+				held.resolve(undefined);
+				await page.unrouteAll({ behavior: 'wait' });
+			}
+
+			await expect(page.getByText('Touched', { exact: true })).toBeVisible();
+			await page.getByRole('button', { name: 'Rename', exact: true }).click();
+			await expect(page.getByText('Renamed', { exact: true })).toBeVisible();
+			await page.getByRole('button', { name: 'Show', exact: true }).click();
+			await expect(page.locator('#name')).toHaveText('New name');
+		});
+	}
+
 	test('over-limit requested() refreshes fail the client query', async ({ page }) => {
 		await page.goto(`/remote/requested-limit/${Date.now()}${Math.random()}`);
 
