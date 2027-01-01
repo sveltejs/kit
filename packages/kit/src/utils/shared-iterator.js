@@ -1,3 +1,5 @@
+import { with_resolvers } from './promise.js';
+
 /**
  * A pull-style async iterator that fans out a single stream of values to
  * multiple `for await (...)` consumers. Each subscriber gets its own
@@ -33,8 +35,7 @@ export class SharedIterator {
 	 * @property {{ value: any } | null} pending
 	 * @property {{ error: unknown } | null} pending_error
 	 * @property {boolean} finished
-	 * @property {((result: IteratorResult<any, void>) => void) | null} waiting_resolve
-	 * @property {((reason: unknown) => void) | null} waiting_reject
+	 * @property {PromiseWithResolvers<IteratorResult<any, void>>[]} waiting
 	 */
 
 	/** @type {Set<Subscriber>} */
@@ -68,15 +69,22 @@ export class SharedIterator {
 	push(value) {
 		if (this.#closed) return;
 		for (const subscriber of this.#subscribers) {
-			if (subscriber.waiting_resolve) {
-				const resolve = subscriber.waiting_resolve;
-				subscriber.waiting_resolve = null;
-				subscriber.waiting_reject = null;
-				resolve({ value, done: false });
+			const next = subscriber.waiting.shift();
+			if (next) {
+				next.resolve({ value, done: false });
 			} else {
 				subscriber.pending = { value };
 			}
 		}
+	}
+
+	/** @param {Subscriber} subscriber */
+	#finish(subscriber) {
+		subscriber.finished = true;
+		for (const next of subscriber.waiting) {
+			next.resolve({ value: undefined, done: true });
+		}
+		subscriber.waiting.length = 0;
 	}
 
 	/**
@@ -87,13 +95,7 @@ export class SharedIterator {
 		if (this.#closed) return;
 		this.#closed = true;
 		for (const subscriber of this.#subscribers) {
-			subscriber.finished = true;
-			if (subscriber.waiting_resolve) {
-				const resolve = subscriber.waiting_resolve;
-				subscriber.waiting_resolve = null;
-				subscriber.waiting_reject = null;
-				resolve({ value: undefined, done: true });
-			}
+			this.#finish(subscriber);
 		}
 		this.#subscribers.clear();
 	}
@@ -110,15 +112,14 @@ export class SharedIterator {
 		this.#closed = true;
 		this.#terminal_error = error;
 		for (const subscriber of this.#subscribers) {
-			subscriber.finished = true;
-			if (subscriber.waiting_reject) {
-				const reject = subscriber.waiting_reject;
-				subscriber.waiting_resolve = null;
-				subscriber.waiting_reject = null;
-				reject(error);
+			// Like an async generator, reject the first read and complete the rest.
+			const next = subscriber.waiting.shift();
+			if (next) {
+				next.reject(error);
 			} else {
 				subscriber.pending_error = { error };
 			}
+			this.#finish(subscriber);
 		}
 		this.#subscribers.clear();
 	}
@@ -142,8 +143,7 @@ export class SharedIterator {
 			pending_error:
 				this.#closed && this.#terminal_error !== undefined ? { error: this.#terminal_error } : null,
 			finished: this.#closed && this.#terminal_error === undefined,
-			waiting_resolve: null,
-			waiting_reject: null
+			waiting: []
 		};
 
 		if (!subscriber.finished && subscriber.pending_error === null) {
@@ -155,7 +155,7 @@ export class SharedIterator {
 		}
 
 		const unsubscribe = () => {
-			subscriber.finished = true;
+			this.#finish(subscriber);
 			const was_present = this.#subscribers.delete(subscriber);
 
 			if (was_present && this.#subscribers.size === 0) {
@@ -183,29 +183,18 @@ export class SharedIterator {
 					return Promise.resolve({ value: undefined, done: true });
 				}
 
-				return new Promise((resolve, reject) => {
-					subscriber.waiting_resolve = resolve;
-					subscriber.waiting_reject = reject;
-				});
+				/** @type {PromiseWithResolvers<IteratorResult<T, void>>} */
+				const next = with_resolvers();
+				subscriber.waiting.push(next);
+				return next.promise;
 			},
 			return(value) {
 				unsubscribe();
-				if (subscriber.waiting_resolve) {
-					const resolve = subscriber.waiting_resolve;
-					subscriber.waiting_resolve = null;
-					subscriber.waiting_reject = null;
-					resolve({ value: undefined, done: true });
-				}
 				return Promise.resolve({ value: /** @type {void} */ (value), done: true });
 			},
 			throw(error) {
+				subscriber.waiting.shift()?.reject(error);
 				unsubscribe();
-				if (subscriber.waiting_reject) {
-					const reject = subscriber.waiting_reject;
-					subscriber.waiting_resolve = null;
-					subscriber.waiting_reject = null;
-					reject(error);
-				}
 				return Promise.reject(error);
 			},
 			[Symbol.asyncIterator]() {

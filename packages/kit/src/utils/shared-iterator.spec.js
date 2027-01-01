@@ -31,6 +31,42 @@ describe('SharedIterator', () => {
 		await iter.return();
 	});
 
+	test('overlapping next() calls receive values in order', async () => {
+		const shared = /** @type {SharedIterator<number>} */ (new SharedIterator());
+		const iter = shared.subscribe();
+
+		const first = iter.next();
+		const second = iter.next();
+		shared.push(1);
+		shared.push(2);
+
+		expect(await second).toEqual({ value: 2, done: false });
+		expect(await first).toEqual({ value: 1, done: false });
+		await iter.return();
+	});
+
+	test.each(['done', 'return', 'fail', 'throw'])(
+		'%s settles all pending next() calls',
+		async (method) => {
+			const shared = /** @type {SharedIterator<number>} */ (new SharedIterator());
+			const iter = shared.subscribe();
+			const pending = Promise.allSettled([next_with_timeout(iter), next_with_timeout(iter)]);
+			const error = new Error('boom');
+
+			if (method === 'done') shared.done();
+			if (method === 'return') await iter.return();
+			if (method === 'fail') shared.fail(error);
+			if (method === 'throw') await expect(iter.throw(error)).rejects.toBe(error);
+
+			const done = { status: 'fulfilled', value: { value: undefined, done: true } };
+			const failed = { status: 'rejected', reason: error };
+			expect(await pending).toEqual([
+				method === 'fail' || method === 'throw' ? failed : done,
+				done
+			]);
+		}
+	);
+
 	test('multiple subscribers see the same pushed values', async () => {
 		const shared = /** @type {SharedIterator<string>} */ (new SharedIterator());
 		const a = shared.subscribe();
