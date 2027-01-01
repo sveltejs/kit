@@ -4,6 +4,134 @@ import { test } from '../../../utils.js';
 
 test.skip(({ javaScriptEnabled }) => !javaScriptEnabled);
 
+for (const preload of [false, true]) {
+	test.describe(`async navigation lifecycle (preload: ${preload})`, () => {
+		test('afterNavigate runs for a rendered page while a newer navigation is loading', async ({
+			page,
+			app
+		}) => {
+			/** @type {string[]} */
+			const logs = [];
+			page.on('console', (message) => logs.push(message.text()));
+			await page.goto('/navigation-lifecycle/a');
+			await page.getByRole('button', { name: 'Block load' }).click();
+			logs.length = 0;
+			if (preload) await app.preloadData('/navigation-lifecycle/b');
+
+			await page.getByRole('link', { name: 'b', exact: true }).click();
+			await expect.poll(() => logs).toContain('render pending');
+			await expect(page).toHaveURL('/navigation-lifecycle/b');
+			await page.goBack();
+			await expect.poll(() => logs).toContain('load pending');
+			expect(logs).not.toContain('afterNavigate link -> b');
+			await page.getByRole('button', { name: 'Resume render' }).click();
+
+			await expect(page.locator('h1')).toHaveText('b');
+			await expect(page).toHaveURL('/navigation-lifecycle/a');
+			await expect.poll(() => logs).toContain('afterNavigate link -> b');
+			expect(logs).toContain('complete link -> b');
+			expect(logs).toContain('cleanup link -> b');
+			expect(logs).not.toContain('aborted link -> b');
+			expect(logs.indexOf('b mounted')).toBeLessThan(logs.indexOf('afterNavigate link -> b'));
+			await expect(page.locator('#navigating')).toHaveText('/navigation-lifecycle/a');
+
+			await page.getByRole('button', { name: 'Resume load' }).click();
+			await expect(page.locator('h1')).toHaveText('a');
+			await expect.poll(() => logs).toContain('afterNavigate popstate -> a');
+			await expect(page.locator('#navigating')).toHaveText('idle');
+			expect(logs.filter((line) => line.startsWith('afterNavigate'))).toEqual([
+				'afterNavigate link -> b',
+				'afterNavigate popstate -> a'
+			]);
+		});
+
+		test('afterNavigate does not run for an async render replaced by a newer navigation', async ({
+			page,
+			app
+		}) => {
+			/** @type {string[]} */
+			const logs = [];
+			page.on('console', (message) => logs.push(message.text()));
+			await page.goto('/navigation-lifecycle/a');
+			await page.getByRole('button', { name: 'Block load' }).click();
+			logs.length = 0;
+			if (preload) await app.preloadData('/navigation-lifecycle/b');
+
+			await page.getByRole('link', { name: 'b', exact: true }).click();
+			await expect.poll(() => logs).toContain('render pending');
+			await expect(page).toHaveURL('/navigation-lifecycle/b');
+			await page.goBack();
+			await expect.poll(() => logs).toContain('load pending');
+			await page.getByRole('button', { name: 'Resume load' }).click();
+			await expect.poll(() => logs).toContain('onNavigate popstate -> a');
+			await page.getByRole('button', { name: 'Resume render' }).click();
+
+			await expect.poll(() => logs).toContain('afterNavigate popstate -> a');
+			await expect(page.locator('h1')).toHaveText('a');
+			await expect(page.locator('#navigating')).toHaveText('idle');
+			expect(logs).toContain('aborted link -> b');
+			expect(logs).not.toContain('b mounted');
+			expect(logs).not.toContain('afterNavigate link -> b');
+		});
+	});
+}
+
+test('async navigation lifecycle completes a shallow render while a full navigation loads', async ({
+	page,
+	app
+}) => {
+	/** @type {string[]} */
+	const logs = [];
+	page.on('console', (message) => logs.push(message.text()));
+	await page.goto('/navigation-lifecycle/a');
+	await page.getByRole('button', { name: 'Block load' }).click();
+	logs.length = 0;
+
+	const shallow = app.goto('/navigation-lifecycle/b', { shallow: true });
+	await expect.poll(() => logs).toContain('render pending');
+	const full = app.goto('/navigation-lifecycle/c');
+	await expect.poll(() => logs).toContain('load pending');
+	await page.getByRole('button', { name: 'Resume render' }).click();
+
+	await expect(page.locator('h1')).toHaveText('b');
+	await expect.poll(() => logs).toContain('afterNavigate goto -> b');
+	await shallow;
+	await expect(page.locator('#navigating')).toHaveText('/navigation-lifecycle/c');
+
+	await page.getByRole('button', { name: 'Resume load' }).click();
+	await full;
+	await expect(page.locator('h1')).toHaveText('c');
+	await expect(page.locator('#navigating')).toHaveText('idle');
+	expect(logs.filter((line) => line.startsWith('afterNavigate'))).toEqual([
+		'afterNavigate goto -> b',
+		'afterNavigate goto -> c'
+	]);
+});
+
+test('async navigation lifecycle aborts a shallow render replaced by history traversal', async ({
+	page,
+	app
+}) => {
+	/** @type {string[]} */
+	const logs = [];
+	page.on('console', (message) => logs.push(message.text()));
+	await page.goto('/navigation-lifecycle/a');
+	logs.length = 0;
+
+	const shallow = app.goto('/navigation-lifecycle/b', { shallow: true });
+	await expect.poll(() => logs).toContain('render pending');
+	await page.goBack();
+	await expect(page).toHaveURL('/navigation-lifecycle/a');
+	await expect(page.locator('#navigating')).toHaveText('idle');
+	await page.getByRole('button', { name: 'Resume render' }).click();
+	await shallow;
+
+	await expect(page.locator('h1')).toHaveText('a');
+	expect(logs).toContain('aborted goto -> b');
+	expect(logs).not.toContain('b mounted');
+	expect(logs).not.toContain('afterNavigate goto -> b');
+});
+
 test.describe('remote functions', () => {
 	test('preloading data works when the page component and server load both import a remote function', async ({
 		page,
