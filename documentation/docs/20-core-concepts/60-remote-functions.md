@@ -834,6 +834,8 @@ We can customize what happens when the form is submitted with the `enhance` meth
 
 The callback receives a copy of the form instance. It has all the same properties and methods except `enhance`, and `form.submit()` performs the submission directly without re-running the enhance callback. Inside the callback, `form.element` is always defined.
 
+If submitting a form doesn't affect any data on the page (for example, sending a contact message), use `await form.submit().updates()` inside the `enhance` callback. Calling `.updates()` without arguments skips the automatic invalidation of queries and load functions after a successful submission. The client still applies any [updates sent by the server](#Single-flight-mutations-Server-driven-refreshes).
+
 ### Multiple instances of a form
 
 Some forms may be repeated as part of a list. In this case you can create separate instances of a form function via `for(id)` to achieve isolation.
