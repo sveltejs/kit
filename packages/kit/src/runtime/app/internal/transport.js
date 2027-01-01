@@ -21,6 +21,12 @@ export let parse = () => {
 /** @type {Record<string, (data: any) => any>} */
 export let encoders = {};
 
+/**
+ * `Object.keys(encoders)`, computed once rather than for every value a replacer is called with
+ * @type {string[]}
+ */
+let encoder_keys = [];
+
 /** @type {Record<string, (data: any) => any>} */
 export let decoders = {};
 
@@ -40,7 +46,7 @@ export let is_devalue_5 = false;
  * @type {UnevalReplacer}
  */
 export let replacer = (thing, js) => {
-	for (const key of Object.keys(encoders)) {
+	for (const key of encoder_keys) {
 		const encoded = encoders[key](thing);
 		if (encoded) {
 			return js`app.decode(${key}, ${encoded})`;
@@ -54,7 +60,7 @@ export let replacer = (thing, js) => {
  * @param {(value: any) => string} uneval
  */
 function devalue_5_replacer(thing, uneval) {
-	for (const key of Object.keys(encoders)) {
+	for (const key of encoder_keys) {
 		const encoded = encoders[key](thing);
 		if (encoded) {
 			return `app.decode(${uneval(key)}, ${uneval(encoded)})`;
@@ -70,6 +76,7 @@ export function init_transport(transport) {
 	const transporters = Object.entries(transport);
 
 	encoders = Object.fromEntries(transporters.map(([k, v]) => [k, v.encode]));
+	encoder_keys = Object.keys(encoders);
 	decoders = Object.fromEntries(transporters.map(([k, v]) => [k, v.decode]));
 
 	if (!BROWSER) {
