@@ -45,9 +45,10 @@ const PACKAGE_JSON = JSON.stringify(
 		private: true,
 		type: 'module',
 		exports: {
-			'./env': './env/index.js',
-			'./env/private': './env/private.js',
-			'./env/public': './env/public.js',
+			// without `types: null` typescript checks these files and reports errors in them
+			'./env': { types: null, default: './env/index.js' },
+			'./env/private': { types: null, default: './env/private.js' },
+			'./env/public': { types: null, default: './env/public.js' },
 			'./tsconfig': './tsconfig.json',
 			'./tsconfig/service-worker': './tsconfig/service-worker.json',
 			'./types': { types: './types/index.d.ts' },
