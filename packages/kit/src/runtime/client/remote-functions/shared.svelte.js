@@ -126,7 +126,10 @@ export async function remote_request(url, init, refreshes) {
 
 		throw result?.type === 'error'
 			? new HandledHttpError({ status, ...result.error })
-			: new HttpError({ status, message: response.statusText });
+			: new HttpError({
+					status,
+					message: typeof result?.message === 'string' ? result.message : response.statusText
+				});
 	}
 
 	const result = /** @type {RemoteFunctionResponse} */ (await response.json());

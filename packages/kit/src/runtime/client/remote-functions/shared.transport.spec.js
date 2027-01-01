@@ -25,6 +25,7 @@ const { fail_unhandled_refreshes, remote_request, categorize_updates, QUERY_OVER
 	await import('./shared.svelte.js');
 const { HttpError, HandledHttpError } = await import('@sveltejs/kit/internal');
 const { query_map, live_query_map } = await import('../client.js');
+const { create_live_iterator } = await import('./query-live/iterator.js');
 const devalue = await import('devalue');
 const { command } = await import('./command.svelte.js');
 
@@ -102,6 +103,73 @@ function mock_response(props) {
 		...props
 	});
 }
+
+describe.each([
+	['remote_request', () => remote_request('/x')],
+	['query.live', () => create_live_iterator('hash/query', '').next()]
+])('%s error messages', (_name, request) => {
+	beforeEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	test.each([
+		['Forbidden', 'You do not have access.'],
+		['', 'You do not have access.'],
+		['Forbidden', '']
+	])('prefers the JSON message to statusText: %j, %j', async (statusText, message) => {
+		vi.stubGlobal('fetch', () =>
+			mock_response({
+				ok: false,
+				status: 403,
+				statusText,
+				json: () => Promise.resolve({ status: 403, message })
+			})
+		);
+
+		await expect(request()).rejects.toMatchObject({
+			status: 403,
+			body: { status: 403, message }
+		});
+	});
+
+	test('uses only the message from raw JSON transport errors', async () => {
+		vi.stubGlobal('fetch', () =>
+			mock_response({
+				ok: false,
+				status: 403,
+				statusText: 'Forbidden',
+				json: () => Promise.resolve({ status: 401, message: 'Denied by proxy', extra: 'ignored' })
+			})
+		);
+
+		await expect(request()).rejects.toSatisfy((error) => {
+			expect(error).toBeInstanceOf(HttpError);
+			expect(error).not.toBeInstanceOf(HandledHttpError);
+			expect(error.status).toBe(403);
+			expect(error.body).toEqual({ status: 403, message: 'Denied by proxy' });
+			return true;
+		});
+	});
+
+	test.each([null, {}, { message: 42 }, { message: null }])(
+		'falls back to statusText for JSON without a string message: %j',
+		async (body) => {
+			vi.stubGlobal('fetch', () =>
+				mock_response({
+					ok: false,
+					status: 403,
+					statusText: 'Forbidden',
+					json: () => Promise.resolve(body)
+				})
+			);
+
+			await expect(request()).rejects.toMatchObject({
+				status: 403,
+				body: { status: 403, message: 'Forbidden' }
+			});
+		}
+	);
+});
 
 describe('remote_request transport error handling', () => {
 	beforeEach(() => {
