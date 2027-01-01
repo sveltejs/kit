@@ -1,5 +1,11 @@
 # @sveltejs/kit
 
+## 3.7.2
+
+### Patch Changes
+
+- fix: don't write imported assets to the server output unless the server needs them ([#18203](https://github.com/sveltejs/kit/pull/18203))
+
 ## 3.7.1
 
 ### Patch Changes
