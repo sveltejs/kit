@@ -1,6 +1,7 @@
 import { Adapter } from '@sveltejs/kit';
 import { Options } from '@sveltejs/vite-plugin-svelte';
 import {
+	Csp,
 	CspDirectives,
 	PrerenderEntryGeneratorMismatchHandlerValue,
 	PrerenderHttpErrorHandlerValue,
@@ -10,6 +11,9 @@ import {
 } from 'types';
 
 export * from './index.js';
+
+/** A source expression used by SvelteKit's content security policy configuration. */
+export type CspSource = Csp.Source;
 
 // this indirection helps make the docs look pretty
 type VitePluginSvelteOptions = Omit<Options, 'experimental'>;
