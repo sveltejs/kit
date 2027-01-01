@@ -631,7 +631,11 @@ export async function internal_respond(request, state) {
 				};
 			}
 
-			if (resolved_path === null) {
+			const malformed = resolved_path === null;
+
+			// subrequests, and requests made while rendering an error page, are
+			// handled below in the same way as any other path that has no route
+			if (malformed && state.depth === 0 && !state.error) {
 				return await respond_with_error({
 					event,
 					state,
@@ -644,7 +648,7 @@ export async function internal_respond(request, state) {
 				});
 			}
 
-			if (__SVELTEKIT_HASH_ROUTING__ || state.prerendering?.fallback) {
+			if (!malformed && (__SVELTEKIT_HASH_ROUTING__ || state.prerendering?.fallback)) {
 				return await render_response({
 					event,
 					state,
@@ -665,7 +669,7 @@ export async function internal_respond(request, state) {
 				});
 			}
 
-			if (remote_id) {
+			if (!malformed && remote_id) {
 				return await handle_remote_call(event, state, remote_id);
 			}
 
@@ -785,7 +789,9 @@ export async function internal_respond(request, state) {
 			}
 
 			if (state.prerendering) {
-				return text('not found', { status: 404 });
+				return malformed
+					? text('Malformed URI', { status: 400 })
+					: text('not found', { status: 404 });
 			}
 
 			// we can't load the endpoint from our own manifest,

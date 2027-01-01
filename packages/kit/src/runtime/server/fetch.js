@@ -56,9 +56,18 @@ export function create_fetch({ event, state, get_cookie_header, set_internal }) 
 					request.headers.delete('origin');
 				}
 
-				const decoded = decodeURIComponent(url.pathname);
+				const same_origin = url.origin === event.url.origin;
 
-				if (url.origin !== event.url.origin || !strip_base(decoded, paths.base)) {
+				let decoded = url.pathname;
+				if (same_origin) {
+					try {
+						decoded = decodeURIComponent(decoded);
+					} catch {
+						// ignore invalid URI
+					}
+				}
+
+				if (!same_origin || !strip_base(decoded, paths.base)) {
 					// Allow cookie passthrough for "credentials: same-origin" and "credentials: include"
 					// if SvelteKit is serving my.domain.com:
 					// -        domain.com WILL NOT receive cookies
