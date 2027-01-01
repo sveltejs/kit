@@ -229,6 +229,11 @@ export const actions = {
 </form>
 ```
 
+To see how a failed submission and the retry play out, imagine a user submits the form above with the email field empty:
+
+1. The `login` action returns `fail(400, { email: '', missing: true })`. `page.status` is `400` and `form` is `{ email: '', missing: true }`, so the page shows 'The email field is required' and puts the empty email back into the input. The password isn't part of the returned data, so it isn't sent back to the page.
+2. The user fills in the email and submits again. `form` is replaced with whatever the new submission returns. If the credentials are valid, the action returns `{ success: true }` — `form?.missing` is no longer set, so the error message disappears. If they aren't, the action returns `fail(400, { email, incorrect: true })` and 'Invalid credentials!' replaces the previous message.
+
 The returned data must be serializable as JSON. Beyond that, the structure is entirely up to you. For example, if you had multiple forms on the page, you could distinguish which `<form>` the returned `form` data referred to with an `id` property or similar.
 
 ### Redirects
