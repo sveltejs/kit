@@ -6,6 +6,13 @@ test('handle valid accept header value', () => {
 	assert.equal(negotiate(accept, ['text/html']), 'text/html');
 });
 
+test('matches Accept media types case-insensitively', () => {
+	const types = ['application/json', 'text/html'];
+	assert.equal(negotiate('Application/JSON, text/html;q=0.5', types), 'application/json');
+	assert.equal(negotiate('TEXT/*', types), 'text/html');
+	assert.equal(negotiate('text/html', ['Text/HTML']), 'Text/HTML');
+});
+
 test('handle accept values with optional whitespace', () => {
 	// according to RFC 9110, OWS (optional whitespace, aka a space or horizontal tab)
 	// can occur before/after the `,` and the `;`.
