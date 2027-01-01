@@ -374,6 +374,8 @@ Without an argument, `enhance()` will emulate the browser-native behaviour, just
 - render the nearest `+error` boundary if an unexpected error occurs — the boundary nearest the _action's_ route, if the action is on a different page
 - [reset focus](accessibility#Focus-management) to the appropriate element
 
+> [!NOTE] When a result is applied to the current page, the `form` property is briefly set to `null` before it receives the new value. On repeated submissions, content that is only rendered when `form` has a value, such as an `{#if form?.success}` block, is destroyed and recreated.
+
 > [!NOTE] Two details are worth knowing about the URL:
 >
 > Where a submission lands is `result.location` — the form's `action` with the `?/actionName` parameter removed, since that parameter has done its job once the action has run. `action="/login?/do-login"` lands on `/login`, and any other query parameters are kept, so `action="/login?redirectTo=/dashboard&/do-login"` lands on `/login?redirectTo=/dashboard`. The destination's `load` functions see that URL via `url.search`.
