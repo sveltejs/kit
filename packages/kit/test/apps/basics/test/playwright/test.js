@@ -1223,7 +1223,7 @@ test.describe('Actions', () => {
 		}
 	});
 
-	test('form prop stays after refresh and is reset on navigation', async ({
+	test('form prop and page.form stay after refresh and reset on navigation', async ({
 		page,
 		app,
 		javaScriptEnabled
@@ -1236,14 +1236,16 @@ test.describe('Actions', () => {
 			await expect(page.locator('pre')).toHaveText(JSON.stringify({ count: 0 }));
 
 			await page.locator('button.refreshAll').click();
-			await page.waitForTimeout(500);
+			await page.evaluate(() => window.promise);
 			await expect(page.locator('pre')).toHaveText(JSON.stringify({ count: 0 }));
+			await expect(page.locator('output')).toHaveText(JSON.stringify({ count: 0 }));
 			await app.goto('/actions/enhance');
 		} else {
 			await page.goto('/actions/enhance');
 		}
 
 		expect(await page.textContent('pre.formdata1')).toBe(JSON.stringify(null));
+		expect(await page.textContent('pre.formdata2')).toBe(JSON.stringify(null));
 	});
 
 	test('applyAction redirects', async ({ page, javaScriptEnabled }) => {
