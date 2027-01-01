@@ -5,6 +5,53 @@ import { test } from '../../../utils.js';
 test.skip(({ javaScriptEnabled }) => !javaScriptEnabled);
 
 test.describe('remote functions', () => {
+	test('unknown remote IDs are framework errors, not app errors', async ({
+		page,
+		context,
+		request,
+		baseURL
+	}) => {
+		await context.addCookies([{ name: 'error-kind', value: '1', url: baseURL }]);
+		await page.goto('/remote/missing-id');
+		await expect(page.locator('p')).toHaveText('hello');
+
+		const [response] = await Promise.all([
+			page.waitForResponse((r) => r.url().includes('/_app/remote/')),
+			page.getByRole('button', { name: 'Refresh', exact: true }).click()
+		]);
+		expect(response.status()).toBe(200);
+
+		const url = new URL(response.url());
+		const [hash] = url.pathname.split('/_app/remote/')[1].split('/');
+		// Simulate a moved module, a renamed export, and a malformed ID. The
+		// lookup guard runs before dispatch, for both GET and POST remotes.
+		for (const id of ['missing/get_value', `${hash}/missing`, 'missing', `${hash}/toString`]) {
+			for (const method of ['GET', 'POST']) {
+				const missing = await request.fetch(`/_app/remote/${id}`, {
+					method,
+					headers: {
+						accept: 'application/json',
+						origin: url.origin,
+						cookie: 'error-kind=1'
+					}
+				});
+				expect(missing.status()).toBe(404);
+				expect(await missing.json()).toEqual({ status: 404, message: 'framework: Not Found' });
+			}
+		}
+
+		const [failure] = await Promise.all([
+			page.waitForResponse((r) => r.url().includes('/_app/remote/')),
+			page.getByRole('button', { name: 'Fail', exact: true }).click()
+		]);
+		// An app's intentional error(404) must keep its classification and envelope.
+		expect(failure.status()).toBe(200);
+		expect(await failure.json()).toEqual({
+			type: 'error',
+			error: { status: 404, message: 'app: App not found' }
+		});
+	});
+
 	test('preloading data works when the page component and server load both import a remote function', async ({
 		page,
 		clicknav
