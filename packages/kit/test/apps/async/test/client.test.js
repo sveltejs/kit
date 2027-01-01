@@ -1230,6 +1230,108 @@ test.describe('remote function mutations', () => {
 		await expect(page.locator('#keyed-slash-result')).toHaveText('echo: hello');
 	});
 
+	test('form controls edited before hydration keep their values', async ({ page }) => {
+		/** @type {(value?: unknown) => void} */
+		let load_scripts = () => {};
+		/** @type {(value?: unknown) => void} */
+		let scripts_loaded = () => {};
+		/** @type {(value?: unknown) => void} */
+		let hydrate = () => {};
+
+		const scripts = new Promise((fulfil) => (load_scripts = fulfil));
+		const loaded = new Promise((fulfil) => (scripts_loaded = fulfil));
+		const data = new Promise((fulfil) => (hydrate = fulfil));
+
+		// the page's `load` function waits for this, so it runs once the scripts are in
+		await page.route('**/before-hydration/hold', async (route) => {
+			scripts_loaded();
+			await data;
+			await route.fulfill({ body: '' });
+		});
+
+		// nothing but the document loads until `load_scripts` is called
+		await page.route(
+			(url) => !/\/before-hydration(\/hold)?$/.test(url.pathname),
+			async (route) => {
+				await scripts;
+				await route.continue();
+			}
+		);
+
+		await page.goto('/remote/form/before-hydration', {
+			waitUntil: 'commit',
+			wait_for_started: false
+		});
+
+		await page.fill('#name', 'typed early');
+		await page.uncheck('#news');
+		await page.check('[value=b]');
+		await page.selectOption('#size', 'm');
+		await page.fill('#count', '');
+		await page.check('[value=y]');
+		await page.fill('#title-b', 'keyed');
+		await page.fill('#draft-title', 'typed early');
+
+		load_scripts();
+		await loaded;
+		await page.fill('#late', 'typed late');
+
+		hydrate();
+		await page.locator('body.started').waitFor();
+
+		await expect(page.locator('#name')).toHaveValue('typed early');
+		await expect(page.locator('#late')).toHaveValue('typed late');
+		await expect(page.locator('#news')).not.toBeChecked();
+		await expect(page.locator('#count')).toHaveValue('');
+		await expect(page.locator('[value=y]')).toBeChecked();
+		await expect(page.locator('#title-b')).toHaveValue('keyed');
+		await expect(page.locator('#value')).toHaveText(
+			'{"name":"typed early","news":false,"tags":["b"],"size":"m","plan":"y","late":"typed late"}'
+		);
+
+		// an edit wins over the value that `fields.set(...)` prefilled the control with
+		await expect(page.locator('#draft-title')).toHaveValue('typed early');
+		await expect(page.locator('#draft-content')).toHaveValue('some content');
+		await expect(page.locator('#draft')).toHaveText(
+			'{"title":"typed early","content":"some content"} true false'
+		);
+	});
+
+	test('a form control edited after a failed native submission keeps its value', async ({
+		page
+	}) => {
+		/** @type {(value?: unknown) => void} */
+		let hydrate = () => {};
+		const scripts = new Promise((fulfil) => (hydrate = fulfil));
+
+		// nothing but the document loads until `hydrate` is called
+		await page.route(
+			(url) => !url.pathname.endsWith('/before-hydration'),
+			async (route) => {
+				await scripts;
+				await route.continue();
+			}
+		);
+
+		await page.goto('/remote/form/before-hydration', {
+			waitUntil: 'commit',
+			wait_for_started: false
+		});
+
+		await page.fill('#name', 'longer than allowed');
+		await page
+			.locator('form')
+			.first()
+			.evaluate((form) => /** @type {HTMLFormElement} */ (form).submit());
+		await page.waitForURL(/remote=/, { waitUntil: 'commit' });
+		await page.fill('#name', 'shorter');
+
+		hydrate();
+		await page.locator('body.started').waitFor();
+
+		await expect(page.locator('#name')).toHaveValue('shorter');
+	});
+
 	test('form submission with .updates() does not trigger invalidateAll', async ({ page }) => {
 		await page.goto(`/remote/form/updates-no-invalidate/${Date.now()}${Math.random()}`);
 
