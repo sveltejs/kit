@@ -1009,6 +1009,52 @@ test.describe('Invalidation', () => {
 });
 
 test.describe('data-sveltekit attributes', () => {
+	test('preload setup shares ancestor lookups and only reads eligible links on each navigation', async ({
+		page
+	}) => {
+		await page.goto('/');
+
+		const reads = await page.evaluate(async () => {
+			const group = document.createElement('div');
+			group.dataset.sveltekitPreloadCode = 'hover';
+			group.dataset.sveltekitReload = '';
+			document.body.append(group);
+
+			// Count work instead of timing navigations.
+			let options = 0;
+			group.getAttribute = (name) => {
+				if (name === 'data-sveltekit-preload-code') options++;
+				return Element.prototype.getAttribute.call(group, name);
+			};
+
+			/** @type {string[]} */
+			const urls = [];
+			for (const link of ['override', 'inherited']) {
+				const a = document.createElement('a');
+				a.href = '/';
+				if (link === 'override') a.dataset.sveltekitReload = 'false';
+				Object.defineProperty(a, 'href', {
+					get() {
+						urls.push(link);
+						return location.origin + '/';
+					}
+				});
+				group.append(a);
+			}
+
+			await goto('?step=1');
+			const hover = { options, urls: [...urls] };
+			group.dataset.sveltekitPreloadCode = 'eager';
+			await goto('?step=2');
+			return { hover, total: { options, urls } };
+		});
+
+		expect(reads).toEqual({
+			hover: { options: 1, urls: [] },
+			total: { options: 2, urls: ['override'] }
+		});
+	});
+
 	test('data-sveltekit-preload-code', async ({ page }) => {
 		/** @type {string[]} */
 		const responses = [];
