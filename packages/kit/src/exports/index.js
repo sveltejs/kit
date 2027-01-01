@@ -302,10 +302,12 @@ export function normalizeUrl(url) {
 	const is_data_request = has_data_suffix(url.pathname);
 	const has_trailing_slash = url.pathname !== '/' && url.pathname.endsWith('/');
 
+	// the suffixes of the root route strip to an empty pathname, which a URL with a
+	// non-special scheme (like the `a://a` base used for relative input) keeps as-is
 	if (is_route_resolution) {
-		url.pathname = strip_resolution_suffix(url.pathname);
+		url.pathname = strip_resolution_suffix(url.pathname) || '/';
 	} else if (is_data_request) {
-		url.pathname = strip_data_suffix(url.pathname);
+		url.pathname = strip_data_suffix(url.pathname) || '/';
 	} else if (has_trailing_slash) {
 		url.pathname = url.pathname.slice(0, -1);
 	}
