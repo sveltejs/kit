@@ -3,7 +3,7 @@
 </script>
 
 <!-- standard image -->
-<enhanced:img id="birds" src="./birds.jpg" alt="birds" />
+<enhanced:img id="birds" src="./birds.JpG" alt="birds" />
 
 <!-- svg over inline size -->
 <enhanced:img id="playwright" src="./playwright-logo.svg" alt="Playwright logo" />
