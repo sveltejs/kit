@@ -254,7 +254,8 @@ function generate_app_types(manifest_data, config, dir) {
 
 		for (const pathname of get_pathname_patterns(route.id)) {
 			for (const p of get_pathnames_for_trailing_slash(pathname, route)) {
-				pathnames.add(serialise(p));
+				// The base already ends in a slash, so the root is always empty relative to it.
+				pathnames.add(serialise(p === '/' ? '' : p));
 			}
 		}
 
