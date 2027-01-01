@@ -349,3 +349,265 @@ describe('is_remote_forbidden', () => {
 		}
 	);
 });
+
+describe('is_csrf_forbidden (Fetch Metadata)', () => {
+	test('forbids a cross-site no-cors request with a non-form content type', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/csp-report', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/reports+json',
+						origin: 'https://malicious.test',
+						'sec-fetch-site': 'cross-site',
+						'sec-fetch-mode': 'no-cors'
+					}
+				}),
+				request_origin: 'https://malicious.test',
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test('forbids a same-site no-cors request with a non-form content type', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('https://self.test/csp-report', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/csp-report',
+						origin: 'https://sub.self.test',
+						'sec-fetch-site': 'same-site',
+						'sec-fetch-mode': 'no-cors'
+					}
+				}),
+				request_origin: 'https://sub.self.test',
+				self_origin: 'https://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test('forbids a cross-site navigate request with a non-form content type', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/submit', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/octet-stream',
+						origin: 'https://malicious.test',
+						'sec-fetch-site': 'cross-site',
+						'sec-fetch-mode': 'navigate'
+					}
+				}),
+				request_origin: 'https://malicious.test',
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test('forbids a cross-site no-cors request with no origin header', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/csp-report', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/reports+json',
+						'sec-fetch-site': 'cross-site',
+						'sec-fetch-mode': 'no-cors'
+					}
+				}),
+				request_origin: null,
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test('forbids a sec-fetch-site none navigate request with an untrusted origin', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/submit', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						origin: 'https://malicious.test',
+						'sec-fetch-site': 'none',
+						'sec-fetch-mode': 'navigate'
+					}
+				}),
+				request_origin: 'https://malicious.test',
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+		'forbids %s cross-site no-cors requests with non-form content type',
+		(method) => {
+			assert.equal(
+				is_csrf_forbidden({
+					request: new Request('http://self.test/endpoint', {
+						method,
+						headers: {
+							'content-type': 'application/json',
+							origin: 'https://malicious.test',
+							'sec-fetch-site': 'cross-site',
+							'sec-fetch-mode': 'no-cors'
+						}
+					}),
+					request_origin: 'https://malicious.test',
+					self_origin: 'http://self.test',
+					trusted_origins: []
+				}),
+				true
+			);
+		}
+	);
+
+	test('handles whitespace and uppercase Fetch Metadata header values', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/endpoint', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						origin: 'https://malicious.test',
+						'sec-fetch-site': ' Cross-Site ',
+						'sec-fetch-mode': ' NO-CORS '
+					}
+				}),
+				request_origin: 'https://malicious.test',
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test('allows a cross-site no-cors request when Origin is listed in trusted_origins', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/csp-report', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/reports+json',
+						origin: 'https://trusted.example.com',
+						'sec-fetch-site': 'cross-site',
+						'sec-fetch-mode': 'no-cors'
+					}
+				}),
+				request_origin: 'https://trusted.example.com',
+				self_origin: 'http://self.test',
+				trusted_origins: ['https://trusted.example.com']
+			}),
+			false
+		);
+	});
+
+	test('allows a same-origin no-cors request with a non-form content type even without Origin', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/csp-report', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/reports+json',
+						'sec-fetch-site': 'same-origin',
+						'sec-fetch-mode': 'no-cors'
+					}
+				}),
+				request_origin: null,
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			false
+		);
+	});
+
+	test('allows a cross-site cors request with a non-form content type', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/api/data', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json',
+						origin: 'https://api-consumer.example',
+						'sec-fetch-site': 'cross-site',
+						'sec-fetch-mode': 'cors'
+					}
+				}),
+				request_origin: 'https://api-consumer.example',
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			false
+		);
+	});
+
+	test('still forbids a cross-site cors request with a form content type (text/plain)', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/form', {
+					method: 'POST',
+					headers: {
+						'content-type': 'text/plain',
+						origin: 'https://malicious.test',
+						'sec-fetch-site': 'cross-site',
+						'sec-fetch-mode': 'cors'
+					}
+				}),
+				request_origin: 'https://malicious.test',
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
+	test('allows a non-browser request with a non-form content type when Fetch Metadata headers are absent', () => {
+		assert.equal(
+			is_csrf_forbidden({
+				request: new Request('http://self.test/api/webhook', {
+					method: 'POST',
+					headers: {
+						'content-type': 'application/json'
+					}
+				}),
+				request_origin: null,
+				self_origin: 'http://self.test',
+				trusted_origins: []
+			}),
+			false
+		);
+	});
+
+	test.each(['GET', 'HEAD', 'OPTIONS'])(
+		'allows %s requests regardless of Fetch Metadata headers',
+		(method) => {
+			assert.equal(
+				is_csrf_forbidden({
+					request: new Request('http://self.test/page', {
+						method,
+						headers: {
+							origin: 'https://malicious.test',
+							'sec-fetch-site': 'cross-site',
+							'sec-fetch-mode': 'navigate'
+						}
+					}),
+					request_origin: 'https://malicious.test',
+					self_origin: 'http://self.test',
+					trusted_origins: []
+				}),
+				false
+			);
+		}
+	);
+});

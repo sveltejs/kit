@@ -37,9 +37,23 @@ export function get_self_origin(paths_origin, url_origin) {
 }
 
 /**
+ * Returns `true` when Fetch Metadata headers indicate a cross-site (`Sec-Fetch-Site`
+ * present and not `'same-origin'`) `navigate` or `no-cors` request, which browsers can
+ * send without a CORS preflight regardless of `Content-Type`.
+ * @param {Request} request
+ */
+function is_cross_site_fetch_metadata(request) {
+	const site = request.headers.get('sec-fetch-site')?.trim().toLowerCase();
+	const mode = request.headers.get('sec-fetch-mode')?.trim().toLowerCase();
+
+	return !!site && site !== 'same-origin' && (mode === 'navigate' || mode === 'no-cors');
+}
+
+/**
  * Determines whether a non-remote request should be rejected as a cross-site
- * request forgery (CSRF). Used by `respond.js` to gate form `POST`/`PUT`/
- * `PATCH`/`DELETE` requests whose `Origin` header doesn't match the app's
+ * request forgery (CSRF). Used by `respond.js` to gate `POST`/`PUT`/`PATCH`/
+ * `DELETE` requests that could skip a CORS preflight (by `Content-Type` or
+ * Fetch Metadata headers) when their `Origin` header doesn't match the app's
  * self-origin (and isn't in `trusted_origins`).
  *
  * @param {{
@@ -52,7 +66,7 @@ export function get_self_origin(paths_origin, url_origin) {
  */
 export function is_csrf_forbidden({ request, request_origin, self_origin, trusted_origins }) {
 	return (
-		can_skip_preflight(request) &&
+		(can_skip_preflight(request) || is_cross_site_fetch_metadata(request)) &&
 		mutating_form_methods.has(request.method) &&
 		request_origin !== self_origin &&
 		(!request_origin || !trusted_origins.includes(request_origin))
