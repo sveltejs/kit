@@ -1,3 +1,5 @@
+export const trailingSlash = 'always';
+
 /** @type {import('$app/types').RouteId} */
 let id;
 
@@ -172,6 +174,15 @@ const matcherParentLayoutParams = {};
 
 /** @type {import('$app/types').Path} */
 let pathname;
+
+// The root is empty relative to the base, which already includes the slash.
+pathname = '';
+// @ts-expect-error Path does not include a leading slash
+pathname = '/';
+
+/** @type {import('$app/types').ResolvedPathname[]} */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const roots = ['/', '/some/base/'];
 
 // @ts-expect-error route doesn't exist
 pathname = 'nope';
