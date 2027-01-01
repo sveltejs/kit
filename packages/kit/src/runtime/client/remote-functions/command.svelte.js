@@ -1,5 +1,6 @@
 /** @import { RemoteCommand, RemoteQueryUpdate } from '$app/server' */
 import { app_dir, base } from '#app/paths';
+import { untrack } from 'svelte';
 import { stringify_command_arg } from '../../shared.js';
 import * as e from '../../../messages/client-errors.js';
 import * as w from '../../../messages/client-warnings.js';
@@ -31,8 +32,8 @@ export function command(id) {
 		/** @type {Error | undefined} */
 		let updates_error;
 
-		// Increment pending count when command starts
-		pending_count++;
+		// Calling a command must not subscribe its caller to the pending count.
+		untrack(() => pending_count++);
 
 		// No one should call commands during rendering, but this is belt and braces.
 		// Do this here, after Svelte's reactivity context is gone.
