@@ -53,14 +53,10 @@ ${dynamic_routes.map((route) => `  - ${path.posix.join(prefix, route.id)}`).join
 
 			const platform = platforms.find((platform) => platform.test());
 
-			if (platform) {
-				if (options) {
-					builder.log.warn(
-						`Detected ${platform.name}. Please remove adapter-static options to enable zero-config mode`
-					);
-				} else {
-					builder.log.info(`Detected ${platform.name}, using zero-config mode`);
-				}
+			if (platform && !options) {
+				builder.log.warn(
+					`Detected ${platform.name}, using zero-config mode. This is deprecated and will be removed in the next major version. Use @sveltejs/adapter-vercel with the \`static\` option instead: https://svelte.dev/docs/kit/adapter-vercel#Static-apps`
+				);
 			}
 
 			const {

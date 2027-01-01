@@ -15,7 +15,7 @@ import {
 const INTERNAL = '![-]'; // this name is guaranteed not to conflict with user routes
 
 /** @type {typeof import('./index.js').default} **/
-const plugin = function (defaults = {}) {
+const plugin = function ({ static: is_static = false, ...defaults } = {}) {
 	// @ts-ignore TODO remove this in a future version
 	if ('edge' in defaults || defaults.runtime === 'edge') {
 		throw new Error('The `edge` runtime is no longer supported');
@@ -25,6 +25,8 @@ const plugin = function (defaults = {}) {
 		name: '@sveltejs/adapter-vercel',
 		/** @param {import('@sveltejs/kit').Builder} builder */
 		async adapt(builder) {
+			if (is_static) validate_static_app(builder);
+
 			const dir = '.vercel/output';
 			const tmp = builder.getBuildDirectory('vercel-tmp');
 
@@ -46,10 +48,44 @@ const plugin = function (defaults = {}) {
 
 			builder.log.minor('Copying assets...');
 
+			// without a function, nothing can serve `env.js` on demand
+			if (is_static) builder.generateEnvModule();
+
 			builder.writeClient(dirs.static);
 			builder.writePrerendered(dirs.static);
 
 			const static_config = static_vercel_config(builder, defaults);
+
+			if (is_static) {
+				const { appDir, paths, router } = builder.config;
+				const { base } = paths;
+
+				if (router.resolution === 'server') {
+					// an empty module tells the client that no page matches, so that it leaves
+					// the navigation to the browser (e.g. for redirects, or links to files)
+					write(`${dirs.static}/${appDir}/route.js`, '');
+
+					// must come before the 404 for missing immutable assets, which can be linked to as well
+					const filesystem = static_config.routes.findIndex(
+						({ handle }) => handle === 'filesystem'
+					);
+					static_config.routes.splice(filesystem + 1, 0, {
+						src: `${escape_src(base)}/(?:.+/|.+\\.html)?__route\\.js`,
+						dest: `${base}/${appDir}/route.js`
+					});
+				}
+
+				if (has_404_page(builder)) {
+					static_config.routes.push({
+						src: base ? `${escape_src(base)}(?:/.*)?` : '/.*',
+						dest: `${base}/404`,
+						status: 404
+					});
+				}
+
+				write(`${dir}/config.json`, JSON.stringify(static_config, null, '\t'));
+				return;
+			}
 
 			builder.log.minor('Generating serverless function...');
 
@@ -363,7 +399,7 @@ const plugin = function (defaults = {}) {
 
 		supports: {
 			read: () => true,
-			instrumentation: () => true
+			instrumentation: () => !is_static
 		}
 	};
 };
@@ -720,6 +756,42 @@ function is_prerendered(route) {
 		route.prerender === true ||
 		(route.prerender === 'auto' && route.segments.every((segment) => !segment.dynamic))
 	);
+}
+
+/** @param {import('@sveltejs/kit').Builder} builder */
+function has_404_page(builder) {
+	const page = `${builder.config.paths.base}/404`;
+	return builder.prerendered.pages.has(page) || builder.prerendered.pages.has(`${page}/`);
+}
+
+/** @param {import('@sveltejs/kit').Builder} builder */
+function validate_static_app(builder) {
+	const { files, paths, router } = builder.config;
+
+	// with hash-based routing, the whole app is a single static page
+	const dynamic_routes =
+		router.type === 'hash' ? [] : builder.routes.filter((route) => route.prerender !== true);
+
+	if (dynamic_routes.length > 0) {
+		const directory = path.relative('.', files.routes);
+		const list = dynamic_routes.map((route) => `  - ${path.posix.join(directory, route.id)}`);
+
+		throw new Error(
+			`The \`static\` option of adapter-vercel requires all routes to be prerendered, but the following routes are not:\n${list.join('\n')}\nEither prerender them (https://svelte.dev/docs/kit/page-options#prerender) or remove the \`static\` option.`
+		);
+	}
+
+	if (router.type === 'hash') return;
+
+	if (!has_404_page(builder)) {
+		builder.log.warn(
+			'Your app has no page at `/404`, so Vercel will show its own page for missing URLs. See https://svelte.dev/docs/kit/adapter-static#404-pages'
+		);
+	} else if (paths.relative) {
+		builder.log.warn(
+			'Set `paths.relative` to `false`, otherwise your page at `/404` cannot load its assets at nested URLs. See https://svelte.dev/docs/kit/adapter-static#404-pages'
+		);
+	}
 }
 
 export default plugin;

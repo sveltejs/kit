@@ -148,6 +148,32 @@ A list of valid query parameters that contribute to the cache key. Other paramet
 
 > [!NOTE] Pages that are  [prerendered](page-options#prerender) will ignore ISR configuration.
 
+## Static apps
+
+If all your routes are [prerendered](page-options#prerender) and nothing else in your app needs a server, you can deploy it without a function by setting the `static` option:
+
+```js
+// @errors: 2307
+/// file: vite.config.js
+import adapter from '@sveltejs/adapter-vercel';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+	plugins: [
+		sveltekit({
+			adapter: adapter({
+				static: true
+			})
+		})
+	]
+});
+```
+
+Without a function, [hooks](hooks) like `handle` only run during the build, and [`prerender`](remote-functions#prerender) is the only type of remote function that works.
+
+Your `+error.svelte` can't be rendered for URLs that don't exist either. To replace Vercel's default page, create a [404 page](adapter-static#404-pages).
+
 ## Environment variables
 
 Vercel makes a set of [deployment-specific environment variables](https://vercel.com/docs/concepts/projects/environment-variables#system-environment-variables) available. Like other environment variables, these are accessible from `$app/env/private` if explicitly defined in `src/env.ts`. To access one of these variables from the client:
