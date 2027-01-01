@@ -1789,6 +1789,52 @@ test.describe('Streaming', () => {
 });
 
 test.describe('Actions', () => {
+	/**
+	 * @param {Element} form
+	 * @param {boolean} [associated]
+	 */
+	function submit_with_custom_button(form, associated = false) {
+		customElements.define(
+			'custom-button',
+			class extends HTMLElement {
+				static formAssociated = associated;
+			}
+		);
+
+		const submitter = document.createElement('custom-button');
+		if (associated) submitter.attachInternals().setFormValue('stored');
+		submitter.setAttribute('name', 'foo');
+		submitter.setAttribute('value', 'custom');
+		form.append(submitter);
+		form.dispatchEvent(new SubmitEvent('submit', { submitter, bubbles: true, cancelable: true }));
+	}
+
+	test('use:enhance submits with a custom element as submitter', async ({ page }) => {
+		await page.goto('/actions/enhance');
+		await page.locator('input[name="username"]').fill('alice');
+		await page.locator('form[action="?/login"]').evaluate(submit_with_custom_button);
+
+		await expect(page.locator('pre.formdata1')).toHaveText(JSON.stringify({ result: 'alice' }));
+	});
+
+	test('GET forms include the name and value of a custom element submitter', async ({ page }) => {
+		await page.goto('/routing/form-get');
+		await page.locator('input').fill('updated');
+		await page.locator('form').evaluate(submit_with_custom_button);
+
+		await expect(page.locator('h1')).toHaveText('updated');
+		await expect(page.locator('h2')).toHaveText('form');
+		await expect(page.locator('h3')).toHaveText('custom');
+	});
+
+	test('form-associated custom element submitters send one value', async ({ page }) => {
+		await page.goto('/routing/form-get');
+		await page.locator('form').evaluate(submit_with_custom_button, true);
+
+		await expect(page.locator('h2')).toHaveText('form');
+		expect(new URL(page.url()).searchParams.getAll('foo')).toEqual(['stored']);
+	});
+
 	test('page state has correct data', async ({ page }) => {
 		await page.goto('/actions/enhance');
 		const pre = page.locator('pre.data1');

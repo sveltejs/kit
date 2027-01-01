@@ -12,7 +12,7 @@ import {
 } from '../../client/client.js';
 import { notify_version } from '#app/state/client';
 import { deserialize } from './shared.js';
-import { resolve_url } from '../../client/utils.js';
+import { get_form_data, resolve_url } from '../../client/utils.js';
 import * as e from '../../../messages/client-errors.js';
 import * as w from '../../../messages/client-warnings.js';
 
@@ -164,7 +164,7 @@ function enhance_form(form_element, submit = noop) {
 			? /** @type {HTMLButtonElement | HTMLInputElement} */ (event.submitter).formEnctype
 			: clone(form_element).enctype;
 
-		const form_data = new FormData(form_element, event.submitter);
+		const form_data = get_form_data(form_element, event.submitter);
 
 		if (DEV && enctype !== 'multipart/form-data') {
 			for (const value of form_data.values()) {

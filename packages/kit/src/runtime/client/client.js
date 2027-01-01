@@ -25,6 +25,7 @@ import {
 	find_anchor,
 	resolve_url,
 	get_link_info,
+	get_form_data,
 	get_router_options,
 	is_external_url,
 	origin,
@@ -3303,7 +3304,7 @@ function _start_router() {
 		event.preventDefault();
 		event.stopPropagation();
 
-		const data = new FormData(event_form, submitter);
+		const data = get_form_data(event_form, submitter);
 
 		// @ts-expect-error `URLSearchParams(fd)` is kosher, but typescript doesn't know that
 		url.search = new URLSearchParams(data).toString();
