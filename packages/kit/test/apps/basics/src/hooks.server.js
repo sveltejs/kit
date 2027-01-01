@@ -161,6 +161,11 @@ export const handle = sequence(
 			} else if (event.url.search.includes('cookies')) {
 				event.cookies.delete(COOKIE_NAME, { path: '/cookies' });
 				redirect(307, event.url.origin + '/cookies');
+			} else if (event.url.searchParams.has('flash')) {
+				return new Response(undefined, {
+					status: 307,
+					headers: { location: '/redirect/c', 'set-cookie': 'flash=hello; Path=/' }
+				});
 			} else {
 				return new Response(undefined, { status: 307, headers: { location: '/redirect/c' } });
 			}

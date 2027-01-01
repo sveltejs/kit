@@ -214,6 +214,17 @@ describe('Cookies', () => {
 		const response = await get(`/load/fetch-external-no-cookies?port=${port}`);
 		expect(response.headers.getSetCookie().join('\n')).not.toContain('external=true');
 	});
+
+	test('keeps cookies from a redirect response returned by handle during a data request', async () => {
+		const response = await get('/redirect/in-handle/__data.json?flash');
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			type: 'redirect',
+			status: 307,
+			location: '/redirect/c'
+		});
+		expect(response.headers.getSetCookie()).toContain('flash=hello; Path=/');
+	});
 });
 
 describe.skipIf(dev)('CSRF', () => {
