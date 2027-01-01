@@ -18,7 +18,9 @@ const domains = {
 		['example.com', 'example.com'],
 		['sub.example.com', 'example.com'],
 		['example.com', '.example.com'],
-		['sub.example.com', '.example.com']
+		['sub.example.com', '.example.com'],
+		['example.com', 'EXAMPLE.COM'],
+		['sub.example.com', '.Example.Com']
 	]
 };
 
@@ -419,6 +421,23 @@ describe('cookies in prod', () => {
 		const duplicate = all.find((c) => c.name === 'duplicate');
 
 		expect(duplicate?.value).toEqual('foobar_value');
+	});
+
+	test('cookie domains are case-insensitive', () => {
+		const { cookies, new_cookies } = cookies_setup({ href: 'https://example.com/' });
+
+		// a domain that only differs in case from the hostname must still
+		// be readable in the same request, like the browser would treat it
+		cookies.set('session', 'abc', { path: '/', domain: 'EXAMPLE.COM' });
+		expect(cookies.get('session')).toEqual('abc');
+		expect(cookies.getAll()).toContainEqual({ name: 'session', value: 'abc' });
+
+		// setting the same cookie again with different casing (or a leading
+		// dot) replaces it instead of storing a second cookie
+		cookies.set('session', 'def', { path: '/', domain: '.example.com' });
+		expect(cookies.get('session')).toEqual('def');
+		const sessions = [...new_cookies.values()].filter((c) => c.name === 'session');
+		expect(sessions).toHaveLength(1);
 	});
 });
 

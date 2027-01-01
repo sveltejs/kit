@@ -32,7 +32,22 @@ const MAX_COOKIE_SIZE = 4096;
  * @returns {string}
  */
 function generate_cookie_key(domain, path, name) {
-	return `${domain || ''}${path}?${encodeURIComponent(name)}`;
+	return `${normalize_domain(domain) ?? ''}${path}?${encodeURIComponent(name)}`;
+}
+
+/**
+ * Cookie domains are case-insensitive and a leading dot is ignored, so
+ * `EXAMPLE.COM`, `.example.com` and `example.com` all identify the same
+ * cookie. `URL` already lowercases the hostname, but a domain passed to
+ * `cookies.set` is used as-is, so normalise it before comparing or
+ * using it as a storage key.
+ *
+ * @param {string | undefined} domain
+ * @returns {string | undefined}
+ */
+function normalize_domain(domain) {
+	if (!domain) return undefined;
+	return (domain[0] === '.' ? domain.slice(1) : domain).toLowerCase();
 }
 
 /**
@@ -176,7 +191,7 @@ export function get_cookies(request, url) {
 		serialize(name, value, { encode, ...options } = {}) {
 			let path = options.path ?? '/';
 
-			if (!options.domain || options.domain === url.hostname) {
+			if (!options.domain || normalize_domain(options.domain) === url.hostname) {
 				if (!normalized_url) {
 					e.cookies_serialize_before_route();
 				}
@@ -238,7 +253,7 @@ export function get_cookies(request, url) {
 
 		let path = options.path ?? '/';
 
-		if (!options.domain || options.domain === url.hostname) {
+		if (!options.domain || normalize_domain(options.domain) === url.hostname) {
 			path = resolve(normalized_url, path);
 		}
 
@@ -285,10 +300,11 @@ export function get_cookies(request, url) {
 export function domain_matches(hostname, constraint) {
 	if (!constraint) return true;
 
-	const normalized = constraint[0] === '.' ? constraint.slice(1) : constraint;
+	const normalized = normalize_domain(constraint);
+	const host = hostname.toLowerCase();
 
-	if (hostname === normalized) return true;
-	return hostname.endsWith('.' + normalized);
+	if (host === normalized) return true;
+	return host.endsWith('.' + normalized);
 }
 
 /**
