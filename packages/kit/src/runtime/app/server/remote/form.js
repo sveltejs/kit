@@ -9,7 +9,8 @@ import {
 	normalize_issue,
 	flatten_issues,
 	parse_form_key,
-	group_formdata
+	group_formdata,
+	coerce_form_value
 } from '../../../form-utils.js';
 import { get_cache, get_implicit_lookup, run_remote_function } from './shared.js';
 import { ActionFailure, ValidationError } from '@sveltejs/kit/internal';
@@ -293,11 +294,13 @@ function handle_issues(output, issues, form_data, form_id) {
 			if (path.some((part) => part.startsWith('_'))) continue;
 
 			const values = entries.filter((value) => typeof value === 'string');
+			const value = field.is_array ? values : values[0];
 
 			deep_set(
 				/** @type {Record<string, any>} */ (output.input),
 				path,
-				field.is_array ? values : values[0]
+				// an emptied number input stays empty, rather than showing its `.as(...)` default
+				value === '' ? value : coerce_form_value(field.type, value)
 			);
 		}
 	}
