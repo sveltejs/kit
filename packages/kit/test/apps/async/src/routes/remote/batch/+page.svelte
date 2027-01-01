@@ -7,6 +7,8 @@
 		append_to_all_titles_requested
 	} from './batch.remote.js';
 
+	let refreshes = $state(0);
+
 	const todoIds = ['1', '2', '1', 'error'];
 	// Need to write this outside at the top level to ensure tests succeed in non-async-mode
 	// Else updates are not coming through properly because of state-created-inside-effects-not-updating logic in non-async mode
@@ -64,3 +66,15 @@
 >
 	refresh all via requested
 </button>
+
+<button
+	onclick={() => {
+		const todo = get_todo('1');
+		void todo.refresh().then(() => refreshes++);
+		void todo.refresh().then(() => refreshes++);
+	}}
+	id="batch-refresh-twice-btn"
+>
+	refresh first todo twice
+</button>
+<p id="batch-refreshes">{refreshes}</p>
