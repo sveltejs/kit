@@ -2955,12 +2955,18 @@ test.describe('binding_property_non_reactive warn', () => {
 });
 
 test.describe('routing', () => {
-	test('hydrates route parameters when opening a prerendered index.html', async ({ page }) => {
+	test('hydrates route parameters when opening a prerendered index.html', async ({ page, app }) => {
 		test.skip(!!process.env.DEV, 'index.html only exists after prerendering');
 
-		await page.goto('/routing/prerendered/posts/example/index.html');
+		await page.goto('/routing/prerendered/posts/example/index.html?sort=old#section');
 		await expect(page.locator('h1')).toHaveText('example');
 		await expect(page.locator('p')).toHaveText('/routing/prerendered/posts/[slug]');
+		await expect(page).toHaveURL('/routing/prerendered/posts/example/?sort=old#section');
+
+		await app.goto('?sort=new');
+		await expect(page).toHaveURL('/routing/prerendered/posts/example/?sort=new');
+		await page.goBack();
+		await expect(page).toHaveURL('/routing/prerendered/posts/example/?sort=old#section');
 	});
 
 	test('preserves index.html when it is a route parameter', async ({ page }) => {

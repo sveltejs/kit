@@ -3519,16 +3519,17 @@ async function _hydrate(
 
 	const url = new URL(location.href);
 
+	// Keep relative links and history navigation on the same route as the hydrated page.
+	if (index_file && url.pathname.endsWith('/index.html')) {
+		url.pathname = url.pathname.slice(0, -'index.html'.length);
+		history.replaceState(history.state, '', url);
+	}
+
 	/** @type {import('types').CSRRoute | undefined} */
 	let parsed_route;
 
 	if (__SVELTEKIT_CLIENT_ROUTING__) {
 		if (!__SVELTEKIT_EMBEDDED__) {
-			// Static hosts can serve the same prerendered page at /path/ and /path/index.html.
-			if (index_file && url.pathname.endsWith('/index.html')) {
-				url.pathname = url.pathname.slice(0, -'index.html'.length);
-			}
-
 			// See https://github.com/sveltejs/kit/pull/4935#issuecomment-1328093358 for one motivation
 			// of determining the params on the client side.
 			({ params = {}, route = { id: null } } = (await get_navigation_intent(url, false)) || {});
