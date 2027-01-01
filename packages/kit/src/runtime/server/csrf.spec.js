@@ -119,6 +119,23 @@ describe('is_csrf_forbidden', () => {
 		);
 	});
 
+	test('forbids a form submission with origin "null" when the self-origin is opaque', () => {
+		const request = new Request('custom://self.test/csrf', {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'null' }
+		});
+
+		assert.equal(
+			is_csrf_forbidden({
+				request,
+				request_origin: 'null',
+				self_origin: get_self_origin(undefined, new URL(request.url).origin),
+				trusted_origins: []
+			}),
+			true
+		);
+	});
+
 	test('forbids a request with no content-type header', () => {
 		assert.equal(
 			is_csrf_forbidden({
@@ -298,6 +315,22 @@ describe('is_remote_forbidden', () => {
 				request: remote_call(),
 				request_origin: null,
 				self_origin: 'http://self.test'
+			}),
+			true
+		);
+	});
+
+	test('forbids a remote call with origin "null" when the self-origin is opaque', () => {
+		const request = new Request('custom://self.test/_app/remote/foo/bar', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: 'null' }
+		});
+
+		assert.equal(
+			is_remote_forbidden({
+				request,
+				request_origin: 'null',
+				self_origin: get_self_origin(undefined, new URL(request.url).origin)
 			}),
 			true
 		);
