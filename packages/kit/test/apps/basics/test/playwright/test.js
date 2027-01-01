@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import { execFile } from 'node:child_process';
 import process from 'node:process';
+import { promisify } from 'node:util';
 import { test } from '../../../../utils.js';
 import { expect } from '../../../../playwright-matchers.js';
 
@@ -775,6 +778,32 @@ test.describe('$app/env', () => {
 });
 
 test.describe('$app/manifest', () => {
+	test('resolving the Vite config preserves the dev manifest', async ({ page }) => {
+		test.skip(!process.env.DEV, 'only relevant during development');
+
+		await page.goto('/app-manifest');
+		const routes = await page.textContent('[data-name="routes"] pre');
+		const assets = await page.textContent('[data-name="assets"] pre');
+		const file = '.svelte-kit/generated/dev/app-manifest.js';
+		const manifest = fs.readFileSync(file, 'utf8');
+
+		try {
+			await promisify(execFile)(process.execPath, [
+				'--input-type=module',
+				'-e',
+				"import { resolveConfig } from 'vite'; await resolveConfig({}, 'serve');"
+			]);
+			expect(fs.readFileSync(file, 'utf8')).toBe(manifest);
+
+			await page.reload();
+			expect(await page.textContent('[data-name="routes"] pre')).toBe(routes);
+			expect(await page.textContent('[data-name="assets"] pre')).toBe(assets);
+		} finally {
+			// Don't leave other tests with an empty manifest if this regresses.
+			if (fs.readFileSync(file, 'utf8') !== manifest) fs.writeFileSync(file, manifest);
+		}
+	});
+
 	test('exposes routes', async ({ page }) => {
 		await page.goto('/app-manifest');
 		const routes = JSON.parse((await page.textContent('[data-name="routes"] pre')) ?? '');
