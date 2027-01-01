@@ -11,6 +11,24 @@ import * as e from '../../messages/build-errors.js';
 import * as w from '../../messages/build-warnings.js';
 import { app_server, app_env_private } from './module_ids.js';
 import { bullet_list } from '../../utils/format.js';
+import { lookup } from '../../utils/mime.js';
+
+/**
+ * A file as dev and preview serve it, validated by its size and modification time.
+ * Returns `undefined` if there is no such file
+ * @param {string} file
+ * @returns {import('../node/send_file.js').FileResponse | undefined}
+ */
+export function file_response(file) {
+	// `statSync` would throw for a path the file system can't represent, such as a very long one
+	const stats = fs.existsSync(file) ? fs.statSync(file) : undefined;
+	if (!stats?.isFile()) return;
+
+	let type = lookup(file);
+	if (type === 'text/html') type += ';charset=utf-8';
+
+	return { file, size: stats.size, etag: `W/"${stats.size}-${stats.mtime.getTime()}"`, type };
+}
 
 /**
  * Transforms alias to a valid vite.resolve.alias array.
