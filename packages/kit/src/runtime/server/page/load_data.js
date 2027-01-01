@@ -342,7 +342,7 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 
 					const request_body =
 						input instanceof Request && cloned_body
-							? await new Response(cloned_body).text()
+							? new Uint8Array(await new Response(cloned_body).arrayBuffer())
 							: init?.body;
 
 					if (

@@ -14,7 +14,7 @@ export async function load({ url, fetch }) {
 		return await res.text();
 	}
 	const a = await post('x');
-	const b = await post('y');
+	const b = await post('é');
 
 	return { a, b };
 }
