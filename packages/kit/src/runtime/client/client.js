@@ -2175,6 +2175,9 @@ async function navigate({
 			: /** @type {NavigationTarget} */ (nav.navigation.to);
 		current = {
 			...navigation_result.state,
+			// the navigation result may come from a preload for a URL that only
+			// differs by hash, so use the actual navigation URL (#18246)
+			url,
 			nav: {
 				params: /** @type {Record<string, any>} */ (target.params),
 				route: target.route,

@@ -1124,6 +1124,20 @@ test.describe('Prefetching', () => {
 		await clicknav('[href="#preload"]', { waitForURL: `${baseURL}/routing/hashes/a#preload` });
 	});
 
+	test('hash link works after the page was preloaded with that hash from another page', async ({
+		app,
+		page,
+		clicknav,
+		baseURL
+	}) => {
+		await page.goto('/routing/a');
+		await app.preloadData('/routing/hashes/a#preload');
+		await app.goto('/routing/hashes/a');
+		await clicknav('[href="#preload"]', {
+			waitForURL: `${baseURL}/routing/hashes/a#preload`
+		});
+	});
+
 	test('does not rerun load on calls to duplicate preload hash route', async ({ app, page }) => {
 		await page.goto('/routing/a');
 
