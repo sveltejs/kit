@@ -1,7 +1,14 @@
-import { mkdtempSync, writeFileSync, readdirSync, mkdirSync, readFileSync } from 'node:fs';
+import fs, {
+	mkdtempSync,
+	writeFileSync,
+	readdirSync,
+	mkdirSync,
+	readFileSync,
+	statSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { assert, expect, beforeEach, test } from 'vitest';
+import { assert, expect, beforeEach, test, vi } from 'vitest';
 import { copy, resolve_entry } from './filesystem.js';
 
 const EXTENSIONS = ['.js', '.ts'];
@@ -249,4 +256,36 @@ test('ignores hooks folder when resolving universal hooks file', () => {
 	write(join('hooks', 'hooks.server.js'), '');
 
 	expect(resolve_entry(source_dir + '/hooks', EXTENSIONS)).null;
+});
+
+test('hardlinks files when link option is enabled and overwrites existing targets', () => {
+	write('page.html', '<h1>hello</h1>');
+	writeFileSync(join(dest_dir, 'page.html'), 'stale');
+
+	const files = copy(source_dir, dest_dir, { link: true });
+
+	expect(files).toEqual(['page.html']);
+	expect(readFileSync(join(dest_dir, 'page.html'), 'utf-8')).toBe('<h1>hello</h1>');
+	expect(statSync(join(dest_dir, 'page.html')).ino).toBe(
+		statSync(join(source_dir, 'page.html')).ino
+	);
+});
+
+test('falls back to copyFileSync when linkSync fails with EXDEV', () => {
+	write('nested/page.html', '<h1>fallback</h1>');
+
+	const link_spy = vi.spyOn(fs, 'linkSync').mockImplementation(() => {
+		const error = /** @type {NodeJS.ErrnoException} */ (new Error('cross-device link'));
+		error.code = 'EXDEV';
+		throw error;
+	});
+
+	try {
+		const files = copy(source_dir, dest_dir, { link: true });
+
+		expect(files).toEqual(['nested/page.html']);
+		expect(readFileSync(join(dest_dir, 'nested/page.html'), 'utf-8')).toBe('<h1>fallback</h1>');
+	} finally {
+		link_spy.mockRestore();
+	}
 });
