@@ -28,6 +28,7 @@ export async function preview(vite, svelte_config) {
 	const etag = `"${Date.now()}"`;
 
 	const dir = join(svelte_config.outDir, 'output/server');
+	const prerendered_data = join(svelte_config.outDir, 'output/prerendered/data');
 
 	if (!fs.existsSync(`${dir}/manifest.js`)) {
 		e.preview_build_missing({ dir }, { stackless: true });
@@ -51,7 +52,10 @@ export async function preview(vite, svelte_config) {
 		server = await configure({
 			manifest,
 			env: loadEnv(vite.config.mode, svelte_config.env.dir, ''),
-			read: (file) => createReadableStream(`${dir}/${file}`),
+			read: (file) =>
+				createReadableStream(
+					file in manifest.server_assets ? `${dir}/${file}` : `${prerendered_data}/${file}`
+				),
 			assets
 		});
 

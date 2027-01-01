@@ -38,6 +38,12 @@ declare module '@sveltejs/kit' {
 			 * @since 2.31.0
 			 */
 			instrumentation?: () => boolean;
+
+			/**
+			 * Test support for reading files on the server. To pass, the adapter's `read` function must load files without making a network request.
+			 * @since 3.6.0
+			 */
+			localRead?: () => boolean;
 		};
 		/**
 		 * Creates an `Emulator`, which allows the adapter to influence the environment
