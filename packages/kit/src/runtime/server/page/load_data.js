@@ -1,7 +1,12 @@
 import { DEV } from 'esm-env';
 import { noop } from '../../../utils/functions.js';
 import { disable_search, make_trackable } from '../../../utils/url.js';
-import { fetch_cache_url, validate_depends, validate_load_response } from '../../shared.js';
+import {
+	fetch_cache_url,
+	read_request_body,
+	validate_depends,
+	validate_load_response
+} from '../../shared.js';
 import { with_request_store, merge_tracing, record_span } from '@sveltejs/kit/internal/server';
 import { base64_encode } from '../../utils.js';
 import { NULL_BODY_STATUS } from '../constants.js';
@@ -284,7 +289,8 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 	 * @param {RequestInit} [init]
 	 */
 	const universal_fetch = async (input, init) => {
-		const cloned_body = input instanceof Request && input.body ? input.clone().body : null;
+		const request_method = input instanceof Request ? input.method : init?.method;
+		const cloned_request = input instanceof Request && input.body ? input.clone() : null;
 
 		const cloned_headers =
 			input instanceof Request && [...input.headers].length
@@ -340,10 +346,9 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 						);
 					}
 
-					const request_body =
-						input instanceof Request && cloned_body
-							? await new Response(cloned_body).text()
-							: init?.body;
+					const request_body = cloned_request
+						? await read_request_body(cloned_request)
+						: init?.body;
 
 					if (
 						request_body &&
@@ -357,6 +362,7 @@ export function create_universal_fetch(event, prerendering, fetched, csr, resolv
 					fetched.push({
 						url: fetch_cache_url(url, event.url),
 						method: event.request.method,
+						request_method,
 						request_body: /** @type {string | ArrayBufferView | null | undefined} */ (request_body),
 						request_headers: cloned_headers,
 						response_body: body,
