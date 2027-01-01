@@ -255,10 +255,14 @@ export function serialize_binary_form(data, meta) {
 export async function deserialize_binary_form(request, form_id) {
 	if (request.headers.get('content-type') !== BINARY_FORM_CONTENT_TYPE) {
 		const form_data = await request.formData();
-		const data = convert_formdata(form_id, form_data);
-		check_gaps(data);
-
-		return { data, meta: {}, form_data };
+		try {
+			const data = convert_formdata(form_id, form_data);
+			check_gaps(data);
+			return { data, meta: {}, form_data };
+		} catch (error) {
+			if (!(error instanceof Error)) throw error;
+			throw new SvelteKitError(400, 'Bad Request', error.message);
+		}
 	}
 	if (!request.body) {
 		throw deserialize_error('no body');

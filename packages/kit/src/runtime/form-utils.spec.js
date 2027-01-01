@@ -1406,3 +1406,15 @@ describe('create_field_proxy', () => {
 		warn.mockRestore();
 	});
 });
+
+describe('non-enhanced form requests', () => {
+	test.each([URLSearchParams, FormData])('rejects invalid fields with a 400 (%s)', async (Body) => {
+		const body = new Body();
+		body.append('email', 'example');
+		const request = new Request('https://example.org/', { method: 'POST', body });
+		await expect(deserialize_binary_form(request, 'form')).rejects.toMatchObject({
+			status: 400,
+			text: 'Bad Request'
+		});
+	});
+});
