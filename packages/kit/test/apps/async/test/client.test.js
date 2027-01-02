@@ -22,6 +22,28 @@ test.describe('remote functions', () => {
 		await expect(page.locator('p')).toHaveText('foobaz');
 	});
 
+	test('SSR query results are reused by other batches during hydration', async ({ page }) => {
+		/** @type {string[]} */
+		const requests = [];
+		page.on('request', (request) => {
+			if (request.url().includes('/_app/remote/')) requests.push(request.url());
+		});
+
+		await page.goto('/remote/query-hydration-batch', { wait_for_started: false });
+		await expect(page.locator('body')).toHaveAttribute('data-hydrating', 'true');
+
+		try {
+			await page.evaluate(() => window.dispatchEvent(new Event('change-state')));
+			await expect(page.locator('#changed')).toHaveText("first's thing");
+			expect(requests).toEqual([]);
+		} finally {
+			await page.evaluate(() => window.dispatchEvent(new Event('release-hydration')));
+		}
+
+		await expect(page.locator('#initial')).toHaveText("first's thing, client");
+		expect(requests).toEqual([]);
+	});
+
 	test('remote query responses are not cacheable', async ({ page }) => {
 		// the query is kicked off during SSR but fetched by the client after
 		// hydration, so we can observe the response headers on the wire
