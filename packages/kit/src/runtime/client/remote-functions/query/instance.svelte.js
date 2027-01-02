@@ -18,16 +18,17 @@ export class Query {
 
 	/** @type {() => Promise<T>} */
 	#fn;
-	#loading = $state(true);
+	/** @type {boolean} */
+	#loading;
 	/** @type {Array<(value: undefined) => void>} */
 	#latest = [];
 
 	/** @type {boolean} */
-	#ready = $state(false);
+	#ready;
 	/** @type {T | undefined} */
-	#raw = $state.raw();
+	#raw;
 	/** @type {Promise<void> | null} */
-	#promise = $state.raw(null);
+	#promise;
 	/** @type {Array<(old: T) => T>} */
 	#overrides = $state([]);
 
@@ -40,7 +41,7 @@ export class Query {
 	});
 
 	/** @type {App.Error | undefined} */
-	#error = $state.raw(undefined);
+	#error;
 
 	/** @type {Promise<T>['then']} */
 	// @ts-expect-error TS doesn't understand that the promise returns something
@@ -75,16 +76,21 @@ export class Query {
 		this.#key = key;
 		this.#fn = fn;
 
-		if (Object.hasOwn(query_responses, key)) {
-			const node = query_responses[key];
-			delete query_responses[key];
+		const seed = Object.hasOwn(query_responses, key) ? query_responses[key] : undefined;
+		delete query_responses[key];
 
-			if (node.e) {
-				this.fail(new HandledHttpError(node.e));
-			} else {
-				this.set(/** @type {T} */ (node.v));
-			}
-		}
+		// Initialise the reactive sources directly so other batches can also see the SSR
+		// result while the batch hydrating the page is still pending.
+		const error = seed?.e ? new HandledHttpError(seed.e) : undefined;
+		const ready = seed !== undefined && !error;
+		const promise = error ? Promise.reject(error) : ready ? Promise.resolve() : null;
+		promise?.catch(noop);
+
+		this.#loading = $state(seed === undefined);
+		this.#ready = $state(ready);
+		this.#raw = $state.raw(ready ? /** @type {T} */ (seed.v) : undefined);
+		this.#promise = $state.raw(promise);
+		this.#error = $state.raw(error?.body);
 	}
 
 	#get_promise() {
